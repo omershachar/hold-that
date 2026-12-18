@@ -19,9 +19,6 @@ export const STANDARD = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'K
   use: 'KeyF', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', reload: 'KeyR', last: 'Tab', nade: 'KeyG', lay: 'KeyX', detonate: 'KeyV', throw: 'KeyT',
   follow: 'KeyZ', talk: 'KeyK', help: 'KeyH', map: 'KeyM' };
 
-// the rows of the setup panel that are not keys alone: what the owner asked for and what it needs from the rules or the page before it can be tried. The words are WORDS.sbx.needs[id]
-export const NEEDS = ['useGrab', 'mines', 'hands', 'upright', 'caps', 'ropes', 'wheelRope', 'melee', 'ghost', 'style'];
-
 // the map a setup gives: today's is the player's saved keys as they were when the sandbox was entered; mine's is what they changed it to there (today's where nothing was changed)
 export function setupKeys(id, today, mine) {
   if (id === 'standard') return Object.fromEntries(ALL_ACTIONS.map(a => [a, STANDARD[a] ?? NONE]));
@@ -36,7 +33,7 @@ export function bindIn(map, action, code) {
 }
 // actions of a map sharing one key: [] for a map where every key does one thing
 export function clashes(map) { const seen = new Map(), out = []; for (const [a, c] of Object.entries(map)) { if (c === NONE) continue; if (seen.has(c)) out.push([seen.get(c), a, c]); else seen.set(c, a); } return out; }
-// the actions a setup binds differently from today's: what the panel lists as changed
+// the actions a setup binds differently from today's
 export const changed = (map, today) => ALL_ACTIONS.filter(a => map[a] !== today[a]);
 
 // put a setup in the live key map (the object keys.js exports) and take it out again. The saved keys are the player's: `store` is only read to see they are the same on the way out.

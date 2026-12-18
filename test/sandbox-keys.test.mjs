@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
-import { NONE, SETUP_IDS, STANDARD, LEFT_REACH, EITHER_HAND, FIGHT, NEEDS, ALL_ACTIONS, setupKeys, bindIn, clashes, changed, makeKeyHolder } from '../src/client/keysetups.js';
-import { makeSandbox, CORNERS } from '../src/client/sbxstate.js';
+import { NONE, SETUP_IDS, STANDARD, LEFT_REACH, EITHER_HAND, FIGHT, ALL_ACTIONS, setupKeys, bindIn, clashes, changed, makeKeyHolder } from '../src/client/keysetups.js';
+import { makeSandbox } from '../src/client/sbxstate.js';
 
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , code]) => [id, code])));
 const fakeStore = (init = {}) => { const m = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)])); return { get: (k, d) => m.has(k) ? JSON.parse(m.get(k)) : d, set: (k, v) => m.set(k, JSON.stringify(v)), raw: m }; };
@@ -36,11 +36,12 @@ test('binding a key in a map swaps with the action that had it, as rebinding doe
   assert.deepEqual(bindIn(DEFAULTS, 'reload', NONE), DEFAULTS); assert.deepEqual(changed(m, DEFAULTS).sort(), ['nade', 'reload']);
 });
 
-test('every action, every row that needs new behaviour and every corner has its words', () => {
-  for (const a of ALL_ACTIONS) assert.ok(WORDS.sbx.short[a], a);
-  for (const n of NEEDS) assert.ok(WORDS.sbx.needs[n], n);
-  for (const id of SETUP_IDS) { assert.ok(WORDS.sbx.setups[id], id); assert.ok(WORDS.sbx.setupLines[id], id); }
-  assert.equal(WORDS.sbx.corners.length, CORNERS.length);
+test('every action, every setup and every draft has its word, and no action the keys can carry is left without a picture', async () => {
+  const { PIC } = await import('../src/client/sbxicons.js'), { DRAFTS } = await import('../src/client/sbxdrafts.js');
+  for (const a of ALL_ACTIONS) { assert.ok(WORDS.sbx.short[a], a); assert.ok(PIC[a], 'picture for ' + a); }
+  for (const id of SETUP_IDS) assert.ok(WORDS.sbx.setups[id], id);
+  for (const d of DRAFTS) assert.ok(WORDS.sbx.drafts[d.id], d.id);
+  for (const w of ['orders', 'fire', 'blade', 'watch', 'holo', 'wheel']) assert.ok(WORDS.sbx.short[w] && PIC[w], w);
 });
 
 test('the live key map is changed inside and put back on leaving, and the saved keys are never written', () => {
@@ -58,13 +59,21 @@ test('a player with nothing saved leaves with nothing saved', () => {
   const live = { ...DEFAULTS }, store = fakeStore(), h = makeKeyHolder(live, store); h.enter(); h.use(setupKeys('standard', live, {})); store.set('keys', { ...live }); store.set('keysV', 4); h.leave(); assert.deepEqual(store.get('keys'), {}); assert.deepEqual(live, DEFAULTS);
 });
 
-test('the sandbox puts a setup on when entered, keeps Yours so far apart from the saved keys, and gives back the hologram switch', () => {
+test('the sandbox puts a setup on when entered, keeps Yours apart from the saved keys, and gives back the drafts it switched', () => {
   const live = { ...DEFAULTS }, store = fakeStore({ keys: {}, keysV: 4 }), SET = { holo: 0 }, sbx = makeSandbox({ KEY: live, store, SET });
   sbx.enter(); assert.equal(sbx.inside, true); assert.equal(sbx.setup, 'today'); assert.equal(live.lay, 'KeyU');
   assert.equal(sbx.use('standard'), true); assert.equal(live.lay, 'KeyX'); sbx.use('mine'); sbx.bindMine('reload', 'KeyB'); assert.equal(live.reload, 'KeyB'); assert.equal(live.nade, DEFAULTS.nade); assert.equal(store.get('sbxMine').reload, 'KeyB');
-  sbx.setHolo(true); assert.equal(SET.holo, 1); sbx.setCorner('bl'); assert.equal(store.get('sbxCorner'), 'bl'); assert.equal(sbx.cycleCorner(), 'br');
+  assert.equal(sbx.draft('holo'), false); assert.equal(sbx.setDraft('holo', true), true); assert.equal(SET.holo, 1); assert.equal(sbx.draft('holo'), true); assert.equal(sbx.setDraft('nothing', true), false);
   sbx.leave(); assert.deepEqual(live, DEFAULTS); assert.equal(SET.holo, 0); assert.deepEqual(store.get('keys'), {}); assert.equal(sbx.inside, false);
   sbx.enter(); assert.equal(sbx.setup, 'mine'); assert.equal(live.reload, 'KeyB'); sbx.resetMine(); assert.equal(live.reload, DEFAULTS.reload); sbx.leave();
+});
+
+test('one key goes round the setups, and Yours starts as the setup you were looking at, with one step back', () => {
+  const live = { ...DEFAULTS }, sbx = makeSandbox({ KEY: live, store: fakeStore({ keys: {}, keysV: 4 }), SET: { holo: 0 } }); sbx.enter();
+  assert.deepEqual([sbx.cycle(), sbx.setup, sbx.cycle(), sbx.setup, sbx.cycle(), sbx.setup], [true, 'standard', true, 'mine', true, 'today']);
+  sbx.use('standard'); sbx.seed(); assert.equal(sbx.setup, 'mine'); assert.equal(live.lay, 'KeyX'); assert.equal(live.stow, 'Backquote');
+  sbx.bindMine('reload', 'KeyB'); assert.equal(live.reload, 'KeyB'); assert.equal(sbx.canUndo, true); sbx.undoMine(); assert.equal(live.reload, 'KeyR'); assert.equal(sbx.canUndo, false); assert.equal(sbx.undoMine(), false);
+  sbx.use('today'); sbx.seed(); assert.equal(live.lay, 'KeyX', 'Yours already made from Standard stays as it is'); sbx.leave();
 });
 
 test('outside the sandbox nothing it offers does anything', () => {

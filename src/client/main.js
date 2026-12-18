@@ -85,8 +85,9 @@ import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
 import { makeSandbox } from './sbxstate.js';
+import { makeCues } from './sbxcues.js';
 import { makeSbxUi } from './sbxui.js';
-import { upkeep, upkeepState } from './sbxroom.js';
+import { upkeep, upkeepState, dummiesOf } from './sbxroom.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -1431,7 +1432,7 @@ canvas.addEventListener('mousedown', e => {
   Audio.init();
   if (state.mode === 'intro') { skipIntro(); return; }
   if (state.watching) { if (state.mode === 'play' && performance.now() - V.touchT > 700) { mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; V.press = { x: e.clientX, y: e.clientY, far: false }; } return; } // a tap's made-up mouse events are not a second click
-  if (state.mode !== 'play' || state.paused || TP.open || SBXU.panelOpen) return;
+  if (state.mode !== 'play' || state.paused || TP.open || SBXU.editing) return;
   if (!document.pointerLockElement && !isTouch) { // (asked again on every press, also while dragging to look: a browser refuses the mouse for a moment after Esc, and one refusal used to leave the whole visit on drag to look)
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; }); } catch (err) { P.dragLook = true; }
   }
@@ -1451,7 +1452,7 @@ window.addEventListener('mousemove', e => {
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !CMD.open && !SBXU.panelOpen) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !CMD.open && !SBXU.editing) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -1964,7 +1965,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) txt(chip.lastChild, Math.max(0, s.whip.until - world.time).toFixed(1)); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) SBXU.frame();
   txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
   txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord(world.twin ? swordsWord(s.blade2 ? 2 : 1) : 'In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
@@ -2741,7 +2742,7 @@ function frameBody(now) {
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.retrying) flashStatus(WORDS.mp.lost); else if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
   } else {
-    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held) && !SBXU.panelOpen) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held) && !SBXU.editing) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -2862,8 +2863,16 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET }), SBXR = upkeepState();
-const SBXU = makeSbxUi({ sbx: SBXS, setup: id => { SBXS.use(id); SBXU.update(); }, holo: v => { SBXS.setHolo(v); SBXU.update(); }, corner: c => { SBXS.setCorner(c); SBXU.update(); }, again: () => { SBXU.closePanel(); restartOnSpot(); }, leave: () => { SBXU.closePanel(); toTitle(); } });
+const SBXS = makeSandbox({ KEY, store, SET }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+// where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
+function sbxAim(kind) {
+  const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
+  if (kind === 'dummy') { const d = dummiesOf(world)[0]; at = d ? d.pos : null; } else if (kind === 'crate') at = crateAt(world, mySide(), _sbxAt);
+  else if (kind === 'hold') { let best = 1e9; for (const st of world.stars) { const q = st.c.distanceTo(me0.pos); if (q < best) { best = q; at = st.c; } } }
+  if (!at) return null; const W = window.innerWidth, Hh = window.innerHeight, pr = _sbxPr.copy(at).project(camera); let x = (pr.x + 1) / 2 * W, y = (1 - pr.y) / 2 * Hh, edge = false;
+  if (pr.z > 1 || x < 40 || x > W - 40 || y < 40 || y > Hh - 40) { [x, y] = edgeClamp(pr, W, Hh, 50); edge = true; } return { x, y, edge };
+}
+const SBXU = makeSbxUi({ sbx: SBXS, cues: makeCues({ store }), aim: sbxAim, lock: () => lockMouse(), unlock: () => { keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } }, leave: () => { if (SBXU.editing) SBXU.toggleEdit(); toTitle(); } });
 function syncSandbox() {
   const on = !!SBX.scene && SBX.scene.id === 'sandbox' && !state.online;
   if (on && !SBXS.inside) { SBXS.enter(); SBXR.homes.clear(); SBXR.since.clear(); SBXU.reset(); document.body.classList.add('sbx'); }
@@ -2871,12 +2880,9 @@ function syncSandbox() {
   if (on) SBXU.show();
 }
 function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
-function sandboxKey(e) { // F4 opens the panel, Insert moves the keys on the screen; with the panel open the keys are its own. True: the key was taken
-  if (!SBXS.inside) return false;
-  if (SBXU.panelOpen) { if (SBXU.take(e.code, (a, c) => SBXS.bindMine(a, c))) { e.preventDefault(); return true; } if (e.code === 'Escape' || e.code === SBXU.openKey) { e.preventDefault(); if (!e.repeat) { SBXU.closePanel(); lockMouse(); } return true; } if (e.code === SBXU.moveKey) { e.preventDefault(); if (!e.repeat) { SBXS.cycleCorner(); SBXU.update(); } return true; } return true; }
-  if (state.mode !== 'play' || state.paused) return false;
-  if (e.code === SBXU.openKey && !e.repeat) { e.preventDefault(); keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } SBXU.openPanel(); return true; }
-  if (e.code === SBXU.moveKey) { e.preventDefault(); if (!e.repeat) { SBXS.cycleCorner(); SBXU.update(); } return true; }
+function sandboxKey(e) { // F4 the next setup, F2 edit Yours, F3 the cues; while editing the keys are the edit's own. True: the key was taken
+  if (!SBXS.inside || state.mode !== 'play' || state.paused && !SBXU.editing) return false;
+  if (SBXU.key(e)) { e.preventDefault(); return true; }
   return false;
 }
 // Restart on the spot: a staged battle from its scene; any other battle of your own built again with the same settings. Never online

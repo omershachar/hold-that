@@ -43,22 +43,13 @@ export const WORDS = {
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
   title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', about: 'About us' },
-  // the sandbox (sbxroom.js, sbxui.js): one player in a small cube with every weapon and two dummies; the keys drawn on the screen, the setups and the hologram in a panel of its own
+  // the sandbox (sbxroom.js, sbxui.js): all pictures. The only words: the one a key says while it is held (short), the three setups' names under their small keyboards, and a draft's one word under its switch (a draft's row in sbxdrafts.js)
   sbx: {
     short: { forward: 'Fwd', back: 'Back', left: 'Left', right: 'Right', push: 'Push', grab: 'Grab', tuck: 'Tuck', lineL: 'Rope L', lineR: 'Rope R', setdown: 'Level', rollL: 'Roll L', rollR: 'Roll R', stow: 'Hands', use: 'Use', slot1: 'Gun', slot2: 'Blade', slot3: 'M24', slot4: 'Nades',
       reload: 'Reload', last: 'Last', nade: 'Nade', lay: 'Mine', detonate: 'Boom', throw: 'Throw', style: 'Style', follow: 'Follow', hold: 'Hold', gate: 'Rush', spread: 'Spread', lock: 'Lock', talk: 'Talk', squad1: 'Sq 1', squad2: 'Sq 2', squad3: 'Sq 3', squad4: 'Sq 4', squad5: 'Sq 5', squadAll: 'Sq all',
-      ghost: 'Ghost', help: 'Keys', map: 'Map', mapRange: 'Reach', mute: 'Mute', tune: 'Tune', restart: 'Again' },
-    mouse: { left: 'Fire', right: 'Blade', wheel: 'Weapon', middle: 'Watch', holo: 'Holo' },
-    last: a => a.what ? `${a.what} · ${a.key}` : 'Press a key', none: 'Nothing yet',
-    panel: 'Keys', setup: 'Key setup', open: a => `${a.key}: keys and setups`, move: a => `${a.key}: move or hide`, leave: 'Esc: leave',
-    setups: { today: 'Today', standard: 'Standard', mine: 'Yours so far' },
-    setupLines: { today: 'Your own saved keys, as they are outside.', standard: 'The proposed layout: every fight key under the left hand. Only keys changed.', mine: 'A copy of Today you change here. Click an action, then press its key.' },
-    holo: 'Hologram', on: 'On', off: 'Off', corner: 'Corner', corners: ['Top left', 'Top right', 'Bottom left', 'Bottom right', 'Hidden'], again: 'Put the room back', exit: 'Leave the sandbox', close: 'Back to the room',
-    changed: 'Keys that differ from Today', works: 'Works now', needsHead: 'Needs new behaviour, next step', same: 'Nothing differs from Today.', noKey: 'Left with no key', pressKey: 'Press a key…', none2: 'no key',
-    needs: { useGrab: 'Use and grab on one key (Shift): one key doing two things by what is there', mines: 'Mines on X: a tap lays, a hold sets them off (for now they are set off on V)', hands: 'Hands as weapon 0: a slot of its own that the wheel goes through and the trigger leaves alone (for now Hands is on the grave key)',
-      upright: 'Upright on F when it has nothing to use, and hold F with the mouse to roll (for now they are not bound)', caps: 'Speaking and orders in play on Caps (for now Caps is Command Mode and K is speaking)', ropes: 'Ropes only from free hands', wheelRope: 'A rope held on the wheel press that lets go when it is released',
-      melee: 'Punch and choke with free hands', ghost: 'Ghost on F once you are out (for now it is not bound)', style: 'The blade style by pressing 2 again (for now it is not bound)' },
-    worksList: ['Hands on the grave key', 'Mines laid on X', 'Use on F', 'Backspace free: no restart key'],
+      ghost: 'Ghost', help: 'Keys', map: 'Map', mapRange: 'Reach', mute: 'Mute', tune: 'Tune', restart: 'Again', orders: 'Orders', fire: 'Fire', blade: 'Blade', watch: 'Watch', holo: 'Holo', wheel: 'Weapon' },
+    setups: { today: 'Today', standard: 'Standard', mine: 'Yours' },
+    drafts: { holo: 'Holo' },
   },
   dress: { heading: 'Dressing room', ours: 'Yours', theirs: 'Theirs', army: 'Army', squad: 'Squad', man: 'Soldier', me: 'You', head: 'Head', torso: 'Body', pack: 'Pack', limbs: 'Limbs', color: 'Army colour', second: 'Suit', accent: 'Accent', bulk: 'Build', big: 'Head size', mix: 'Mix', reset: 'Reset', done: 'Done', prev: 'Before', next: 'Next', any: 'Any colour' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.

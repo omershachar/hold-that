@@ -9,8 +9,8 @@ export function touches(n) { const text = n.items.join(' '), at = Object.entries
 export const NEWS = [
   { v: '0.64.0', date: '2026-12-18', items: [
     'The Sandbox is on the title, no watch needed: you alone in a small steel cube with every weapon, grenades and mines that never run out, and two dummies that stand up again after a hit. No bots, no score, no clock, nothing ends it.',
-    'In the sandbox the keys are drawn on the screen, half see-through: each key says what it does in the keys you really have, lights while you hold it, and a line says the last thing you pressed. F4 opens its panel, Insert moves the keys to another corner or hides them.',
-    'The panel switches the keys while you are in the room: Today (yours), Standard (the proposed layout) and Yours so far, which you change there. Your own saved keys are never touched, and the hologram can be tried there too. What needs new behaviour is listed, not faked.',
+    'In the sandbox the keys are drawn as pictures, half see-through: each key shows what it does, lights while you hold it and says it in one word. A small keyboard for each setup (Today, Standard, Yours) sits at the top: F4 goes to the next and the pictures glide to their new keys. Your own saved keys are never touched.',
+    'F2 edits Yours: drag a picture to another key, or click it and press the key. The hologram is a switch there too, and the first seconds are five things to try, one at a time, skipped with F3.',
     'The sword lab, where you could cut a giant down, is gone from the watch. The Dojo stays.',
   ] },
   { v: '0.63.1', date: '2026-12-18', items: [
