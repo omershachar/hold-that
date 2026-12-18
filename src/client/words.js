@@ -504,6 +504,7 @@ export const WORDS = {
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     holo: 'Hologram (draft)', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
+    brace: 'Brace (draft)', braceTip: 'In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.',
     firstMinute: 'First minute (draft)', firstMinuteTip: 'A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',

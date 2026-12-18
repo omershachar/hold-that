@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.0.0-brace', date: '2026-12-18', items: [
+    'A draft, switched off: in free flight with nothing in reach, hold Grab (Shift) to bring your other hand to what you hold. A rifle or gun is held steadier and kicks less, a blade is held in both hands and reaches a little farther and cuts through a slower pass, but swings slower and takes a moment to take hold. Turn it on under Settings, Brace (draft), or open the game with ?brace=1 for one visit. Single player only.',
+  ] },
   { v: '0.63.1', date: '2026-12-18', items: [
     'Fixed: the mouse could stop turning your view, so you had to hold the button and drag to look around, until you reloaded the page. A click now takes the mouse back.',
   ] },

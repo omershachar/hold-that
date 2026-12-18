@@ -792,6 +792,10 @@ body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp
 #cross::after{top:calc(50% - 1px);left:calc(50% - 9px);width:18px;height:2px}
 #cross.hit::before,#cross.hit::after{background:var(--freeze)}
 #cross.line::before,#cross.line::after{background:#ffd27a;opacity:1}
+/* the brace draft: both hands on the weapon, the ring is steady and solid; settling, a ring drawing in */
+#cross.bracing{box-shadow:0 0 0 1px rgba(221,228,232,.5)}
+#cross.braced{box-shadow:0 0 0 2px var(--ours),0 0 0 4px rgba(7,10,13,.55),0 0 12px 1px rgba(110,200,255,.45)}
+#cross.braced::before,#cross.braced::after{background:var(--ours);opacity:1}
 #cross.contact::before{transform:scaleY(.6)}#cross.contact::after{transform:scaleX(.6)}
 /* a swing now could decide (main.js updateStrikeCue, a room with gravity): the cross turns to a thicker X in a bright ring, a shape the rope's gold and the hit's ice never take, and a word beside it */
 #cross.strike{box-shadow:0 0 0 2px var(--text),0 0 10px 2px rgba(221,228,232,.55)}
