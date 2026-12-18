@@ -4,6 +4,7 @@ import { AREAS, BOARD, CLOTH, layOut, openPlace } from '../net/board.js';
 import { WORDS } from './words.js';
 import { NEWS, touches } from './news.js';
 import { store } from './settings.js';
+import { recorder, playButton, stopVoice } from './boardvoice.js';
 
 const $ = id => document.getElementById(id), W = WORDS.board, EVERY = 2500, LINK = /https?:\/\/[^\s<>"']+/g;
 // a part of the game has one colour everywhere on the board
@@ -76,7 +77,7 @@ export function initBoard({ close, sound = () => { } }) {
     const order = flat ? [...B.notes].sort((p, q) => (lay.get(p.id).y - lay.get(q.id).y) || (lay.get(p.id).x - lay.get(q.id).x)) : B.notes;
     for (const n of order) { seen.add(n.id); let e = els.get(n.id); if (!e) { e = document.createElement('button'); e.className = 'bd-note'; e.dataset.id = n.id; e.append(document.createElement('i'), document.createElement('span'), document.createElement('small')); els.set(n.id, e); hold(e); }
       const r = lay.get(n.id), i = all.indexOf(n.area); at.set(n.id, { x: i * STEP + PAD + r.x, y: HEAD + PAD + r.y, w: r.w, h: r.h, a: n.area }); if (B.drag && B.drag.e === e) continue; const pane = area[n.area].pane; if (flat || e.parentNode !== pane) pane.append(e);
-      if ((e.dataset.pic || '') !== (n.pic || '')) { e.dataset.pic = n.pic || ''; e.firstChild.replaceChildren(...(n.pic ? [picOf(n.pic)] : [])); } e.classList.toggle('big', !!n.pic); e.children[1].textContent = n.text; e.lastChild.textContent = [n.from || n.by || W.nobody, ageWord(n.at), ...(n.says && n.says.length ? [W.says({ n: n.says.length })] : []), ...(hasLink(n) ? [W.link] : [])].join(' · '); e.dataset.age = daysAgo(n.at) < 1 ? 'new' : daysAgo(n.at) < 7 ? 'week' : 'old'; e.classList.toggle('talked', !!(n.says && n.says.length)); e.style.setProperty('--hue', hueOf(n.from || n.by));
+      if ((e.dataset.pic || '') !== (n.pic || '')) { e.dataset.pic = n.pic || ''; e.firstChild.replaceChildren(...(n.pic ? [picOf(n.pic)] : [])); } e.classList.toggle('big', !!n.pic); e.children[1].textContent = n.text || (n.voice ? W.voiceNote : ''); e.classList.toggle('said', !!n.voice); if ((e.dataset.voice || '') !== (n.voice || '')) { e.dataset.voice = n.voice || ''; e.querySelector('.bd-play')?.remove(); if (n.voice) e.append(playButton(n.voice, n.secs || 1, 'span')); } e.firstChild.nextSibling.classList.toggle('mute', !n.text); e.children[2].textContent = [n.from || n.by || W.nobody, ageWord(n.at), ...(n.says && n.says.length ? [W.says({ n: n.says.length })] : []), ...(hasLink(n) ? [W.link] : [])].join(' · '); e.dataset.age = daysAgo(n.at) < 1 ? 'new' : daysAgo(n.at) < 7 ? 'week' : 'old'; e.classList.toggle('talked', !!(n.says && n.says.length)); e.style.setProperty('--hue', hueOf(n.from || n.by));
       Object.assign(e.style, flat ? { left: '', top: '', width: '', height: '' } : { left: PAD + r.x + 'px', top: PAD + r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }
     talk();
     for (const [id, e] of els) if (!seen.has(id)) { e.remove(); els.delete(id); at.delete(id); } $('board').classList.toggle('bare', B.v >= 0 && !B.notes.length);
@@ -119,18 +120,22 @@ export function initBoard({ close, sound = () => { } }) {
 
   // the answers under the open note, oldest first, and the newest in view: drawn again only when there is another
   function talk() { const n = B.open && B.open.id && B.notes.find(m => m.id === B.open.id), box = $('boardTalk'), pic = $('boardPic'), pk = n && n.pic || ''; if (pic.dataset.k !== pk) { pic.dataset.k = pk; pic.replaceChildren(...(pk ? [picOf(pk, true)] : [])); } pic.hidden = !pk; box.hidden = !n; if (!n) return; const says = n.says || [], key = n.id + ':' + says.length + ':' + (says.length ? says[says.length - 1].at : ''); if (box.dataset.k === key) return; box.dataset.k = key;
-    $('boardSays').replaceChildren(...(n.text.search(LINK) >= 0 ? [(() => { const li = document.createElement('li'); li.append(...linked(n.text).filter(x => typeof x !== 'string')); return li; })()] : []), ...says.map(s => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.by || W.nobody; b.style.setProperty('--hue', hueOf(s.by)); li.append(b, ' ', ...linked(s.text)); return li; })); $('boardSays').scrollTop = 1e6; }
-  async function answer() { const id = B.open && B.open.id, text = $('boardSay').value.trim(); if (!id || B.saying) return; if (!text) { $('boardSay').focus(); return; } B.saying = true; const r = await change({ op: 'say', id, text }); B.saying = false; if (r.ok) { sound(); $('boardSay').value = ''; say(''); } $('boardSay').focus(); }
+    $('boardSays').replaceChildren(...(n.text.search(LINK) >= 0 ? [(() => { const li = document.createElement('li'); li.append(...linked(n.text).filter(x => typeof x !== 'string')); return li; })()] : []), ...says.map(s => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.by || W.nobody; b.style.setProperty('--hue', hueOf(s.by)); li.append(b, ' ', ...linked(s.text)); if (s.voice) li.append(' ', playButton(s.voice, s.secs || 1)); return li; })); $('boardSays').scrollTop = 1e6; }
+  async function answer() { const id = B.open && B.open.id, text = $('boardSay').value.trim(); if (!id || B.saying) return; if (!text && !sayRec.pending) { $('boardSay').focus(); return; } B.saying = true; let v = {};
+    if (sayRec.pending) { const u = await sayRec.upload(me()); if (!u) { B.saying = false; return; } v = u; } // (a recording that did not go stays, to be sent again)
+    const r = await change({ op: 'say', id, text, ...v }); B.saying = false; if (r.ok) { sound(); $('boardSay').value = ''; sayRec.reset(); say(''); } $('boardSay').focus(); }
+  const noteRec = recorder(), sayRec = recorder({ onSend: () => answer() }); $('boardRec').append(noteRec.el); $('boardSayRec').append(sayRec.el);
   // the one form: a new note (a: where, p: the place pressed, if one was) or one that is there (id)
   function write(a, p = null, id = null) {
     const n = id && B.notes.find(m => m.id === id); if (id && !n) return; B.open = { a: n ? n.area : a, p, id, r: n && n.r }; sound(); $('boardText').value = n ? n.text : ''; $('boardAway').hidden = !n; $('boardForm').hidden = false;
-    $('boardSay').value = ''; $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
+    $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
   }
-  function shut() { const id = B.open && B.open.id; B.open = null; $('boardForm').hidden = true; (id && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
+  function shut() { const id = B.open && B.open.id; B.open = null; noteRec.reset(); sayRec.reset(); stopVoice(); $('boardForm').hidden = true; (id && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
   async function save() {
-    const o = B.open, text = $('boardText').value.trim(); if (!o || B.saving) return; if (!text) { $('boardText').focus(); return; } B.saving = true; let r = { ok: true };
-    if (!o.id) { const p = o.p || (([x, y]) => ({ x, y }))(openPlace(B.notes, o.a)); r = await change({ op: 'add', text, area: o.a, ...p }); if (r.ok && !listed()) { const c = at.get(r.id); if (c) show(c.x, c.y, c.w, c.h); } }
-    else { const n = B.notes.find(m => m.id === o.id); if (n && n.text !== text) r = await change({ op: 'edit', id: o.id, text, r: o.r }); if (r.ok && n && n.area !== o.a) r = await change({ op: 'move', id: o.id, area: o.a }); }
+    const o = B.open, text = $('boardText').value.trim(); if (!o || B.saving) return; const said = !o.id && noteRec.pending; if (!text && !said && !(o.id && (B.notes.find(m => m.id === o.id) || {}).voice)) { $('boardText').focus(); return; } B.saving = true; let r = { ok: true }, v = {};
+    if (said) { const u = await noteRec.upload(me()); if (!u) { B.saving = false; return; } v = u; }
+    if (!o.id) { const p = o.p || (([x, y]) => ({ x, y }))(openPlace(B.notes, o.a)); r = await change({ op: 'add', text, area: o.a, ...p, ...v }); if (r.ok && !listed()) { const c = at.get(r.id); if (c) show(c.x, c.y, c.w, c.h); } }
+    else { const n = B.notes.find(m => m.id === o.id); if (n && n.text !== text && (text || !n.voice)) r = await change({ op: 'edit', id: o.id, text, r: o.r }); if (r.ok && n && n.area !== o.a) r = await change({ op: 'move', id: o.id, area: o.a }); }
     B.saving = false; if (r.why === 'changed') { const n = B.notes.find(m => m.id === o.id); if (n) o.r = n.r; return; } if (r.ok) { sound(); shut(); } } // (what you wrote stays in the form when it was not kept)
   async function away() { const id = B.open && B.open.id; if (!id) return; const r = await change({ op: 'away', id }); if (!r.ok) return; shut(); say(W.gone, async () => { say(''); await change({ op: 'back', id }); }); }
   $('boardForm').addEventListener('submit', e => { e.preventDefault(); save(); }); $('boardAway').onclick = away; $('boardCancel').onclick = shut;
@@ -144,7 +149,7 @@ export function initBoard({ close, sound = () => { } }) {
   return {
     open() { B.up = true; $('boardName').value = store.get('netName', '') || ''; $('boardForm').hidden = true; B.open = null; say(''); draw(); look(); },
     // Esc and the pad's B: out of the form first, then out of the board
-    back() { if (moreShut()) return; if (B.open) shut(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); close(); } },
+    back() { if (moreShut()) return; if (B.open) shut(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
     get state() { return { v: B.v, notes: B.notes.length, lanes: B.lanes.length, writing: !!B.open, view: { x: V.x, y: V.y, z: V.z } }; },
   };
 }
