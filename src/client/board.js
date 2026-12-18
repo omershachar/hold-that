@@ -23,7 +23,7 @@ const PAD = 14, HEAD = 56, LANE = CLOTH.inner + 2 * PAD, STEP = LANE + 28, NEW_W
 export function initBoard({ close, sound = () => { } }) {
   const B = { v: -1, notes: [], lanes: [], open: null, drag: null, timer: 0, up: false, busy: 0 }, els = new Map(), area = {}, vp = $('boardAreas'), V = { x: 0, y: 0, z: 1, set: false }, size = { w: 0, h: 0 };
   const listed = () => matchMedia('(max-width:700px)').matches, ids = () => [...AREAS, ...B.lanes.map(l => l.id)], nameOf = a => W.areas[a] || (B.lanes.find(l => l.id === a) || {}).name || '';
-  const say = (text, undo = null) => { const s = $('boardNote'); s.textContent = text; if (undo) { const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = W.undo; b.onclick = undo; s.append(' ', b); } };
+  const say = (text, undo = null) => { const s = $('boardNote'); s.textContent = text; if (undo) { const b = document.createElement('button'); b.type = 'button'; b.className = 'bd-undo'; b.setAttribute('aria-label', W.undo); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-3"/></svg>'; b.onclick = undo; s.append(b); } };
   const cloth = document.createElement('div'); cloth.className = 'bd-cloth'; vp.append(cloth);
   function column(a) { const box = document.createElement('section'); box.className = 'bd-area'; box.dataset.area = a; const h = document.createElement('h3'), t = document.createElement('b'), n = document.createElement('i'); h.append(t, n); const add = document.createElement('button'); add.className = 'bd-add'; add.textContent = '+'; if (a === 'todo') add.dataset.main = ''; box.classList.toggle('bd-draft', a === 'draft'); add.onclick = () => write(a); h.append(add);
     // a column somebody added goes again only when nothing is in it
@@ -131,27 +131,33 @@ export function initBoard({ close, sound = () => { } }) {
     $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
   }
   function shut() { const id = B.open && B.open.id; B.open = null; noteRec.reset(); sayRec.reset(); stopVoice(); $('boardForm').hidden = true; (id && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
+  // what closing does: nothing changed, nothing sent; else the change is kept, and the form stays only when the server said no
+  function dirty() { const o = B.open, text = $('boardText').value.trim(); if (!o) return false; if (!o.id) return !!text || noteRec.pending; const n = B.notes.find(m => m.id === o.id); return !!n && (n.text !== text && (!!text || !n.voice) || n.area !== o.a); }
+  async function close() { if (!B.open || B.saving) return; if (dirty()) await save(); else shut(); }
   async function save() {
-    const o = B.open, text = $('boardText').value.trim(); if (!o || B.saving) return; const said = !o.id && noteRec.pending; if (!text && !said && !(o.id && (B.notes.find(m => m.id === o.id) || {}).voice)) { $('boardText').focus(); return; } B.saving = true; let r = { ok: true }, v = {};
+    const o = B.open, text = $('boardText').value.trim(); if (!o || B.saving) return; const said = !o.id && noteRec.pending; if (!text && !said && !(o.id && (B.notes.find(m => m.id === o.id) || {}).voice)) { shut(); return; } B.saving = true; let r = { ok: true }, v = {};
     if (said) { const u = await noteRec.upload(me()); if (!u) { B.saving = false; return; } v = u; }
     if (!o.id) { const p = o.p || (([x, y]) => ({ x, y }))(openPlace(B.notes, o.a)); r = await change({ op: 'add', text, area: o.a, ...p, ...v }); if (r.ok && !listed()) { const c = at.get(r.id); if (c) show(c.x, c.y, c.w, c.h); } }
     else { const n = B.notes.find(m => m.id === o.id); if (n && n.text !== text && (text || !n.voice)) r = await change({ op: 'edit', id: o.id, text, r: o.r }); if (r.ok && n && n.area !== o.a) r = await change({ op: 'move', id: o.id, area: o.a }); }
     B.saving = false; if (r.why === 'changed') { const n = B.notes.find(m => m.id === o.id); if (n) o.r = n.r; return; } if (r.ok) { sound(); shut(); } } // (what you wrote stays in the form when it was not kept)
-  async function away() { const id = B.open && B.open.id; if (!id) return; const r = await change({ op: 'away', id }); if (!r.ok) return; shut(); say(W.gone, async () => { say(''); await change({ op: 'back', id }); }); }
-  $('boardForm').addEventListener('submit', e => { e.preventDefault(); save(); }); $('boardAway').onclick = away; $('boardCancel').onclick = shut;
-  $('boardSayBtn').onclick = answer; $('boardSay').maxLength = BOARD.text; $('boardSay').placeholder = W.sayHere; $('boardSay').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(); } });
+  async function away() { const id = B.open && B.open.id; if (!id) return; const r = await change({ op: 'away', id }); if (!r.ok) return; shut(); say('', async () => { say(''); await change({ op: 'back', id }); }); }
+  $('boardForm').addEventListener('submit', e => { e.preventDefault(); close(); }); $('boardAway').onclick = away;
+  // closing keeps what was changed (there is no Keep button): a click or tap that starts outside the form, Escape, Enter. A press that starts inside and ends outside (a drag across the edge) is not a click outside
+  $('boardSayBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7L4 12l6 5M4.5 12H14a6 6 0 0 1 6 6v1"/></svg><span></span>'; $('boardSayBtn').lastChild.textContent = W.say;
+  addEventListener('pointerdown', e => { if (B.up && B.open && !$('boardForm').contains(e.target) && e.isPrimary !== false) close(); }, true);
+  $('boardSayBtn').onclick = answer; $('boardSay').maxLength = BOARD.text; $('boardSay').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(); } });
   // what is live, always in sight: the version, when, and its first sentence; pressed, the versions before it, newest first, each with the parts of the game it touched
   const live = NEWS[0]; $('boardLive').firstChild.textContent = `${W.live} v${live.v}`; $('boardLive').children[1].append(ageWord(live.date + 'T12:00:00Z') + ' · ' + live.items[0], ...chips(live));
   $('boardLive').onclick = () => { const h = $('boardHist'), up = h.hidden; sound(); h.hidden = !up; $('boardLive').setAttribute('aria-expanded', up); if (up && !h.firstChild) h.append(...NEWS.slice(0, 14).map((n, i) => { const c = document.createElement('article'), t = document.createElement('h4'), tags = document.createElement('p'), ul = document.createElement('ul'); if (!i) c.className = 'now'; t.textContent = `v${n.v}`; const d = document.createElement('small'); d.textContent = n.date; t.append(d); tags.append(...chips(n)); for (const s of n.items) { const li = document.createElement('li'); li.textContent = s; ul.append(li); } c.append(t, tags, ul); return c; })); };
   $('boardText').maxLength = BOARD.text; $('boardName').maxLength = BOARD.name;
-  $('boardText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); } });
+  $('boardText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); close(); } });
   addEventListener('resize', () => { if (B.up) { draw(); if (!V.set && !listed()) fit(); } });
   return {
     open() { B.up = true; $('boardName').value = store.get('netName', '') || ''; $('boardForm').hidden = true; B.open = null; say(''); draw(); look(); },
     // the new-note form in Drafts, with words brought from Tell us (cut at the Board's length, at a word)
     compose(text) { this.open(); write('draft'); const t = String(text || '').replace(/\s+/g, ' ').trim(); $('boardText').value = t.length <= BOARD.text ? t : t.slice(0, BOARD.text).replace(/\s+\S*$/, ''); },
     // Esc and the pad's B: out of the form first, then out of the board
-    back() { if (moreShut()) return; if (B.open) shut(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
+    back() { if (moreShut()) return; if (B.open) close(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
     get state() { return { v: B.v, notes: B.notes.length, lanes: B.lanes.length, writing: !!B.open, view: { x: V.x, y: V.y, z: V.z } }; },
   };
 }
