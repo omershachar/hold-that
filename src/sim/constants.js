@@ -300,12 +300,12 @@ export const STYLE_NAMES = ['fast', 'medium', 'strong']; // a command's `style` 
 export const GRID = { cell: 16, off: false, least: 32 };
 export const FLAG = { mass: 8, r: 0.7, throwSpeed: 14, touch: 1.7, returnAfter: 25 };
 // Comet (modes 'comet', comet.js): one ball, the comet, carried and thrown through the other side's rings; and now and then the firefly, small, quick and erratic, worth more to whoever touches it.
-// ball: mass (kg, the carrier's load), r (m), throwSpeed (m/s), touch (m from a suit's centre that takes it), noCatch (s the thrower cannot take it back), bounce (what a wall leaves of its speed), back (s loose and untouched before it goes back to the middle), wait (s it sits in the middle after a goal, untouchable).
+// ball: mass (kg, the carrier's load), r (m), throwSpeed (m/s), touch (m from a suit's centre that takes it), noCatch (s the thrower cannot take it back), bounce (what a wall leaves of its speed), drag (1/s: a loose comet slows by e^-drag each second, after `grace`), grace (s after a THROW in which it flies true, no drag: a throw at a ring still goes in), restart (a goal puts it back this part of the room's half-length from the middle, toward the side that conceded), back (s loose and untouched before it goes back to the middle), wait (s it sits in the middle after a goal, untouchable).
 // ring: r (m, the hoop's inner radius), n (a side), z (how far from the middle toward its own gate, as a part of the room's half-length: the first that is clear is taken), points.
 // fly: r (m), touch (m from a suit's centre that catches it), speed [least, most] (m/s; a fully charged push is PUSH_MAX, 15), turn [least, most] (s between its changes of heading), shy (m: inside this of a suit it flies away from him),
 // life (s it stays if nobody catches it), first (s into a battle it first shows), away [least, most] (s between one going and the next), points
 export const COMET = {
-  ball: { mass: 2, r: 0.45, throwSpeed: 18, touch: 2.4, noCatch: 0.5, bounce: 0.85, back: 30, wait: 1.5 },
+  ball: { mass: 2, r: 0.45, throwSpeed: 18, touch: 2.4, noCatch: 0.5, bounce: 0.4, drag: 1.8, grace: 1.2, restart: 0.5, back: 30, wait: 1.5 },
   ring: { r: 2.8, n: 3, z: [0.62, 0.55, 0.7, 0.48, 0.76, 0.4], points: 10 },
   fly: { r: 0.3, touch: 1.8, speed: [4.5, 8], turn: [0.25, 0.8], shy: 5, life: 20, first: 15, away: [20, 35], points: 30 },
 };

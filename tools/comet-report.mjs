@@ -1,5 +1,5 @@
-// How bots play Comet, bots against bots, no browser: node tools/comet-report.mjs [--seeds 20] [--from 1] [--map sphere,steel,hull,deep] [--levels 1,1] [--root <checkout>] [--jobs 4] [--json f] [--set '{"fetch":13}']
-// Each seed is one whole match (to 100 or the clock), the rooms taken in turn. --levels: each side's level (createWorld's minds, 0 Recruit .. 2 Commander). --root: another checkout's rules, for a before. --set: numbers of the bots' COMET_BOT (mind/comet.js) for this run, to try one.
+// How bots play Comet, bots against bots, no browser: node tools/comet-report.mjs [--seeds 20] [--from 1] [--map sphere,steel,hull,deep] [--levels 1,1] [--root <checkout>] [--jobs 4] [--json f] [--set '{"fetch":13}'] [--rule '{"bounce":0.6,"drag":0.35}']
+// Each seed is one whole match (to 100 or the clock), the rooms taken in turn. --levels: each side's level (createWorld's minds, 0 Recruit .. 2 Commander). --root: another checkout's rules, for a before. --rule: numbers of the comet's rules (COMET.ball) for this run. --set: numbers of the bots' COMET_BOT (mind/comet.js) for this run, to try one.
 // loose: the share of the match the comet is loose (neither carried nor waiting in the middle after a goal). fetch: mean seconds from loose to taken. goals: per match, a minute of play, and per side over all.
 // fly: fireflies caught a match. pass: a throw taken by a teammate of the thrower within 3 s. icpt: a throw taken by the other side within 3 s. side0: side 0's share of all points.
 // bothScore: matches in which both sides put the comet through a ring. min: minutes a match lasts. errors: matches that threw or went NaN
@@ -9,12 +9,13 @@ import fs from 'node:fs';
 import { fork } from 'node:child_process';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const root = arg('--root', null), seeds = Number(arg('--seeds', 20)), from = Number(arg('--from', 1)), maps = arg('--map', 'sphere,steel,hull,deep').split(','), levels = arg('--levels', '1,1').split(',').map(Number), set = arg('--set', null) && JSON.parse(arg('--set')), jobs = Number(arg('--jobs', 4));
+const root = arg('--root', null), seeds = Number(arg('--seeds', 20)), from = Number(arg('--from', 1)), maps = arg('--map', 'sphere,steel,hull,deep').split(','), levels = arg('--levels', '1,1').split(',').map(Number), set = arg('--set', null) && JSON.parse(arg('--set')), rule = arg('--rule', null) && JSON.parse(arg('--rule')), jobs = Number(arg('--jobs', 4));
 
 // one match: what happened in it, as plain numbers
-export async function playMatch({ root, seed, map, levels, set }) {
-  const { createWorld, step, drainEvents, STEP } = await import(root ? pathToFileURL(path.resolve(root, 'src/sim/index.js')).href : '../src/sim/index.js');
+export async function playMatch({ root, seed, map, levels, set, rule }) {
+  const { createWorld, step, drainEvents, STEP, COMET } = await import(root ? pathToFileURL(path.resolve(root, 'src/sim/index.js')).href : '../src/sim/index.js');
   if (set) Object.assign((await import(root ? pathToFileURL(path.resolve(root, 'src/sim/mind/comet.js')).href : '../src/sim/mind/comet.js')).COMET_BOT, set);
+  if (rule) Object.assign(COMET.ball, rule);
   const w = createWorld({ battle: 'comet', pilots: 0, seed, map, mind: 'new', minds: levels.map(level => ({ level, mind: 'new' })) });
   const out = { seed, map, ticks: 0, loose: 0, fetches: [], goals: [0, 0], fly: [0, 0], throws: 0, passes: 0, icpt: 0, score: null, time: 0, error: null };
   let looseAt = 0, thrown = null;
@@ -39,7 +40,7 @@ export async function playMatch({ root, seed, map, levels, set }) {
 if (process.argv[2] === '--child') {
   process.on('message', async m => { process.send(await playMatch(m)); process.exit(0); });
 } else {
-  const todo = []; for (let k = 0; k < seeds; k++) todo.push({ root, seed: from + k, map: maps[k % maps.length], levels, set });
+  const todo = []; for (let k = 0; k < seeds; k++) todo.push({ root, seed: from + k, map: maps[k % maps.length], levels, set, rule });
   const res = []; const self = new URL(import.meta.url).pathname;
   const worker = async () => { while (todo.length) { const t = todo.shift(); res.push(await new Promise((ok, no) => { const c = fork(self, ['--child']); c.once('message', ok); c.once('error', no); c.send(t); })); } };
   await Promise.all(Array.from({ length: Math.max(1, jobs) }, worker)); res.sort((a, b) => a.seed - b.seed);

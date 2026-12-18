@@ -7,6 +7,10 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.58.0', date: '2026-12-18', items: [
+    'A calmer comet in Comet: it bounces less off the walls and slows down when nobody holds it, so it is caught sooner; a throw at a ring still flies true.',
+    'After a goal the comet comes back nearer the side that was scored on, so that side can get to it.',
+  ] },
   { v: '0.57.0', date: '2026-12-18', items: [
     'Comet bots fetch better: one goes for a loose comet, flying at where it will be and steering on the jets, while the others cover your rings, wait in the middle or move up for a pass. They pass when someone is on them and go after your carrier.',
     'Comet bots follow the level: a Recruit often misses the rings, a Commander rarely does.',

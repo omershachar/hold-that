@@ -38,7 +38,7 @@ export function ballSpot() {
 export function setupComet(w) {
   const spot = ballSpot();
   w.rings = placeRings();
-  w.ball = { ball: true, side: -1, spot, pos: spot.clone(), vel: V3(), state: 'loose', carrier: null, touchT: 0, noCatch: -1, noCatchT: 0, by: -1, waitT: 0 };
+  w.ball = { ball: true, side: -1, spot, pos: spot.clone(), vel: V3(), state: 'loose', carrier: null, touchT: 0, noCatch: -1, noCatchT: 0, by: -1, waitT: 0, dragT: 0 };
   // the firefly: its own dice (k: the state of its stream, a number, so a world can be hashed and sent), away until `next`
   w.fly = { k: (w.seed ^ 0x2f1a5c3) >>> 0, state: 'away', next: FLY.first, pos: V3(), vel: V3(), head: V3(0, 0, 1), speed: 0, turnT: 0, until: 0 };
 }
@@ -54,22 +54,28 @@ function takeBall(b, s) {
 }
 export function dropBall(s) {
   const b = s.carry; if (!b || !b.ball) return; s.carry = null; s.load = 0;
-  b.state = 'loose'; b.carrier = null; b.touchT = W.time; b.vel.copy(s.vel); b.noCatch = s.id; b.noCatchT = W.time + B.noCatch;
+  b.state = 'loose'; b.carrier = null; b.touchT = W.time; b.dragT = 0; b.vel.copy(s.vel); b.noCatch = s.id; b.noCatchT = W.time + B.noCatch;
   emit('ball', { what: 'dropped', by: s.id, side: s.army.side });
 }
 // two kilos thrown at 18 m/s: the comet goes one way, the thrower drifts back a little the other
 export function throwBall(s, aim) {
   const b = s.carry; if (!b || !b.ball || s.full || s.fr.arms) return false;
-  s.carry = null; s.load = 0; b.state = 'loose'; b.carrier = null; b.touchT = W.time; b.noCatch = s.id; b.noCatchT = W.time + B.noCatch; b.by = s.id; b.side = s.army.side;
+  s.carry = null; s.load = 0; b.state = 'loose'; b.carrier = null; b.touchT = W.time; b.noCatch = s.id; b.noCatchT = W.time + B.noCatch; b.by = s.id; b.side = s.army.side; b.dragT = W.time + B.grace;
   b.pos.copy(s.pos).addScaledVector(aim, R + B.r + 0.1);
   b.vel.copy(s.vel).addScaledVector(aim, B.throwSpeed);
   if (!anchored(s)) s.vel.addScaledVector(aim, -B.throwSpeed * B.mass / s.mass);
   emit('ball', { what: 'thrown', by: s.id, side: s.army.side });
   return true;
 }
-function homeBall(b, what) {
+// where the comet comes back to after a goal: nearer the side that conceded (its rings are at its own end), B.restart of the room's half-length from the middle, the nearest clear spot toward it
+export function restartSpot(b, conceded, out) {
+  out.copy(b.spot); const dir = conceded === 0 ? 1 : -1;
+  for (let f = B.restart; f > 0.02; f *= 0.7) { _d.copy(b.spot); _d.z += dir * H * f; if (clearAt(_d, B.r + 5)) return out.copy(_d); }
+  return out;
+}
+function homeBall(b, what, conceded = -1) {
   if (b.carrier) { b.carrier.carry = null; b.carrier.load = 0; }
-  b.state = what === 'scored' ? 'wait' : 'loose'; b.carrier = null; b.pos.copy(b.spot); b.vel.set(0, 0, 0); b.touchT = W.time; b.waitT = W.time + B.wait; b.noCatch = -1;
+  b.state = what === 'scored' ? 'wait' : 'loose'; b.carrier = null; if (what === 'scored' && conceded >= 0) restartSpot(b, conceded, b.pos); else b.pos.copy(b.spot); b.dragT = 0; b.vel.set(0, 0, 0); b.touchT = W.time; b.waitT = W.time + B.wait; b.noCatch = -1;
 }
 
 /* ---- through a ring ---- */
@@ -89,11 +95,13 @@ export function cometStep(dt) {
   else if (b.state === 'carried') { const c = b.carrier; b.pos.copy(c.pos).addScaledVector(c.up, 0.9); b.vel.copy(c.vel); }
   else {
     // loose: straight lines, bouncing off the steel with a little loss, and through a ring scores
+    // a loose comet slows a little, once its throw's grace is over (a throw at a ring flies true); a bounce ends the grace
+    if (W.time >= b.dragT && B.drag) b.vel.multiplyScalar(1 / (1 + B.drag * dt));
     _p.copy(b.pos); b.pos.addScaledVector(b.vel, dt);
     for (const r of W.rings) if (throughRing(r, _p, b.pos)) { const side = 1 - r.side; W.score[side] += RING.points; const by = W.soldiers[b.by], ps = by && by.army.side === side ? pilotStats(by) : null; if (ps) ps.captures++;
-      emit('ball', { what: 'scored', ring: r.i, side, by: b.by, at: r.c.toArray(), points: RING.points }); homeBall(b, 'scored'); return flyStep(fly, dt); }
+      emit('ball', { what: 'scored', ring: r.i, side, by: b.by, at: r.c.toArray(), points: RING.points }); homeBall(b, 'scored', r.side); return flyStep(fly, dt); }
     const res = nearestSurface(b.pos, _n, B.r);
-    if (res.d < B.r) { b.pos.addScaledVector(_n, B.r - res.d); const vn = b.vel.dot(_n); if (vn < 0) { b.vel.addScaledVector(_n, -vn * (1 + B.bounce)); if (-vn > 2) emit('ballbump', { speed: -vn }); } }
+    if (res.d < B.r) { b.pos.addScaledVector(_n, B.r - res.d); const vn = b.vel.dot(_n); if (vn < 0) { b.vel.addScaledVector(_n, -vn * (1 + B.bounce)); b.dragT = 0; if (-vn > 2) emit('ballbump', { speed: -vn }); } }
     if (W.time - b.touchT > B.back) { homeBall(b, 'back'); emit('ball', { what: 'back' }); }
     else for (const s of W.soldiers) {
       if (!isActive(s) || s.carry || s.fr.arms || s.mount != null || s.dormant || s.pos.distanceToSquared(b.pos) > B.touch * B.touch) continue;
