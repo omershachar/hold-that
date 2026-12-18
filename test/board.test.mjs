@@ -149,3 +149,18 @@ test('a read of the board is made once for each version, and an address may only
   const [, three] = await text('?a=5'); assert.notEqual(three, one, 'a change is a new body'); assert.equal(JSON.parse(three).notes.length, 2);
   assert.equal((await text('?a=5'))[0], 429, 'four reads are all this address gets in a minute');
 });
+
+test('a recording nobody attached is swept after an hour; one a note or an answer names, or a young one, never is', async () => {
+  const { createBoard } = await import('../server/board.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-')); after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const b = createBoard(dir), webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(40, 1)]), hour = 3600e3;
+  const keep = () => b.keepVoice(webm, 'webm', 3, 'T'), age = (v, by) => { const t = new Date(Date.now() - by); fs.utimesSync(path.join(dir, 'voice', v), t, t); }; // (aged after they are all made: each upload sweeps too)
+  const onNote = await keep(), onAnswer = await keep(), onAway = await keep(), loose = await keep(), young = await keep();
+  const n1 = await b.change(cleanChange({ op: 'add', text: 'a', area: 'todo', by: 'T', voice: onNote, secs: 3 })), n2 = await b.change(cleanChange({ op: 'add', text: 'b', area: 'todo', by: 'T' })), n3 = await b.change(cleanChange({ op: 'add', text: 'c', area: 'todo', by: 'T', voice: onAway, secs: 3 }));
+  assert.ok(n1.ok && n2.ok && n3.ok); await b.change(cleanChange({ op: 'say', id: n2.id, text: '', by: 'T', voice: onAnswer, secs: 3 })); await b.change(cleanChange({ op: 'away', id: n3.id }));
+  for (const v of [onNote, onAnswer, onAway, loose]) age(v, 3 * hour); age(young, hour / 2);
+  assert.equal(await b.sweepVoices(), 1); const left = fs.readdirSync(path.join(dir, 'voice')).sort();
+  assert.deepEqual(left, [onNote, onAnswer, onAway, young].sort(), 'only the loose old one went'); assert.ok(!left.includes(loose));
+  assert.equal(await b.sweepVoices(Date.now() + 2 * hour), 1, 'the young one is swept once it is old, unattached'); assert.ok(!fs.readdirSync(path.join(dir, 'voice')).includes(young));
+  assert.equal((await b.change(cleanChange({ op: 'add', text: 'late', area: 'todo', by: 'T', voice: loose, secs: 3 }))).why, 'gone', 'a note cannot name a recording that was swept');
+});

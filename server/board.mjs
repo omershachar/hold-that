@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { applyChange, emptyBoard, BOARD } from '../src/net/board.js';
+import { applyChange, emptyBoard, isVoice, BOARD } from '../src/net/board.js';
 
+const VOICE_KEEP_MS = 3600e3, VOICE_SWEEP_MS = 3600e3; // a recording nobody has attached to a note or an answer is kept this long (a page records, then sends the note), then swept, at most this often
 const HISTORY_MB = 10; // past this the old history is kept once (history.old.jsonl) and a new one begun
 const isBoard = b => b && Number.isInteger(b.v) && Array.isArray(b.notes) && Array.isArray(b.away) && (b.lanes == null || Array.isArray(b.lanes));
 export function createBoard(dir) {
@@ -22,11 +23,21 @@ export function createBoard(dir) {
   const voices = path.join(dir, 'voice'), voiceFile = name => { const f = path.join(voices, name); return fs.existsSync(f) ? f : null; };
   async function keepVoice(buf, ext, secs, by) {
     await fsp.mkdir(voices, { recursive: true }); if ((await fsp.readdir(voices)).length >= BOARD.voiceFiles) return null;
-    const name = 'v' + randomBytes(8).toString('hex') + '.' + ext; await fsp.writeFile(path.join(voices, name), buf, { flag: 'wx' });
+    const name = 'v' + randomBytes(8).toString('hex') + '.' + ext; await fsp.writeFile(path.join(voices, name), buf, { flag: 'wx' }); sweepVoices().catch(() => { });
     queue = queue.then(() => fsp.appendFile(log, JSON.stringify({ at: new Date().toISOString(), op: 'voice-upload', voice: name, secs, bytes: buf.length, ...(by ? { by } : {}) }) + '\n')).catch(() => { }); return name;
   }
-  return { shown, picFile, voiceFile, keepVoice,
+  // the recordings no note and no answer (a note put away still counts) names, and that are older than VOICE_KEEP_MS, are removed: a page may record and never send the note. Done in the queue, between changes, so a note being made is not
+  // left naming a file that is going. Returns how many went
+  const named = () => { const s = new Set(); for (const n of [...board.notes, ...board.away]) { if (n.voice) s.add(n.voice); for (const a of n.says || []) if (a.voice) s.add(a.voice); } return s; };
+  function sweepVoices(now = Date.now()) {
+    const run = queue.then(async () => { const names = await fsp.readdir(voices).catch(() => []), keep = named(); let gone = 0;
+      for (const name of names) { if (!isVoice(name) || keep.has(name)) continue; const f = path.join(voices, name), st = await fsp.stat(f).catch(() => null); if (!st || !st.isFile() || now - st.mtimeMs < VOICE_KEEP_MS) continue; await fsp.unlink(f).then(() => gone++, () => { }); }
+      if (gone) await fsp.appendFile(log, JSON.stringify({ at: new Date(now).toISOString(), op: 'voice-sweep', gone }) + '\n').catch(() => { }); return gone; });
+    queue = run.catch(() => { }); return run;
+  }
+  setInterval(() => { sweepVoices().catch(() => { }); }, VOICE_SWEEP_MS).unref();
+  return { shown, picFile, voiceFile, keepVoice, sweepVoices,
     // one change at a time, and nobody is told it is there before it is on the disk
-    change(c) { const run = queue.then(async () => { const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
+    change(c) { const run = queue.then(async () => { if (c.voice && !voiceFile(c.voice)) return { ok: false, why: 'gone', ...shown() }; const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
       await write(next, { at, ...c, id: r.id, ...(was ? { was } : {}) }); board = next; return { ...r, ...shown() }; }); queue = run.catch(() => { }); return run; } };
 }
