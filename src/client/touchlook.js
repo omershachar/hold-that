@@ -7,13 +7,15 @@ export const isLook = v => LOOKS.includes(v);
 export const lookFor = (search, set) => { let q = null; try { q = new URLSearchParams(search || '').get('touch'); } catch (e) { } return isLook(q) ? q : set && isLook(set.touchLook) ? set.touchLook : 'classic'; };
 
 /* The one button of look a: what matters now, in this order.
-   out of your body: take over a squadmate (the press Fire made before); an enemy under the crosshair with something in hand to hit him with: fire; on a surface you may leave: push
-   (held: coiled, the strong push); a body or a loose weapon a hand would close on: grab (held: hold on); an action within reach (a machine gun, your crate): use; else fire, which is never wrong.
-   st: { active, canTakeover, contact, kneesUp, legs (frozen), canLetGo, reach, target, armed (a hand that can fire or cut), use } -> 'take' | 'push' | 'grab' | 'use' | 'fire' | 'none' */
+   out of your body: take over a squadmate (the press Fire made before); an enemy under the crosshair with something in hand to hit him with: fire; touching a surface the hands have
+   not closed on: grab (held: hold on); holding one you may leave: push (held: coiled, the strong push); a body or a loose weapon a hand would close on: grab; an action within reach (a machine
+   gun, your crate): use; else fire, which is never wrong. With frozen legs a push is the hands letting go, so a surface offers only that.
+   st: { active, canTakeover, contact, grip (held, or landing), kneesUp, legs (frozen), canLetGo, reach, target, armed (a hand that can fire or cut), use } -> 'take' | 'push' | 'grab' | 'use' | 'fire' | 'none' */
 export function contextAct(st) {
   if (!st) return 'none';
   if (!st.active) return st.canTakeover ? 'take' : 'none';
   if (st.target && st.armed) return 'fire';
+  if (st.contact && !st.grip && !st.legs) return 'grab';
   if (st.contact && (st.legs ? st.canLetGo : !st.kneesUp)) return 'push';
   if (st.reach) return 'grab';
   if (st.use) return 'use';

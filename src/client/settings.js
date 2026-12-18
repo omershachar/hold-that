@@ -13,7 +13,9 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   mapTurn: 1, mapRange: 'mid', ordersOpen: 0, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null });
+  watchOn: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
+  touchLook: 'classic' });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;

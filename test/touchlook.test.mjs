@@ -14,14 +14,17 @@ test('The look is classic unless chosen, and the address chooses it for the visi
 
 test('Flying with nothing near, the one button fires', () => { assert.equal(contextAct(flying), 'fire'); });
 
-test('On a surface the one button pushes off, unless an enemy is in the sights of a hand that can fire', () => {
-  assert.equal(contextAct({ ...flying, contact: true }), 'push');
-  assert.equal(contextAct({ ...flying, contact: true, target: true }), 'fire');
-  assert.equal(contextAct({ ...flying, contact: true, target: true, armed: false }), 'push');
+test('Holding a surface the one button pushes off, unless an enemy is in the sights of a hand that can fire', () => {
+  const held = { ...flying, contact: true, grip: true };
+  assert.equal(contextAct(held), 'push'); assert.equal(contextAct({ ...held, target: true }), 'fire'); assert.equal(contextAct({ ...held, target: true, armed: false }), 'push');
+});
+
+test('Touching a surface the hands have not closed on, the one button grabs it; then it pushes', () => {
+  assert.equal(contextAct({ ...flying, contact: true }), 'grab'); assert.equal(contextAct({ ...flying, contact: true, grip: true }), 'push');
 });
 
 test('Knees up refuse a push, so the button does not offer one; frozen legs offer it only while the hands can let go', () => {
-  assert.equal(contextAct({ ...flying, contact: true, kneesUp: true }), 'fire');
+  assert.equal(contextAct({ ...flying, contact: true, grip: true, kneesUp: true }), 'fire');
   assert.equal(contextAct({ ...flying, contact: true, legs: true, canLetGo: true }), 'push');
   assert.equal(contextAct({ ...flying, contact: true, legs: true, canLetGo: false }), 'fire');
 });

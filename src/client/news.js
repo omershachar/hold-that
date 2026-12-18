@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.50.0', date: '2026-12-18', items: [
+    'On a phone, two new ways to fight, far fewer buttons on the screen: Settings, Screen, Controls. Classic stays as it was until you choose.',
+    'Two thumbs: a stick on the left, and one button on the right that is what matters now. Push off when you hold a star, Grab when you touch one, Fire when an enemy is in your sights. Hold it for the strong form. The dots above it open the rest.',
+    'Gestures: no buttons at all. Tap to fire, hold still to coil a push and let go to fly, double-tap a star for a rope, swipe up the weapons to change. Two fingers open the rest. A faint line teaches each one twice, then goes.',
+    'Both are glass you can see the room through, kept clear of the notch and the home bar, and your phone ticks under your thumb.',
+  ] },
   { v: '0.47.0', date: '2026-12-18', items: [
     'The Board has a Drafts column: a suggestion starts there, and moves on when it is taken up.',
     'The Board shows the version that is live and what changed last. Press it for the history, each version with the parts of the game it touched.',
