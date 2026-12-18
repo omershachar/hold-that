@@ -1,9 +1,11 @@
 // Comet (MODES.comet, src/sim/comet.js and src/sim/mind/comet.js): the comet carried, thrown and dropped, a ring that scores only from its front and inside its hoop,
-// the firefly's own dice and its catch, the end of a match, the mirror online, and bots against bots.
+// the firefly's own dice and its catch, the end of a match, the mirror online, bots against bots, and the bots' judgement: the lead, who fetches, the pass, the level spread.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, freezePart, bind, outcome, MODES, COMET, R, V3 } from '../src/sim/index.js';
 import { throughRing, flyRand } from '../src/sim/comet.js';
+import { cometGoal, leadPoint, ranked } from '../src/sim/mind/comet.js';
+import { leadTime, ballPath, PATH } from '../src/sim/mind/lead.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig, PROTOCOL } from '../src/net/protocol.js';
 import { REASONS } from '../src/lab/reasons.js';
 import { run } from './helpers.mjs';
@@ -109,4 +111,61 @@ test('bots play it on both sides: battles of bots finish with goals by both side
   for (const c of why) if (c) assert.ok(REASONS[c], `a reason in words: ${c}`);
   const h = seed => stateHash(run(createWorld({ battle: 'comet', pilots: 0, seed, mind: 'new' }), 60));
   assert.equal(h(8), h(8));
+});
+
+/* ---- the bots' judgement (mind/comet.js, mind/lead.js) ---- */
+// a world of bots in which only `keep` think and act; the rest are parked far off, still, and think no more
+function botRoom({ map = 'sphere', seed = 9, levels } = {}) {
+  const w = createWorld({ battle: 'comet', pilots: 0, map, seed, mind: 'new', ...(levels && { minds: levels.map(level => ({ level, mind: 'new' })) }) }); bind(w);
+  w.fly.next = 1e9; for (const s of w.soldiers) { s.pos.set(40 + s.id * 2.5, 40, 0); s.vel.set(0, 0, 0); s.ai.think = 1e9; } return w;
+}
+const think = s => { s.ai.think = 0; };
+
+test('the lead: a body meets something moving where its own speed and the other\'s velocity say, and the comet\'s way ahead bounces off the steel as the rules fly it', () => {
+  // from rest at 10 m/s to a thing 10 m off going 5 m/s across: 100 + 25 t^2 = 100 t^2
+  assert.ok(Math.abs(leadTime(V3(0, 0, 0), 10, V3(10, 0, 0), V3(0, 5, 0)) - Math.sqrt(100 / 75)) < 1e-9);
+  assert.equal(leadTime(V3(0, 0, 0), 5, V3(10, 0, 0), V3(8, 0, 0)), -1, 'running away faster than it can fly: never');
+  const w = botRoom({ map: 'hull', levels: [2, 2] }), b = w.ball; b.pos.copy(b.spot); b.vel.set(-9, 3, 7); // (a Commander: he sees all of the lead)
+  const path = ballPath().map(p => p.clone()), turned = path.findIndex((p, k) => k > 1 && p.clone().sub(path[k - 1]).dot(path[k - 1].clone().sub(path[k - 2])) < 0.9 * path[k - 1].distanceToSquared(path[k - 2]));
+  assert.ok(turned > 1, 'it comes back off the steel inside the path');
+  // the path agrees with the rules: the comet the world flies is where the path said, second by second, bounces and all
+  for (let t = 1; t <= 3; t++) { run(w, 1); const at = path[Math.round(t / PATH.dt)]; assert.ok(b.pos.distanceTo(at) < 1, `${t} s: flown ${b.pos.toArray()} said ${at.toArray()}`); }
+  // a fetch from rest aims at where the comet will be, not where it is: ahead along its flight
+  const s = w.soldiers[0]; b.pos.copy(b.spot); b.vel.set(0, 6, 0); s.pos.copy(b.spot).add(V3(0, 0, 15)); s.vel.set(0, 0, 0);
+  const p = leadPoint(s, b, 15), t = (p.y - b.spot.y) / 6; assert.ok(t > 0.5 && Math.abs(p.distanceTo(s.pos) / 15 - t) < 0.2, `meets it on its way: ${p.toArray()}`);
+});
+
+test('one bot of a side fetches a loose comet, the best placed, and the others take places: one covers our rings, one guards, one goes up', () => {
+  const w = botRoom(), b = w.ball; b.pos.set(0, 0, 0); b.vel.set(0, 0, 0);
+  const side = w.armies[0].soldiers; side.forEach((s, i) => { s.pos.set(-20 + i * 3, -25, 10 + i * 8); s.contact = null; s.vel.set(0, 0, 0); think(s); });
+  side[2].pos.set(0, -12, 0); // the nearest
+  for (let i = 0; i < 3; i++) step(w);
+  const why = side.map(s => s.ai.why);
+  assert.deepEqual(why.filter(x => x === 'comet-fetch').length, 1, `one fetches: ${why}`); assert.equal(side[2].ai.why, 'comet-fetch', 'the nearest');
+  assert.equal(side[3].ai.why, 'comet-guard'); assert.ok(why.includes('comet-cover'), `one covers: ${why}`);
+  assert.equal(ranked(side[0], b, 'ball')[0], side[2]);
+});
+
+test('a carrier with an enemy on him passes to a free teammate nearer their rings, and keeps it with nobody near', () => {
+  const w = botRoom({ map: 'hull' }), b = w.ball, [s, m] = w.armies[0].soldiers, e = w.armies[1].soldiers[0], r = w.rings.find(x => x.side === 1);
+  s.pos.copy(r.c).addScaledVector(r.n, 45); s.vel.set(0, 0, 0); b.pos.copy(s.pos); step(w); assert.equal(b.carrier, s);
+  m.pos.copy(r.c).addScaledVector(r.n, 22).add(V3(4, 0, 0)); m.vel.set(0, 0, 0);
+  cometGoal(s); assert.equal(s.ai.why, 'comet-carry', 'nobody near: it carries on'); s.ai.ballThrow = null;
+  e.pos.copy(s.pos).add(V3(0, 7, 0)); e.vel.set(0, 0, 0);
+  cometGoal(s); assert.equal(s.ai.why, 'comet-pass');
+  const to = m.pos.clone().sub(s.pos).normalize(); assert.ok(s.ai.ballThrow.dot(to) > 0.97, 'thrown at him');
+  // an enemy on the line to him: no pass there
+  s.ai.ballThrow = null; e.pos.lerpVectors(s.pos, m.pos, 0.5); cometGoal(s); assert.notEqual(s.ai.why, 'comet-pass');
+});
+
+test('the level spread: a Recruit misses rings a Commander puts the comet through, from the same spots with the same dice', () => {
+  const goals = level => { let n = 0;
+    for (let k = 0; k < 24; k++) {
+      const w = botRoom({ seed: 100 + k, levels: [level, 1] }), b = w.ball, s = w.armies[0].soldiers[0], r = w.rings.filter(x => x.side === 1)[k % 3];
+      s.pos.copy(r.c).addScaledVector(r.n, 13 + (k % 4)).add(V3((k % 3) - 1, ((k >> 2) % 3) - 1, 0)); s.vel.set(0, 0, 0); b.pos.copy(s.pos); think(s); drainEvents(w);
+      run(w, 2.5, () => { for (const e of drainEvents(w)) if (e.type === 'ball' && e.what === 'scored') n++; });
+    }
+    return n; };
+  const easy = goals(0), mid = goals(1), hard = goals(2);
+  assert.ok(easy < mid && mid <= hard, `Recruit ${easy}, Soldier ${mid}, Commander ${hard} of 24`); assert.ok(hard >= 20 && easy <= 16, `Recruit ${easy}, Commander ${hard} of 24`);
 });

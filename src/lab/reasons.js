@@ -72,9 +72,11 @@ export const REASONS = {
   'comet-carry': ['Carrying the comet', 'Has the comet, and flies to the front of one of their rings.'],
   'comet-throw': ['Throwing at a ring', 'In front of their ring with the comet: it throws it through.'],
   'comet-pass': ['Passing the comet', 'Someone is on it, and a teammate is further up: it passes.'],
-  'comet-fetch': ['Going for the comet', 'One of the two of its side nearest the loose comet.'],
+  'comet-fetch': ['Going for the comet', 'Of its side the one who will be there first: it flies at where the comet will be.'],
+  'comet-mid': ['Waiting in the middle', 'A goal is near: it waits where the comet comes back to, to be first on it.'],
+  'comet-cover': ['Covering our rings', 'Next nearest the loose comet: between it and our rings, in case they take it.'],
   'comet-chase': ['After their carrier', 'They have the comet. A freeze makes the carrier let it go.'],
-  'comet-guard': ['Guarding our rings', 'Every fourth soldier stays in front of our rings.'],
+  'comet-guard': ['Guarding our rings', 'Every fourth soldier stays in front of our rings, between their carrier and the nearest.'],
   'comet-support': ['Moving up', 'Up the room toward their rings, to take a pass.'],
   'firefly': ['After the firefly', 'The firefly is out: thirty points to whoever touches it.'],
 };
