@@ -11,7 +11,7 @@ const hex = rand => { let s = ''; while (s.length < 16) s += Math.floor(rand() *
 export function createJourney(env) {
   const { on, post, kv, now, rand, later } = env;
   const t0 = now(), once = new Set(), queue = [];
-  let inst = null, sid = null, sent = 0, timer = false, match = null, origin = null;
+  let hidden = false, inst = null, sid = null, sent = 0, timer = false, match = null, origin = null;
   const secs = () => Math.max(0, Math.round((now() - t0) / 1000));
   const ids = () => { if (inst) return true; if (!on()) return false; const k = kv.get('journey'); inst = k && typeof k.inst === 'string' && /^[a-z0-9]{12,32}$/.test(k.inst) ? k.inst : hex(rand); sid = hex(rand); return true; };
 
@@ -20,7 +20,7 @@ export function createJourney(env) {
     while (queue.length) { const ev = queue.splice(0, JOURNEY.maxBatch); if (on()) post(makeBatch(inst, sid, ev), final); }
   }
   function note(n, fields = {}, onceKey = null) {
-    if (onceKey && once.has(onceKey)) return; if (!on() || !ids() || sent >= JOURNEY.maxSession) return;
+    if (n !== 'hide') hidden = false; if (onceKey && once.has(onceKey)) return; if (!on() || !ids() || sent >= JOURNEY.maxSession) return;
     if (onceKey) once.add(onceKey); sent++; queue.push({ n, t: secs(), ...fields });
     if (!timer) { timer = true; later(() => send(), JOURNEY.flushMs); }
   }
@@ -53,7 +53,7 @@ export function createJourney(env) {
     left() { if (!match) return; const m = match; match = null; note('end', { kind: m.kind, res: 'left', secs: Math.min(86400, Math.round((now() - m.t) / 1000)) }); },
     room(humans) { note('room', { humans: Math.max(1, Math.min(80, humans | 0 || 1)) }); },
     // the page was hidden or is closing: everything goes now by beacon (a match left open stays open: a hidden page pauses it and may come back)
-    hide() { note('hide'); send(true); },
+    hide() { if (!hidden) note('hide'); hidden = true; send(true); }, // (the browser says it twice, the tab hidden and then the page gone)
     flush() { send(false); },
   };
   return J;

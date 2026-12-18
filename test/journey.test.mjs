@@ -44,7 +44,7 @@ test('the page notes each first once, the moves only when the body is somewhere 
   const p = page(); p.J.start(); p.J.input(); p.J.input(); p.tick(3);
   p.J.begin({ kind: 'tdm', room: false, humans: 1 }); p.J.body({ x: 0, y: 0, z: 0 }); p.J.body({ x: 0.2, y: 0, z: 0 }); assert.ok(!p.events().some(e => e.n === 'move'));
   p.tick(2); p.J.body({ x: 0, y: 3, z: 0 }); p.J.body({ x: 0, y: 9, z: 0 }); p.J.freeze(); p.J.freeze(); p.J.frozen(); p.tick(10);
-  p.J.begin({ kind: 'ctf', room: true, humans: 3 }); p.J.finish('lost'); p.J.hide();
+  p.J.begin({ kind: 'ctf', room: true, humans: 3 }); p.J.finish('lost'); p.J.hide(); p.J.hide();
   const e = p.sent.flatMap(s => s.b.ev); assert.deepEqual(e.map(x => x.n), ['start', 'input', 'match', 'move', 'freeze', 'frozen', 'end', 'match', 'end', 'hide']);
   assert.deepEqual(e.find(x => x.res === 'left'), { n: 'end', t: 15, kind: 'tdm', res: 'left', secs: 12 }); assert.equal(e[0].back, false);
   assert.ok(p.sent.at(-1).final, 'the last batch goes by beacon'); for (const s of p.sent) assert.ok(cleanJourney(s.b), 'whatever the page sends passes the server\'s own check');
