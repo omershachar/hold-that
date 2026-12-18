@@ -96,6 +96,7 @@ export const WORDS = {
   },
   // the board everybody shares (board.js). why: what stopped a change, by the server's word for it
   board: { heading: 'Board', name: 'Your name', back: 'Back', bare: 'Nothing here yet. Press a plus.', areas: { draft: 'Drafts', todo: 'To do', doing: 'Doing', done: 'Done' }, addTo: ({ area = '' } = {}) => `A new note in ${area}`, save: 'Keep', cancel: 'Cancel', away: 'Put away', gone: 'Put away.', undo: 'Bring it back', nobody: 'Somebody', live: 'Live', history: 'History', link: 'link', today: 'today', days: ({ n = 0 } = {}) => `${n} d`, parts: { board: 'Board', watch: 'Watch', tell: 'Tell us', bots: 'Bots', rooms: 'Rooms', ghost: 'Ghost', lab: 'Bot Lab', touch: 'Phone and pad', arms: 'Arms', look: 'Look', menu: 'Menus', friends: 'Friends' }, say: 'Answer', sayHere: 'Answer here', says: ({ n = 0 } = {}) => n === 1 ? '1 answer' : `${n} answers`,
+    voiceNote: 'Voice note', voice: { record: 'Say it', stop: 'Stop', discard: 'Discard', send: 'Send', pause: 'Pause', play: ({ s = '' } = {}) => `Play, ${s}`, asking: 'Allow the microphone to go on.', none: 'This browser cannot record here. Type it instead.', blocked: 'The microphone is blocked. Allow it for this page, or type it instead.', nomic: 'No microphone found. Type it instead.', empty: 'Nothing was recorded. Try again, or type it.', big: 'That recording is too long. Keep it under a minute.', sending: 'Sending…', often: 'Too many recordings. Wait a few minutes.', lost: 'No connection. The recording was not sent.' },
     newLane: 'A new column', laneName: 'Name of the column', laneAdd: 'Add', unlane: ({ area = '' } = {}) => `Take ${area} away`, zoomIn: 'Closer', zoomOut: 'Farther', fit: 'Fit all', real: 'Full size',
     why: { full: 'The board is full. Put something away first.', lanes: 'There are enough new columns. Take an empty one away first.', same: 'There is a column with that name.', busy: 'Move its notes out first.', lane: 'That column was taken away.', gone: 'Somebody put that note away.', changed: 'Somebody changed this note while you wrote. Press Keep to use yours.', often: 'Too many changes. Wait a few minutes.', lost: 'No connection. It was not kept.' } },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', heading: 'What\'s new', back: 'Back' },
@@ -529,6 +530,39 @@ export const WORDS = {
     off: 'Tune works in your own battles.',
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
     score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy link',
+  },
+  // Command Mode and the Hagay page (command.js, commandview.js): the command system, concept by Hagai. A side in Armies is five squads of eight
+  hagay: {
+    btn: 'Hagay', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
+    mode: 'Command mode', tabs: ['Soldier', 'Fragment', 'Platoon', 'Army'], leave: 'Caps Lock or Esc: leave · Tab: next mark group', leaveTouch: 'Close to leave',
+    time: ({ x = 1 } = {}) => `Time × ${x}`, slow: 'Single player: time slows while you command',
+    squads: 'Squads', squad: ({ n = 1 } = {}) => `Squad ${n}`, all: 'The whole army', groups: 'Mark groups · click one', idle: 'no order',
+    given: 'Orders given', none: 'Nothing yet. Pick a squad (5 to 9, 0 for all), hold Q or W and click a star.', undo: 'Ctrl+Z takes back the last order', undoTouch: 'Undo takes back the last order',
+    who: ({ n = 0 } = {}) => n ? String(n) : 'army', line: ({ who = '', what = '', where = '' } = {}) => `${who} · ${what}${where ? ' ' + where : ''} · keys`,
+    markOnly: ({ m = '' } = {}) => `mark ${m} · no order yet`, kinds: { hold: 'hold', storm: 'storm', cover: 'take cover', retreat: 'retreat' },
+    bar: { marks: 'Marks · key + click', hold: 'Hold', storm: 'Storm', empty: 'Empty mark', emptyKey: 'click', orders: 'Orders · anywhere', cover: 'Cover', retreat: 'Retreat', go: 'Last mark', jump: 'Fly the one you picked', close: 'Close', undo: 'Undo', chord: ({ k = 'P' } = {}) => `In play: hold ${k} and press A, F or E` },
+    ourGate: 'Our gate', theirGate: 'Their gate', noMark: 'Lay a mark first', noPick: 'Click one of your soldiers first', back: 'Taken back', ridden: ({ n = '' } = {}) => `You fly ${n} now`,
+    page: {
+      eyebrow: 'The command system', heading: 'Hagay', credit: 'Concept by Hagai',
+      lead: 'You are the army. Fly one suit, steer a squad, or command all forty, and move between them without leaving the fight.',
+      ladder: 'The ladder', today: 'Works today', part: 'Part of it today', next: 'Next',
+      rungs: [
+        { name: 'Soldier', size: '1', state: 'today', text: 'You fly one suit with your own hands. Your squads keep the last order you gave them.' },
+        { name: 'Fragment', size: '2 to 7', state: 'next', text: 'A piece split off a squad that moves as one small block, with you at its head.' },
+        { name: 'Platoon', size: '8', state: 'part', text: 'Every order reaches any one squad today (5 to 9). Flying its leader with the rest keeping shape round you comes next.' },
+        { name: 'Army', size: '40', state: 'today', text: 'Command Mode: the whole room from outside, orders to all forty or to one squad, and a jump into any of your soldiers.' },
+      ],
+      keys: 'The keys', keyRows: [
+        ['Caps Lock', 'Command Mode, open and close (Esc closes it too). In a battle of your own, time slows to 0.15 while it is open. Online it is not there yet'],
+        ['5 to 9, 0', 'Who: one squad, or 0 for the whole army. Or click a squad\'s row or its badge'],
+        ['Q + click', 'Hold: go to that star, take it, defend it'], ['W + click', 'Storm: push in and take it, fighting all the way'], ['Click', 'An empty mark of the group you picked: A1, A2, B1 ...'],
+        ['A', 'Take cover: behind the nearest star, away from fire'], ['F', 'Retreat: back to the star by your own gate'], ['E', 'Go: attack the last mark laid'],
+        ['Ctrl+Z', 'Take back the last order'], ['Click a soldier, Enter', 'Fly that suit; your own goes back to its bot'], ['Hold P + A, F or E', 'The same orders in normal play, without Command Mode (G is the grenade, so it is P)'],
+      ],
+      picture: 'A squad told to storm B1', nextHead: 'Coming next',
+      nextList: ['Fragments: splitting a squad and joining it back', 'Watch a lane, focus fire, suppressing fire, crouch, and the fire modes', 'The wheel to climb and drop a level', 'Orders by voice: "Two, storm Bravo one."', 'Friends as squad leaders online, and Command Mode in rooms online, in real time', 'The Toons mode: one squad a side, from soldier to leader'],
+      try: 'Try it', tryNote: 'An Armies battle, forty a side. Press Caps Lock in it.', back: 'Back',
+    },
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.

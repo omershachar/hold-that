@@ -20,7 +20,7 @@ import { chooseTarget, FAR } from './mind/squad.js';
 export { botCommand, holdPose, handBack, faceBody } from './mind/steer.js';
 export { BOT_SWING, swingLevel, sweepKeys, swingFight } from './mind/sword.js';
 export { coverPointForStar, onOcta } from './mind/places.js';
-export { ORDER_NAMES, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
+export { ORDER_NAMES, MORE_ORDERS, orderName, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
 export { commanderStep } from './mind/commander.js';
 
 // how much slower or quicker an army shoots for a level of its own (createWorld's minds); one with none shoots as it always has

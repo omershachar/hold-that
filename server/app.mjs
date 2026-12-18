@@ -23,7 +23,7 @@ import { PROTOCOL } from '../src/net/protocol.js';
 import { cleanReport, MAX_REPORT } from '../src/net/report.js';
 import { keepReport, INBOX_MB } from './inbox.mjs';
 import { createBoard } from './board.mjs';
-import { AREAS, cleanChange, isPic } from '../src/net/board.js';
+import { AREAS, BOARD, cleanChange, isPic, isVoice, voiceKind, voiceSecs } from '../src/net/board.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -79,11 +79,12 @@ function clientIp(req) {
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', changesMax = 150, voicesMax = 30, inboxMaxMb = INBOX_MB, reportsMax = 40, maxClientsPerIp, maxRoomsPerIp,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
   let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
+  const voicesBy = new Map(); // ip -> times of its last recordings sent to the board: voicesMax a ten minutes
   const changesBy = new Map(); // ip -> times of its last changes to the board: changesMax a ten minutes
   const reportsBy = new Map(); // ip -> times of its last reports: reportsMax a ten minutes
   dist = path.resolve(dist);
@@ -175,8 +176,29 @@ export function createGameServer({
     const now = Date.now(); if (changesBy.size > 64) for (const [k, ts] of changesBy) if (!ts.some(t => now - t < 600e3)) changesBy.delete(k);
     const recent = (changesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= changesMax) return json(429, { error: 'too many changes, wait a few minutes' }); recent.push(now); changesBy.set(ip, recent);
     const parts = []; let size = 0; req.on('data', c => { size += c.length; if (size > 4096) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
-    req.on('end', async () => { if (res.writableEnded) return; let c = null; try { c = cleanChange(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!c) return json(400, { error: 'not a change' }); if (c.op === 'pic' && c.pic && !notes.picFile(c.pic)) return json(404, { error: 'no such picture' });
+    req.on('end', async () => { if (res.writableEnded) return; let c = null; try { c = cleanChange(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { } if (!c) return json(400, { error: 'not a change' }); if (c.op === 'pic' && c.pic && !notes.picFile(c.pic)) return json(404, { error: 'no such picture' }); if (c.voice && !notes.voiceFile(c.voice)) return json(404, { error: 'no such recording' });
       try { const r = await notes.change(c); json(r.ok ? 200 : r.why === 'gone' ? 404 : 409, see(r)); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
+  }
+
+  // a kept file, whole or by Range (Safari will not play a recording that cannot be asked for in parts), the same for GET and HEAD
+  function sendFile(req, res, f, type) {
+    const size = fs.statSync(f).size, h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400', ...SECURITY }, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    let a = 0, b = size - 1, code = 200;
+    if (m && (m[1] || m[2])) { if (m[1]) { a = +m[1]; if (m[2]) b = Math.min(b, +m[2]); } else { a = Math.max(0, size - +m[2]); } if (a > b || a >= size) { res.writeHead(416, { 'content-range': `bytes */${size}`, ...SECURITY }); res.end(); return; } code = 206; h['content-range'] = `bytes ${a}-${b}/${size}`; }
+    h['content-length'] = b - a + 1; res.writeHead(code, h); if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b }).pipe(res);
+  }
+  // a recording for a note or an answer: the body is the audio itself, its length in seconds is ?s=. Cut to what the board holds before anything is written: size, seconds, type, the first bytes, and how many an address may send
+  function voiceApi(req, res, url, ip) {
+    const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...SECURITY }); res.end(JSON.stringify(o)); };
+    if (req.method !== 'POST') return json(405, { error: 'POST a recording' }); const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!/^audio\/(webm|ogg|mp4|x-m4a)$/.test(type)) return json(415, { error: 'send audio: webm, ogg or mp4' });
+    const secs = voiceSecs(url.searchParams.get('s')); if (!secs) return json(400, { error: `a recording of 1 to ${BOARD.voiceSecs} seconds` });
+    if (+req.headers['content-length'] > BOARD.voiceBytes) return json(413, { error: 'too big' });
+    const now = Date.now(); if (voicesBy.size > 64) for (const [k, ts] of voicesBy) if (!ts.some(t => now - t < 600e3)) voicesBy.delete(k);
+    const recent = (voicesBy.get(ip) || []).filter(t => now - t < 600e3); if (recent.length >= voicesMax) return json(429, { error: 'too many recordings, wait a few minutes' }); recent.push(now); voicesBy.set(ip, recent);
+    const parts = []; let size = 0; req.on('data', c => { size += c.length; if (size > BOARD.voiceBytes) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('end', async () => { if (res.writableEnded) return; const buf = Buffer.concat(parts), ext = voiceKind(buf, type); if (!ext) return json(400, { error: 'not a recording' });
+      try { const name = await notes.keepVoice(buf, ext, secs, String(url.searchParams.get('by') || '').slice(0, 20)); if (!name) return json(507, { error: 'the board holds as many recordings as it can' }); json(201, { ok: true, voice: name, secs }); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
   }
 
   function handle(req, res) {
@@ -188,8 +210,11 @@ export function createGameServer({
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
       res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, ...(rooms ? rooms.stats() : {}) })); return;
     }
-    if (notes && url.pathname.startsWith('/api/board/pic/')) { const name = url.pathname.slice(15), f = isPic(name) && notes.picFile(name); if (!f || req.method !== 'GET') { res.writeHead(404, SECURITY); res.end(); return; }
-      res.writeHead(200, { 'content-type': { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4' }[name.split('.').pop()], 'content-length': fs.statSync(f).size, 'cache-control': 'public, max-age=86400', ...SECURITY }); fs.createReadStream(f).pipe(res); return; }
+    if (notes && url.pathname.startsWith('/api/board/pic/')) { const name = url.pathname.slice(15), f = isPic(name) && notes.picFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
+      sendFile(req, res, f, { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4' }[name.split('.').pop()]); return; }
+    if (notes && url.pathname === '/api/board/voice' && req.method !== 'GET' && req.method !== 'HEAD') { voiceApi(req, res, url, ip); return; }
+    if (notes && url.pathname.startsWith('/api/board/voice/')) { const name = url.pathname.slice(17), f = isVoice(name) && notes.voiceFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
+      sendFile(req, res, f, { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4' }[name.split('.').pop()]); return; }
     if (notes && url.pathname === '/api/board') { boardApi(req, res, url, ip); return; }
     if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }
     if (diagnostics && req.method === 'POST' && url.pathname === '/log') {

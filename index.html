@@ -186,6 +186,8 @@
       <button class="menu-item" id="aboutBtn" data-w="title.about">About us</button>
       <!-- the board everybody shares (board.js): there only where the server keeps one -->
       <button class="menu-item" id="boardBtn" data-w="title.board" hidden>Board</button>
+      <!-- the command system, concept by Hagai (commandview.js): what it is, what works today, and a battle to try it in -->
+      <button class="menu-item" id="hagayBtn" data-w="hagay.btn">Hagay</button>
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
@@ -242,13 +244,14 @@
   </div>
 </div>
 
+<div id="hagay" class="overlay" hidden></div>
 <div id="board" class="overlay" hidden>
   <div class="bd">
     <div class="bd-top"><h2 data-w="board.heading">Board</h2><p id="boardNote" role="status"></p><label><span data-w="board.name">Your name</span><input class="field" id="boardName" autocomplete="nickname" spellcheck="false"></label><button class="btn ghost" id="boardBack" data-w="board.back">Back</button></div>
     <button id="boardLive" aria-expanded="false"><b></b><span></span><i data-w="board.history">History</i></button><div id="boardHist" hidden></div>
     <p class="bd-bare" data-w="board.bare">Nothing here yet. Press a plus.</p>
     <div id="boardAreas"></div>
-    <form id="boardForm" hidden><div id="boardPic" hidden></div><div id="boardTalk" hidden><ol id="boardSays"></ol><div class="bd-say"><input class="field" id="boardSay" autocomplete="off" aria-label="Your answer"><button class="btn" type="button" id="boardSayBtn" data-w="board.say">Answer</button></div></div><textarea class="field" id="boardText" rows="4" aria-label="The note"></textarea><div class="seg" id="boardWhere"></div><div class="bd-do"><button class="btn" type="submit" data-w="board.save">Keep</button><button class="btn ghost" type="button" id="boardCancel" data-w="board.cancel">Cancel</button><button class="btn ghost" type="button" id="boardAway" data-w="board.away">Put away</button></div></form>
+    <form id="boardForm" hidden><div id="boardPic" hidden></div><div id="boardTalk" hidden><ol id="boardSays"></ol><div class="bd-say"><input class="field" id="boardSay" autocomplete="off" aria-label="Your answer"><button class="btn" type="button" id="boardSayBtn" data-w="board.say">Answer</button></div><div id="boardSayRec"></div></div><div id="boardVoice" hidden></div><textarea class="field" id="boardText" rows="4" aria-label="The note"></textarea><div id="boardRec"></div><div class="seg" id="boardWhere"></div><div class="bd-do"><button class="btn" type="submit" data-w="board.save">Keep</button><button class="btn ghost" type="button" id="boardCancel" data-w="board.cancel">Cancel</button><button class="btn ghost" type="button" id="boardAway" data-w="board.away">Put away</button></div></form>
   </div>
 </div>
 
