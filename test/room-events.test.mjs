@@ -12,7 +12,8 @@ after(() => app.close());
 
 const opened = async () => { const c = wsClient(port); await c.open; return c; };
 // every event of one type that reaches a client from now on, until `ms` pass
-const heard = async (c, type, ms = 700) => { const got = []; const end = Date.now() + ms; while (Date.now() < end) { try { const m = await c.next(x => x.t === 'snap', end - Date.now() + 50); for (const e of m.ev || []) if (e.type === type) got.push(e); } catch { break; } } return got; };
+// (a long window: on a loaded machine a refusal took longer than 700 ms to come back, and a release was held on it)
+const heard = async (c, type, ms = 2500) => { const got = []; const end = Date.now() + ms; while (Date.now() < end) { try { const m = await c.next(x => x.t === 'snap', end - Date.now() + 50); for (const e of m.ev || []) if (e.type === type) got.push(e); } catch { break; } } return got; };
 
 test('an order reaches its own side only, a refusal its own pilot only, and a watcher hears neither', async () => {
   const a = await opened(); a.send({ t: 'create', battle: 'versus', team: [1, 1] }); const r = await a.next(m => m.t === 'room');
