@@ -1791,5 +1791,6 @@ body.watching .pm-tools{display:none}
 }
 
 /* Settings, regrouped: six tabs in one row on any screen; the key list in two columns where there is room */
-@media (max-width:640px){#settings .set-tabs button{padding:6px 0 4px;font-size:10px/* off-scale: 10px, six words in a phone's width */;letter-spacing:0;min-width:0}#settings .set-tabs svg{width:20px;height:20px}}
+@media (max-width:640px){#settings .set-tabs button{padding:6px 0 4px;font-size:9px/* off-scale: 9px, six words in a phone's width */;letter-spacing:0;min-width:0}#settings .set-tabs{gap:2px}#settings .set-tabs svg{width:20px;height:20px}}
 @media (min-width:900px){#settings #keymap{columns:2;column-gap:56px}#settings #keymap h3{break-after:avoid}#settings #keymap .srow{break-inside:avoid}}
+@media (max-height:500px){#settings .set-top{display:none}}

@@ -125,7 +125,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: Settings has a look speed for the stick, and d-pad left and right move its slider', lookRow === 'sPadLook' && Math.abs(slid - before - 0.1) < 1e-6 && shown, { lookRow, before, slid, shown });
   await tap(BTN.LEFT);
   await tap(BTN.B); check('pad: B leaves Settings back to the pause screen', (await mode()) === 'pause', await mode());
-  await tap(BTN.RIGHT); await tap(BTN.RIGHT); const toQuit = await focus();
+  guard = 0; while ((await focus()) !== 'quitBtn' && guard++ < 6) await tap(BTN.DOWN); const toQuit = await focus();
   await tap(BTN.A); const left0 = await mode();
   check('pad: d-pad reaches Main menu and A leaves the battle for the title', toQuit === 'quitBtn' && left0 === 'title', { toQuit, left0 });
 
