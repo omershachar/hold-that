@@ -250,3 +250,10 @@ test('a page module may queue sandbox ops into its own battle and open a staged 
   online = true; got.length = 0; played.length = 0;
   assert.equal(api.ops({ op: 'still', on: true }), false); assert.equal(api.play('deepwood-hunt'), false); assert.deepEqual(got, []); assert.deepEqual(played, [], 'online: dropped');
 });
+
+test('play(id, { seat: true }) asks the page for the player\'s seat in the staged scene; left out, or anything but true, it asks as before', async () => {
+  const asked = [], had = 'location' in globalThis; globalThis.location ??= { protocol: 'file:' };
+  try { await startExtras({ net: () => null, ops: () => { }, play: (id, o) => { asked.push([id, o]); return true; } }); } finally { if (!had) delete globalThis.location; }
+  const api = pageApi(); assert.equal(api.play('deepwood-hunt', { seat: true }), true); api.play('deepwood-hunt'); api.play('deepwood-hunt', { seat: 1 });
+  assert.deepEqual(asked, [['deepwood-hunt', { seat: true }], ['deepwood-hunt', undefined], ['deepwood-hunt', undefined]]);
+});
