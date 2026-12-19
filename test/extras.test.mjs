@@ -68,7 +68,7 @@ test('only a connection that sent a good token reaches the module, and its tick 
     a.send({ t: 'x', n: 3 }); assert.equal(globalThis.__x.got.length, 0); a.send({ t: 'x', op: 'auth', token }); assert.equal((await a.next(m => m.t === 'x')).op, 'ok');
     a.send({ t: 'x', n: 4 }); assert.deepEqual(await a.next(m => m.t === 'x'), { t: 'x', op: 'echo', n: 4 }); assert.deepEqual(globalThis.__x.got.map(m => m.n), [4]);
     a.send({ t: 'hello', name: 'A' }); a.send({ t: 'create', battle: 'duel', public: false }); await a.next(m => m.t === 'room'); a.send({ t: 'start' }); await a.next(m => m.t === 'start'); await sleep(200);
-    assert.ok(globalThis.__x.ticks > 3, 'ticked for a room with an extras connection in it'); const before = globalThis.__x.ticks; a.send({ t: 'leave' }); await a.next(m => m.t === 'left'); assert.equal(globalThis.__x.left, 1);
+    assert.ok(globalThis.__x.ticks > 3, 'ticked for a room with an extras connection in it'); a.send({ t: 'leave' }); await a.next(m => m.t === 'left'); assert.equal(globalThis.__x.left, 1); const before = globalThis.__x.ticks; // read after the leave: a tick may land while the leave is on its way
     await sleep(100); assert.equal(globalThis.__x.ticks, before); a.close(); b.close();
   } finally { await app.close(); }
 });
