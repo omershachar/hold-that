@@ -14,6 +14,13 @@
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'set', giant, go | strike | follow | stop | order: null }     a giant's order, in place of its own choice until another or order: null: go: [x, z], walks there and stands;
 //                                                                       strike: a soldier's id, hunts and strikes him; follow: { id, d }, keeps d m from him; stop: true, stands where it is
+//   { op: 'box', at: [x, y, z], r }                                    every box that meets the ball of radius r round `at` taken out: ropes on it break, whoever stands on it or holds it lets go,
+//                                                                       a trunk takes its boughs with it. Never the ground or a river's bed (dig lowers the ground), a giant, or a tree still falling. At most SBX.box.most a op
+//   { op: 'box', add: [x, y, z, sx, sy, sz], part }                     a box put in, its middle and its sides, part 'rock' | 'log' | 'wall' | 'bridge' (rock when left out): solid and anchorable, a handhold, no cover an army holds
+//   { op: 'dig', at: [x, y, z], r, depth, steps }                       a stepped pit in the ground of a big room (wilds, deepwood) round at's x and z: each SBX.dig.cell column within r lowered by depth,
+//                                                                       less in `steps` even steps out to the rim; what stood on a lowered column goes with it, and the room's ground height (groundAt) reads the pit.
+//                                                                       A river's bed is never dug. A world holds at most SBX.dig.pits pits: one more is refused (the oldest stay as they are)
+//   { op: 'fell', at: [x, y, z], dir: [x, z] }                          the standing trunk nearest `at` (within SBX.fell m of it) torn down as a giant tears one down: it falls along x or z, whichever of dir is the larger, and lands as a log
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
@@ -38,7 +45,8 @@ import { DEEPWOOD } from './deepwood.js';
 import { W, bind, emit } from './ctx.js';
 import { makeSoldier, makeArmy, rearm, attach } from './world.js';
 import { faceBody, initOrders, botCommand, handBack } from './ai.js';
-import { addGiant, putGiant, removeGiant } from './giants.js';
+import { addGiant, putGiant, removeGiant, letFall, boughsOf, fellable, fellTree } from './giants.js';
+import { gridOf, near, changeBox, appendBox } from './grid.js';
 import { rangeSuit, sleep, thaw } from './modes.js';
 import { mount, dismount } from './mg.js';
 import { releaseBody } from './physics.js';
@@ -90,6 +98,11 @@ const OPS = {
   bodies: o => o.s === null || cleanBotRespawn(o.s) != null ? { op: 'bodies', s: o.s } : null,
   endless: o => o.on === false ? { op: 'endless', on: false } : { op: 'endless' },
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
+  box: o => { const B = SBX.box;
+    if (Array.isArray(o.add) && o.add.length === 6 && o.add.every(num)) return { op: 'box', add: o.add.map((v, i) => i < 3 ? clamp(v, -SBX.far, SBX.far) : clamp(v, B.size[0], B.size[1])), part: B.parts.includes(o.part) ? o.part : 'rock' };
+    const at = place(o.at); return at && num(o.r) ? { op: 'box', at, r: clamp(o.r, 0.1, B.r) } : null; },
+  dig: o => { const at = place(o.at), D = SBX.dig; if (!at || !num(o.r) || !num(o.depth)) return null; return { op: 'dig', at, r: clamp(o.r, D.r[0], D.r[1]), depth: clamp(o.depth, D.depth[0], D.depth[1]), steps: int(o.steps, 1, D.steps) ?? 3 }; },
+  fell: o => { const at = place(o.at); if (!at || !Array.isArray(o.dir) || o.dir.length !== 2 || !o.dir.every(num) || (o.dir[0] === 0 && o.dir[1] === 0)) return null; return { op: 'fell', at, dir: o.dir.map(v => clamp(v, -1e3, 1e3)) }; },
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
     return Object.hasOwn(TABLES, t) || t === 'bots' || t === 'world' ? { op: 'rule', key: o.key, value: clamp(o.value, 0, SBX.rule) } : null; },
 };
@@ -175,6 +188,82 @@ function setGiant(p, o, g) {
   if (o.calm != null || o.fury != null) { g.kind.temper = o.calm ? 0 : temperFor(o.fury ?? GIANT.fury); done.fury = GIANT.fury * g.kind.temper; }
   return say(p, 'set', { giant: g.i, ...done });
 }
+/* ---- the room's boxes changed: taken out, put in, the ground dug, a tree felled. Each change of boxes is written in W.edits ({ kind, n, x0, z0, x1, z1 }: what and where, over the
+   ground), which the hash folds in and the page redraws from (render.js); a world no op changed has none ---- */
+const SINK = -1000, KEEP = { ground: 1, bed: 1, giant: 1, gone: 1 }, _nb = [];
+const takeable = b => !KEEP[b.part] && !(b.felled && !b.felled.landed);
+// box b gone for good: whatever was on it lets go, and it is sunk far under the room, a speck, where nothing meets it (as a felled tree's boughs are)
+function sink(b) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, SINK, b.c.z, 0.05, 0.05, 0.05); }
+// boxes taken out (a trunk with its boughs), in the order of the list; the cover an army holds loses them. Returns the rectangle they stood on, or null for none
+function takeBoxes(list) {
+  const out = new Set(); for (const b of list) { if (!takeable(b) || out.has(b)) continue; out.add(b); if (b.part === 'trunk') for (const c of boughsOf(b)) if (takeable(c)) out.add(c); }
+  if (!out.size) return null; const done = [...out].sort((a, b) => a.i - b.i), r = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (const b of done) { r.x0 = Math.min(r.x0, b.min.x); r.z0 = Math.min(r.z0, b.min.z); r.x1 = Math.max(r.x1, b.max.x); r.z1 = Math.max(r.z1, b.max.z); }
+  for (const b of done) sink(b); if (W.cover.some(b => b.part === 'gone')) W.cover = W.cover.filter(b => b.part !== 'gone'); r.n = done.length; return r;
+}
+const edit = (kind, r) => { (W.edits || (W.edits = [])).push({ kind, n: r.n, x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1 }); };
+// a box put in at the end of the list, filed in the grid where it is (grid.js appendBox: no grid built again)
+function putIn(x, y, z, sx, sy, sz, part) {
+  const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: W.stars.length, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (part === 'ground') st.minor = true;
+  W.stars.push(st); appendBox(W.stars, st); W.added = (W.added || 0) + 1; return st;
+}
+// the boxes whose footprint meets [ax, bx] x [az, bz], copied out of the grid (taking boxes out changes its cells)
+const boxesIn = (ax, az, bx, bz) => Array.from(near(gridOf(W), ax, az, bx, bz, _nb), k => W.stars[k]);
+function boxOp(p, o) {
+  if (W.round) return no(p, 'box', 'Only in a room of boxes');
+  if (o.add) { if ((W.added || 0) >= SBX.box.added) return no(p, 'box', 'No more boxes here'); const [x, y, z, sx, sy, sz] = o.add, st = putIn(x, y, z, sx, sy, sz, o.part);
+    edit('add', { n: 1, x0: st.min.x, z0: st.min.z, x1: st.max.x, z1: st.max.z }); return say(p, 'box', { add: st.i, part: o.part }); }
+  const [x, y, z] = o.at, r = o.r, meets = b => { const dx = x - clamp(x, b.min.x, b.max.x), dy = y - clamp(y, b.min.y, b.max.y), dz = z - clamp(z, b.min.z, b.max.z); return dx * dx + dy * dy + dz * dz < r * r; };
+  const got = takeBoxes(boxesIn(x - r, z - r, x + r, z + r).filter(b => takeable(b) && meets(b)).slice(0, SBX.box.most)); if (!got) return no(p, 'box', 'Nothing there to take out');
+  edit('box', got); return say(p, 'box', { n: got.n });
+}
+// a stepped pit: every ground box it meets cut into the rest of the box (up to four boxes round the pit's square) and the square's columns, at their new heights, merged where they are level.
+// groundAt reads W.dig, the pit's columns by their cell, before the room's own ground
+const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+function lay(base) { // (the first pit: the room's ground height read through the pits from now on)
+  const dig = new Map(); Object.defineProperty(W, 'dig', { value: dig, enumerable: false, configurable: true });
+  Object.defineProperty(W, 'groundAt', { value: (x, z) => { const v = dig.get(cellKey(Math.floor(x / SBX.dig.cell), Math.floor(z / SBX.dig.cell))); return v !== undefined ? v : base(x, z); }, enumerable: false, configurable: true });
+}
+function digOp(p, o) {
+  const D = SBX.dig, C = D.cell, [x, , z] = o.at, { r, depth, steps } = o;
+  if (!W.groundAt || W.round) return no(p, 'dig', 'No ground to dig here');
+  if (W.edits && W.edits.filter(e => e.kind === 'dig').length >= D.pits) return no(p, 'dig', `No more pits here (${D.pits} at most)`);
+  const i0 = Math.floor((x - r) / C), i1 = Math.floor((x + r) / C), j0 = Math.floor((z - r) / C), j1 = Math.floor((z + r) / C), X0 = i0 * C, X1 = (i1 + 1) * C, Z0 = j0 * C, Z1 = (j1 + 1) * C;
+  // how far each column of the square goes down: depth in the middle, a step less each `r / steps` out, nothing past r
+  const drop = (i, j) => { const d = Math.hypot((i + 0.5) * C - x, (j + 0.5) * C - z); return d < r ? depth * Math.ceil(steps * (1 - d / r)) / steps : 0; };
+  const on = a => Math.abs(a / C - Math.round(a / C)) < 1e-6; // (a ground box on the columns' grid: every room's is)
+  const ground = boxesIn(X0, Z0, X1, Z1).filter(b => b.part === 'ground' && b.max.x > X0 + 1e-6 && b.min.x < X1 - 1e-6 && b.max.z > Z0 + 1e-6 && b.min.z < Z1 - 1e-6 && on(b.min.x) && on(b.max.x) && on(b.min.z) && on(b.max.z));
+  const lowered = [], made = [], was = W.stars.length;
+  for (const g of ground) {
+    const gx0 = g.min.x, gx1 = g.max.x, gz0 = g.min.z, gz1 = g.max.z, ox0 = Math.max(gx0, X0), ox1 = Math.min(gx1, X1), oz0 = Math.max(gz0, Z0), oz1 = Math.min(gz1, Z1), y0 = g.min.y, top = g.max.y, least = y0 + D.keep;
+    const a0 = Math.round(ox0 / C), a1 = Math.round(ox1 / C) - 1, b0 = Math.round(oz0 / C), b1 = Math.round(oz1 / C) - 1, H = [];
+    let any = false; for (let j = b0; j <= b1; j++) { const row = []; for (let i = a0; i <= a1; i++) { const d = drop(i, j), t = d > 0 ? Math.max(least, top - d) : top; if (t < top) any = true; row.push(t); } H.push(row); }
+    if (!any) continue;
+    sink(g); const box = (ax, az, bx, bz, t) => { if (bx > ax && bz > az) made.push(putIn((ax + bx) / 2, (y0 + t) / 2, (az + bz) / 2, bx - ax, t - y0, bz - az, 'ground')); };
+    // the rest of the box, round the square: the strips beside it whole along z, then the pieces before and behind it
+    box(gx0, gz0, ox0, gz1, top); box(ox1, gz0, gx1, gz1, top); box(ox0, gz0, ox1, oz0, top); box(ox0, oz1, ox1, gz1, top);
+    // the square: runs of level columns along x, a run carried on down the rows while the next row has the same run
+    let open = []; const close = l => { for (const u of l) box(u.a * C, u.b * C, (u.e + 1) * C, (u.f + 1) * C, u.t); };
+    for (let j = b0; j <= b1; j++) { const row = H[j - b0], runs = []; for (let i = a0; i <= a1;) { let e = i; while (e + 1 <= a1 && row[e + 1 - a0] === row[i - a0]) e++; runs.push({ a: i, e, t: row[i - a0] }); i = e + 1; }
+      const next = []; for (const u of runs) { const k = open.findIndex(v => v.a === u.a && v.e === u.e && v.t === u.t); if (k >= 0) { const v = open.splice(k, 1)[0]; v.f = j; next.push(v); } else next.push({ ...u, b: j, f: j }); }
+      close(open); open = next; }
+    close(open);
+    for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) { const t = H[j - b0][i - a0]; if (t < top) lowered.push([i, j, t, top]); }
+  }
+  if (!lowered.length) return no(p, 'dig', 'No ground to dig there');
+  if (!W.dig) lay(W.groundAt); for (const [i, j, t] of lowered) W.dig.set(cellKey(i, j), t);
+  // what stood on a lowered column (its footprint's middle over it, its foot no higher than a metre over the old ground) goes with the ground under it
+  const cols = new Map(lowered.map(([i, j, , top]) => [cellKey(i, j), top])), stood = boxesIn(X0, Z0, X1, Z1).filter(b => { if (b.i >= was || !takeable(b)) return false; const t = cols.get(cellKey(Math.floor(b.c.x / C), Math.floor(b.c.z / C))); return t !== undefined && b.min.y < t + 1; });
+  const gone = takeBoxes(stood); edit('dig', { n: made.length + (gone ? gone.n : 0), x0: Math.min(X0, gone ? gone.x0 : X0), z0: Math.min(Z0, gone ? gone.z0 : Z0), x1: Math.max(X1, gone ? gone.x1 : X1), z1: Math.max(Z1, gone ? gone.z1 : Z1) });
+  return say(p, 'dig', { at: [x, z], columns: lowered.length, boxes: made.length, gone: gone ? gone.n : 0 });
+}
+function fellOp(p, o) {
+  const [x, y, z] = o.at, R0 = SBX.fell; let best = null, bd = Infinity;
+  for (const b of boxesIn(x - R0, z - R0, x + R0, z + R0)) { if (!fellable(b)) continue; const d = Math.hypot(x - clamp(x, b.min.x, b.max.x), y - clamp(y, b.min.y, b.max.y), z - clamp(z, b.min.z, b.max.z)); if (d <= R0 && d < bd) { bd = d; best = b; } }
+  if (!best) return no(p, 'fell', 'No standing trunk there');
+  const [dx, dz] = o.dir, dir = Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
+  fellTree(null, best, dir); return say(p, 'fell', { star: best.i, dir });
+}
 // a table's number by its path, only where a number already is. Returns false when there is none
 function writeRule(key, v) {
   const p = key.split('.'); let o = TABLES[p[0]];
@@ -219,6 +308,9 @@ function apply(p, o) {
     if (!was) W.limits = { def: W.def, timeLimit: W.timeLimit, t: W.time }; W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
   if (op === 'crouch') { if (o.on) W.crouch = true; else { delete W.crouch; for (const s of W.soldiers) s.crouched = false; } return say(p, op, { on: !!W.crouch }); }
   if (op === 'brace') { if (o.on) W.brace = true; else { delete W.brace; for (const s of W.soldiers) s.braceT = -1; } return say(p, op, { on: !!W.brace }); }
+  if (op === 'box') return boxOp(p, o);
+  if (op === 'dig') return digOp(p, o);
+  if (op === 'fell') return fellOp(p, o);
   if (op === 'gravity') { W.gravity = o.g; return say(p, op, { g: o.g }); }
   if (op === 'rule') {
     const [t, f] = o.key.split('.');

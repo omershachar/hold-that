@@ -671,7 +671,7 @@ function kneesStep(g, dt, ease) {
 
 /* ---- felling (mad) ---- */
 // a trunk that can be torn down: standing, not one already falling or fallen
-const fellable = st => !!st && st.part === 'trunk' && !st.felled;
+export const fellable = st => !!st && st.part === 'trunk' && !st.felled;
 // the trunk a pilot hides behind: within fellNear of them, nearer the giant than they are (so it stands between), the nearest to them
 function cover(g, t) {
   const R0 = GIANT.fellNear, list = near(gridOf(W), t.pos.x - R0, t.pos.z - R0, t.pos.x + R0, t.pos.z + R0, _near), dt = Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z); let best = null, bd = Infinity;
@@ -688,16 +688,17 @@ function startFell(g, st, id) {
   g.act = { kind: 'fell', arm, w0: W.time, t0: W.time + w, T: 0.5, st, dir, done: false }; g.fellAt = W.time + w + G.fellCd; return true;
 }
 // the boxes that go with a trunk: its boughs (touching it)
-function boughsOf(st) { const out = [], list = near(gridOf(W), st.min.x - 1, st.min.z - 1, st.max.x + 1, st.max.z + 1, _near);
+export function boughsOf(st) { const out = [], list = near(gridOf(W), st.min.x - 1, st.min.z - 1, st.max.x + 1, st.max.z + 1, _near);
   for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b.part === 'bough' && b.min.x <= st.max.x + 0.5 && b.max.x >= st.min.x - 0.5 && b.min.z <= st.max.z + 0.5 && b.max.z >= st.min.z - 0.5) out.push(b); } return out; }
 // every rope on box b, or bent round it, breaks; whoever stands on it or holds it lets go
-function letFall(b) {
+export function letFall(b) {
   for (const o of W.soldiers) { for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
     if (o.contact && o.contact.star === b) { o.contact = null; o.grab = false; o.crawl = null; o.absorb = null; o.swing = null; } }
 }
-// the trunk breaks: a stump where it stood, its boughs gone, and the rest falling (it lands as a log: landTree). W.felled: every tree felled this round, in order
+// the trunk breaks: a stump where it stood, its boughs gone, and the rest falling (it lands as a log: landTree). W.felled: every tree felled this round, in order.
+// g: the giant that tore it down, or null for a sandbox op (sandbox.js fell): by -1, and the sound of a middle-sized giant's
 const NOT_IN_WAY = { ground: 1, bed: 1, giant: 1, gone: 1, bough: 1 };
-function fellTree(g, st, dir) {
+export function fellTree(g, st, dir) {
   const G = GIANT, y0 = st.min.y, tall = st.max.y - y0, th = Math.max(st.max.x - st.min.x, st.max.z - st.min.z), ax = dir[0] ? 'x' : 'z', o = ax === 'x' ? 'z' : 'x', sg = dir[0] || dir[1], c = st.c[ax];
   letFall(st); const gone = boughsOf(st); for (const b of gone) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, DEEP, b.c.z, 0.05, 0.05, 0.05); }
   // as long as the trunk was, short of the room's wall and of the first thing in its way (another trunk, a wall, a house: it lies against it)
@@ -706,10 +707,10 @@ function fellTree(g, st, dir) {
   for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b === st || NOT_IN_WAY[b.part] || b.max.y <= y0 + 0.5 || b.min.y >= y0 + th) continue;
     if (b.max[o] <= st.min[o] || b.min[o] >= st.max[o]) continue; const face = sg > 0 ? b.min[ax] - c : c - b.max[ax]; if (face > th / 2 && face < len) len = face; }
   len = Math.max(th, len); const T = G.fallK * Math.sqrt(tall / GRAV.g);
-  const rec = { star: st.i, dir: dir.slice(), by: g.i, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
-  st.felled = rec; (W.felled || (W.felled = [])).push(rec); for (const h of W.giants) if (h.climb && (h.climb.st === st || gone.includes(h.climb.st))) unclimb(h); // (a giant on it lets go this tick)
+  const rec = { star: st.i, dir: dir.slice(), by: g ? g.i : -1, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
+  st.felled = rec; (W.felled || (W.felled = [])).push(rec); for (const h of W.giants || []) if (h.climb && (h.climb.st === st || gone.includes(h.climb.st))) unclimb(h); // (a giant on it lets go this tick)
   changeBox(W.stars, st, st.c.x, y0 + G.stump / 2, st.c.z, st.h.x, G.stump / 2, st.h.z); // the stump
-  emit('treeFall', { star: st.i, dir: dir.slice(), by: g.i, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g.size });
+  emit('treeFall', { star: st.i, dir: dir.slice(), by: g ? g.i : -1, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g ? g.size : 1 });
 }
 // it lands: the stump is a log along the ground the way it fell, solid and anchorable. Whoever is under it takes an impact at the speed of the log there, and is put on top of it
 const _up = V3(0, 1, 0);
@@ -741,7 +742,8 @@ function putOut(g, s) { const p = s.pos;
     if (!done) p.y = b.max.y + R + 0.01; s.vel.set(0, s.vel.y, 0); s.contact = null; } }
 // is a body at p clear of every box (none within R)?
 function clear(p) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); for (let j = 0; j < list.length; j++) if (inside(W.stars[list[j]], p, R)) return false; return true; }
-function treesStep() { for (const rec of W.felled) if (!rec.landed && W.time >= rec.t0 + rec.T) landTree(rec); }
+// ops: only the trees a sandbox op felled (by -1), which fall in a calm room too and in one where no giant steps (world.step's fallStep); a giant's fall only while the room is mad, as always
+function treesStep(ops = false) { for (const rec of W.felled) if (!rec.landed && (!ops || rec.by < 0) && W.time >= rec.t0 + rec.T) landTree(rec); }
 
 /* ---- the scent, and the odd things a mad giant does when it hunts nobody ---- */
 // a pilot touching anything leaves a drop of scent every trailGap s; a drop lasts `trail` s. W.scent: the drops, oldest first
@@ -851,11 +853,12 @@ function settle(g, dt) {
   const t = g.hunt === 2 ? soldier(g.target) : null, stoop = t && g.held < 0 && !g.climb && (g.meal || t.pos.y - g.pos.y < g.h / 3) && Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z) < g.L * 1.2; // (down to a body, or one low near it)
   const want = Math.min(g.kneel ? G.knee.low : 1, g.held >= 0 ? 1 : g.odd ? g.odd.low : g.crawl || stoop ? G.crawlLow : 1), k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
 }
+export function fallStep() { if (W.felled) treesStep(true); }
 export function giantsStep(dt = STEP) {
   const m = mad();
   // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again, every limb working, has its limbs back: a pilot dropped after a bite stays torn until then)
   if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && !s.fr.arms && !s.fr.legs && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
-  if (m) { scentStep(); if (W.felled) treesStep(); }
+  if (m) { scentStep(); if (W.felled) treesStep(); } else if (W.felled) treesStep(true);
   if (W.bh) bigStep();
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)
