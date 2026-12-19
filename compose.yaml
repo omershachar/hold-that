@@ -23,7 +23,10 @@ services:
       INBOX_DIR: ${INBOX_DIR-/app/inbox}   # INBOX_DIR= in .env: the game offers no report
       BOARD_DIR: ${BOARD_DIR-/app/inbox/board}   # the board everybody shares, in the same kept folder. BOARD_DIR= in .env: no board
       JOURNEY_DIR: ${JOURNEY_DIR-/app/inbox/journey}   # anonymous play moments, a file a day, in the same kept folder. JOURNEY_DIR= in .env: none are kept
+      EXTRAS_DIR: ${EXTRAS_DIR:-}   # a plug-in folder for operators (server/extras.mjs): /app/extras to use the mount below. Empty: none
+      EXTRAS_KEY_HASH: ${EXTRAS_KEY_HASH:-}   # the scrypt hash of the code that unlocks it (tools/extras-hash.mjs)
     volumes:
+      - ${EXTRAS_HOST:-./extras}:/app/extras:ro   # the folder's place on this machine; unused while EXTRAS_DIR is empty
       - logs:/app/logs        # only written with DIAGNOSTICS=1
       - ${INBOX:-./inbox}:/app/inbox   # players' reports (Tell us), read with mise run inbox. mise run up makes the folder, so it is yours and not root's
     restart: unless-stopped

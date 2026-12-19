@@ -77,7 +77,7 @@ import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canRecla
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { holoShows, holoClosesOn, holoView, PER as HOLO_PER } from './holo.js'; import { makeHoloView } from './holoview.js'; // the hologram draft (holo.js, holoview.js)
-import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
+import { startExtras, extrasFrame, extrasStep, XAPPS } from './extras.js'; import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
 import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
 import { TELL } from '../net/report.js';
@@ -1316,7 +1316,7 @@ const watchApps = (() => {
       const put = () => { SET.wardrobe = WARD; saveSettings(); if (!world) return; dressAll(); if (world.flags) setFlags(world, world.armies.slice(0, 2).map(a => a.color)); }, all = (side, o) => { const S = WARD[side]; Object.assign(S.all, o); for (const at of [S.squads, S.men]) for (const k in at) for (const p in o) delete at[k][p]; put(); };
       const dye = (id, label, side, list, now, to) => { const at = list.reduce((b, c, i) => near(c, now) < near(list[b], now) ? i : b, 0), go = i => to(list[(i + list.length) % list.length]); return { id, label, mark: '', wear: three(side), hue: '#' + now.toString(16).padStart(6, '0'), level: at / (list.length - 1), stay: true, nudge: d => go(at + d), run: () => go(at + 1) }; };
       const near = (a, b) => [16, 8, 0].reduce((n, s) => n + ((a >> s & 255) - (b >> s & 255)) ** 2, 0), me0 = look('ours', 1);
-      return [...Object.entries(SUITS).map(([k, s]) => ({ id: 'suit-' + k, label: s.name, stay: true, now: s.pick.every((v, n) => me0.pick[n] === v), wear: [{ color: army('ours'), second: s.second, accent: me0.accent, bulk: 1, big: 1 }], run: () => all('ours', { ...Object.fromEntries(WEAR.map((p, n) => [p, s.pick[n]])), second: s.second, bulk: 1, big: 1 }) })),
+      return [...XAPPS.rows('dressing'), ...Object.entries(SUITS).map(([k, s]) => ({ id: 'suit-' + k, label: s.name, stay: true, now: s.pick.every((v, n) => me0.pick[n] === v), wear: [{ color: army('ours'), second: s.second, accent: me0.accent, bulk: 1, big: 1 }], run: () => all('ours', { ...Object.fromEntries(WEAR.map((p, n) => [p, s.pick[n]])), second: s.second, bulk: 1, big: 1 }) })),
         dye('ours', W.ours, 'ours', SWATCH.army, army('ours'), c => { WARD.ours.color = c; put(); }), dye('theirs', W.theirs, 'theirs', SWATCH.army, army('theirs'), c => { WARD.theirs.color = c; put(); }), dye('cloth', W.cloth, 'ours', SWATCH.second, me0.second, c => all('ours', { second: c })), dye('accent', W.accent, 'ours', SWATCH.accent, me0.accent, c => all('ours', { accent: c })),
         { id: 'mix', label: W.mix, stay: true, wear: three('ours'), run: () => { for (const side of ['ours', 'theirs']) for (let t = 0; t < SQUADS; t++) for (let i = 0; i < MEN; i++) WARD[side].men[`${t}-${i}`] = randomLook(); put(); } }, { id: 'plain', label: W.plain, stay: true, run: () => { const made = cleanWardrobe(store.get('wardrobeMade', null)); if (JSON.stringify(made) !== JSON.stringify(cleanWardrobe(WARD))) WARD = made; else for (const side of ['ours', 'theirs']) resetAt(WARD, side, 'army', 0, 0); put(); } }]; }, // (as the dressing room left them; once more, as the game has them)
     // the other screens: over a battle only those that give it back
@@ -1330,7 +1330,7 @@ const watchApps = (() => {
     tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists, open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
+  return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
 })();
 // over the menus it stands at the pointer (menuwatch.js); not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
 MW = menuWatch({ can: () => watchWorn() && MENUS.includes(state.mode) && !bindingAction && !state.watching, rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
@@ -2697,7 +2697,7 @@ function simStep() {
   const tp = world.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
   if (SBX.rec && world.sandbox && tp && !tp.consumed) logCommand(SBX.rec, world.tick, seatWas ?? myPilot, tp.cmd, held, asked);
-  if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) logHash(SBX.rec, world, stateHash); if (FR) FR.tick(); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
+  if (!state.online) extrasStep(world); if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) logHash(SBX.rec, world, stateHash); if (FR) FR.tick(); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
   handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
@@ -2773,7 +2773,7 @@ function frameBody(now) {
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
   UNSEEN.on = !GH.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
-  renderSoldiers(world, state.mode === 'intro' || (ownEyes() && !freecam) ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
+  extrasFrame(dt); renderSoldiers(world, state.mode === 'intro' || (ownEyes() && !freecam) ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
@@ -3433,3 +3433,4 @@ if (LAB_ASKS) { JUMP = makeJump(LAB_ASKS, { words: WORDS.jump, device: () => isT
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it
 if (import.meta.env.VITE_TRY) import('./tryroom.js').then(m => m.startTryRoom({ b: window.__holdthat, frames: FR, hz: () => screenHz(0), lockMouse, isTouch, say: t => log(t, 'gold') }));
+startExtras({ sim: SIM_C, world: () => world, me: () => mySoldier(), net: () => net && net.ws ? net : null, camera, scene, cancelHold: () => wrist.release(true) }); // a server's extras, when it has them (extras.js)

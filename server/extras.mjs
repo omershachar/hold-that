@@ -12,8 +12,9 @@
 //   api.route(fn)          fn(req, res, url, { ip, authed }) -> true when it answered; asked for any /x/ path the core does not own
 //   api.tick(fn)           fn(room) each time a room with an extras connection in it is stepped: { code, world, seats: [{ id, name, pilot, soldier, extras }], timeScale(k), send(msg) }
 //   api.message(fn)        fn(who, msg) for each { t: 'x', ... } message from an extras connection: who = { id, name, pilot, soldier, room, send(msg) }; room as in tick, or null
+//   api.entry({ section, id, icon })  a locked entry for a section of the watch ('dressing'), drawn from the icon at /x/pub/<name>.json ({ d, f }: line and fill paths in a 24 box); pressed, the page asks for the code, and once it is in, the module's own handler (page side) runs
 //   api.left(fn)           fn(who, room) when an extras connection leaves a room or goes away: put the room back as it was
-// A file `<folder>/public/look/<id>.mjs` is served to anybody (a page asks for it when a soldier in its room carries that look id, `sim/extras.js`).
+// A file `<folder>/public/pub/<name>` is served to anybody (the icons of entries). A file `<folder>/public/look/<id>.mjs` is served to anybody (a page asks for it when a soldier in its room carries that look id, `sim/extras.js`).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,8 +40,8 @@ export async function loadExtras({ dir, keyHash, log = () => { } } = {}) {
   if (!dir) return null;
   dir = path.resolve(dir);
   if (!keyHash) { log('extras: EXTRAS_DIR is set without EXTRAS_KEY_HASH, so nobody can unlock it: off'); return null; }
-  const hooks = { allow: null, routes: [], tick: [], message: [], left: [] };
-  const api = { sim, log: t => log(`extras: ${String(t).slice(0, 200)}`), allow: fn => { hooks.allow = fn; }, route: fn => hooks.routes.push(fn), tick: fn => hooks.tick.push(fn), message: fn => hooks.message.push(fn), left: fn => hooks.left.push(fn) };
+  const hooks = { allow: null, routes: [], tick: [], message: [], left: [], entries: [] };
+  const api = { sim, log: t => log(`extras: ${String(t).slice(0, 200)}`), allow: fn => { hooks.allow = fn; }, route: fn => hooks.routes.push(fn), tick: fn => hooks.tick.push(fn), message: fn => hooks.message.push(fn), left: fn => hooks.left.push(fn), entry: e => { if (e && /^x[a-z0-9]{1,12}$/.test(e.id) && e.section === 'dressing' && /^\/x\/pub\/[\w.-]+\.json$/.test(e.icon || '')) hooks.entries.push({ section: e.section, id: e.id, icon: e.icon }); } };
   try { const mod = await import(pathToFileURL(path.join(dir, 'server.mjs')).href); await mod.register(api); } catch (e) { log(`extras: not loaded: ${e && e.message}`); return null; }
 
   const tokens = new Map(), tries = slidingWindow(TRIES, TRIES_MS), pub = path.join(dir, 'public');
@@ -52,7 +53,7 @@ export async function loadExtras({ dir, keyHash, log = () => { } } = {}) {
   const body = (req, res, max, then) => { const parts = []; let size = 0; req.on('data', d => { size += d.length; if (size > max) { if (!res.writableEnded) json(res, 413, { error: 'too big' }); req.destroy(); return; } parts.push(d); }); req.on('end', () => { if (!res.writableEnded) then(Buffer.concat(parts).toString('utf8')); }); };
 
   return {
-    dir, hooks,
+    dir, hooks, entries: hooks.entries,
     // true when the request was answered here
     http(req, res, url, ip, headers = {}) {
       const p = url.pathname; if (!p.startsWith('/x/')) return false;
@@ -69,6 +70,7 @@ export async function loadExtras({ dir, keyHash, log = () => { } } = {}) {
       }
       const m = /^\/x\/look\/([a-z0-9]{1,24})\.mjs$/.exec(p);
       if (m && (req.method === 'GET' || req.method === 'HEAD')) { serve(req, res, path.join(pub, 'look', m[1] + '.mjs'), headers); return true; }
+      const pu = /^\/x\/pub\/([\w.-]+)$/.exec(p); if (pu && (req.method === 'GET' || req.method === 'HEAD')) { serve(req, res, path.join(pub, 'pub', pu[1]), headers); return true; }
       const ok = good(url.searchParams.get('t'), ip);
       for (const fn of hooks.routes) { let hit = false; try { hit = fn(req, res, url, { ip, authed: ok }); } catch { } if (hit) return true; }
       if ((req.method === 'GET' || req.method === 'HEAD') && ok) {

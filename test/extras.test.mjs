@@ -13,9 +13,9 @@ import { wsClient, sleep } from './helpers.mjs';
 const CODE = 'a-throwaway-test-code-' + Math.random().toString(36).slice(2);
 function folder() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'extras-test-')); fs.mkdirSync(path.join(dir, 'public', 'look'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'public', 'client.mjs'), 'export default 1;\n'); fs.writeFileSync(path.join(dir, 'public', 'look', 'abc.mjs'), 'export const build = () => null;\n');
+  fs.mkdirSync(path.join(dir, 'public', 'pub')); fs.writeFileSync(path.join(dir, 'public', 'pub', 'icon.json'), '{"d":"M1 1"}'); fs.writeFileSync(path.join(dir, 'public', 'client.mjs'), 'export default 1;\n'); fs.writeFileSync(path.join(dir, 'public', 'look', 'abc.mjs'), 'export const build = () => null;\n');
   fs.writeFileSync(path.join(dir, 'server.mjs'), `export function register(api) {
-    globalThis.__x = { ticks: 0, got: [], left: 0 };
+    globalThis.__x = { ticks: 0, got: [], left: 0 }; api.entry({ section: 'dressing', id: 'xa', icon: '/x/pub/icon.json' }); api.entry({ section: 'elsewhere', id: 'xb', icon: '/x/pub/icon.json' }); api.entry({ section: 'dressing', id: 'bad id', icon: '/x/pub/../x.json' });
     api.tick(room => { globalThis.__x.ticks++; });
     api.message((who, m) => { globalThis.__x.got.push(m); who.send({ op: 'echo', n: m.n }); });
     api.left(() => { globalThis.__x.left++; });
@@ -48,6 +48,8 @@ test('a wrong code is refused, five tries an address are all there are, the righ
     assert.equal((await fetch(`http://127.0.0.1:${port}/x/client.mjs`)).status, 404); assert.equal((await fetch(`http://127.0.0.1:${port}/x/client.mjs?t=nope`)).status, 404);
     assert.equal(await (await fetch(`http://127.0.0.1:${port}${module}`)).text(), 'export default 1;\n');
     assert.equal(await (await fetch(`http://127.0.0.1:${port}/x/../server.mjs?t=${token}`)).status, 404); assert.equal((await fetch(`http://127.0.0.1:${port}/x/%2e%2e/server.mjs?t=${token}`)).status, 404);
+    const info = await (await fetch(`http://127.0.0.1:${port}/api/info`)).json(); assert.deepEqual(info.entries, [{ section: 'dressing', id: 'xa', icon: '/x/pub/icon.json' }]); // only a well formed entry of a known section
+    assert.equal(await (await fetch(`http://127.0.0.1:${port}/x/pub/icon.json`)).text(), '{"d":"M1 1"}'); assert.equal((await fetch(`http://127.0.0.1:${port}/x/pub/nope.json`)).status, 404); assert.equal((await fetch(`http://127.0.0.1:${port}/x/pub/..%2Fclient.mjs`)).status, 404);
     assert.equal((await fetch(`http://127.0.0.1:${port}/x/look/abc.mjs`)).status, 200); assert.equal((await fetch(`http://127.0.0.1:${port}/x/look/zzz.mjs`)).status, 404); // a look is for anybody in the room
     assert.equal(await (await fetch(`http://127.0.0.1:${port}/x/ping?t=${token}`)).text(), 'yes'); assert.equal(await (await fetch(`http://127.0.0.1:${port}/x/ping`)).text(), 'no');
   } finally { await app.close(); }
