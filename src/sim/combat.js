@@ -12,7 +12,7 @@ import { mineAlong, setOff } from './mine.js';
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
 // how big a body is to what is aimed at it: smaller for a moment in an air roll (GRAV.rollR), and R everywhere else
-export const hitR = (w, s) => w.tick < s.smallT || s.crouched ? GRAV.rollR : R; // (the world is a parameter: it reads no other)
+export const hitR = (w, s) => (w.tick < s.smallT || s.crouched ? GRAV.rollR : R) * (s.scale || 1); // (the world is a parameter: it reads no other.) A soldier's optional `scale` also sizes its hit shape: bigger is easier to hit, smaller harder
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
 // the way a suit is turned as it is drawn: where it faces with its tumble on top (render.js), but for a pilot held, whose own look turns with the pair, and one let go until he is upright (ownTurn, physics.js). What you see is what you hit: by the way he faced alone,
@@ -20,7 +20,7 @@ export const isActive = s => !s.full && !s.disabled; // can still fight; also wh
 export const drawnQ = (s, out) => { out.copy(s.q); if (s.tq && !s.ownTurn && !(s.heldBy && s.pilot != null)) out.multiply(s.tq); return out; };
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
-  _l.subVectors(hitPoint, s.pos); drawnQ(s, _q).invert(); _l.applyQuaternion(_q); // local: X right, Y head, Z chest
+  _l.subVectors(hitPoint, s.pos); drawnQ(s, _q).invert(); _l.applyQuaternion(_q); if (s.scale) _l.multiplyScalar(1 / s.scale); // local: X right, Y head, Z chest (a soldier's `scale` stretches the figure, so the point is read at the figure's own size)
   // knees drawn up in front of the chest: theirs is what lands within TUCK.cone of the line they are held along, below the head. Beside them an arm is open, and from the side or behind they cover nothing
   if (s.tucked && _l.y < 0.55 && _l.z * Math.sqrt(1 - TUCK.lift * TUCK.lift) + _l.y * TUCK.lift > TUCK.cone * _l.length()) return 'legs';
   return partAt(_l);
@@ -31,7 +31,7 @@ const partAt = l => l.y > 0.55 ? 'head' : l.y < -0.15 ? 'legs' : Math.abs(l.x) >
 const _zo = V3(), _zd = V3();
 export function zoneAlong(s, at, d) {
   if (s.tucked && zoneOf(s, at) === 'legs') return 'legs';
-  drawnQ(s, _q).invert(); _zo.subVectors(at, s.pos).applyQuaternion(_q); _zd.copy(d).applyQuaternion(_q);
+  drawnQ(s, _q).invert(); _zo.subVectors(at, s.pos).applyQuaternion(_q); if (s.scale) _zo.multiplyScalar(1 / s.scale); _zd.copy(d).applyQuaternion(_q);
   const F = FIGURE, k = F.wide / F.deep, oz = _zo.z * k, dz = _zd.z * k, a = _zd.x * _zd.x + dz * dz, b = _zo.x * _zd.x + oz * dz, c = _zo.x * _zo.x + oz * oz - F.wide * F.wide;
   // the column's sides (a circle once z is stretched), then its ends: how far along the shot it is inside both
   const disc = b * b - a * c, by = Math.max(0, -_zo.dot(_zd)); let t = 0;
