@@ -193,7 +193,7 @@ function setGiant(p, o, g) {
 const SINK = -1000, KEEP = { ground: 1, bed: 1, giant: 1, gone: 1 }, _nb = [];
 const takeable = b => !KEEP[b.part] && !(b.felled && !b.felled.landed);
 // box b gone for good: whatever was on it lets go, and it is sunk far under the room, a speck, where nothing meets it (as a felled tree's boughs are)
-function sink(b) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, SINK, b.c.z, 0.05, 0.05, 0.05); }
+function sink(b) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, SINK, b.c.z, 0.05, 0.05, 0.05); if (TOUCH) TOUCH.add(b); }
 // boxes taken out (a trunk with its boughs), in the order of the list; the cover an army holds loses them. Returns the rectangle they stood on, or null for none
 function takeBoxes(list) {
   const out = new Set(); for (const b of list) { if (!takeable(b) || out.has(b)) continue; out.add(b); if (b.part === 'trunk') for (const c of boughsOf(b)) if (takeable(c)) out.add(c); }
@@ -205,12 +205,12 @@ const edit = (kind, r) => { (W.edits || (W.edits = [])).push({ kind, n: r.n, x0:
 // a box put in at the end of the list, filed in the grid where it is (grid.js appendBox: no grid built again)
 function putIn(x, y, z, sx, sy, sz, part) {
   const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: W.stars.length, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (part === 'ground') st.minor = true;
-  W.stars.push(st); appendBox(W.stars, st); W.added = (W.added || 0) + 1; return st;
+  W.stars.push(st); appendBox(W.stars, st); W.added = (W.added || 0) + 1; if (TOUCH) TOUCH.add(st); return st;
 }
 // the boxes whose footprint meets [ax, bx] x [az, bz], copied out of the grid (taking boxes out changes its cells)
 const boxesIn = (ax, az, bx, bz) => Array.from(near(gridOf(W), ax, az, bx, bz, _nb), k => W.stars[k]);
 function boxOp(p, o) {
-  if (W.round) return no(p, 'box', 'Only in a room of boxes');
+  if (W.round && (o.add || !TOUCH)) return no(p, 'box', 'Only in a room of boxes'); // (a glass-ball room: only a world reshaped from outside (editWorld) loses its stars, and none is put in)
   if (o.add) { if ((W.added || 0) >= SBX.box.added) return no(p, 'box', 'No more boxes here'); const [x, y, z, sx, sy, sz] = o.add, st = putIn(x, y, z, sx, sy, sz, o.part);
     edit('add', { n: 1, x0: st.min.x, z0: st.min.z, x1: st.max.x, z1: st.max.z }); return say(p, 'box', { add: st.i, part: o.part }); }
   const [x, y, z] = o.at, r = o.r, meets = b => { const dx = x - clamp(x, b.min.x, b.max.x), dy = y - clamp(y, b.min.y, b.max.y), dz = z - clamp(z, b.min.z, b.max.z); return dx * dx + dy * dy + dz * dz < r * r; };
@@ -251,7 +251,7 @@ function digOp(p, o) {
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) { const t = H[j - b0][i - a0]; if (t < top) lowered.push([i, j, t, top]); }
   }
   if (!lowered.length) return no(p, 'dig', 'No ground to dig there');
-  if (!W.dig) lay(W.groundAt); for (const [i, j, t] of lowered) W.dig.set(cellKey(i, j), t);
+  if (!W.dig) lay(W.groundAt); for (const [i, j, t] of lowered) { W.dig.set(cellKey(i, j), t); if (TOUCH) PITS.push([i, j, t]); }
   // what stood on a lowered column (its footprint's middle over it, its foot no higher than a metre over the old ground) goes with the ground under it
   const cols = new Map(lowered.map(([i, j, , top]) => [cellKey(i, j), top])), stood = boxesIn(X0, Z0, X1, Z1).filter(b => { if (b.i >= was || !takeable(b)) return false; const t = cols.get(cellKey(Math.floor(b.c.x / C), Math.floor(b.c.z / C))); return t !== undefined && b.min.y < t + 1; });
   const gone = takeBoxes(stood); edit('dig', { n: made.length + (gone ? gone.n : 0), x0: Math.min(X0, gone ? gone.x0 : X0), z0: Math.min(Z0, gone ? gone.z0 : Z0), x1: Math.max(X1, gone ? gone.x1 : X1), z1: Math.max(Z1, gone ? gone.z1 : Z1) });
@@ -262,7 +262,56 @@ function fellOp(p, o) {
   for (const b of boxesIn(x - R0, z - R0, x + R0, z + R0)) { if (!fellable(b)) continue; const d = Math.hypot(x - clamp(x, b.min.x, b.max.x), y - clamp(y, b.min.y, b.max.y), z - clamp(z, b.min.z, b.max.z)); if (d <= R0 && d < bd) { bd = d; best = b; } }
   if (!best) return no(p, 'fell', 'No standing trunk there');
   const [dx, dz] = o.dir, dir = Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
-  fellTree(null, best, dir); return say(p, 'fell', { star: best.i, dir });
+  const boughs = TOUCH ? boughsOf(best) : null; fellTree(null, best, dir); if (TOUCH) { TOUCH.add(best); for (const b of boughs) TOUCH.add(b); FALLS.push(best.felled); }
+  return say(p, 'fell', { star: best.i, dir });
+}
+/* ---- a live world reshaped from outside its battle (server/extras.mjs: a server plug-in's own call, never a player's command): the box, dig and fell ops above in any world, a room's included.
+   Every change is written in w.edLog as rows a room's people are sent (net/protocol.js, a snapshot's `ed`) and a mirror copies (applyEdits):
+     [0, star, x, y, z, hx, hy, hz, part]   a box as it is now (star === the list's length: one put in)
+     [1, i, j, top]                          a pit's column (SBX.dig.cell a side) and the ground height there
+     [2, star, dx, dz, t0, T, h, th, len, x, z, y0]   a trunk falling (as giants.js fellTree writes it); it lands as a log when the world's clock reaches t0 + T
+   A glass-ball room (the Sphere, the Deep, the Hull) has no ground and no trunks: there a box op takes its stars and pieces out, and nothing is put in. A world nobody reshaped has no edLog ---- */
+let TOUCH = null; const PITS = [], FALLS = [], EDIT_OPS = { box: 1, dig: 1, fell: 1 }, EDIT_PARTS = new Set(['gone', 'ground', 'bed', 'rock', 'log', 'wall', 'bridge', 'trunk', 'bough', 'root', 'stump']);
+const e3 = v => Math.round(v * 1000) / 1000;
+// o: { op: 'box' | 'dig' | 'fell', ... } as a sandbox op. Returns what the op answers ({ ok, ... }) and how many rows it wrote, or null for an op that is not one of them
+export function editWorld(w, raw) {
+  const o = raw && EDIT_OPS[raw.op] ? OPS[raw.op](raw) : null; if (!o) return null;
+  bind(w); const ev = w.events.length, rows = []; let said = null; TOUCH = new Set(); PITS.length = 0; FALLS.length = 0;
+  try { apply(null, o); } finally {
+    for (const b of [...TOUCH].sort((a, c) => a.i - c.i)) rows.push([0, b.i, e3(b.c.x), e3(b.c.y), e3(b.c.z), e3(b.h.x), e3(b.h.y), e3(b.h.z), b.part || '']);
+    for (const [i, j, t] of PITS) rows.push([1, i, j, e3(t)]);
+    for (const f of FALLS) rows.push([2, f.star, f.dir[0], f.dir[1], f.t0, f.T, f.h, f.th, f.len, f.x, f.z, f.y0]);
+    TOUCH = null; PITS.length = 0; FALLS.length = 0;
+    for (let k = w.events.length - 1; k >= ev; k--) if (w.events[k].type === 'sbx') { said = said || w.events[k]; w.events.splice(k, 1); } // (the op's own answer is the caller's, not the room's)
+    if (rows.length) (w.edLog || (w.edLog = [])).push(...rows);
+  }
+  return { ...(said || { ok: false }), rows: rows.length };
+}
+// rows from w.edLog, copied into a mirror of the world they were written in, in order; `from` the place of the first in the log. Rows it has already are skipped, and a gap stops it
+export function applyEdits(w, from, rows) {
+  if (!Number.isInteger(from) || from < 0 || !Array.isArray(rows)) return 0; const had = w.edIn || 0; if (from > had) return 0;
+  bind(w); const fin = (...a) => a.every(Number.isFinite), stars = w.stars, rect = { n: 0, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity }, grow = b => { if (b.min.y < SINK / 2) return; rect.x0 = Math.min(rect.x0, b.min.x); rect.z0 = Math.min(rect.z0, b.min.z); rect.x1 = Math.max(rect.x1, b.max.x); rect.z1 = Math.max(rect.z1, b.max.z); };
+  let n = 0;
+  for (let k = had - from; k < rows.length; k++) {
+    const r = rows[k]; n++; if (!Array.isArray(r)) continue;
+    if (r[0] === 0) { const [, i, x, y, z, hx, hy, hz, part] = r; if (!Number.isInteger(i) || i < 0 || i > stars.length || !fin(x, y, z, hx, hy, hz) || !EDIT_PARTS.has(part) && part !== '') continue;
+      let b = stars[i]; if (!b) { const c = V3(x, y, z), h = V3(hx, hy, hz); b = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part === 'ground') b.minor = true; stars.push(b); appendBox(stars, b); }
+      else { grow(b); changeBox(stars, b, x, y, z, hx, hy, hz); }
+      if (part) b.part = part; else delete b.part; grow(b); rect.n++; continue; }
+    if (r[0] === 1) { const [, i, j, t] = r; if (!Number.isInteger(i) || !Number.isInteger(j) || !fin(t) || !w.groundAt) continue; if (!w.dig) lay(w.groundAt); w.dig.set(cellKey(i, j), t); const C = SBX.dig.cell;
+      rect.x0 = Math.min(rect.x0, i * C); rect.z0 = Math.min(rect.z0, j * C); rect.x1 = Math.max(rect.x1, (i + 1) * C); rect.z1 = Math.max(rect.z1, (j + 1) * C); continue; }
+    if (r[0] === 2) { const [, star, dx, dz, t0, T, h, th, len, x, z, y0] = r, st = stars[star]; if (!st || !fin(dx, dz, t0, T, h, th, len, x, z, y0)) continue;
+      const rec = { star, dir: [dx, dz], by: -1, t0, T, h, th, len, x, z, y0, boughs: [], landed: false }; st.felled = rec; (w.felled || (w.felled = [])).push(rec); continue; }
+  }
+  w.edIn = had + n; if (rect.n || rect.x1 > rect.x0) (w.edits || (w.edits = [])).push({ kind: 'net', n: rect.n, x0: rect.x0, z0: rect.z0, x1: rect.x1, z1: rect.z1 });
+  return n;
+}
+// a mirror's trunks a row felled, landed as logs once its clock (the snapshot's) has reached their time: the box as giants.js landTree lays it
+export function landEdits(w) {
+  if (!w.felled) return; for (const rec of w.felled) { if (rec.landed || rec.by >= 0 || w.time < rec.t0 + rec.T) continue; const st = w.stars[rec.star]; if (!st) continue; bind(w);
+    const sg = rec.dir[0] || rec.dir[1], h2 = rec.th / 2, hl = (rec.len + h2) / 2, mid = sg * (rec.len - h2) / 2, cy = rec.y0 + h2; st.part = 'log'; rec.landed = true;
+    if (rec.dir[0]) changeBox(w.stars, st, rec.x + mid, cy, rec.z, hl, h2, h2); else changeBox(w.stars, st, rec.x, cy, rec.z + mid, h2, h2, hl);
+    (w.edits || (w.edits = [])).push({ kind: 'net', n: 1, x0: st.min.x, z0: st.min.z, x1: st.max.x, z1: st.max.z }); }
 }
 // a table's number by its path, only where a number already is. Returns false when there is none
 function writeRule(key, v) {
