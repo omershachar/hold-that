@@ -16,10 +16,13 @@ export function looksBegin(sc, dt = 0, world = null) {
   scene = sc; frame++; lastDt = dt; env = { THREE, scene: sc, dt, world, now: performance.now() / 1000 }; for (const r of reg.values()) if (r.mod && r.mod.frame) try { r.mod.frame(env); } catch { }
   for (const [k, p] of pool) if (p.seen !== frame - 1) { p.obj.visible = false; if (frame - p.seen > 600) { scene.remove(p.obj); pool.delete(k); } }
 }
+// false when it could not be drawn: a model that fails to build, or whose update throws, is marked failed and that look is never tried again (the soldier is drawn in his suit)
 export function placeLook(s, pos, q) {
-  let p = pool.get(s.id); const r = reg.get(s.look);
-  if (!p || p.id !== s.look) { if (p) scene.remove(p.obj); const obj = r.build(THREE); if (!obj) return false; scene.add(obj); p = { id: s.look, obj, seen: 0 }; pool.set(s.id, p); }
-  p.seen = frame; p.obj.visible = true; p.obj.position.copy(pos); p.obj.quaternion.copy(q); p.obj.scale.setScalar(s.scale || 1); if (p.obj.userData.update) p.obj.userData.update(p.obj, { s, dt: lastDt, env }); return true;
+  const r = reg.get(s.look); if (!r || r.state !== 'ready') return false; let p = pool.get(s.id);
+  try {
+    if (!p || p.id !== s.look) { if (p) scene.remove(p.obj); pool.delete(s.id); const obj = r.build(THREE); if (!obj || !obj.isObject3D) throw new Error('no model'); scene.add(obj); p = { id: s.look, obj, seen: 0 }; pool.set(s.id, p); }
+    p.seen = frame; p.obj.visible = true; p.obj.position.copy(pos); p.obj.quaternion.copy(q); p.obj.scale.setScalar(s.scale || 1); if (p.obj.userData.update) p.obj.userData.update(p.obj, { s, dt: lastDt, env }); return true;
+  } catch { r.state = 'failed'; for (const [k, v] of pool) if (v.id === s.look) { scene.remove(v.obj); pool.delete(k); } return false; }
 }
 export const looksIn = () => pool.size;
 // a message from the server (a room's `x`) to the loaded looks that listen: what everybody in the room sees

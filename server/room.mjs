@@ -171,8 +171,10 @@ export function command(c, m) {
 }
 
 export function tick(io, r, now) {
+  if (r.scale && !(io.X && r.players.some(p => io.X.live(p.client)))) r.scale = null; // a slowed clock is for as long as somebody who slowed it is here
+  const last = r.lastNow; r.lastNow = now; // (before the early return: a room that sat empty must not read the whole wait as time to make up)
   if (r.emptySince) { r.t0 = now - r.ticks * STEP * 1000; return; } // nobody here: no steps, and the clock waits with them, so a rejoin brings no catch-up
-  if (r.lastNow != null && r.scale) r.t0 += (now - r.lastNow) * (1 - r.scale); r.lastNow = now; // a room an extra has slowed (server/extras.mjs timeScale): its clock runs at that share of real time
+  if (last != null && r.scale) r.t0 += (now - last) * (1 - r.scale); // a room an extra has slowed (server/extras.mjs timeScale): its clock runs at that share of real time
   const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
   let n = 0;
   while (r.ticks < due && n < 6) {

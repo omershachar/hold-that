@@ -1577,7 +1577,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (s.full) orbLit.setMatrixAt(ol++, _m4); else orbDark.setMatrixAt(od++, _m4);
       continue;
     }
-    if (s.look && lookReady(s.look)) { HID[i] = 0; for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (placeLook(s, pos, s.rq)) continue; } // an extras look (looks.js): drawn from its own model
+    if (s.look && lookReady(s.look)) { HID[i] = 0; for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (placeLook(s, pos, s.rq)) continue; } /* (placeLook never throws: a model that fails is left out and the suit is drawn) */ // an extras look (looks.js): drawn from its own model
     HID[i] = 0; // drawn: its parts are written below
     const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by

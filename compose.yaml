@@ -26,7 +26,11 @@ services:
       EXTRAS_DIR: ${EXTRAS_DIR:-}   # a plug-in folder for operators (server/extras.mjs): /app/extras to use the mount below. Empty: none
       EXTRAS_KEY_HASH: ${EXTRAS_KEY_HASH:-}   # the scrypt hash of the code that unlocks it (tools/extras-hash.mjs)
     volumes:
-      - ${EXTRAS_HOST:-./extras}:/app/extras:ro   # the folder's place on this machine; unused while EXTRAS_DIR is empty
+      - type: bind   # the plug-in folder's place on this machine (EXTRAS_HOST); while EXTRAS_DIR is empty nothing reads it, and the checkout's own server/ is mounted read-only instead, which always exists, so Docker makes no folder
+        source: ${EXTRAS_HOST:-./server}
+        target: /app/extras
+        read_only: true
+        bind: { create_host_path: false }
       - logs:/app/logs        # only written with DIAGNOSTICS=1
       - ${INBOX:-./inbox}:/app/inbox   # players' reports (Tell us), read with mise run inbox. mise run up makes the folder, so it is yours and not root's
     restart: unless-stopped

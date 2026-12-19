@@ -14,13 +14,20 @@ export const XAPPS = { lists: {}, ids: [], show: {}, entries: [], press: {}, on:
 const S = { on: false, token: '', at: 0, ttl: 0, mod: null, msg: [], frame: [], step: [], loaded: false, busy: null }, ctx = {};
 const saved = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }, set: v => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { } } };
 
+// the token is kept for the tab (sessionStorage), so a reload does not ask the server for another; the code itself is kept in clear in this browser's localStorage, on purpose: it is typed once
+const TKEY = 'hold-that-x', MODULE = /^\/x\/client\.mjs\?t=[0-9a-f]{48}$/;
+export const moduleOk = a => typeof a === 'string' && MODULE.test(a); // the one address a page will import a module from
+export function cachedToken(store, nowMs) { try { const j = JSON.parse(store.getItem(TKEY) || 'null'); return j && moduleOk(j.module) && j.exp > nowMs + 60000 ? j : null; } catch { return null; } }
 async function unlock(code) {
   const r = await fetch('/x/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
   if (!r.ok) return r.status === 401 ? 'no' : 'wait';
-  const j = await r.json(); S.token = j.token; S.at = performance.now(); S.ttl = (j.ttl || 1800) * 1000; S.module = j.module; return 'ok';
+  const j = await r.json(); if (!moduleOk(j.module) || typeof j.token !== 'string') return 'wait';
+  S.token = j.token; S.at = performance.now(); S.ttl = (j.ttl || 1800) * 1000; S.module = j.module; try { sessionStorage.setItem(TKEY, JSON.stringify({ token: j.token, module: j.module, exp: Date.now() + S.ttl })); } catch { } return 'ok';
 }
+// a token this tab already has, if it still has time
+function reuse() { const j = cachedToken(sessionStorage, Date.now()); if (!j) return false; S.token = j.token; S.module = j.module; S.ttl = j.exp - Date.now(); S.at = performance.now(); return true; }
 // the token a connection should present: a new one when the old is nearly out of time
-async function fresh() { if (S.token && performance.now() - S.at < S.ttl - 60000) return S.token; const c = saved.get(); if (c && (await unlock(c)) === 'ok') return S.token; return ''; }
+async function fresh() { if (S.token && performance.now() - S.at < S.ttl - 60000) return S.token; if (reuse() && performance.now() - S.at < S.ttl - 60000) return S.token; const c = saved.get(); if (c && (await unlock(c)) === 'ok') return S.token; return ''; }
 const auth = async n => { const t = await fresh(); if (t && n && n.ws && n.ws.readyState === 1) n.send({ t: 'x', op: 'auth', token: t }); };
 
 function addApp({ id, icon, icons = {}, label = '', rows, show = () => true }) {
@@ -31,7 +38,8 @@ async function load() {
   const api = { THREE, look: registerLook, watch: addApp, token: () => S.token, online: () => !!(ctx.net && ctx.net()), world: () => ctx.world(), me: () => ctx.me(), camera: ctx.camera, scene: ctx.scene,
     preload: id => lookReady(id), deliver: m => looksMessage(m), sim: ctx.sim, entry: (id, press, on) => { XAPPS.press[id] = press; XAPPS.on[id] = on; },
     send: m => { const n = ctx.net && ctx.net(); if (n) n.send({ t: 'x', ...m }); }, onMessage: fn => S.msg.push(fn), frame: fn => S.frame.push(fn), step: fn => S.step.push(fn) };
-  try { const mod = await import(/* @vite-ignore */ S.module); await mod.default(api); S.loaded = true; auth(ctx.net && ctx.net()); return true; } catch (e) { console.warn('extras', e && e.message); return false; }
+  if (!moduleOk(S.module)) return false;
+  try { const mod = await import(/* @vite-ignore */ S.module); await mod.default(api); S.loaded = true; auth(ctx.net && ctx.net()); setInterval(() => auth(ctx.net && ctx.net()), 10 * 60e3); return true; } catch (e) { console.warn('extras', e && e.message); return false; }
 }
 xhook.message = m => { for (const fn of S.msg) try { fn(m); } catch { } looksMessage(m); };
 xhook.welcome = n => { if (S.on && S.loaded) auth(n); };
@@ -55,7 +63,7 @@ export async function startExtras(c) {
   let info = null; try { info = await (await fetch('/api/info', { cache: 'no-store' })).json(); S.on = !!(info && info.extras); } catch { }
   if (!S.on) return;
   for (const e of (info.entries || [])) if (e && /^x[a-z0-9]{1,12}$/.test(e.id) && e.section === 'dressing' && /^\/x\/pub\/[\w.-]+\.json$/.test(e.icon || '')) { try { ICONS[e.id] = await (await fetch(e.icon)).json(); XAPPS.entries.push({ section: e.section, id: e.id }); } catch { } }
-  const code = saved.get(); if (code) { const r = await unlock(code); if (r === 'ok') await load(); else if (r === 'no') saved.set(''); }
+  const code = saved.get(); if (code) { if (reuse() && await load()) return; try { sessionStorage.removeItem(TKEY); } catch { } const r = await unlock(code); if (r === 'ok') await load(); else if (r === 'no') saved.set(''); }
 }
 export const extrasFrame = dt => { for (const fn of S.frame) try { fn(dt); } catch { } };
 export const extrasStep = w => { for (const fn of S.step) try { fn(w); } catch { } };
