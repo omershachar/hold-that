@@ -21,7 +21,7 @@ function folder() {
   fs.writeFileSync(path.join(dir, 'server.mjs'), `export function register(api) {
     globalThis.__x = { ticks: 0, got: [], left: 0 }; api.entry({ section: 'dressing', id: 'xa', icon: '/x/pub/icon.json' }); api.entry({ section: 'elsewhere', id: 'xb', icon: '/x/pub/icon.json' }); api.entry({ section: 'dressing', id: 'bad id', icon: '/x/pub/../x.json' });
     api.tick(room => { globalThis.__x.ticks++; });
-    api.message((who, m) => { globalThis.__x.got.push(m); who.send({ op: 'echo', n: m.n }); });
+    api.message((who, m) => { globalThis.__x.got.push(m); who.send({ op: 'echo', n: m.n, t: 99 }); });
     api.left(() => { globalThis.__x.left++; });
     api.route((req, res, url, ctx) => { if (url.pathname === '/x/ping') { res.writeHead(200); res.end(ctx.authed ? 'yes' : 'no'); return true; } });
   }\n`);
@@ -66,7 +66,8 @@ test('only a connection that sent a good token reaches the module, and its tick 
     const a = wsClient(port), b = wsClient(port); await Promise.all([a.open, b.open]); await a.next(m => m.t === 'welcome'); await b.next(m => m.t === 'welcome');
     b.send({ t: 'x', n: 1 }); b.send({ t: 'x', op: 'auth', token: 'f'.repeat(48) }); assert.equal((await b.next(m => m.t === 'x')).op, 'no'); b.send({ t: 'x', n: 2 });
     a.send({ t: 'x', n: 3 }); assert.equal(globalThis.__x.got.length, 0); a.send({ t: 'x', op: 'auth', token }); assert.equal((await a.next(m => m.t === 'x')).op, 'ok');
-    a.send({ t: 'x', n: 4 }); assert.deepEqual(await a.next(m => m.t === 'x'), { t: 'x', op: 'echo', n: 4 }); assert.deepEqual(globalThis.__x.got.map(m => m.n), [4]);
+    // (a field of the module's own called `t` does not replace the message's type)
+    a.send({ t: 'x', n: 4 }); assert.deepEqual(await a.next(m => m.t === 'x'), { op: 'echo', n: 4, t: 'x' }); assert.deepEqual(globalThis.__x.got.map(m => m.n), [4]);
     a.send({ t: 'hello', name: 'A' }); a.send({ t: 'create', battle: 'duel', public: false }); await a.next(m => m.t === 'room'); a.send({ t: 'start' }); await a.next(m => m.t === 'start'); await sleep(200);
     assert.ok(globalThis.__x.ticks > 3, 'ticked for a room with an extras connection in it'); a.send({ t: 'leave' }); await a.next(m => m.t === 'left'); assert.equal(globalThis.__x.left, 1); const before = globalThis.__x.ticks; // read after the leave: a tick may land while the leave is on its way
     await sleep(100); assert.equal(globalThis.__x.ticks, before); a.close(); b.close();

@@ -37,7 +37,7 @@ async function load() {
   if (S.loaded) return true;
   const api = { THREE, look: registerLook, watch: addApp, token: () => S.token, online: () => !!(ctx.net && ctx.net()), world: () => ctx.world(), me: () => ctx.me(), camera: ctx.camera, scene: ctx.scene,
     preload: id => lookReady(id), deliver: m => looksMessage(m), sim: ctx.sim, entry: (id, press, on) => { XAPPS.press[id] = press; XAPPS.on[id] = on; },
-    send: m => { const n = ctx.net && ctx.net(); if (n) n.send({ t: 'x', ...m }); }, onMessage: fn => S.msg.push(fn), frame: fn => S.frame.push(fn), step: fn => S.step.push(fn) };
+    send: m => { const n = ctx.net && ctx.net(); if (n) n.send({ ...m, t: 'x' }); }, onMessage: fn => S.msg.push(fn), frame: fn => S.frame.push(fn), step: fn => S.step.push(fn) };
   if (!moduleOk(S.module)) return false;
   try { const mod = await import(/* @vite-ignore */ S.module); await mod.default(api); S.loaded = true; auth(ctx.net && ctx.net()); setInterval(() => auth(ctx.net && ctx.net()), 10 * 60e3); return true; } catch (e) { console.warn('extras', e && e.message); return false; }
 }
