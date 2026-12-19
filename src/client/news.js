@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.71.0', date: '2026-12-19', items: [
+    'A Download button on the title, for Windows, Mac and Linux: one big button for your own system, a few pictures that show how to get the app open, and every past version with what changed in it. The fox mark and the author\'s name are at the bottom of the title.',
+  ] },
   { v: '0.68.0', date: '2026-12-19', items: [
     'A new switch on the Sandbox strip, off until you turn it on: hold the tuck key with a floor, a wall or a star under you and the body goes low and small, the eye comes down, and a walk slows; let go and you stand. In the air the key is the tuck and the roll as ever.',
   ] },

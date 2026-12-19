@@ -96,6 +96,7 @@ import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from '
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
+import { buildDownloads } from './downloads.js';
 import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
 import { net, connecting, initLobby, MP, LINK, openMp, connectOnce, leaveOnline, backToLobby, showLobby, renderMpBodies, shareLink, joinCode, watchCode, enterByLink } from './lobby.js';
 
@@ -1387,6 +1388,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
+  if (e.code === 'Escape' && state.mode === 'downloads') { closeDownloads(); return; }
   if (e.code === 'Escape' && state.mode === 'board') { board.back(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
   if (e.code === 'Escape' && state.mode === 'modes') { closeModes(); return; }
@@ -2943,7 +2945,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'board', 'hagay', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'hudedit'];
+const screens = ['title', 'board', 'hagay', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'downloads', 'hudedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
@@ -3018,6 +3020,9 @@ $('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
+$('dlBtn').hidden = !!window.holdthatDesktop; // the app is the thing being offered: inside it there is nothing to download
+$('dlBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openDownloads(); });
+$('dlClose').addEventListener('click', () => { Audio.click(); closeDownloads(); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
@@ -3276,6 +3281,9 @@ function openNews() {
   state.mode = 'news'; showOnly('news'); $('news').scrollTop = 0;
 }
 function closeNews() { state.mode = 'title'; showOnly('title'); }
+// Download: the desktop app for this system, the pictures to get it open, every version (downloads.js)
+function openDownloads() { buildDownloads($('dlBody'), { news: NEWS, ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints }); state.mode = 'downloads'; showOnly('downloads'); $('downloads').scrollTop = 0; $('dlClose').focus({ preventScroll: true }); }
+function closeDownloads() { state.mode = 'title'; showOnly('title'); }
 function closeHelp() { if (helpReturn === 'play') { $('help').hidden = true; helpReturn = 'title'; } else if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own

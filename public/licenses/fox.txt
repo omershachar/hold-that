@@ -1,0 +1,1 @@
+The fox mark (public/fox-mark.svg), shown with "by Omer Shachar" on the title screen, is the author's personal mark. It is not covered by the MIT licence of this game: do not reuse it.

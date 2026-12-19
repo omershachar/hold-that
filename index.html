@@ -191,6 +191,7 @@
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
+    <button class="dl-pill" id="dlBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-w="downloads.open">Download</span><span class="dl-pill-os" aria-hidden="true">Windows · Mac · Linux</span></button>
   </div>
   <div class="title-strip">
     <button id="helpBtn" data-w="title.help">Help</button>
@@ -201,6 +202,7 @@
     <button class="version" id="newsBtn"><span id="gameVersion"></span> · <b data-w="news.open">What's new</b></button>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
   </div>
+  <div class="title-by"><span class="fox" aria-hidden="true"></span><span data-w="downloads.by">by Omer Shachar</span></div>
 </div>
 
 <!-- the dressing room (dressroom.js): a squad in 3D, and what it wears -->
@@ -263,6 +265,14 @@
     <h2 data-w="news.heading">What's new</h2>
     <div id="newsList"></div>
     <div class="actions"><button class="btn" id="newsClose" data-w="news.back">Back</button></div>
+  </div>
+</div>
+
+<div id="downloads" class="overlay" hidden>
+  <div class="plate">
+    <h2 data-w="downloads.heading">Download</h2>
+    <div id="dlBody"></div>
+    <div class="actions"><button class="btn" id="dlClose" data-w="downloads.back">Back</button></div>
   </div>
 </div>
 
