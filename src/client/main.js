@@ -3434,4 +3434,5 @@ if (LAB_ASKS) { JUMP = makeJump(LAB_ASKS, { words: WORDS.jump, device: () => isT
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it
 if (import.meta.env.VITE_TRY) import('./tryroom.js').then(m => m.startTryRoom({ b: window.__holdthat, frames: FR, hz: () => screenHz(0), lockMouse, isTouch, say: t => log(t, 'gold') }));
-startExtras({ sim: SIM_C, world: () => world, me: () => mySoldier(), net: () => net && net.ws ? net : null, camera, scene, cancelHold: () => wrist.release(true) }); // a server's extras, when it has them (extras.js)
+startExtras({ sim: SIM_C, world: () => world, me: () => mySoldier(), net: () => net && net.ws ? net : null, camera, scene, cancelHold: () => wrist.release(true),
+  ops: (...l) => { if (!state.online) OPS.push(...l); }, play: id => { if (typeof id !== 'string' || !Object.hasOwn(SCENE, id) || state.online) return false; Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(id); lockMouse(); return true; } }); // a server's extras, when it has them (extras.js)

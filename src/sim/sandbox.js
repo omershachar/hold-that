@@ -12,6 +12,8 @@
 //                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; ice: 'arms' | 'legs' | 'torso', that part frozen as a shot would; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
 //                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
+//   { op: 'set', giant, go | strike | follow | stop | order: null }     a giant's order, in place of its own choice until another or order: null: go: [x, z], walks there and stands;
+//                                                                       strike: a soldier's id, hunts and strikes him; follow: { id, d }, keeps d m from him; stop: true, stands where it is
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
@@ -70,6 +72,9 @@ const OPS = {
   remove: o => { const out = { op: 'remove' }; return ref(o, out) ? out : null; },
   set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
+    if (o.order === null) out.order = null; else if (o.stop === true) out.stop = true; else if (int(o.strike, 0, 1e6) != null) out.strike = o.strike;
+    else if (o.follow && typeof o.follow === 'object' && int(o.follow.id, 0, 1e6) != null && num(o.follow.d)) out.follow = { id: o.follow.id, d: clamp(o.follow.d, 0, SBX.far) };
+    else if (Array.isArray(o.go) && o.go.length === 2 && o.go.every(num)) out.go = o.go.map(v => clamp(v, -SBX.far, SBX.far));
     const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v); const sp = place(o.spin); if (sp) out.spin = sp.map(x => clamp(x, -SPIN.max, SPIN.max));
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
@@ -161,7 +166,10 @@ function setSuit(p, o, s) {
 // a giant's own fury: its temper times the room's (giants.js fz). The madness itself (sprints, smell, eating) is the room's: in a calm room a giant's fury changes nothing
 const temperFor = f => GIANT.fury > 0 ? f / GIANT.fury : 1;
 function setGiant(p, o, g) {
-  const done = {};
+  const done = {}, ord = o.go ? { go: [...o.go] } : o.strike != null ? { strike: o.strike } : o.follow ? { follow: { ...o.follow } } : o.stop ? { stop: true } : o.order === null ? null : undefined;
+  const who = ord ? ord.strike ?? (ord.follow && ord.follow.id) : null; if (who != null && !suit(who)) return no(p, 'set', 'No such suit');
+  // (an order taken back gives the giant its own choice again, from standing)
+  if (ord !== undefined) { if (!ord && g.order) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } g.order = ord; done.order = ord; }
   if (o.at && putGiant(W, g, o.at[0], o.at[2])) done.at = g.pos.toArray();
   if (o.frozen != null) { g.still = o.frozen; if (o.frozen) { g.act = null; g.hunt = 0; g.target = -1; } done.frozen = o.frozen; }
   if (o.calm != null || o.fury != null) { g.kind.temper = o.calm ? 0 : temperFor(o.fury ?? GIANT.fury); done.fury = GIANT.fury * g.kind.temper; }
