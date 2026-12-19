@@ -1436,7 +1436,7 @@ body.touch .tunebox .tk input{min-height:40px}
 .pick svg{width:16px;height:16px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round}
 .pick span+span::before{content:"·";margin-right:10px;color:var(--dim)}
 .pick:hover,.pick:focus-visible{border-color:var(--ice)}
-@media (max-width:640px){#settings .set-tabs button{min-width:0;flex:1 0 18%;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
+@media (max-width:640px){#settings .set-tabs button{min-width:0;flex:1 1 0;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
 #settings .tune-tabs{display:none} /* in Settings each card's own head opens it: the strip is the side panel's */
@@ -1791,6 +1791,7 @@ body.watching .pm-tools{display:none}
 }
 
 /* Settings, regrouped: six tabs in one row on any screen; the key list in two columns where there is room */
-@media (max-width:640px){#settings .set-tabs button{padding:6px 0 4px;font-size:9px/* off-scale: 9px, six words in a phone's width */;letter-spacing:0;min-width:0}#settings .set-tabs{gap:2px}#settings .set-tabs svg{width:20px;height:20px}}
+@media (max-width:640px){#settings .set-tabs button{padding:6px 0 4px;font-size:9px/* off-scale: 9px, six words in a phone's width */;letter-spacing:0;min-width:0;flex:1 1 0}#settings .set-tabs{gap:2px}#settings .set-tabs svg{width:20px;height:20px}}
 @media (min-width:900px){#settings #keymap{columns:2;column-gap:56px}#settings #keymap h3{break-after:avoid}#settings #keymap .srow{break-inside:avoid}}
 @media (max-height:500px){#settings .set-top{display:none}}
+@media (max-width:640px){#settings .plate{--pad-x:10px}}
