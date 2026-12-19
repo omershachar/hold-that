@@ -202,18 +202,29 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const kept = await page.evaluate(() => { const s = __holdthat.player; return { legs: !!s.fr.legs, tucked: !!s.tucked }; });
   check('Ice with the tuck key held: the legs freeze tucked, and with the key let go they stay tucked', froze && await lit('ice') && kept.legs && kept.tucked, kept);
   await tile('ice'); const iceOff = await until(page, () => !__holdthat.player.fr.legs && !__holdthat.player.tucked, 8000);
-  check('Ice off: the legs thaw and come down', iceOff, await page.evaluate(() => { const b = __holdthat, s = b.player; return { legs: !!s.fr.legs, tucked: !!s.tucked, key: !!b.P.tucked, on: b.sandbox.drafts }; }));
+  check('Ice off: the legs thaw and come down', iceOff, await page.evaluate(() => { const b = __holdthat, s = b.player; return { legs: !!s.fr.legs, tucked: !!s.tucked, key: !!b.P.tucked, on: [...document.querySelectorAll('#sbxStrip .sbx-draft.on')].map(e => e.dataset.d) }; }));
   await tile('ice'); await until(page, () => __holdthat.player.fr.legs, 5000); await page.keyboard.down('KeyC'); await settle(20); const down = await page.evaluate(() => !!__holdthat.player.tucked); await page.keyboard.up('KeyC');
   check('legs frozen while down stay down: the key does not tuck them', !down);
   await tile('ice'); await tile('crouch'); await until(page, () => !__holdthat.player.fr.legs, 8000); await page.evaluate(() => { __holdthat.P.tucked = false; });
-  check('the ice and crouch switches are off and the body is whole before the next part', await page.evaluate(() => { const b = __holdthat, s = b.player; return !s.fr.legs && !s.tucked && !b.sandbox.drafts.includes('ice') && !b.sandbox.drafts.includes('crouch'); }), await page.evaluate(() => { const b = __holdthat, s = b.player; return { fr: { ...s.fr }, tucked: !!s.tucked, on: b.sandbox.drafts, full: !!s.full }; }));
+  check('the ice and crouch switches are off and the body is whole before the next part', await page.evaluate(() => { const b = __holdthat, s = b.player; return !s.fr.legs && !s.tucked && !document.querySelector('#sbxStrip [data-d="ice"].on') && !document.querySelector('#sbxStrip [data-d="crouch"].on'); }), await page.evaluate(() => { const b = __holdthat, s = b.player; return { fr: { ...s.fr }, tucked: !!s.tucked, on: [...document.querySelectorAll('#sbxStrip .sbx-draft.on')].map(e => e.dataset.d), full: !!s.full }; }));
+
+  // 6e. lying down: a long press of C on a floor lies him flat and he stays; slow and low; a press again gets him up
+  await tile('floor'); await until(page, () => { const s = __holdthat.player; return __holdthat.world.gravity > 0 && !!s.contact && s.contact.n.y > 0.9; }, 20000); await tile('crouch');
+  await page.keyboard.down('KeyC'); const layDown = await until(page, () => __holdthat.player.prone, 20000); await page.keyboard.up('KeyC'); await settle(20);
+  const flat = await page.evaluate(() => { const b = __holdthat, s = b.player; return { prone: !!s.prone, crouched: !!s.crouched, ball: +b.sim.hitR(b.world, s).toFixed(2), walk: b.C.PRONE.walk }; });
+  check('holding C for half a second on the floor lies him flat, and he stays flat with the key let go, as a small ball', layDown && flat.prone && flat.crouched && flat.ball <= 0.4, flat);
+  await page.keyboard.down('KeyW'); const crawlSlow = await until(page, () => __holdthat.player.vel.length() > 0.4, 20000); const cp = await page.evaluate(() => __holdthat.player.vel.length()); await page.keyboard.up('KeyW');
+  check('lying flat he crawls very slowly', crawlSlow && cp <= flat.walk * 14 + 0.4, { cp });
+  await page.keyboard.down('KeyC'); const getUp1 = await until(page, () => !__holdthat.player.prone && __holdthat.player.crouched, 8000); await page.keyboard.up('KeyC'); const getUp2 = await until(page, () => !__holdthat.player.crouched, 8000);
+  check('C pressed again gets him up to the crouch, and let go, to his feet', getUp1 && getUp2);
+  await tile('crouch'); await tile('floor'); await until(page, () => __holdthat.world.gravity === 0 && !__holdthat.world.crouch, 8000);
 
   // 5. mines on one key (Standard has the mine on X)
   await page.evaluate(() => document.querySelector('#sbxStrip [data-s="standard"]').click()); await until(page, () => __holdthat.sandbox.keys.lay === 'KeyX', 5000);
   await tile('mines'); check('the Mines tile lights and pulses X, which shows both pictures', await lit('mines') && await page.evaluate(() => { const k = document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]'); return k.classList.contains('hint') && k.dataset.act === 'lay' && k.querySelectorAll('.bg svg').length >= 1; }));
   await page.evaluate(() => { const b = __holdthat; b.ops({ op: 'set', id: b.player.id, at: [0, 0, 0], vel: [0, 0, 0] }); b.step(2); });
   await page.keyboard.press('Digit1'); await settle(); await forget(); await page.keyboard.down('KeyX'); await page.waitForTimeout(120); await page.keyboard.up('KeyX'); await settle(6); a = await asked();
-  check('a tap on X lays a mine and sets nothing off', a.lay === 1 && a.detonate === 0, a);
+  check('a tap on X lays a mine and sets nothing off', a.lay === 1 && a.detonate === 0, { ...a, why: await page.evaluate(() => { const b = __holdthat, s = b.player; return { mode: b.state.mode, paused: !!b.state.paused, lock: !!document.pointerLockElement, focus: document.activeElement && document.activeElement.tagName, tucked: !!b.P.tucked, st: !!s.tucked, full: !!s.full, fr: { ...s.fr }, hand: s.hand, mines: s.mines, minesOn: !!b.world.minesOn, lay: b.sandbox.keys.lay, g: b.world.gravity, crouch: !!b.world.crouch, prone: !!s.prone, stowed: !!s.stowed, banner: !document.getElementById('frozenbanner').hidden }; }) });
   await forget(); await page.keyboard.down('KeyX'); const half = await until(page, () => document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]').classList.contains('filling'), 3000); await until(page, () => window.__asked.detonate > 0, 3000); await settle(4); a = await asked(); await page.keyboard.up('KeyX'); await settle(6); const post = await asked();
   check('held, X fills a small round dial and at 0.4 s sets them off, once, and lays none', half && a.detonate === 1 && post.detonate === 1 && post.lay === 0, { half, a, post });
   /* ---------- the moving hints: every switch explains itself with a short drawing, no sentence; the keys of roll, upright and reach show theirs when pressed ---------- */

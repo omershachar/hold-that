@@ -17,7 +17,7 @@ import {
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, orderName, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
-import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
+import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH, PRONE } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
@@ -2182,7 +2182,8 @@ function updateCamera(dt) {
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
   P.crouchK = (P.crouchK || 0) + ((s.crouched ? 1 : 0) - (P.crouchK || 0)) * Math.min(1, dt * 14); // the crouch draft: the eye goes down with the body and comes back
-  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK);
+  P.proneK = (P.proneK || 0) + ((s.prone ? 1 : 0) - (P.proneK || 0)) * Math.min(1, dt * 9); // lying flat: the eye on the floor, eased
+  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK - (PRONE.eye - CROUCH.eye) * P.proneK);
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);

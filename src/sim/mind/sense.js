@@ -1,5 +1,5 @@
 // What a bot knows: who the enemy is, whom it can see and shoot, who was seen lately. And the reason it keeps for what it does (src/lab/ reads it, no rule does)
-import { H, GATE_Z, sq } from '../constants.js';
+import { H, GATE_Z, PRONE, sq } from '../constants.js';
 import { W, rand } from '../ctx.js';
 import { los } from '../physics.js';
 import { isActive } from '../combat.js';
@@ -38,7 +38,7 @@ export function acquireTarget(s) {
   // normal engagement range is 60 m; in the mop-up, when few enemies remain, they are hunted anywhere in the room
   let alive = 0; for (const e of list) if (isActive(e)) alive++;
   const maxD2 = alive <= 8 ? sq(200 * roomK()) : 60 * 60;
-  for (const e of list) { if (e.full) continue; const d2 = e.pos.distanceToSquared(s.pos); if (d2 < maxD2) cands.push([d2 + (e.disabled ? 900 : 0), e]); }
+  for (const e of list) { if (e.full) continue; const d2 = e.pos.distanceToSquared(s.pos); if (d2 < (e.prone ? maxD2 * PRONE.notice * PRONE.notice : maxD2)) cands.push([d2 + (e.disabled ? 900 : 0), e]); }
   cands.sort((a, b) => a[0] - b[0]);
   let checks = 0;
   for (const [, e] of cands) { if (checks++ > 6) break; if (los(s.pos, e.pos)) { best = e; break; } }
