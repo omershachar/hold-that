@@ -42,6 +42,8 @@ export const PIC = {
   wheelrope: { parts: [{ id: 'wheel', x: 0, y: 0, k: 0.62 }, { id: 'lineR', x: 10, y: 9.500, k: 0.62 }] },
   minekey: { parts: [{ id: 'lay', x: 0, y: 10, k: 0.58 }, { id: 'detonate', x: 9.500, y: 0, k: 0.58 }] },
   brace: { parts: [{ id: 'fire', x: 0, y: 0, k: 0.74 }, { id: 'grab', x: 10.500, y: 10.500, k: 0.54 }] },
+  // the crouch: a body folded low over the floor, and the arrow that takes it there
+  crouch: { f: dot(9, 10.500, 2.300), d: 'M3 21h18M5.500 21c0-3.500 1.500-6 3.500-6s4 1.500 4 4M16 5v8M13 10l3 3 3-3' },
   crate: { d: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9' }, dummy: { f: man(12, 4, 1.7) },
   // the two keys-only drafts: Use that turns you upright when there is nothing to use, and Caps that speaks
   uprightuse: { parts: [{ id: 'use', x: 0, y: 10, k: 0.58 }, { id: 'setdown', x: 9.500, y: 0, k: 0.58 }] },

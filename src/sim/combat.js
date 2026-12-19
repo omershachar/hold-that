@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, BRACE, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, CROUCH, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, BRACE, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { braceK } from './brace.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
@@ -12,7 +12,7 @@ import { mineAlong, setOff } from './mine.js';
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
 // how big a body is to what is aimed at it: smaller for a moment in an air roll (GRAV.rollR), and R everywhere else
-export const hitR = (w, s) => w.tick < s.smallT ? GRAV.rollR : R; // (the world is a parameter: it reads no other)
+export const hitR = (w, s) => w.tick < s.smallT || s.crouched ? GRAV.rollR : R; // (the world is a parameter: it reads no other)
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
 // the way a suit is turned as it is drawn: where it faces with its tumble on top (render.js), but for a pilot held, whose own look turns with the pair, and one let go until he is upright (ownTurn, physics.js). What you see is what you hit: by the way he faced alone,
@@ -72,7 +72,7 @@ export function castShot(shooter, origin, d, through = null) {
   return { hit, t };
 }
 
-export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
+export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched body's eye is lower)
 
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 

@@ -12,7 +12,7 @@ export { braceK, braceHand, braceFree } from './brace.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR } from './combat.js';
+export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, MORE_ORDERS, orderName, BOT_SWING } from './ai.js';
 export { POSTURE } from './mind/orders.js';
