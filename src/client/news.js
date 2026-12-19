@@ -9,6 +9,7 @@ export function touches(n) { const text = n.items.join(' '), at = Object.entries
 export const NEWS = [
   { v: '0.69.0', date: '2026-12-19', items: [
     'The Sandbox has a Floor switch: one press and the cube has weight, and you stand on its floor, so the crouch can be tried walking. The crouch is now a low soldier\'s stance: the back leans forward, one foot ahead, the weapon up at the shoulder and the head up, and moving is small slow steps.',
+    'With the crouch switch on, the tuck in free flight is held up by hand: the knees stay up only while the key is down, and a free hand holds the shin. If an enemy freezes your legs while they are tucked, they stay tucked, in front of you like a shield, with no key held; frozen down, they stay down. A new Ice switch freezes your own legs so you can try it.',
   ] },
   { v: '0.68.0', date: '2026-12-19', items: [
     'A new switch on the Sandbox strip, off until you turn it on: hold the tuck key with a floor, a wall or a star under you and the body goes low and small, the eye comes down, and a walk slows; let go and you stand. In the air the key is the tuck and the roll as ever.',

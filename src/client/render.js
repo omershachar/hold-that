@@ -1298,6 +1298,7 @@ function poseChange(s, r) {
   _tr.lerp(MAG_GUN, P.gun); _tr.y += 0.05 * P.jolt - 0.08 * P.flick; if (s.hold || s.carry || s.contact && s.grab && P.hand <= 0) return;
   _v.copy(_tr).add(MAG_WELL[s.hand]); _v.y -= 0.12 * P.slide; _v.lerp(MAG_BELT, P.belt); _tl.lerp(_v, P.hand);
 }
+const _sk = V3(), _sa = V3();
 const READY_GUN = V3(0.15, 0.5, 0.5), READY_SUPPORT = V3(0.01, 0.44, 0.7), READY_BLADE = V3(-0.2, 0.34, 0.5), READY_FIST = [V3(-0.2, 0.42, 0.5), V3(0.2, 0.42, 0.5)]; // the tactical crouch's hands (the body's frame)
 const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is down, in a room with gravity: the hands hang at its sides
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
@@ -1333,6 +1334,10 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   else if (s.braceT >= 0 && !s.contact && !s.zombie) { // the brace draft (sim/brace.js): the second hand comes to the weapon and both close on it; a rifle held out in front, a blade's hilt held in both
     if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { /* a rifle or gun: both hands keep their rest places on it (REST_GUN, REST_SUPPORT), closed */ } // (the left hand's place is inside an arm's length of its shoulder: ARM.upper + ARM.fore, 0.61 m)
     gL = gR = 1;
+  }
+  else if (crouchDraft && s.tucked && !s.fr.legs && !s.contact && !s.zombie && !s.hold) { // the draft's tuck in free flight is held up by hand: a hand that is free takes the shin of the knee on its side, and closes on it (the one with a weapon keeps it)
+    const free0 = !(s.carry || (s.blade && s.hand === 'blade')) || s.stowed, free1 = !(s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade') || s.stowed;
+    for (let i = 0; i < 2; i++) { if (!(i ? free1 : free0)) continue; solveArm(HIP[i], legs.feet[i], legs.poles[i], LEG.thigh, LEG.shin, _sk, _sa); (i ? _tr : _tl).addVectors(_sk, _sa).multiplyScalar(0.5); if (i) gR = 1; else gL = 1; }
   }
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
@@ -1399,7 +1404,7 @@ const ARC_HAND = 0.45; // the hand, metres along the blade from the rules' grip
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. In a room with gravity (`longSword`: a normal length unless tuned longer) a sword in the hand is drawn as long as a swinging one,
 // from the hand to the rules' point; elsewhere the one in hand is drawn as it always was
-let bladeLen = swordOf(null), longSword = false
+let bladeLen = swordOf(null), longSword = false, crouchDraft = false; // crouchDraft: the world has the crouch draft on (the sandbox's switch): a tuck in free flight is held by hand
 const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
 // a pilot's speed streaks (three a pilot going fast)
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
@@ -1551,7 +1556,7 @@ const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i =
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   mg3 = 0; camera.getWorldPosition(_camB);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
-  bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
+  bladeLen = swordOf(world); longSword = world.gravity > 0; crouchDraft = !!world.crouch; drawTick = world.tick; saberLook(longSword);
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = 0;
   for (const k of ALL) partMeshes[k].count = n;

@@ -2203,8 +2203,8 @@ function updateCamera(dt) {
   } else { FX.fovKick = 0; FX.shake = 0; const fov = scopeFov(fitFov(), P.scopeK, P.aimK); if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }
   viewWeight(s, dt);
   // the frozen-leg shield: the knees come up either side of the crosshair and just under it, and the gun comes in between them and nearer than they are
-  const shield = shielding(s, P.tucked), kk = Math.min(1, dt * 10); FX.shield = (FX.shield || 0) + ((shield ? 1 : 0) - (FX.shield || 0)) * kk; const shv = FX.shield < 1e-3 ? 0 : FX.shield;
-  knees.forEach((k, i) => { k.visible = s.mount == null && (P.tucked || s.fr.legs || !!P.charge); const ty = shield ? SHIELD.fp.knee.y : P.tucked || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * kk; k.position.x = (i ? 1 : -1) * (0.17 + (SHIELD.fp.knee.x - 0.17) * shv); kneeShins[i].visible = shv > 0.5; });
+  const tk = world.crouch && s.fr.legs ? !!s.tucked : P.tucked, shield = shielding(s, tk), kk = Math.min(1, dt * 10); FX.shield = (FX.shield || 0) + ((shield ? 1 : 0) - (FX.shield || 0)) * kk; const shv = FX.shield < 1e-3 ? 0 : FX.shield;
+  knees.forEach((k, i) => { k.visible = s.mount == null && (tk || s.fr.legs || !!P.charge); const ty = shield ? SHIELD.fp.knee.y : tk || P.charge ? -0.44 : -0.8; k.position.y += (ty - k.position.y) * kk; k.position.x = (i ? 1 : -1) * (0.17 + (SHIELD.fp.knee.x - 0.17) * shv); kneeShins[i].visible = shv > 0.5; });
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
   handsView(s, dt, shv);
 }
@@ -2691,7 +2691,7 @@ let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps =
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
-  if (SBXS.inside && world.tick % 6 === 0 && world.sandbox) { const me0 = mySoldier(), ops = upkeep(world, SBXR, me0 && !me0.gone ? me0 : null); if (ops.length) OPS.push(...ops); } // the sandbox keeps its dummies standing and the bag full, by ops (sbxroom.js)
+  if (SBXS.inside && world.tick % 6 === 0 && world.sandbox) { const me0 = mySoldier(); SBXR.legsHeld = SBXS.draft('ice'); const ops = upkeep(world, SBXR, me0 && !me0.gone ? me0 : null); if (ops.length) OPS.push(...ops); } // the sandbox keeps its dummies standing and the bag full, by ops (sbxroom.js)
   if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
   let asked = null; if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(world); else if (PAST.tale) tell(PAST.tale, world);
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
@@ -2878,7 +2878,7 @@ function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if 
    the keys and the hologram switch you came in with */
 // the floor switch (the sandbox's `gravity` op): the cube gets weight, and you are set down on the floor under where you stand, at rest; off, it is weightless again where you are
 function sbxFloor(on) { const s = mySoldier(); OPS.push({ op: 'gravity', g: on ? GRAV.g : 0 }); if (!on || !s) return; _sbxPr.set(0, -1, 0); const d = sweepEnv(s.pos, _sbxPr, R); if (d < 60) OPS.push({ op: 'set', id: s.id, at: [s.pos.x, s.pos.y - d, s.pos.z], vel: [0, 0, 0] }); }
-const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'floor') sbxFloor(on); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'floor') sbxFloor(on); if (id === 'ice') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'legs' } : { op: 'set', id: s.id, whole: true }); } if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;

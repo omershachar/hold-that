@@ -155,7 +155,7 @@ export function freezePart(s, part, shooter) {
   if (s.shieldT > W.time) { emit('absorb', { id: s.id, part, at: s.pos.toArray(), spawn: true }); return false; } // just thawed back in: a moment of grace
   // a brute's chest plate takes the first hit that would have locked the suit, and cracks
   if ((part === 'head' || part === 'torso') && s.armor > 0) { s.armor--; emit('crack', { id: s.id, part, by: shooter ? shooter.id : -1, at: s.pos.toArray() }); return false; }
-  s.fr[part] = true; s.hitT = W.time; W.lastFreezeT = W.time;
+  s.fr[part] = true; s.hitT = W.time; W.lastFreezeT = W.time; if (part === 'legs') s.legsTuck = !!s.tucked; // (the crouch draft: legs frozen while tucked stay tucked)
   if (part === 'head' || part === 'torso') {
     s.full = true; s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = true; s.grab = false; s.crawl = null; s.tucked = false; if (!s.heldBy && !s.hold) capSpin(s);
     if (shooter && shooter !== s) { shooter.kills++; const ps = pilotStats(shooter); if (ps) ps.kills++; }
