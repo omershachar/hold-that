@@ -1775,7 +1775,7 @@ body.sbx-edit #lockhint{display:none}
 #title .dl-pill:hover,#title .dl-pill:focus-visible{border-color:var(--freeze);color:var(--freeze)}
 body.touch #title .dl-pill{min-height:44px}
 #title .title-by{display:flex;align-items:center;gap:8px;margin-top:var(--sp-3);font-size:var(--fs-small);letter-spacing:var(--ls-5);color:var(--dim);text-transform:none}
-#title .title-by .fox{width:16px;height:16px;background:currentColor;-webkit-mask:url(fox-mark.svg) center/contain no-repeat;mask:url(fox-mark.svg) center/contain no-repeat}
+#title .title-by .fox{width:16px;height:16px;background:currentColor;-webkit-mask:var(--fox) center/contain no-repeat;mask:var(--fox) center/contain no-repeat}
 #downloads .plate{width:min(100%,780px)}
 #downloads h2{margin-bottom:var(--sp-2)}
 .dl-icon{width:1.2em;height:1.2em;flex:none}

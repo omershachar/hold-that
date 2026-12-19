@@ -14,10 +14,11 @@ async function downloadsChecks({ browser, url, check, watch, shots }) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, userAgent: ua }), page = await ctx.newPage(); watch(page); page.on('response', r => { if (r.status() === 404) console.log('404', r.url()); });
     await page.goto(url); await ready(page); await wait(300);
     const shownOnTitle = await page.evaluate(() => !document.getElementById('dlBtn').hidden && !!document.querySelector('#title .title-by'));
+    if (shots) await page.screenshot({ path: `${shots}/title-${sys}.png` });
     await page.click('#dlBtn'); await wait(200);
     const r = await page.evaluate(() => ({ mode: __holdthat.state.mode, big: document.querySelector('.dl-get').href, sel: document.querySelector('.dl-tab[aria-selected=true]').dataset.sys, steps: document.querySelectorAll('.dl-step').length, open: [...document.querySelectorAll('.dl-body')].filter(b => !b.hidden).length, rows: document.querySelectorAll('.dl-row').length, text: document.getElementById('downloads').innerText }));
     check(`downloads (${sys}): the title has the button and the credit, the button opens the screen, the big button is for this system, one version is open, the guide has steps`, shownOnTitle && r.mode === 'downloads' && r.sel === sys && WANT[sys].test(r.big) && r.open === 1 && r.steps >= 3 && r.rows > 20, r);
-    if (shots) { await page.screenshot({ path: `${shots}/dl-${sys}.png` }); }
+    if (shots) { await page.screenshot({ path: `${shots}/dl-${sys}.png` }); if (sys === 'linux') { await page.click('.dl-pkg:nth-child(2)'); await page.screenshot({ path: `${shots}/dl-linux-deb.png` }); } const words = await page.evaluate(() => document.getElementById('downloads').innerText.split(/\s+/).filter(Boolean).length); console.log('WORDS', sys, words); }
     if (sys === 'win') {
       await page.locator('.dl-row').nth(3).locator('.dl-open').click(); await wait(100);
       const two = await page.evaluate(() => [...document.querySelectorAll('.dl-body')].filter(b => !b.hidden).length);
