@@ -2876,7 +2876,9 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+// the floor switch (the sandbox's `gravity` op): the cube gets weight, and you are set down on the floor under where you stand, at rest; off, it is weightless again where you are
+function sbxFloor(on) { const s = mySoldier(); OPS.push({ op: 'gravity', g: on ? GRAV.g : 0 }); if (!on || !s) return; _sbxPr.set(0, -1, 0); const d = sweepEnv(s.pos, _sbxPr, R); if (d < 60) OPS.push({ op: 'set', id: s.id, at: [s.pos.x, s.pos.y - d, s.pos.z], vel: [0, 0, 0] }); }
+const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'floor') sbxFloor(on); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;

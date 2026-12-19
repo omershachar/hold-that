@@ -13,10 +13,10 @@ import { run } from './helpers.mjs';
 
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , code]) => [id, code])));
 const fakeStore = (init = {}) => { const m = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)])); return { get: (k, d) => m.has(k) ? JSON.parse(m.get(k)) : d, set: (k, v) => m.set(k, JSON.stringify(v)) }; };
-const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk'];
+const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'floor', 'crouch', 'uprightuse', 'capstalk'];
 
-test('the drafts table: the nine behaviours are rows of their own, off by default, one word and one picture each, kept by the sandbox and never in the settings', () => {
-  assert.deepEqual(DRAFTS.map(d => d.id), [...BEHAVIOURS, 'holo']); assert.ok(DRAFTS.length <= 10);
+test('the drafts table: the ten behaviours are rows of their own, off by default, one word and one picture each, kept by the sandbox and never in the settings', () => {
+  assert.deepEqual(DRAFTS.map(d => d.id), [...BEHAVIOURS, 'holo']); assert.ok(DRAFTS.length <= 12);
   for (const id of BEHAVIOURS) { const d = draftById(id); assert.equal(d.own, true); assert.equal(d.get({}), false, `${id} is off with nothing set`); assert.ok(drawable(PIC[d.icon]), id); assert.ok(/^\S+$/.test(WORDS.sbx.drafts[id]), id); assert.ok(d.binds && [d.binds.key, d.binds.mouse, d.binds.action].filter(Boolean).length === 1, id); }
   const S = {}; draftById('hands').set(S, true); assert.equal(draftById('hands').get(S), true); assert.equal(draftById('ropes').get(S), false);
 });

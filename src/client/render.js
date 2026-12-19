@@ -1298,6 +1298,7 @@ function poseChange(s, r) {
   _tr.lerp(MAG_GUN, P.gun); _tr.y += 0.05 * P.jolt - 0.08 * P.flick; if (s.hold || s.carry || s.contact && s.grab && P.hand <= 0) return;
   _v.copy(_tr).add(MAG_WELL[s.hand]); _v.y -= 0.12 * P.slide; _v.lerp(MAG_BELT, P.belt); _tl.lerp(_v, P.hand);
 }
+const READY_GUN = V3(0.15, 0.5, 0.5), READY_SUPPORT = V3(0.01, 0.44, 0.7), READY_BLADE = V3(-0.2, 0.34, 0.5), READY_FIST = [V3(-0.2, 0.42, 0.5), V3(0.2, 0.42, 0.5)]; // the tactical crouch's hands (the body's frame)
 const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is down, in a room with gravity: the hands hang at its sides
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
 // qd: the orientation the upper body is drawn at (every world point a hand goes to is taken into its frame)
@@ -1335,6 +1336,9 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   }
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
+  else if (s.crouched && longSword && legs.n.y >= GRAV.footing && !s.zombie) { // the tactical crouch on a floor: the weapon up at the shoulder and ready, the other hand under it; no hand goes to the ground
+    if (s.stowed || !s.hand) { _tl.copy(READY_FIST[0]); _tr.copy(READY_FIST[1]); gL = gR = 0.8; } else if (s.hand === 'blade') { _tl.copy(READY_BLADE); gL = 1; } else if (s.hand === 'gun' || s.hand === 'm24') { _tr.copy(READY_GUN); _tl.copy(READY_SUPPORT); gL = gR = 1; }
+  }
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
     _ln.copy(legs.n); _qi.copy(qd).invert(); _ln.applyQuaternion(_qi);
@@ -1395,7 +1399,7 @@ const ARC_HAND = 0.45; // the hand, metres along the blade from the rules' grip
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long blades are in the world being drawn (swordOf), set by renderSoldiers each frame. In a room with gravity (`longSword`: a normal length unless tuned longer) a sword in the hand is drawn as long as a swinging one,
 // from the hand to the rules' point; elsewhere the one in hand is drawn as it always was
-let bladeLen = swordOf(null), longSword = false;
+let bladeLen = swordOf(null), longSword = false
 const restEdge = () => longSword ? bladeLen - ARC_HAND - 0.06 : 0.82;
 // a pilot's speed streaks (three a pilot going fast)
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
@@ -1600,7 +1604,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     else { if (A.hadArc) { A.hadArc = false; A.arcEnd = now; } springTo(A.tw, A.sweep * swingTwist(1, (now - A.arcEnd) / 1000), 30, dt); }
     // the torso's weight: it draws back and crunches into a cut, folds over the knees as a landing is taken and comes up a little past upright, and in the air it breathes
     let cut = 0; if (!limp && !s.zombie && !s.full) { if (s.arc) cut = cutLean(s.arc.th / (s.arc.ang ?? ARC_MED)); else { const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9; cut = us < 1 ? cutLean(us) : cutLean(1, (now - Math.max(A.arcEnd, s.fxSlash ? s.fxSlash + 260 : -1e9)) / 1000); } }
-    springTo(A.fold, limp || s.full ? 0 : ((s.legs && s.legs.land) || 0) * LANDFOLD, 14, dt, 0.45);
+    springTo(A.fold, limp || s.full ? 0 : ((s.legs && s.legs.land) || 0) * LANDFOLD + ((s.legs && s.legs.lean) || 0), 14, dt, 0.45); // (the tactical crouch leans the back forward: rig.js TACT)
     if (!limp && !s.full && !s.contact && !s.block) idleFloat(now / 1000, s.id, _fl); else _fl.pitch = _fl.roll = 0;
     const bend = cut + A.fold.x + _fl.pitch;
     let qUp = q; if (Math.abs(A.tw.x) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, A.tw.x)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
@@ -1618,7 +1622,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const sg = _dqa.w < 0 ? -2 : 2; _lk[0] = clamp(_lk[0] + _dqa.y * sg / dt * LOOK.lead, -LOOK.yaw, LOOK.yaw); _lk[1] = clamp(_lk[1] + _dqa.x * sg / dt * LOOK.lead, -LOOK.pitch, LOOK.pitch); }
     } else _lk[0] = _lk[1] = 0;
     if (!s.fr.head || limp) { springTo(A.look[0], _lk[0], LOOK.omega, dt, LOOK.zeta); springTo(A.look[1], _lk[1], LOOK.omega, dt, LOOK.zeta); } A.pq.copy(s.rq);
-    _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x)); _hqw.copy(qUp).multiply(_hq);
+    _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x - legs.lean * 0.85)); _hqw.copy(qUp).multiply(_hq); // (the head stays up as the back leans)
     if (bd) dress(s, i);
     for (const k in PARTS) {
       if (bd && k === 'visor') continue; const base = PARTS[k], hd = k !== 'torso';
