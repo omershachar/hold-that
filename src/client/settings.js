@@ -19,7 +19,9 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   watchOn: 0, holo: 0, brace: 0, journey: 1, firstMinute: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
-  touchLook: 'classic', touchSens: 1 });
+  touchLook: 'classic', touchSens: 1,
+  // teaser: the hat on the title (teaser.js), shown until its film has been watched once; the switch in Settings shows it again
+  teaser: 1 });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;

@@ -42,7 +42,9 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', about: 'About us' },
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', about: 'About us', teaser: 'Teaser' },
+  // a teaser in the menu (teaser.js): its one line, and the close button's name for a screen reader
+  teaser: { line: 'It has been spotted.', close: 'Close' },
   // the sandbox (sbxroom.js, sbxui.js): all pictures. The only words: the one a key says while it is held (short), the three setups' names under their small keyboards, and a draft's one word under its switch (a draft's row in sbxdrafts.js)
   sbx: {
     short: { forward: 'Fwd', back: 'Back', left: 'Left', right: 'Right', push: 'Push', grab: 'Grab', tuck: 'Tuck', lineL: 'Rope L', lineR: 'Rope R', setdown: 'Level', rollL: 'Roll L', rollR: 'Roll R', stow: 'Hands', use: 'Use', slot1: 'Gun', slot2: 'Blade', slot3: 'M24', slot4: 'Nades',
@@ -509,6 +511,7 @@ export const WORDS = {
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
+    teaser: 'Teaser',
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     holo: 'Hologram (draft)', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',

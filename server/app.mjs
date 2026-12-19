@@ -32,7 +32,7 @@ import { AREAS, BOARD, cleanChange, isPic, isVoice, voiceKind, voiceSecs } from 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.wasm': 'application/wasm', '.zip': 'application/zip', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
+  '.wasm': 'application/wasm', '.zip': 'application/zip', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8', '.mp4': 'video/mp4' };
 // everything the page needs is served from here: no third-party hosts. connect-src allows any host so a
 // player can join a room on another server: the page asks that server's /api/info first, then opens its socket
 const ROOM_LINK = /^\/r\/[A-Za-z]{4}\/?$/; // the share link of a room: the game's page, which reads the code
@@ -142,9 +142,14 @@ export function createGameServer({
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
       const hashed = p.startsWith('/assets/'); // vite fingerprints everything under assets/
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY, ...(VOICE_WORKER.test(p) ? WORKER_CSP : {}) });
+      const h = { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache', ...SECURITY, ...(VOICE_WORKER.test(p) ? WORKER_CSP : {}) };
+      // a film (the menu's teaser) is asked for in parts: Safari will not play a video that cannot be, and a seek asks for the part it needs
+      let a = 0, b = st.size - 1, code = 200; const m = path.extname(file) === '.mp4' && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (path.extname(file) === '.mp4') h['accept-ranges'] = 'bytes';
+      if (m && (m[1] || m[2])) { if (m[1]) { a = +m[1]; if (m[2]) b = Math.min(b, +m[2]); } else a = Math.max(0, st.size - +m[2]); if (a > b || a >= st.size) { res.writeHead(416, { 'content-range': `bytes */${st.size}`, ...SECURITY }); res.end(); return; } code = 206; h['content-range'] = `bytes ${a}-${b}/${st.size}`; h['content-length'] = b - a + 1; }
+      res.writeHead(code, h);
       if (req.method === 'HEAD') { res.end(); return; }
-      pipeline(fs.createReadStream(file), res, () => { }); // closes both ends when the client hangs up or the file goes away
+      pipeline(code === 206 ? fs.createReadStream(file, { start: a, end: b }) : fs.createReadStream(file), res, () => { }); // closes both ends when the client hangs up or the file goes away
     });
   }
   // a secret is shown as set or not set, never as its value

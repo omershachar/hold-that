@@ -45,6 +45,19 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const shownVersion = await B(page, () => { const e = document.getElementById('gameVersion'), r = e.getBoundingClientRect(); return { text: e.textContent, onTitle: !!e.closest('#title') && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; });
   const pkgVersion = require('../package.json').version;
   check('the title shows the version in package.json, on the screen', shownVersion.text === `v${pkgVersion}` && shownVersion.onTitle, { shownVersion, pkgVersion });
+  // a teaser in the menu: the hat is on the title for a new player and is not one of the menu's items; the film is not fetched before it is pressed; pressed, the film's screen
+  // is over everything with its one line; Esc closes it and the hat is gone, in storage too; the Settings switch brings it back. (The film itself does not play in Playwright's Chromium, which has no H.264)
+  const menuBefore = await B(page, () => [...document.querySelectorAll('#title .menu > *')].map(e => e.id || e.className));
+  const tz0 = await B(page, () => ({ shown: !document.getElementById('teaserBtn').hidden, inMenu: !!document.querySelector('#title .menu #teaserBtn'), fetched: performance.getEntriesByType('resource').some(r => r.name.includes('teaser.mp4')) }));
+  await page.click('#teaserBtn'); await wait(300);
+  const tz1 = await B(page, () => { const v = document.getElementById('teaserFilm'), box = document.getElementById('teaser'), r = box.getBoundingClientRect(); return { open: !box.hidden, covers: r.width >= innerWidth && r.height >= innerHeight, src: v.getAttribute('src'), muted: v.muted, words: [...box.querySelectorAll('*')].filter(e => !e.closest('.vh') && !e.children.length && e.textContent.trim()).map(e => e.textContent.trim()), mode: __holdthat.state.mode }; });
+  await page.keyboard.press('Escape'); await wait(300);
+  const tz2 = await B(page, () => ({ open: !document.getElementById('teaser').hidden, shown: !document.getElementById('teaserBtn').hidden, set: __holdthat.SET.teaser, stored: JSON.parse(localStorage.getItem('hold-that.settings')).teaser, mode: __holdthat.state.mode, fs: !!document.fullscreenElement }));
+  await page.click('#title #settingsBtn'); await page.click('#setTab-screen'); await page.click('#sTeaser button[data-v="1"]'); await page.keyboard.press('Escape'); await wait(300);
+  const tz3 = await B(page, () => ({ mode: __holdthat.state.mode, shown: !document.getElementById('teaserBtn').hidden, stored: JSON.parse(localStorage.getItem('hold-that.settings')).teaser, menu: [...document.querySelectorAll('#title .menu > *')].map(e => e.id || e.className) }));
+  check('the teaser: the hat is on the title by default and outside the menu, the film is fetched only when it is pressed, its screen covers the page with its one line, Esc closes it and the hat goes (kept), and the Settings switch brings it back with the menu unchanged',
+    tz0.shown && !tz0.inMenu && !tz0.fetched && tz1.open && tz1.covers && tz1.src === 'teaser/teaser.mp4' && !tz1.muted && JSON.stringify(tz1.words) === '["It has been spotted."]' && tz1.mode === 'title' && !tz2.open && !tz2.shown && tz2.set === 0 && tz2.stored === 0 && tz2.mode === 'title' && !tz2.fs
+    && tz3.mode === 'title' && tz3.shown && tz3.stored === 1 && JSON.stringify(tz3.menu) === JSON.stringify(menuBefore), { tz0, tz1, tz2, tz3 });
   // (the Hull, which Modes opens on, has a room of its own: the room a player picks is read on a card that leaves it to him)
   await page.click('#title #modesBtn'); await page.click('#modes ' + ARMY);
   check('a new player gets The Sphere, and it is the room picked on Modes', await B(page, () => __holdthat.world.map === 'sphere' && document.querySelector('#modes #modeRooms [data-v="sphere"]').getAttribute('aria-checked') === 'true'));

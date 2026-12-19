@@ -10,6 +10,7 @@ import { sleep } from './helpers.mjs';
 
 const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'hold-that-static-'));
 fs.writeFileSync(path.join(dist, 'index.html'), 'hello');
+fs.mkdirSync(path.join(dist, 'teaser')); fs.writeFileSync(path.join(dist, 'teaser', 'film.mp4'), Buffer.from('0123456789'));
 const big = path.join(dist, 'big.bin'); fs.closeSync(fs.openSync(big, 'w')); fs.truncateSync(big, 64 * 1024 * 1024); // sparse: far bigger than the socket buffers
 const app = createGameServer({ dist, multiplayer: false });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -86,4 +87,12 @@ test('only the voice worker\'s script may compile WebAssembly and evaluate strin
   assert.match(loose, /script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval';/);
   for (const p of ['/', '/index.html', '/assets/main-Xy9.js', '/assets/vosk-Q1.wasm']) { const c = await csp(p); assert.match(c, /script-src 'self';/, p); assert.ok(!c.includes('eval'), p); }
   assert.equal((await fetch(base + '/assets/vosk-Q1.wasm', { method: 'HEAD' })).headers.get('content-type'), 'application/wasm');
+});
+
+test('a film is served as video/mp4 and in parts when a part is asked for (Safari plays no video otherwise); other files are whole', async () => {
+  const whole = await fetch(base + '/teaser/film.mp4'); assert.equal(whole.status, 200); assert.equal(whole.headers.get('content-type'), 'video/mp4'); assert.equal(whole.headers.get('accept-ranges'), 'bytes'); assert.equal(await whole.text(), '0123456789');
+  const part = await fetch(base + '/teaser/film.mp4', { headers: { range: 'bytes=2-5' } }); assert.equal(part.status, 206); assert.equal(part.headers.get('content-range'), 'bytes 2-5/10'); assert.equal(await part.text(), '2345');
+  const tail = await fetch(base + '/teaser/film.mp4', { headers: { range: 'bytes=-3' } }); assert.equal(tail.status, 206); assert.equal(await tail.text(), '789');
+  assert.equal((await fetch(base + '/teaser/film.mp4', { headers: { range: 'bytes=20-' } })).status, 416);
+  const page = await fetch(base + '/index.html', { headers: { range: 'bytes=0-1' } }); assert.equal(page.status, 200); assert.equal(await page.text(), 'hello');
 });
