@@ -774,8 +774,8 @@ function throwNade() { if (!canAct() || !nadeCarried() || mySoldier().fr.arms) r
 const boltOf = s => s.hand !== 'm24' ? 0 : boltLeft(state.online ? M24.cd - (performance.now() - P.boltT) / 1000 : s.fireCd, M24.cd);
 function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingThrow = true; }
 // in a room with gravity Tuck's press is the roll, so there the key is held, not a toggle: a toggle would make every second press a release
-function tuckUp() { if (world && world.gravity) P.tucked = false; }
-function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
+function tuckUp() { if (world && (world.gravity || world.crouch)) P.tucked = false; } // (held, not toggled: under gravity, and with the crouch draft, whose crouch is the key held)
+function toggleTuck(v) { if (v === undefined && world && (world.gravity || world.crouch)) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;

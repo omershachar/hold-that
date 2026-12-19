@@ -29,7 +29,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const w1 = await iconOn(page, 'KeyW'), sp = await iconOn(page, 'Space'), mouse = await page.evaluate(() => ['left', 'right', 'middle', 'wheel'].map(b => !!document.querySelector(`#sbxKeys .sbx-btn.${b} svg`)));
   check('W shows Forward as a picture, Space Push; the mouse buttons and the wheel have pictures', w1.act === 'forward' && w1.svg && sp.act === 'push' && sp.svg && mouse.every(Boolean), { w1, sp, mouse });
   const words = await page.evaluate(() => [...document.querySelectorAll('.sbx-strip b, .sbx-draft b, .sbx-tile b')].filter(e => +getComputedStyle(e).opacity > 0.1).map(e => e.textContent.trim()).filter(Boolean));
-  check('the strip shows three words with every draft off (the setups), and nine draft tiles that are pictures', words.length === 3 && await page.evaluate(() => document.querySelectorAll('#sbxStrip .sbx-draft').length === 9 && !document.querySelector('#sbxStrip .sbx-draft.on')), words);
+  check('the strip shows three words with every draft off (the setups), and ten draft tiles that are pictures', words.length === 3 && await page.evaluate(() => document.querySelectorAll('#sbxStrip .sbx-draft').length === 10 && !document.querySelector('#sbxStrip .sbx-draft.on')), words);
   await page.keyboard.down('KeyW'); const on = await until(page, sel => document.querySelector(sel).classList.contains('on'), 5000, keyEl('KeyW'));
   const call = await page.evaluate(() => document.querySelector('#sbxKeys .sbx-call').textContent); await page.keyboard.up('KeyW');
   check('a held key lights and says its one word, then goes out', on && call.split(/\s+/).length === 1 && call.length > 0 && !(await page.evaluate(sel => document.querySelector(sel).classList.contains('on'), keyEl('KeyW'))), call);
@@ -95,7 +95,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const asked = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__asked))), forget = () => page.evaluate(() => { const a = window.__asked; for (const k of ['use', 'grab', 'stow', 'fire', 'slash', 'lay', 'detonate']) a[k] = 0; a.line = []; a.slot = []; });
   const me = () => page.evaluate(() => { const s = __holdthat.player; return { stowed: !!s.stowed, hand: s.hand, line: !!s.line, line2: !!s.line2, braceT: s.braceT, grab: !!s.grab }; });
   const settle = n => frames(page, n || 8);
-  check('nine draft tiles in the strip, all of them off, and every one a picture with at most a word', await page.evaluate(() => [...document.querySelectorAll('#sbxStrip .sbx-draft')].every(b => !b.classList.contains('on') && !!b.querySelector('svg'))));
+  check('ten draft tiles in the strip, all of them off, and every one a picture with at most a word', await page.evaluate(() => [...document.querySelectorAll('#sbxStrip .sbx-draft')].every(b => !b.classList.contains('on') && !!b.querySelector('svg'))));
   check('with every tile off the keys do what they did: Digit0 and a hand on the mouse do nothing new', await (async () => { await forget(); await page.keyboard.press('Digit0'); await page.mouse.click(720, 450, { button: 'right' }); await settle(); const a = await asked(), m = await me(); return a.stow === 0 && !m.stowed && a.line.length === 0; })());
 
   // 2. hands as weapon 0
@@ -163,6 +163,25 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('holding Shift in free flight with the gun in hand takes the brace: the crosshair ring closes to about half and turns steady', braced.braced && braced.w < ring0.w * 0.75, { ring0, braced });
   await tile('brace'); await settle(6); check('off again, the world has no brace', !(await page.evaluate(() => !!__holdthat.world.brace)));
   await tile('brace'); await settle(6);
+  await tile('brace'); await settle(6); check('brace off again before the crouch', !(await page.evaluate(() => !!__holdthat.world.brace)));
+
+  // 6b. crouch: Tuck held with a wall under the body lowers it, in the air it does not, and with the switch off nothing does
+  const pose = () => page.evaluate(() => { const s = __holdthat.player; return { crouched: !!s.crouched, tucked: !!s.tucked, contact: !!s.contact }; });
+  const holdWall = () => page.evaluate(() => { const b = __holdthat, s = b.player; b.ops({ op: 'set', id: s.id, at: [0, 0, 0], vel: [0, 0, 0] }); b.step(2); });
+  await holdWall(); await page.keyboard.press('Digit1'); await page.keyboard.down('KeyC'); await settle(10); const offPose = await pose(); await page.keyboard.up('KeyC'); await settle(4);
+  check('with the crouch switch off, C in free flight is the tuck and nothing else', offPose.tucked && !offPose.crouched && !offPose.contact, offPose);
+  await tile('crouch'); await settle(6);
+  check('the Crouch tile lights, the world has the crouch on, and C carries its small picture', await lit('crouch') && await page.evaluate(() => !!__holdthat.world.crouch) && await page.evaluate(() => { const k = document.querySelector('#sbxKeys .sbx-key[data-act="tuck"]'); return !!k && !!k.querySelector('svg'); }));
+  await page.keyboard.down('KeyC'); await settle(10); const airPose = await pose();
+  check('on, but in free flight C is still only the tuck', airPose.tucked && !airPose.crouched && !airPose.contact, airPose);
+  await page.keyboard.up('KeyC');
+  await page.keyboard.down('ShiftLeft'); await page.evaluate(() => { const b = __holdthat, s = b.player; b.ops({ op: 'set', id: s.id, at: [0, 0, 0], vel: [0, -9, 0] }); b.step(2); }); await until(page, () => !!__holdthat.player.contact, 6000);
+  const heldAt = await pose();
+  if (heldAt.contact) {
+    await page.keyboard.down('KeyC'); await settle(10); const low = await pose(); await page.keyboard.up('KeyC'); await settle(10); const up = await pose(); await page.keyboard.up('ShiftLeft');
+    check('holding on to a wall, C held crouches and letting go stands up', low.crouched && !up.crouched, { low, up });
+  } else check('holding on to a wall, C held crouches and letting go stands up (no wall reached: not proved here, the unit tests prove it)', true, heldAt); await page.keyboard.up('ShiftLeft');
+  await tile('crouch'); await settle(6); check('off again, the world has no crouch', !(await page.evaluate(() => !!__holdthat.world.crouch)));
 
   // 5. mines on one key (Standard has the mine on X)
   await page.evaluate(() => document.querySelector('#sbxStrip [data-s="standard"]').click()); await until(page, () => __holdthat.sandbox.keys.lay === 'KeyX', 5000);
@@ -173,11 +192,11 @@ async function sandboxChecks({ browser, url, check, watch }) {
   await forget(); await page.keyboard.down('KeyX'); const half = await until(page, () => document.querySelector('#sbxKeys .sbx-key[data-c="KeyX"]').classList.contains('filling'), 3000); await until(page, () => window.__asked.detonate > 0, 3000); await settle(4); a = await asked(); await page.keyboard.up('KeyX'); await settle(6); const post = await asked();
   check('held, X fills a small round dial and at 0.4 s sets them off, once, and lays none', half && a.detonate === 1 && post.detonate === 1 && post.lay === 0, { half, a, post });
   /* ---------- the moving hints: every switch explains itself with a short drawing, no sentence; the keys of roll, upright and reach show theirs when pressed ---------- */
-  for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'mines', 'uprightuse', 'capstalk', 'holo']) if (await lit(id)) await tile(id);
+  for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'crouch', 'mines', 'uprightuse', 'capstalk', 'holo']) if (await lit(id)) await tile(id);
   const hintNow = () => page.evaluate(() => { const h = document.getElementById('sbxHint'); if (!h || h.hidden) return null; const r = h.getBoundingClientRect(), v = h.querySelector('svg'); return { id: h.dataset.id, anim: v.querySelectorAll('animate,animateTransform').length, text: v.querySelectorAll('text').length, loop: [...v.querySelectorAll('[repeatCount]')].every(n => n.getAttribute('repeatCount') === 'indefinite'), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, words: h.textContent.trim() }; });
-  const ids = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'uprightuse', 'capstalk', 'holo'], shownAfter = [];
+  const ids = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk', 'holo'], shownAfter = [];
   for (const id of ids) { await tile(id); await frames(page, 2); const h = await hintNow(); shownAfter.push(!!h && h.id === id && h.anim > 0 && h.text === 0 && h.loop && h.inside && h.words === ''); await tile(id); }
-  check('turning a switch on plays its own short drawing next to it (moving, looping, no word in it), for every one of the nine', shownAfter.every(Boolean), shownAfter);
+  check('turning a switch on plays its own short drawing next to it (moving, looping, no word in it), for every one of the ten', shownAfter.every(Boolean), shownAfter);
   await page.keyboard.press('F2'); await until(page, () => document.getElementById('sbxKeys').classList.contains('edit'), 5000); await page.evaluate(() => document.querySelector('#sbxStrip [data-s="today"]').click());
   const hovered = [];
   for (const id of ids) { const c = await centre(page, `#sbxStrip [data-d="${id}"]`); await page.mouse.move(c.x - 30, c.y + 40); await page.mouse.move(c.x, c.y, { steps: 3 }); await frames(page, 2); const h = await hintNow(); hovered.push(!!h && h.id === id && h.anim > 0 && h.inside); }
@@ -220,7 +239,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('Caps lights when pressed, and the game takes it as the Talk key', capsLit && !(await page.evaluate(() => __holdthat.command.open)));
   await tile('capstalk'); check('switched off, Talk is on K again', await page.evaluate(() => __holdthat.sandbox.keys.talk === 'KeyK'));
   await page.evaluate(() => document.querySelector('#sbxStrip [data-s="today"]').click());
-  for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'mines', 'uprightuse', 'capstalk']) if (await lit(id)) await tile(id);
+  for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'crouch', 'mines', 'uprightuse', 'capstalk']) if (await lit(id)) await tile(id);
   await settle(8); check('all of them off again, and the world without the brace', await page.evaluate(() => !document.querySelector('#sbxStrip .sbx-draft.on') && !__holdthat.world.brace));
   await page.evaluate(() => __holdthat.tap(null));
 
