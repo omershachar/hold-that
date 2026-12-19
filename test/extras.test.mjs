@@ -10,7 +10,9 @@ import { tick as roomTick } from '../server/room.mjs';
 import { moduleOk, cachedToken } from '../src/client/extras.js';
 import { looksBegin, registerLook, placeLook } from '../src/client/looks.js';
 import * as THREE from 'three';
-import { createWorld, setExtra, step, STEP, freezePart, bind } from '../src/sim/index.js';
+import { createWorld, setExtra, step, STEP, freezePart, bind, setCommand, emptyCommand, drainEvents, stateHash, R } from '../src/sim/index.js';
+import { castShot, drawnQ, hitR, rayHits } from '../src/sim/combat.js';
+import { rayEnv, raySphere } from '../src/sim/physics.js';
 import { encodeSnapshot, createMirror, applySnapshot, worldConfig } from '../src/net/protocol.js';
 import { wsClient, sleep } from './helpers.mjs';
 
@@ -175,4 +177,64 @@ test('a look whose model fails to build, or whose update throws, is dropped and 
   registerLook('bad1', () => { throw new Error('build'); }); looksBegin(sc); assert.equal(placeLook(s, pos, q), false); assert.equal(placeLook(s, pos, q), false, 'and it is not tried again');
   registerLook('bad2', T => { const o = new T.Group(); o.userData.update = () => { throw new Error('update'); }; return o; }); s.look = 'bad2'; looksBegin(sc); assert.equal(placeLook(s, pos, q), false); assert.equal(sc.added, 0, 'what was added is taken away'); assert.equal(placeLook(s, pos, q), false);
   registerLook('fine', T => new T.Group()); s.look = 'fine'; looksBegin(sc); assert.equal(placeLook(s, pos, q), true);
+});
+
+// a target alone in the middle of the steel cube, turned square to the room; shot(x, y) is a shot along +z from 10 m in front of the point (x, y) of the room round him
+function lone(o = {}) {
+  const w = createWorld({ battle: 'duel', seats: [0], map: 'steel', ...o }); bind(w); const s = w.soldiers.find(m => m.army.side === 1);
+  for (const m of w.soldiers) if (m !== s) m.pos.set(40 + m.id * 3, 50, 0);
+  s.pos.set(0, 30, 0); s.vel.set(0, 0, 0); s.q.identity(); if (s.tq) s.tq.identity(); s.smallT = -1; s.crouched = false;
+  const shot = (x, y) => castShot(null, new THREE.Vector3(x, 30 + y, -10), new THREE.Vector3(0, 0, 1)); return { w, s, shot };
+}
+const TALL = { a: [0, -0.6, 0], b: [0, 1.7, 0], r: 0.45 };
+
+test('an optional capsule hit shape takes the place of the ball for a shot: a hit above the ball, a miss beside the capsule, a graze on its edge, sized and turned with the soldier', () => {
+  const { w, s, shot } = lone(); const near = (a, b) => Math.abs(a - b) < 1e-6;
+  assert.equal(shot(0, 1.5).hit, null, 'with no shape a shot over the ball misses'); assert.equal(shot(0.9, 0).hit, s, 'and one through its side hits');
+  assert.equal(setExtra(w, s.id, { shape: TALL }), true);
+  const top = shot(0, 1.5); assert.equal(top.hit, s, 'the capsule reaches above the ball'); assert.ok(near(top.t, 10 - 0.45), `it lands on the capsule's face: ${top.t}`);
+  assert.equal(shot(0.9, 0).hit, null, 'beside the capsule but inside the ball is a miss');
+  assert.equal(shot(0.449, 0).hit, s, 'just inside its edge grazes it'); assert.equal(shot(0.451, 0).hit, null, 'just outside misses');
+  assert.equal(shot(0, 1.7 + 0.449).hit, s, 'the round top end counts'); assert.equal(shot(0, 1.7 + 0.451).hit, null);
+  setExtra(w, s.id, { scale: 2 }); assert.equal(shot(0.89, 0).hit, s, 'twice the size, twice as wide'); assert.equal(shot(0.91, 0).hit, null); assert.ok(near(shot(0, 0).t, 10 - 0.9), 'and its face is twice as far out');
+  setExtra(w, s.id, { scale: 1 }); s.q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  const head = new THREE.Vector3(0, 1.5, 0).applyQuaternion(drawnQ(s, new THREE.Quaternion()));
+  assert.equal(shot(head.x, head.y).hit, s, 'turned on his side, his head is where it went'); assert.equal(shot(0, 1.5).hit, null, 'and not above him any more');
+  const inside = castShot(null, new THREE.Vector3(head.x, 30 + head.y, 0), new THREE.Vector3(0, 0, 1)); assert.equal(inside.hit, s, 'a muzzle inside the capsule hits'); assert.ok(inside.t > 0);
+  assert.equal(setExtra(w, s.id, { shape: null }), true); assert.equal(s.shape, undefined); assert.equal(shot(0.9, 0).hit, s, 'taken off, the ball is back');
+});
+
+test('a hit shape is checked, kept on the server only, and rides no snapshot', () => {
+  const w = createWorld({ battle: 'tdm', pilots: 1, seed: 3 });
+  for (const bad of [{ a: [0, 0], b: [0, 1, 0], r: 1 }, { a: [0, 0, 0], b: [0, 1, 0], r: 0 }, { a: [0, 0, 0], b: [0, 9, 0], r: 1 }, { a: [0, NaN, 0], b: [0, 1, 0], r: 1 }, 'tall', 7]) { setExtra(w, 0, { shape: bad }); assert.equal(w.soldiers[0].shape, undefined, JSON.stringify(bad)); }
+  const shape = { a: [0, -0.6, 0], b: [0, 1.7, 0], r: 0.45 }; setExtra(w, 0, { shape }); shape.a[0] = 3; assert.deepEqual(w.soldiers[0].shape, TALL, 'a copy, not the caller\'s object');
+  assert.equal(encodeSnapshot(w).xs, undefined, 'no snapshot field for it');
+});
+
+test('with no shape a shot, a beam and a thrown blade meet a soldier exactly where the ball says, and a shape set and taken off changes nothing', () => {
+  const w = createWorld({ battle: 'tdm', pilots: 0, seed: 7 }); for (let i = 0; i < 120; i++) step(w); bind(w);
+  let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 400; i++) {
+    const s0 = w.soldiers[i % w.soldiers.length], o = s0.pos.clone().add(new THREE.Vector3(rnd() * 16 - 8, rnd() * 16 - 8, rnd() * 16 - 8)), d = s0.pos.clone().add(new THREE.Vector3(rnd() * 3 - 1.5, rnd() * 3 - 1.5, rnd() * 3 - 1.5)).sub(o).normalize();
+    let t = rayEnv(o, d), hit = null; // the rule as it was: the ball, and from inside it where the shot passes his middle nearest
+    for (const s of w.soldiers) { if (s.dormant) continue; const r = hitR(w, s), c = s.pos.clone().sub(o), ts = c.lengthSq() < r * r ? Math.max(1e-3, c.dot(d)) : raySphere(o, d, s.pos, r); if (ts > 0 && ts < t) { t = ts; hit = s; } }
+    const c = castShot(null, o, d); assert.equal(c.hit, hit); assert.equal(c.t, t);
+    for (const s of w.soldiers) assert.equal(rayHits(o, d, s), raySphere(o, d, s.pos, hitR(w, s)));
+  }
+  const a = createWorld({ battle: 'tdm', pilots: 0, seed: 7 }), b = createWorld({ battle: 'tdm', pilots: 0, seed: 7 }); setExtra(b, 2, { shape: TALL }); setExtra(b, 2, { shape: null });
+  for (let i = 0; i < 600; i++) { step(a); step(b); } assert.equal(stateHash(b), stateHash(a));
+});
+
+test('a thrown blade is tested against the capsule too: one that flies over the ball and through the capsule bites', () => {
+  const throwAt = shape => {
+    const { w, s } = lone(); const a = w.pilots[0].soldier; a.pos.set(14, 30, 0); a.vel.set(0, 0, 0); s.ai.think = 99; if (shape) setExtra(w, s.id, { shape });
+    const c = emptyCommand(); Object.assign(c, { aim: [-1, 0, 0], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2], throw: true }); setCommand(w, a.id, c); step(w); drainEvents(w);
+    const bl = w.blades[0]; assert.ok(bl, 'a blade is in the air'); const d = bl.vel.clone().normalize(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(drawnQ(s, new THREE.Quaternion()));
+    assert.ok(Math.abs(up.dot(d)) < 1e-6, 'he stands square to its flight');
+    // put him 8 m down its flight with its line 1.5 m above his middle, along his own up, and still
+    s.pos.copy(bl.pos).addScaledVector(d, 8).addScaledVector(up, -1.5); s.vel.set(0, 0, 0);
+    let hit = null; for (let i = 0; i < 90 && !hit; i++) { setCommand(w, a.id, emptyCommand()); step(w); hit = drainEvents(w).find(e => e.type === 'bladehit') || null; } return { hit, s };
+  };
+  assert.equal(throwAt(null).hit, null, 'with no shape it passes over the ball');
+  const { hit, s } = throwAt(TALL); assert.ok(hit && hit.id === s.id, 'with the capsule it bites'); assert.equal(hit.part, 'head');
 });

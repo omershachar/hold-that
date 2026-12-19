@@ -15,8 +15,8 @@ import { braceK } from './brace.js';
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
-import { rayEnv, raySphere, nearestSurface, applyImpulse, anchored } from './physics.js';
-import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ } from './combat.js';
+import { rayEnv, nearestSurface, applyImpulse, anchored } from './physics.js';
+import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ, rayHits } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
@@ -476,7 +476,7 @@ export function bladesStep(dt) {
     let t = rayEnv(b.pos, _d), hit = null;
     for (const o of W.soldiers) {
       if (o.dormant || (o.id === b.owner && W.time - b.t < 0.25)) continue;
-      const ts = raySphere(b.pos, _d, o.pos, hitR(W, o)); if (ts >= 0 && ts < t) { t = ts; hit = o; }
+      const ts = rayHits(b.pos, _d, o); if (ts >= 0 && ts < t) { t = ts; hit = o; }
     }
     if (t > reach) { b.pos.addScaledVector(b.vel, dt); if (W.time - b.t > BLADE.life) W.blades.splice(i, 1); continue; }
     b.pos.addScaledVector(_d, t);

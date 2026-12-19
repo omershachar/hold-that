@@ -61,13 +61,28 @@ export function guardStops(o, by, kind, at, holds = false) {
 // where a ray from `origin` along unit d meets a soldier's hit sphere, or -1: where it goes in, and from inside it (a muzzle at arm's length, the one held in your grip), where it passes
 // nearest his middle, as a cut lands, not where it would come out of his far side
 const _so = V3();
-function shotAt(origin, d, s) { const r = hitR(W, s); _so.subVectors(s.pos, origin); if (_so.lengthSq() < r * r) return Math.max(1e-3, _so.dot(d)); return raySphere(origin, d, s.pos, r); }
+function shotAt(origin, d, s) { if (s.shape) return capsuleAt(origin, d, s); const r = hitR(W, s); _so.subVectors(s.pos, origin); if (_so.lengthSq() < r * r) return Math.max(1e-3, _so.dot(d)); return raySphere(origin, d, s.pos, r); }
+// where a ray meets a soldier: his ball, or his capsule when he has one (sim/extras.js `shape`). The re-tests of a beam and a thrown blade's flight ask this
+export const rayHits = (origin, d, s) => s.shape ? capsuleAt(origin, d, s) : raySphere(origin, d, s.pos, hitR(W, s));
+// the capsule is a segment a-b and a radius in his own frame at the figure's size, sized with him as the ball is (hitR / R: his scale, and smaller in an air roll). The ray is put into that frame,
+// where it is tested against the segment's side and its two ends; distances come back out at his size. From inside it, as from inside the ball, it lands where the shot passes the segment's middle nearest
+const _ca = V3(), _cb = V3(), _co = V3(), _cd = V3(), _cp = V3();
+function capsuleAt(origin, d, s) {
+  const S = s.shape, k = hitR(W, s) / R, r2 = S.r * S.r; drawnQ(s, _q).invert();
+  _ca.fromArray(S.a); _cb.fromArray(S.b).sub(_ca); _co.subVectors(origin, s.pos).applyQuaternion(_q).divideScalar(k).sub(_ca); _cd.copy(d).applyQuaternion(_q);
+  const L2 = _cb.lengthSq(), bo = _cb.dot(_co), bd = _cb.dot(_cd), u = L2 > 0 ? Math.min(1, Math.max(0, bo / L2)) : 0;
+  if (_cp.copy(_cb).multiplyScalar(u).sub(_co).lengthSq() < r2) return Math.max(1e-3, _cp.copy(_cb).multiplyScalar(0.5).sub(_co).dot(_cd) * k);
+  let best = Infinity; const A = L2 - bd * bd;
+  if (A > 1e-9) { const B = L2 * _co.dot(_cd) - bo * bd, C = L2 * _co.lengthSq() - bo * bo - r2 * L2, h = B * B - A * C; if (h >= 0) { const t = (-B - Math.sqrt(h)) / A, y = bo + t * bd; if (t > 0 && y >= 0 && y <= L2) best = t; } }
+  for (let e = 0; e < 2; e++) { _cp.copy(_co); if (e) _cp.sub(_cb); const b = _cp.dot(_cd), h = b * b - _cp.lengthSq() + r2; if (h >= 0) { const t = -b - Math.sqrt(h); if (t > 0 && t < best) best = t; } }
+  return best < Infinity ? best * k : -1;
+}
 // nearest soldier along a ray before the environment (you shoot past a shield you are carrying; a live enemy in your grip can be hit)
 // `through` (an M24's beam): a list to fill. Suits frozen whole do not stop the ray then: the ones it passed before it ended are put in the list, nearest first
 export function castShot(shooter, origin, d, through = null) {
   let t = rayEnv(origin, d), hit = null;
   for (const s of W.soldiers) { if (s === shooter || s.dormant || (through && s.full) || (shooter && s === shooter.hold && (s.full || s.orb || s.army.side === shooter.army.side))) continue; const ts = shotAt(origin, d, s); if (ts > 0 && ts < t) { t = ts; hit = s; } }
-  if (through) { const at = []; for (const s of W.soldiers) { if (!s.full || s === shooter || s.dormant || (shooter && s === shooter.hold)) continue; const ts = raySphere(origin, d, s.pos, hitR(W, s)); if (ts > 0 && ts < t) at.push([ts, s]); }
+  if (through) { const at = []; for (const s of W.soldiers) { if (!s.full || s === shooter || s.dormant || (shooter && s === shooter.hold)) continue; const ts = rayHits(origin, d, s); if (ts > 0 && ts < t) at.push([ts, s]); }
     at.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id); for (const [, s] of at) through.push(s); }
   return { hit, t };
 }
@@ -85,7 +100,7 @@ export function fireRay(shooter, origin, dir, cast, sentBack = false, m24 = fals
   const through = m24 ? [] : null, c = cast || castShot(shooter, origin, d, through);
   // a mine before anything else along the shot (mine.js): the shot ends on it, and it goes off, whoever's it is
   const mn = W.mines && W.mines.length ? mineAlong(origin, d, c.t) : null;
-  if (mn && through) { for (let i = through.length - 1; i >= 0; i--) if (raySphere(origin, d, through[i].pos, hitR(W, through[i])) > mn.t) through.splice(i, 1); }
+  if (mn && through) { for (let i = through.length - 1; i >= 0; i--) if (rayHits(origin, d, through[i]) > mn.t) through.splice(i, 1); }
   const end = origin.clone().addScaledVector(d, Math.min(mn ? mn.t : c.t, 400));
   shooter.shots++;
   const ps = pilotStats(shooter); if (ps) ps.shots++;
