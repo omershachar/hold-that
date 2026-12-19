@@ -10,6 +10,9 @@ export const NEWS = [
   { v: '0.68.0', date: '2026-12-19', items: [
     'A new switch on the Sandbox strip, off until you turn it on: hold the tuck key with a floor, a wall or a star under you and the body goes low and small, the eye comes down, and a walk slows; let go and you stand. In the air the key is the tuck and the roll as ever.',
   ] },
+  { v: '0.67.0', date: '2026-12-19', items: [
+    'The Board opens close enough to read, with its text in one face. The right mouse button moves it from anywhere, Back is a small arrow, the new column button sits by the zoom, Done is a calmer green, and Back and Escape leave the Board again.',
+  ] },
   { v: '0.66.1', date: '2026-12-19', items: [
     'A note on the Board closes when you press outside it, and keeps what you changed: the Keep button is gone. Put away is a drawn cross, and Say it and Answer are one matching pair with their own pictures.',
   ] },
