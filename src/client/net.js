@@ -25,6 +25,9 @@ export async function probeServer(address) {
 // a dropped connection in a room is tried again for this long, a little slower each time; the server holds the seat as long (server/rooms.mjs)
 export const RETRY_MS = 15_000, RETRY_WAITS = [300, 600, 1000, 1500, 2000];
 
+// extras (extras.js): who hears a { t: 'x' } message, and who is told a connection is up. Nothing is set without them
+export const xhook = { message: null, welcome: null };
+
 export class NetClient {
   constructor(handlers) {
     this.h = handlers; this.room = null; this.rooms = []; this.world = null; this.pilot = null; this.side = 0; this.lastSnap = 0; this.rtt = 0; this.lastSend = 0;
@@ -42,7 +45,7 @@ export class NetClient {
       this.ws.onerror = () => fail('Could not reach that server.');
       this.address = address; this.name = name;
       this.welcomed = m => { clearTimeout(slow); if (m.v !== PROTOCOL) { rej(new Error(`That server speaks protocol ${m.v}; this game speaks ${PROTOCOL}. Update one of them.`)); this.close(); return; }
-        tokenStore.set(m.token); this.id = m.id; this.send({ t: 'hello', name }); this.ws.onclose = () => this.dropped(); res(m); };
+        tokenStore.set(m.token); this.id = m.id; this.send({ t: 'hello', name }); if (xhook.welcome) xhook.welcome(this); this.ws.onclose = () => this.dropped(); res(m); };
     });
   }
   send(m) {
@@ -71,7 +74,7 @@ export class NetClient {
       case 'welcome':
         if (this.retrying) { // a new socket, the old token: ask for the room again
           if (m.v !== PROTOCOL) return this.giveUp(); clearTimeout(this.stuck); this.ws = from; this.ws.onclose = () => this.dropped(); tokenStore.set(m.token); this.id = m.id;
-          this.send({ t: 'hello', name: this.name }); this.ws.send(JSON.stringify({ t: this.want.t, code: this.want.code })); } else this.welcomed && this.welcomed(m);
+          this.send({ t: 'hello', name: this.name }); if (xhook.welcome) xhook.welcome(this); this.ws.send(JSON.stringify({ t: this.want.t, code: this.want.code })); } else this.welcomed && this.welcomed(m);
         break;
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
       case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
@@ -79,6 +82,7 @@ export class NetClient {
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
       case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
+      case 'x': if (xhook.message) xhook.message(m); break;
       case 'pong': this.rtt = performance.now() - m.t0; break;
       case 'error': if (this.retrying) return this.giveUp(); this.h.error && this.h.error(m.msg); break;
       case 'gone': this.want = null; this.room = null; this.world = null; this.h.gone && this.h.gone(m.msg); break;

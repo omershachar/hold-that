@@ -87,7 +87,7 @@ const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return tr
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, extras = null,
 } = {}) {
   if (inbox) inbox = path.resolve(inbox);
   // play moments (journey.mjs): a folder of daily files, off when no folder is named or it cannot be made. The address is only the key of the window below and is never written
@@ -121,7 +121,7 @@ export function createGameServer({
     if (events && !logStdout) console.log(`${stamp().slice(11, 19)} ${line}`);
   };
   const serverLog = (ev, data) => { say(ev, data); writeLine(`${stamp()} server   -        +      0s ${clean(ev, 14).padEnd(14)} ${JSON.stringify(data).slice(0, 2000)}`); };
-  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, allowedOrigins, version: PKG.version, log: serverLog, health: !!status }) : null;
+  const rooms = multiplayer ? createRooms({ maxRooms, maxClients, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, allowedOrigins, version: PKG.version, log: serverLog, health: !!status, extras }) : null;
 
   function serveStatic(req, res, url) {
     let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
@@ -250,8 +250,9 @@ export function createGameServer({
     if (url.pathname === '/api/info') {
       // public and credential-free, so a game page from anywhere (the desktop app, a static host) may ask
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...SECURITY });
-      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, journey: !!moments, ...(rooms ? rooms.stats() : {}) })); return;
+      res.end(JSON.stringify({ name: 'hold-that', version: PKG.version, protocol: PROTOCOL, multiplayer: !!rooms, diagnostics: !!diagnostics, inbox: !!inbox, board: !!notes, journey: !!moments, extras: !!extras, ...(extras && extras.entries.length ? { entries: extras.entries } : {}), ...(rooms ? rooms.stats() : {}) })); return;
     }
+    if (extras && url.pathname.startsWith('/x/') && extras.http(req, res, url, ip, SECURITY)) return; // an operator's extras (extras.mjs)
     if (notes && url.pathname.startsWith('/api/board/pic/')) { const name = url.pathname.slice(15), f = isPic(name) && notes.picFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
       sendFile(req, res, f, { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', webm: 'video/webm', mp4: 'video/mp4' }[name.split('.').pop()]); return; }
     if (notes && url.pathname === '/api/board/voice' && req.method !== 'GET' && req.method !== 'HEAD') { voiceApi(req, res, url, ip); return; }

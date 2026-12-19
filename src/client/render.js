@@ -1,6 +1,7 @@
 // Everything that draws: renderer and post, the room, gates, stars, instanced soldiers with articulated arms,
 // beams, particles, ice blades in hand and in flight, flags, vents, the first-person view model (gun, gloves,
 // blade), ally markers and the push trajectory preview.
+import { looksBegin, lookReady, placeLook } from './looks.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1545,7 +1546,7 @@ const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
    count changed, writes them all again) */
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
-  mg3 = 0; camera.getWorldPosition(_camB);
+  mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); longSword = world.gravity > 0; drawTick = world.tick; saberLook(longSword);
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
@@ -1576,6 +1577,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (s.full) orbLit.setMatrixAt(ol++, _m4); else orbDark.setMatrixAt(od++, _m4);
       continue;
     }
+    if (s.look && lookReady(s.look)) { HID[i] = 0; for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (placeLook(s, pos, s.rq)) continue; } /* (placeLook never throws: a model that fails is left out and the suit is drawn) */ // an extras look (looks.js): drawn from its own model
     HID[i] = 0; // drawn: its parts are written below
     const armyCol = colorOf(s.army), sc = s.brute ? 1.2 : 1;
     // the sphere's suits are the same slate on both sides, tinted with the army; the visor is what you read a soldier by

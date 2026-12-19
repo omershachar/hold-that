@@ -42,7 +42,7 @@ export const soldiersOf = r => r.state === 'over' ? 0 : r.world ? r.world.soldie
 
 // `holdMs`: a lobby seat whose connection dropped is kept this long for the same token; a leave frees it at once
 export function leave(io, c, why = 'left', holdMs = 0) {
-  const r = c.room; if (!r) return; c.room = null;
+  const r = c.room; if (!r) return; if (io.X) io.X.left(c, r, io); c.room = null;
   if (c.watching) { c.watching = false; r.watchers.delete(c); io.log('room', { code: r.code, ev: why, watchers: r.watchers.size }); if (r.state !== 'over') broadcast(io, r, roomMsg(r)); return; }
   const p = r.players.find(x => x.client === c); if (!p) return;
   if (r.state === 'lobby') { if (why === 'disconnected' && holdMs > 0) p.holdUntil = Date.now() + holdMs; else r.players.splice(r.players.indexOf(p), 1); } // a dropped connection keeps its seat for a few seconds; a leave frees it at once
@@ -171,7 +171,10 @@ export function command(c, m) {
 }
 
 export function tick(io, r, now) {
+  if (r.scale && !(io.X && r.players.some(p => io.X.live(p.client)))) r.scale = null; // a slowed clock is for as long as somebody who slowed it is here
+  const last = r.lastNow; r.lastNow = now; // (before the early return: a room that sat empty must not read the whole wait as time to make up)
   if (r.emptySince) { r.t0 = now - r.ticks * STEP * 1000; return; } // nobody here: no steps, and the clock waits with them, so a rejoin brings no catch-up
+  if (last != null && r.scale) r.t0 += (now - last) * (1 - r.scale); // a room an extra has slowed (server/extras.mjs timeScale): its clock runs at that share of real time
   const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
   let n = 0;
   while (r.ticks < due && n < 6) {
@@ -182,6 +185,7 @@ export function tick(io, r, now) {
     if (r.ticks % SNAP_EVERY === 0) snapshot(io, r);
     if (w.result && r.state === 'live') { snapshot(io, r); end(io, r); return; }
   }
+  if (io.X) io.X.tick(r, io);
   if (r.ticks < due - 30) r.t0 = now - r.ticks * STEP * 1000; // fell far behind (a stalled process): skip ahead rather than fast-forward
 }
 

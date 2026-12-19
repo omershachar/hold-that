@@ -24,7 +24,7 @@ const RING = 60, RING_MS = 60_000; // what the host's status page draws: the las
 
 // maxSoldiers, maxSoldiersPerIp: the soldiers (bots and people) of every room not yet over, on the server and in the rooms one address opened; what costs the CPU is soldiers, not rooms.
 // maxClientsPerIp, maxRoomsPerIp: what one address may hold. Generous, since friends behind one router or one tunnel share an address
-export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, maxSoldiers = 640, maxSoldiersPerIp = 240, holdMs = HOLD_MS, allowedOrigins = [], version = '0.0.0', log = () => { }, health = false } = {}) {
+export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp = 24, maxRoomsPerIp = 6, maxSoldiers = 640, maxSoldiersPerIp = 240, holdMs = HOLD_MS, allowedOrigins = [], version = '0.0.0', log = () => { }, health = false, extras = null } = {}) {
   const rooms = new Map(), clients = new Set(), clientsByIp = new Map(), roomsByIp = new Map();
   const bump = (m, ip, d) => { const n = (m.get(ip) || 0) + d; if (n > 0) m.set(ip, n); else m.delete(ip); };
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: { threshold: 1024 } });
@@ -49,7 +49,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
 
   // what a room (room.mjs) is given to speak and be counted through
   const H = health ? createHealth(1000 / 120) : null; // only when the status page is on
-  const io = { H, send: (c, m) => send(c.ws, m), log: (...a) => log(...a), S, refusal: (...a) => soldierRefusal(...a), close: (r, msg) => closeRoom(r, msg), hangup: c => c.ws.close(1011) };
+  const io = { H, X: extras, send: (c, m) => send(c.ws, m), broadcast: (r, m) => room.broadcast(io, r, m), log: (...a) => log(...a), S, refusal: (...a) => soldierRefusal(...a), close: (r, msg) => closeRoom(r, msg), hangup: c => c.ws.close(1011) };
 
   function newCode() { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; if (!rooms.has(c)) return c; } }
   // why a room of n soldiers may not be, in words for a player, or null. `r` is that room (not counted twice) and `ip` the address that opened it
@@ -102,6 +102,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) room.start(io, r, c); },
     still: (c, m) => room.askStill(c, m),
     cmd: (c, m) => room.command(c, m),
+    x: (c, m) => { if (extras) extras.message(c, m, io); }, // a server operator's extras (server/extras.mjs); nothing without them
     leave(c) { leave(c); send(c.ws, { t: 'left' }); },
     ping(c, m) { send(c.ws, { t: 'pong', t0: m.t0 }); },
   };

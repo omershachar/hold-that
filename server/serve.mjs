@@ -15,12 +15,16 @@
 //   BOARD_DIR=                 where the board everybody shares is kept; not set: the title has no Board
 //   JOURNEY_DIR=               where anonymous play moments are kept, a file a day (journey-YYYY-MM-DD.jsonl); not set: none are kept, and the page sends none
 //   JOURNEY_MAX_MB=50          the folder's cap: past it the oldest days are deleted
+//   EXTRAS_DIR=                a folder with server.mjs (and public/) that adds to the game; EXTRAS_KEY_HASH= the scrypt hash of the code that unlocks it (tools/extras-hash.mjs). Not both set: none
 //   GIT_COMMIT=                the commit this build is of, for the status page, where there is no .git to read (the Docker image)
 import { createGameServer } from './app.mjs';
 import { MIN_TOKEN } from './status.mjs';
+import { loadExtras } from './extras.mjs';
 
 const env = process.env, flag = (v, d) => (v === undefined || v === '' ? d : v === '1' || v === 'true');
+const extras = await loadExtras({ dir: env.EXTRAS_DIR, keyHash: env.EXTRAS_KEY_HASH, log: t => console.log(t) }); // an operator's plug-in folder, see server/extras.mjs; unset: none
 const app = createGameServer({
+  extras,
   multiplayer: flag(env.MULTIPLAYER, true), events: true,
   diagnostics: flag(env.DIAGNOSTICS, false),
   logDir: env.LOG_DIR || undefined, logMaxMb: +env.LOG_MAX_MB || 20, logStdout: flag(env.LOG_STDOUT, false), logsToken: env.LOGS_TOKEN || '',
