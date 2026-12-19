@@ -1814,3 +1814,5 @@ body.touch .dl-tab{min-height:44px}
 .dl-ic:hover,.dl-ic:focus-visible{color:var(--freeze);border-color:var(--freeze)}
 body.touch .dl-ic{min-width:40px;height:40px}
 .dl-body{padding:0 0 10px}.dl-body ul{margin:0;padding-left:1.1em;color:var(--text)}
+.dl-date{white-space:nowrap}
+@media (max-width:520px){.dl-ic.deb{display:none}.dl-ics{gap:0}.dl-ic{min-width:32px}body.touch .dl-ic{min-width:36px}.dl-open{gap:8px}}
