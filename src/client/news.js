@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.67.0', date: '2026-12-19', items: [
+    'The Board opens close enough to read, with its text in one face. The right mouse button moves it from anywhere, Back is a small arrow, the new column button sits by the zoom, Done is a calmer green, and Back and Escape leave the Board again.',
+  ] },
   { v: '0.66.1', date: '2026-12-19', items: [
     'A note on the Board closes when you press outside it, and keeps what you changed: the Keep button is gone. Put away is a drawn cross, and Say it and Answer are one matching pair with their own pictures.',
   ] },

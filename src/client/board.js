@@ -19,7 +19,7 @@ const chips = n => touches(n).map(k => { const c = document.createElement('em');
 const HUES = ['#bfe7f5', '#f5dc8a', '#b9e3a6', '#f3b79b', '#d3c3f2', '#9fd6c8'], hueOf = by => HUES[[...by].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 3) % HUES.length];
 // The cloth, wider than a phone upright: one surface with no edge, the columns side by side on it, each as long as it needs. Dragged on an empty place it moves, the wheel (or a pinch) brings it closer
 // round the pointer; where it was is kept in this browser. Narrow, the columns are lists one under the other, as they always were. Its pixels: a column is LANE wide, its heading HEAD high, STEP from the next
-const PAD = 14, HEAD = 56, LANE = CLOTH.inner + 2 * PAD, STEP = LANE + 28, NEW_W = 220, ZOOM = [0.2, 2.5];
+const PAD = 14, HEAD = 56, LANE = CLOTH.inner + 2 * PAD, STEP = LANE + 28, ZOOM = [0.2, 2.5], OPEN_Z = 1.45;
 export function initBoard({ close, sound = () => { } }) {
   const B = { v: -1, notes: [], lanes: [], open: null, drag: null, timer: 0, up: false, busy: 0 }, els = new Map(), area = {}, vp = $('boardAreas'), V = { x: 0, y: 0, z: 1, set: false }, size = { w: 0, h: 0 };
   const listed = () => matchMedia('(max-width:700px)').matches, ids = () => [...AREAS, ...B.lanes.map(l => l.id)], nameOf = a => W.areas[a] || (B.lanes.find(l => l.id === a) || {}).name || '';
@@ -36,6 +36,7 @@ export function initBoard({ close, sound = () => { } }) {
   const moreShut = () => { const was = !moreForm.hidden; moreForm.hidden = true; moreGo.hidden = false; if (was) moreGo.focus({ preventScroll: true }); return was; };
   moreForm.addEventListener('submit', async e => { e.preventDefault(); const name = moreName.value.trim(); if (!name) { moreName.focus(); return; } const r = await change({ op: 'lane', name }); if (r.ok) { sound(); moreShut(); const at = ids().indexOf(r.id); if (at >= 0 && !listed()) show(at * STEP, 0, LANE, HEAD * 3); } });
   for (const a of AREAS) column(a);
+  $('boardName').setAttribute('aria-label', W.name); $('boardBack').setAttribute('aria-label', W.back); $('boardBack').title = W.back;
   const me = () => $('boardName').value.trim();
   $('boardName').addEventListener('change', () => store.set('netName', me()));
 
@@ -43,7 +44,7 @@ export function initBoard({ close, sound = () => { } }) {
     const r = await fetch('/api/board?a=5' + (body ? '' : `&v=${B.v}`), body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: me() }) } : { cache: 'no-store' });
     if (r.status === 204) return { ok: true, same: true }; const o = await r.json().catch(() => ({})); return { ...o, code: r.status, ok: r.ok };
   }
-  function take(o) { if (Array.isArray(o.notes) && o.v >= B.v) { B.v = o.v; B.notes = o.notes; B.lanes = Array.isArray(o.lanes) ? o.lanes : []; draw(); if (!V.set && !listed()) fit(); } }
+  function take(o) { if (Array.isArray(o.notes) && o.v >= B.v) { B.v = o.v; B.notes = o.notes; B.lanes = Array.isArray(o.lanes) ? o.lanes : []; draw(); if (!V.set && !listed()) start(); } }
   // a change: the answer is the whole board as it now is, so what somebody else did meanwhile arrives with it
   async function change(body) { B.busy++; let o; try { o = await ask(body); } catch { o = { ok: false }; } B.busy--; take(o); if (!o.ok) { say(W.why[o.why] || (o.code === 429 ? W.why.often : W.why.lost)); draw(); } return o; }
   async function look() { clearTimeout(B.timer); if (!B.up) return; if (!document.hidden && !B.busy && !B.drag) { try { const o = await ask(); if (!B.busy) take(o); if (B.lost) { B.lost = false; say(''); } } catch { B.lost = true; say(W.why.lost); } } if (B.up) B.timer = setTimeout(look, EVERY); }
@@ -60,6 +61,8 @@ export function initBoard({ close, sound = () => { } }) {
   const zoomAt = (f, sx, sy) => { const z = Math.max(ZOOM[0], Math.min(ZOOM[1], V.z * f)); V.x = sx - (sx - V.x) * z / V.z; V.y = sy - (sy - V.y) * z / V.z; V.z = z; V.set = true; view(); };
   // everything in sight, as close as it fits (and never closer than as it is), above the controls so they cover nothing
   function fit() { const w = vp.clientWidth, h = vp.clientHeight, m = 16; if (!w || !h) return; const low = zc.offsetHeight + 12; V.z = Math.max(ZOOM[0], Math.min(1, (w - 2 * m) / size.w, (h - 2 * m - low) / size.fit)); V.x = (w - size.w * V.z) / 2; V.y = Math.max(m, (h - low - size.fit * V.z) / 2); V.set = true; view(); }
+  // the first view: close enough to read from the chair (145%), the first column at the left; one column wide at most on a narrow window. Where the player left it last time is kept instead (V.set)
+  function start() { const w = vp.clientWidth, h = vp.clientHeight, m = 16; if (!w || !h) return; V.z = Math.max(ZOOM[0], Math.min(OPEN_Z, (w - 2 * m) / LANE)); V.x = m; V.y = m; view(); }
   // brings a part of the cloth into sight, as it is or a little farther, when it is not
   function show(cx, cy, cw, ch) { const w = vp.clientWidth, h = vp.clientHeight, sx = cx * V.z + V.x, sy = cy * V.z + V.y; if (sx >= 0 && sy >= 0 && sx + cw * V.z <= w && sy + ch * V.z <= h) return; V.x = w / 2 - (cx + cw / 2) * V.z; V.y = Math.min(16, h / 2 - (cy + ch / 2) * V.z); V.set = true; view(); }
   // a film on the cloth plays, muted, while at least half of it is in sight and it is near enough to see; otherwise it stands still
@@ -72,8 +75,8 @@ export function initBoard({ close, sound = () => { } }) {
     for (const a in area) if (!all.includes(a)) { area[a].box.remove(); delete area[a]; } for (const a of all) if (!area[a]) column(a);
     for (const a of all) { const here = B.notes.filter(n => n.area === a), l = layOut(here); for (const [id, r] of l) { lay.set(id, { ...r, a }); foot = Math.max(foot, r.y + r.h); } const c = area[a]; c.n.textContent = String(here.length || ''); c.t.textContent = nameOf(a); c.add.setAttribute('aria-label', W.addTo({ area: nameOf(a) })); if (c.gone) { c.gone.hidden = here.length > 0; c.gone.setAttribute('aria-label', W.unlane({ area: nameOf(a) })); } }
     // every column as long as the longest, and a free row under it to drop on
-    const tall = HEAD + 2 * PAD + Math.max(foot + CLOTH.gap + CLOTH.h, 3 * CLOTH.h); more.hidden = B.lanes.length >= BOARD.lanes; size.w = all.length * STEP - (STEP - LANE) + (more.hidden ? 0 : STEP - LANE + NEW_W); size.h = tall; size.fit = HEAD + 2 * PAD + Math.max(foot, CLOTH.h); // (Fit all leaves out the free row)
-    all.forEach((a, i) => { const { box, pane } = area[a]; cloth.append(box); box.style.left = flat ? '' : i * STEP + 'px'; box.style.width = flat ? '' : LANE + 'px'; pane.style.height = flat ? '' : tall - HEAD + 'px'; }); cloth.append(more); more.style.left = flat ? '' : all.length * STEP + 'px';
+    const tall = HEAD + 2 * PAD + Math.max(foot + CLOTH.gap + CLOTH.h, 3 * CLOTH.h); more.hidden = B.lanes.length >= BOARD.lanes; size.w = all.length * STEP - (STEP - LANE); size.h = tall; size.fit = HEAD + 2 * PAD + Math.max(foot, CLOTH.h); // (Fit all leaves out the free row)
+    all.forEach((a, i) => { const { box, pane } = area[a]; cloth.append(box); box.style.left = flat ? '' : i * STEP + 'px'; box.style.width = flat ? '' : LANE + 'px'; pane.style.height = flat ? '' : tall - HEAD + 'px'; }); (flat ? cloth : zc).append(more); // (the new column's button: at the foot of the list on a phone, in the control at the bottom otherwise)
     const order = flat ? [...B.notes].sort((p, q) => (lay.get(p.id).y - lay.get(q.id).y) || (lay.get(p.id).x - lay.get(q.id).x)) : B.notes;
     for (const n of order) { seen.add(n.id); let e = els.get(n.id); if (!e) { e = document.createElement('button'); e.className = 'bd-note'; e.dataset.id = n.id; e.append(document.createElement('i'), document.createElement('span'), document.createElement('small')); els.set(n.id, e); hold(e); }
       const r = lay.get(n.id), i = all.indexOf(n.area); at.set(n.id, { x: i * STEP + PAD + r.x, y: HEAD + PAD + r.y, w: r.w, h: r.h, a: n.area }); if (B.drag && B.drag.e === e) continue; const pane = area[n.area].pane; if (flat || e.parentNode !== pane) pane.append(e);
@@ -102,7 +105,9 @@ export function initBoard({ close, sound = () => { } }) {
   }
   // the cloth itself: one finger (or the mouse) on an empty place moves it, two bring it closer or farther, the wheel too
   const touch = new Map(); let pan = null;
-  vp.addEventListener('pointerdown', ev => { if (listed() || ev.button || ev.target.closest('.bd-note,button,input,form,.bd-zoom')) return; touch.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); pan = { moved: false, id: ev.pointerId }; });
+  // the right button moves it from anywhere (over a note or a column too), and opens no menu
+  vp.addEventListener('contextmenu', ev => { if (!listed()) ev.preventDefault(); });
+  vp.addEventListener('pointerdown', ev => { if (listed() || ev.target.closest('.bd-zoom')) return; if (ev.button === 2) { if (touch.size) return; } else if (ev.button || ev.target.closest('.bd-note,button,input,form')) return; touch.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); pan = { moved: false, id: ev.pointerId }; });
   vp.addEventListener('pointermove', ev => { const p = touch.get(ev.pointerId); if (!p || !pan) return; const r = vp.getBoundingClientRect();
     if (touch.size >= 2) { const [a, b] = [...touch.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y), m0 = [(a.x + b.x) / 2, (a.y + b.y) / 2]; touch.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); const [c, d] = [...touch.values()], m1 = [(c.x + d.x) / 2, (c.y + d.y) / 2]; V.x += m1[0] - m0[0]; V.y += m1[1] - m0[1]; zoomAt(Math.hypot(c.x - d.x, c.y - d.y) / Math.max(1, d0), m1[0] - r.left, m1[1] - r.top); pan.moved = true; return; }
     const dx = ev.clientX - p.x, dy = ev.clientY - p.y; if (!pan.moved && Math.hypot(dx, dy) < 4) return; if (!pan.moved) { pan.moved = true; vp.setPointerCapture(ev.pointerId); vp.classList.add('panning'); } touch.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); V.x += dx; V.y += dy; V.set = true; view(); });
@@ -111,7 +116,7 @@ export function initBoard({ close, sound = () => { } }) {
   vp.addEventListener('wheel', ev => { if (listed() || ev.target.closest('.bd-zoom')) return; ev.preventDefault(); const r = vp.getBoundingClientRect(), dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : 1); zoomAt(Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0015)), ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
   // a note reached by Tab comes into sight; the view itself never scrolls (the cloth moves instead)
   vp.addEventListener('scroll', () => { if (!listed()) vp.scrollTop = vp.scrollLeft = 0; });
-  vp.addEventListener('focusin', ev => { if (listed()) return; const n = ev.target.closest('.bd-note'), c = n && at.get(n.dataset.id); if (c) show(c.x, c.y, c.w, c.h); else if (ev.target.closest('.bd-newlane')) show(ids().length * STEP, 0, NEW_W, HEAD); });
+  vp.addEventListener('focusin', ev => { if (listed()) return; const n = ev.target.closest('.bd-note'), c = n && at.get(n.dataset.id); if (c) show(c.x, c.y, c.w, c.h); });
   // the small fixed control: farther, closer, everything, as it is
   const zc = document.createElement('div'); zc.className = 'bd-zoom'; const zb = (text, label, go) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); b.title = label; b.onclick = () => { sound(); go(); }; zc.append(b); return b; };
   const mid = f => zoomAt(f, vp.clientWidth / 2, vp.clientHeight / 2);
@@ -133,7 +138,7 @@ export function initBoard({ close, sound = () => { } }) {
   function shut() { const id = B.open && B.open.id; B.open = null; noteRec.reset(); sayRec.reset(); stopVoice(); $('boardForm').hidden = true; (id && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
   // what closing does: nothing changed, nothing sent; else the change is kept, and the form stays only when the server said no
   function dirty() { const o = B.open, text = $('boardText').value.trim(); if (!o) return false; if (!o.id) return !!text || noteRec.pending; const n = B.notes.find(m => m.id === o.id); return !!n && (n.text !== text && (!!text || !n.voice) || n.area !== o.a); }
-  async function close() { if (!B.open || B.saving) return; if (dirty()) await save(); else shut(); }
+  async function closeNote() { if (!B.open || B.saving) return; if (dirty()) await save(); else shut(); }
   async function save() {
     const o = B.open, text = $('boardText').value.trim(); if (!o || B.saving) return; const said = !o.id && noteRec.pending; if (!text && !said && !(o.id && (B.notes.find(m => m.id === o.id) || {}).voice)) { shut(); return; } B.saving = true; let r = { ok: true }, v = {};
     if (said) { const u = await noteRec.upload(me()); if (!u) { B.saving = false; return; } v = u; }
@@ -141,23 +146,23 @@ export function initBoard({ close, sound = () => { } }) {
     else { const n = B.notes.find(m => m.id === o.id); if (n && n.text !== text && (text || !n.voice)) r = await change({ op: 'edit', id: o.id, text, r: o.r }); if (r.ok && n && n.area !== o.a) r = await change({ op: 'move', id: o.id, area: o.a }); }
     B.saving = false; if (r.why === 'changed') { const n = B.notes.find(m => m.id === o.id); if (n) o.r = n.r; return; } if (r.ok) { sound(); shut(); } } // (what you wrote stays in the form when it was not kept)
   async function away() { const id = B.open && B.open.id; if (!id) return; const r = await change({ op: 'away', id }); if (!r.ok) return; shut(); say('', async () => { say(''); await change({ op: 'back', id }); }); }
-  $('boardForm').addEventListener('submit', e => { e.preventDefault(); close(); }); $('boardAway').onclick = away;
+  $('boardForm').addEventListener('submit', e => { e.preventDefault(); closeNote(); }); $('boardAway').onclick = away;
   // closing keeps what was changed (there is no Keep button): a click or tap that starts outside the form, Escape, Enter. A press that starts inside and ends outside (a drag across the edge) is not a click outside
   $('boardSayBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7L4 12l6 5M4.5 12H14a6 6 0 0 1 6 6v1"/></svg><span></span>'; $('boardSayBtn').lastChild.textContent = W.say;
-  addEventListener('pointerdown', e => { if (B.up && B.open && !$('boardForm').contains(e.target) && e.isPrimary !== false) close(); }, true);
+  addEventListener('pointerdown', e => { if (B.up && B.open && !$('boardForm').contains(e.target) && e.isPrimary !== false) closeNote(); }, true);
   $('boardSayBtn').onclick = answer; $('boardSay').maxLength = BOARD.text; $('boardSay').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(); } });
   // what is live, always in sight: the version, when, and its first sentence; pressed, the versions before it, newest first, each with the parts of the game it touched
   const live = NEWS[0]; $('boardLive').firstChild.textContent = `${W.live} v${live.v}`; $('boardLive').children[1].append(ageWord(live.date + 'T12:00:00Z') + ' · ' + live.items[0], ...chips(live));
   $('boardLive').onclick = () => { const h = $('boardHist'), up = h.hidden; sound(); h.hidden = !up; $('boardLive').setAttribute('aria-expanded', up); if (up && !h.firstChild) h.append(...NEWS.slice(0, 14).map((n, i) => { const c = document.createElement('article'), t = document.createElement('h4'), tags = document.createElement('p'), ul = document.createElement('ul'); if (!i) c.className = 'now'; t.textContent = `v${n.v}`; const d = document.createElement('small'); d.textContent = n.date; t.append(d); tags.append(...chips(n)); for (const s of n.items) { const li = document.createElement('li'); li.textContent = s; ul.append(li); } c.append(t, tags, ul); return c; })); };
   $('boardText').maxLength = BOARD.text; $('boardName').maxLength = BOARD.name;
-  $('boardText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); close(); } });
-  addEventListener('resize', () => { if (B.up) { draw(); if (!V.set && !listed()) fit(); } });
+  $('boardText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); closeNote(); } });
+  addEventListener('resize', () => { if (B.up) { draw(); if (!V.set && !listed()) start(); } });
   return {
     open() { B.up = true; $('boardName').value = store.get('netName', '') || ''; $('boardForm').hidden = true; B.open = null; say(''); draw(); look(); },
     // the new-note form in Drafts, with words brought from Tell us (cut at the Board's length, at a word)
     compose(text) { this.open(); write('draft'); const t = String(text || '').replace(/\s+/g, ' ').trim(); $('boardText').value = t.length <= BOARD.text ? t : t.slice(0, BOARD.text).replace(/\s+\S*$/, ''); },
     // Esc and the pad's B: out of the form first, then out of the board
-    back() { if (moreShut()) return; if (B.open) close(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
+    back() { if (moreShut()) return; if (B.open) closeNote(); else { B.up = false; clearTimeout(B.timer); for (const m of cloth.querySelectorAll('video')) m.pause(); stopVoice(); noteRec.reset(); sayRec.reset(); close(); } },
     get state() { return { v: B.v, notes: B.notes.length, lanes: B.lanes.length, writing: !!B.open, view: { x: V.x, y: V.y, z: V.z } }; },
   };
 }
