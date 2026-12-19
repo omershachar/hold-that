@@ -10,7 +10,7 @@ import { AMMO } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH } from './constants.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, DEV_LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, isTwin, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
-import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
+import { makeGiants, placeGiants, giantsStep, ambushGiants, fallStep } from './giants.js';
 import { wildsLayout } from './wilds.js';
 import { deepwoodLayout } from './deepwood.js';
 import { huntSpots, startHunt, nearStarts } from './bigmaps.js';
@@ -212,7 +212,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
-  if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false }); } // the wilds: made from the seed (wilds.js)
+  if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false, configurable: true }); } // the wilds: made from the seed (wilds.js); a sandbox dig lays its pits over it (sandbox.js)
   const octa = ([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; };
   if (isArenaRoom(map) && ARENAS[map].stars) { const A = ARENAS[map], n = A.stars.length; w.stars = A.stars.map(octa).concat((A.pieces || []).map(([x, y, z, sx, sy, sz], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2); return { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; })); } // (an arena of rocks: octahedra as the Sphere's stars, [x, y, z, half-diagonal], with any boxes after them)
   else if (map === 'hull') { const hl = hullLayout(), n = hl.stars.length; w.stars = hl.stars.map(octa).concat(hl.pieces.map(([x, y, z, sx, sy, sz, part], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (HULL.deck.includes(part)) st.minor = true; return st; })); }
@@ -636,6 +636,7 @@ export function step(w, dt = STEP) {
   arcsStep(dt);
   if (w.guns) gunsStep(dt);
   if (w.giants && w.giants.length && !w.still) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
+  else if (w.felled && !w.still) fallStep(); // (a tree a sandbox op felled in a room with no giant stepping: it still lands)
   for (const s of w.soldiers) if (!s.held) soldierThink(s, dt);
   if (!w.still) for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
   if (w.result) return w;
@@ -679,6 +680,7 @@ export function stateHash(w) {
   if (w.gravity && w.giants) for (const g of w.giants) { mix(g.down ? 1 : 0); mix(g.upAt); mix(g.drops); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.yaw); mix(g.look); mix(g.held); mix(g.act ? 1 + ['swipe', 'grab', 'hold', 'stomp', 'leap', 'shake', 'fell'].indexOf(g.act.kind) : 0); for (const A of g.arms) { mix(A.hand.x); mix(A.hand.y); mix(A.hand.z); mix(A.off); }
     if (g.knees && (g.knees[0] || g.knees[1] || g.eyes[0] || g.eyes[1])) { mix(16 + g.knees[0] + 2 * g.knees[1] + 4 * g.eyes[0] + 8 * g.eyes[1]); mix(g.kneel ? g.kneel.t0 : -1); mix(g.low); } } // (its wounds: only where it has some)
   if (w.felled) for (const f of w.felled) { mix(f.star); mix(f.t0); mix(f.landed ? 1 : 0); } // (trees felled: only where there are some)
+  if (w.edits) for (const e of w.edits) { mix(e.n); mix(e.x0); mix(e.z0); mix(e.x1); mix(e.z1); } // (boxes a sandbox op took out or put in, pits dug: only where there are some)
   // grenades: how many each suit has left, only where the loadout issues any, and the ones in the air, only while there are some
   if (grenadesOf(w)) for (const s of w.soldiers) mix(s.grenades);
   // a mixed battle: the loadout each soldier was dealt, and when

@@ -271,7 +271,11 @@ export const STRIKE = { limb: 10, decide: 32, fly: 13, stagger: 0.3 };
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
+// box: a box op's ball, at most r m; a laid box's sides, [least, most] m; the most boxes one op takes out; the most a world may be given in all; what a laid box may be.
+// dig: a pit's columns (m a side, as the big rooms' ground), its radius and depth [least, most] (m), the most steps down, the least a column is left standing (m) and the most pits a world may have (more are refused).
+// fell: how near (m) a fell op's point must be to the trunk it tears down
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16, clear: { weapon: 0.3, giant: 2 },
+  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, parts: ['rock', 'log', 'wall', 'bridge'] }, dig: { cell: 4, r: [2, 16], depth: [1, 40], steps: 8, keep: 1, pits: 300 }, fell: 6 };
 // break: seconds the holder of a plain guard is staggered when a swing of this style that would have bitten knocks the guard down (0: the guard is knocked down and no more)
 // the fighting styles of the swing: how long the sweep takes (ticks), how far round it goes (degrees), how heavy the blade is, the wait after it (s) and how many swings can follow one another (1: no follow-up).
 // weight multiplies the blade's speed where the bite (ARC.weak) or a clash is decided, and the shove: a heavy slow blade bites and wins like a faster light one. The whip's band (ARC.strong) does not read the blade at all: only flight makes a cut that freezes a suit whole. medium is the swing ARC describes.

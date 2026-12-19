@@ -49,6 +49,17 @@ export function changeBox(list, st, x, y, z, hx, hy, hz) {
   for (let c = k0; c <= k1; c++) for (let i = i0; i <= i1; i++) { const cell = g.cells[c * g.nx + i]; let j = cell.length; while (j > 0 && cell[j - 1] > k) j--; cell.splice(j, 0, k); }
   if (Math.max(hx, hy, hz) > g.maxH) g.maxH = Math.max(hx, hy, hz);
 }
+// a box put in for good at the end of the list (list.push(st) first, st.i its place): filed in every cell it covers, last in each since it is last in the list, so the grid answers
+// as one built again would, without building it again. A grid not built yet, or a short list that is about to need one, is left for gridOfList to build when next asked
+export function appendBox(list, st) {
+  const g = grids.get(list), k = list.length - 1; if (!g || g.n !== k || list[k] !== st) return;
+  if (g.small) { if (k + 1 < GRID.least) { g.all.push(k); g.n++; g.mark = growMark(g.mark, k + 1); } else grids.delete(list); return; }
+  g.n++; g.all.push(k); g.mark = growMark(g.mark, k + 1);
+  const i0 = ix(g, st.min.x), i1 = ix(g, st.max.x), k0 = iz(g, st.min.z), k1 = iz(g, st.max.z); for (let c = k0; c <= k1; c++) for (let i = i0; i <= i1; i++) g.cells[c * g.nx + i].push(k);
+  g.maxH = Math.max(g.maxH, st.h.x, st.h.y, st.h.z);
+}
+// the marks of near and alongRay, room for n stars: grown by half again when it runs out, the marks kept
+const growMark = (m, n) => { if (m.length >= n) return m; const b = new Uint32Array(Math.ceil(n * 1.5)); b.set(m); return b; };
 // every star whose footprint meets the rectangle [ax, bx] x [az, bz], each once and in the order of the list. Returns a cell's own list or `out`: read it, never change it
 export function near(g, ax, az, bx, bz, out) {
   if (GRID.off || g.small) return g.all;
