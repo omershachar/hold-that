@@ -109,6 +109,8 @@ export function encodeSnapshot(w) {
   if (isMixed(w) || w.soldiers.some(m => m.arms && w.star !== m.id)) snap.arms = w.soldiers.map(m => ARMS_WIRE.indexOf(m.arms));
   if (w.soldiers.some(m => m.arms === BARE)) snap.was = w.soldiers.map(m => m.arms === BARE ? ARMS_WIRE.indexOf(m.armsWas) : -1); // (what his crate gives back)
   // the machine guns, on a map that has some: who is on each (a soldier's id, or -1), its heat, the seconds of its jam left, and the way it points
+  // soldiers with an extra (sim/extras.js): [id, look or 0, scale or 0, hits left or 0]. None has one, no field
+  { let xs = null; for (const m of w.soldiers) if (m.look || m.scale || m.hp) (xs || (xs = [])).push([m.id, m.look || 0, m.scale ? r3(m.scale) : 0, m.hp || 0]); if (xs) snap.xs = xs; }
   if (w.guns) snap.guns = w.guns.map(g => [g.by == null ? -1 : g.by, r3(g.heat), r3(g.jam), r3(g.aim.x), r3(g.aim.y), r3(g.aim.z)]);
   return snap;
 }
@@ -174,6 +176,7 @@ export function applySnapshot(w, snap, nowSec) {
   w.mags = (snap.mags || []).map(([id, k, x, y, z, vx, vy, vz, n]) => { const l = hadM.get(id) || { id, from: -1, t: -1e9, pos: V3(x, y, z), vel: V3(), netPos: V3() }; l.kind = AMMO_KINDS[k]; l.n = n; l.netPos.set(x, y, z); l.vel.set(vx, vy, vz); l.netT = nowSec; return l; });
   w.loose = (snap.loose || []).map(([id, k, x, y, z, vx, vy, vz, n]) => { const l = had.get(id) || { id, pos: V3(x, y, z), vel: V3(), netPos: V3() }; l.kind = SLOTS[k]; l.n = n; l.netPos.set(x, y, z); l.vel.set(vx, vy, vz); l.netT = nowSec; return l; });
   w.soldiers.forEach((m, i) => { const b = snap.kit ? snap.kit[i] || 0 : 0; if (b && m.arms === BARE) setKit(m, SLOTS.filter((k, j) => b & 1 << j), w); else m.kit = m.kitL = null; });
+  for (const m of w.soldiers) if (m.look || m.scale || m.hp) { m.look = undefined; m.scale = undefined; m.hp = undefined; } if (snap.xs) for (const [id, look, scale, hp] of snap.xs) { const m = w.soldiers[id]; if (m) { m.look = look || undefined; m.scale = scale || undefined; m.hp = hp || undefined; } } // extras (sim/extras.js)
   if (snap.guns && w.guns) { for (const m of w.soldiers) m.mount = null; snap.guns.forEach(([by, heat, jam, ax, ay, az], i) => { const g = w.guns[i]; if (!g) return; g.by = by >= 0 && w.soldiers[by] ? by : null; g.heat = heat; g.jam = jam; if (ax != null) aimGun(g, _gunAim.set(ax, ay, az)); if (g.by != null) w.soldiers[g.by].mount = g.id; }); }
   const ar = snap.arena;
   if (ar) {
