@@ -577,6 +577,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   if (on('touch')) await require('./e2e-touch.cjs').touchChecks({ browser, url: URL_, check, watch });
   if (on('line')) await require('./e2e-line.cjs').lineChecks({ browser, url: URL_, check, watch });
   if (on('grab')) await require('./e2e-grab.cjs').grabChecks({ browser, url: URL_, check, watch });
+  if (on('pause')) await require('./e2e-pause.cjs').pauseChecks({ browser, url: URL_, check, watch });
   if (on('flow')) await require('./e2e-flow.cjs').flowChecks({ browser, check, watch });
   if (on('watch')) await require('./e2e-watch.cjs').watchChecks({ browser, url: URL_, check, watch });
   if (on('render')) await require('./e2e-render.cjs').renderChecks({ browser, url: URL_, check, watch });

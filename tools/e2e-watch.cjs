@@ -111,7 +111,7 @@ async function watchChecks({ browser, url, check, watch }) {
   await eye.keyboard.press('Tab'); const listDown = await until(eye, () => document.getElementById('watchlist').hidden, 5000);
   check('watch: a real Tab shows the players and the score, and again hides them', listUp && /Hostess/.test(listText) && /Guesty/.test(listText) && / \d+ – \d+ /.test(listText) && listDown, { listUp, listText, listDown });
   await eye.keyboard.press('Escape'); await until(eye, () => __holdthat.state.mode === 'pause');
-  { const btns = await buttonsOn(eye, 'pause'), heads = await eye.evaluate(() => [...document.querySelectorAll('#pause .eyebrow, #pause h2')].filter(e => !e.hidden).map(e => e.textContent));
+  { const btns = await buttonsOn(eye, 'pause'), heads = await eye.evaluate(() => [...document.querySelectorAll('#pause h2')].filter(e => !e.hidden).map(e => e.textContent));
     check('watch: Esc\'s menu is just Leave, under a heading that says Watching, not Paused', JSON.stringify(btns) === JSON.stringify(['Leave room']) && JSON.stringify(heads) === JSON.stringify(['Watching']), { btns, heads }); }
   await eye.keyboard.press('Escape'); const escBack = await until(eye, () => __holdthat.state.mode === 'play' && document.getElementById('pause').hidden);
   await eye.click('#watchMenu'); await until(eye, () => __holdthat.state.mode === 'pause'); await eye.mouse.click(6, 6); const outside = await until(eye, () => __holdthat.state.mode === 'play');

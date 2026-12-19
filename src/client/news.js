@@ -7,6 +7,10 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.70.0', date: '2026-12-19', items: [
+    'The pause menu is a small column like any shooter\'s: Resume, Settings, Restart, Main menu, and the sound, Help and Tell us as icons under them. Enter, Space or a second Escape resumes, and Restart and Main menu ask once before they end a real battle.',
+    'Settings is in six tabs, Controls, Screen, Sound, Game, Drafts and More, with the keys under Controls and the voice orders under Sound. The tab you left open is the one that opens, and nothing was renamed or reset.',
+  ] },
   { v: '0.68.0', date: '2026-12-19', items: [
     'A new switch on the Sandbox strip, off until you turn it on: hold the tuck key with a floor, a wall or a star under you and the body goes low and small, the eye comes down, and a walk slows; let go and you stand. In the air the key is the tuck and the roll as ever.',
   ] },

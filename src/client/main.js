@@ -1396,7 +1396,12 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'intro') { keys.add(e.code); skipIntro(); return; } // (the key is held: W pressed to skip the intro moves you the moment play starts, without a second press)
   // the tutorial's own keys, unless a key of the game's has been moved onto them: Enter skips (the first flight, or a step), the left arrow goes back a step
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'ArrowLeft') && state.mode === 'play' && state.training && !state.practice && !actionOf(e.code)) { e.preventDefault(); if (e.code === 'ArrowLeft') tutorialBack(); else tutorialSkip(); return; }
-  if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
+  if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && (state.watching || (!e.repeat && e.timeStamp - pausedAt > 100))) { if (state.watching) togglePause(false); else resumeGame(true); } return; }
+  if (state.mode === 'pause' && !state.watching && !e.ctrlKey && !e.altKey && !e.metaKey) { // the pause menu: Enter and Space press the lit button (Resume), the arrows walk the buttons
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { if (!e.target.closest || !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) resumeGame(false); } return; }
+    const d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 0;
+    if (d) { e.preventDefault(); const bs = [...$('pause').querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent), at = bs.indexOf(document.activeElement); (bs[(at + d + bs.length) % bs.length] || bs[0]).focus(); return; }
+  }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
   if (act === 'mute') { toggleMute(); return; }
   if (act === 'restart' && (state.mode === 'play' || state.mode === 'pause') && !state.online) { e.preventDefault(); restartOnSpot(); return; } // (never the browser's: Backspace goes back nowhere in a page)
@@ -1464,7 +1469,7 @@ window.addEventListener('mousemove', e => {
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
 document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !CMD.open && !SBXU.editing) togglePause(true); });
-document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
+document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); if (performance.now() < softLockUntil) { $('lockhint').hidden = state.mode !== 'play'; return; } P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // touch: drag on the canvas to look; a stick to crawl; buttons for actions
@@ -2950,26 +2955,31 @@ function showOnly(id) {
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
   if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; lkButtons(); }
   for (const s of screens) $(s).hidden = s !== id; if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
+let pausedAt = 0, sureT = 0, sureBtn = null, softLockUntil = 0; // when the menu came up (Esc twice at once is one press); the button that asks Sure?; Esc's resume whose mouse the browser may refuse
+const pmWord = (id, w) => { $(id).querySelector('.lb').textContent = w; };
+function disarmPause() { clearTimeout(sureT); if (sureBtn) { sureBtn.classList.remove('sure'); pmWord(sureBtn.id, sureBtn.dataset.was); sureBtn = null; } }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.paused = force === undefined ? !state.paused : force; releaseTouch();
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = null; P.markS = null; // the rope's mark is looked up afresh on resume
-  { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
-  pauseWatch(); $('pauseTell').hidden = !tellOn() || state.watching; $('restartBtn').textContent = JUMP ? WORDS.jump.again : WORDS.pause.restart; $('quitBtn').textContent = JUMP ? WORDS.jump.leave : state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
+  $('pauseHead').textContent = state.watching ? WORDS.pause.headingWatching : WORDS.pause.heading; disarmPause(); pausedAt = performance.now(); syncSound();
+  pauseWatch(); $('pauseTell').hidden = !tellOn() || state.watching; pmWord('restartBtn', JUMP ? WORDS.jump.again : WORDS.pause.restart); pmWord('quitBtn', JUMP ? WORDS.jump.leave : state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave);
   $('pauseGiants').hidden = !(state.giantsGame && GI.shown); // the giants' menu, once it has been seen
   $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
-  $('pauseLine').textContent = JUMP ? WORDS.jump.paused : state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : WORDS.pause.alone;
+  { const line = JUMP ? WORDS.jump.paused : state.watching ? say(WORDS.pause.watching, {}, isTouch ? 'touch' : 'key') : state.online ? WORDS.pause.online : ''; $('pauseLine').textContent = line; $('pauseLine').hidden = !line; } // (alone, the heading says it all: the line is for what a player would not guess)
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
+  if (state.paused) $(state.watching ? 'quitBtn' : 'resumeBtn').focus({ preventScroll: true }); // Enter and Space press Resume
   if (isTouch) { if (state.paused) $('turnhint').hidden = true; else if (flipOnMenu) turnHint(); flipOnMenu = false; } // not under a menu; a flip made there is answered on the way back
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad && !state.watching) $('lockhint').hidden = false;
 }
 // an online battle does not wait for the player: back out of whatever is open over it, as Esc would
 function closeBattleMenus() { if (state.mode === 'hudedit') closeHudEdit(); if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'tell') closeTell(); if (state.mode === 'pause') togglePause(false); }
-function toggleMute() { const m = Audio.toggleMute(); $('mute').classList.toggle('muted', m); $('mute').textContent = $('pauseSound').textContent = m ? WORDS.sound.off : WORDS.sound.on; }
+function toggleMute() { syncSound(Audio.toggleMute()); }
+function syncSound(m = !!Audio.muted) { $('mute').classList.toggle('muted', m); $('mute').textContent = m ? WORDS.sound.off : WORDS.sound.on; $('pauseSound').classList.toggle('muted', m); $('pauseSound').setAttribute('aria-pressed', String(m)); const w = m ? WORDS.sound.off : WORDS.sound.on; $('pauseSound').title = w; $('pauseSound').setAttribute('aria-label', w); $('pauseSound').querySelector('.vh').textContent = w; }
 $('mute').addEventListener('click', toggleMute);
-$('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
+$('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
 // the small line under the title's Play: what one press starts, which is the card last picked on Modes (the Hull until one is), with its sides where they are sized
 function renderPlayLine() {
   const F = modeFacts(MSEL.mode); $('playLine').textContent = WORDS.modes.play({ name: WORDS.modes.names[MSEL.mode] || F.def.name, ...(F.sized ? sizes(MSEL.mode, SET.teams) : {}) }); renderPicks();
@@ -3009,7 +3019,7 @@ $('swordBtn').addEventListener('click', () => { Audio.init(); Audio.click(); con
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
 $('tellBtn').addEventListener('click', () => { Audio.init(); Audio.click(); tellUs(); });
 $('labBtn').addEventListener('click', () => { location.href = 'lab.html'; }); // a page of its own (src/lab/); its Back to the game comes back here
-$('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
+$('restartBtn').addEventListener('click', () => { Audio.click(); sure($('restartBtn'), restartOnSpot); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 // the microphone's question, for the watch: here and never in a fight. Shown while the browser has still to be asked
 function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canRecord()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
@@ -3022,8 +3032,17 @@ $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
 $('boardBtn').addEventListener('click', () => { Audio.init(); Audio.click(); state.mode = 'board'; showOnly('board'); board.open(); }); $('boardBack').addEventListener('click', () => { Audio.click(); board.back(); });
-$('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
-$('quitBtn').addEventListener('click', () => { Audio.click(); if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); });
+// Resume. From Esc the browser may refuse the mouse again until a press (soft: that is no reason to turn on drag-to-look, the hint says Click to play and the next press on the battle asks again)
+function resumeGame(soft) { if (state.mode !== 'pause') return; softLockUntil = soft ? performance.now() + 1500 : 0; togglePause(false); lockMouse(); }
+$('resumeBtn').addEventListener('click', () => resumeGame(false));
+// Restart and Main menu in a real match (solo or in a room, past 20 s) ask once, in place: the button turns into Sure? for 3 seconds and the next press does it
+const realMatch = () => !!world && !state.training && !state.watching && !state.attract && !JUMP && !sbxOn() && world.time > 20;
+function sure(btn, run) {
+  if (!realMatch()) { run(); return; }
+  if (sureBtn === btn) { disarmPause(); run(); return; }
+  disarmPause(); sureBtn = btn; btn.dataset.was = btn.querySelector('.lb').textContent; btn.classList.add('sure'); pmWord(btn.id, WORDS.pause.sure); sureT = setTimeout(disarmPause, 3000);
+}
+$('quitBtn').addEventListener('click', () => { Audio.click(); sure($('quitBtn'), () => { if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); }); });
 $('pause').addEventListener('click', e => { if (state.watching && e.target === $('pause')) togglePause(false); });
 $('watchFree').addEventListener('click', e => { toggleFree(); e.target.blur(); });
 $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.blur(); });
@@ -3092,13 +3111,16 @@ $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click();
 
 initModes({ state, getWorld: () => world, startBattle, chosenMap, showOnly, MAGS, magsOf, botsWord, lockMouse, renderPlayLine, renderMatch }); // the Modes screen (modesscreen.js)
 
-let settingsReturn = 'title', settingsTab = 'look';
+// the tabs, in the order a shooter has them. A name from before the regrouping lands on the tab that holds it now; the open tab is kept for the next visit (hold-that.setTab)
+const SET_TABS = ['controls', 'screen', 'sound', 'game', 'drafts', 'more'], TAB_WAS = { look: 'controls', keys: 'controls', voice: 'sound', play: 'game' };
+const tabOf = t => SET_TABS.includes(t) ? t : TAB_WAS[t] || null;
+let settingsReturn = 'title', settingsTab = tabOf(store.get('setTab', '')) || 'controls';
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
-// It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Look.
+// It holds nothing a battle is chosen with: the lobby's room (bots, map) is at the top of Game and is there only when the lobby opened it; the tab last open is the one that opens.
 // The tuning (its cards and its sets) is the Tune panel's alone (F2 in a battle of your own); a tab named that is gone (feel, presets, hands) opens Look
-function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
+function openSettings(from, tab) { settingsReturn = from; $('setLobby').hidden = from !== 'mp'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
 function showTab(tab) {
-  if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'look'; settingsTab = tab;
+  tab = tabOf(tab) || 'controls'; settingsTab = tab; store.set('setTab', tab);
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
 }

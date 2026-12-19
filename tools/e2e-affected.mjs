@@ -13,7 +13,7 @@ const url = argv.find(a => /^https?:/.test(a)), base = opt('--base') || 'origin/
 if (!url && !dry) { console.error('usage: node tools/e2e-affected.mjs <url of a server of your own> [--base origin/main] [--jobs n] [--dry] [--all]'); process.exit(2); }
 if (url && /:8790\b/.test(url)) { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
 
-const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'sandbox'];
+const ALL = ['desktop', 'smoke', 'flow', 'pause', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'sandbox'];
 // [what a path matches, the suites it touches]; the first rule that matches wins. 'all' is every suite
 const RULES = [
   [/^(docs\/|\.claude\/|clips\/|.*\.md$|test\/)/, []], // words and unit tests: npm test covers them
@@ -28,7 +28,7 @@ const RULES = [
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/(sbx\w+|keysetups)\.js$/, ['sandbox', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
-  [/^src\/client\/(main|words|settings|presets|tune|tunepanel|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/(main|words|settings|presets|tune|tunepanel|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke', 'pause']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };

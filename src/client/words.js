@@ -206,12 +206,11 @@ export const WORDS = {
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
   },
   pause: {
-    // a watcher pauses nothing, so their menu's heading says what they are doing and has no small line above it. Whoever is
+    // a watcher pauses nothing, so their menu's heading says what they are doing. Whoever is
     // in a room on a server, seated or watching, reads Leave room on the button that takes them out of it; alone it is Main menu
-    eyebrow: 'Hold position', eyebrowWatching: '', heading: 'Paused', headingWatching: 'Watching', resume: 'Resume', settings: 'Settings', help: 'Help', leave: 'Main menu', leaveRoom: 'Leave room',
+    heading: 'Paused', headingWatching: 'Watching', resume: 'Resume', settings: 'Settings', help: 'Help', leave: 'Main menu', leaveRoom: 'Leave room', sure: 'Sure?',
     watching: { key: `The battle goes on. ${FIXED.pause} to go back.`, pad: `The battle goes on. ${FIXED.pause} to go back.`, touch: 'The battle goes on. Tap outside to go back.' },
     online: 'The battle goes on. You hold still.',
-    alone: 'The battle waits for you.',
     restart: 'Restart',
   },
   // jumped in from the Bot Lab (jumpin.js). name: whose body, clock: the second of the battle
@@ -501,7 +500,7 @@ export const WORDS = {
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
-    tabs: { play: 'Play', look: 'Look', screen: 'Screen', sound: 'Sound', voice: 'Voice', keys: 'Keys' },
+    tabs: { controls: 'Controls', screen: 'Screen', sound: 'Sound', game: 'Game', drafts: 'Drafts', more: 'More' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',

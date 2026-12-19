@@ -112,11 +112,11 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: Help from the pause screen is a screen, and Back, B and Start each close it back to the pause', Object.values(closed).every(v => v === 'help > pause'), closed);
   await tap(BTN.B);
 
-  await tap(BTN.START); await tap(BTN.RIGHT);
+  await tap(BTN.START); await tap(BTN.DOWN);
   const toSettings = await focus();
   await tap(BTN.A); const inSettings = await mode();
   check('pad: d-pad walks the pause screen to Settings and A opens it', toSettings === 'pauseSettings' && inSettings === 'settings', { toSettings, inSettings });
-  guard = 0; while ((await focus()) !== 'setTab-look' && guard++ < 8) await tap(BTN.RIGHT); await tap(BTN.A); // Settings is in tabs: Look holds the look speeds
+  guard = 0; while ((await focus()) !== 'setTab-controls' && guard++ < 8) await tap(BTN.RIGHT); await tap(BTN.A); // Settings is in tabs: Controls holds the look speeds
   guard = 0; while ((await focus()) !== 'sPadLook' && guard++ < 6) await tap(BTN.DOWN);
   await shot('settings');
   const lookRow = await focus();
