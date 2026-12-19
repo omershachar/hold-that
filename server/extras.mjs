@@ -70,8 +70,8 @@ export async function loadExtras({ dir, keyHash, log = () => { }, now = Date.now
   };
   const live = c => !!c.xok && c.xexp > now(); // an extras connection: it sent a good token, and the token's time is not up
   const roomView = (r, io) => r && ({ code: r.code, world: r.world, state: r.state, seats: r.players.map(p => ({ id: p.client.id, name: p.name, pilot: p.pilot, soldier: p.pilot != null && r.world ? r.world.pilots[p.pilot].soldier : null, extras: live(p.client) })),
-    timeScale: k => { r.scale = k > 0 && k < 1 ? k : null; }, send: m => io.broadcast(r, { t: 'x', ...m }) });
-  const who = (c, io, r = c.room) => { const p = r && r.players.find(x => x.client === c); return { id: c.id, name: c.name, pilot: p ? p.pilot : null, soldier: p && p.pilot != null && r.world ? r.world.pilots[p.pilot].soldier : null, room: roomView(r, io), send: m => io.send(c, { t: 'x', ...m }) }; };
+    timeScale: k => { r.scale = k > 0 && k < 1 ? k : null; }, send: m => io.broadcast(r, { ...m, t: 'x' }) });
+  const who = (c, io, r = c.room) => { const p = r && r.players.find(x => x.client === c); return { id: c.id, name: c.name, pilot: p ? p.pilot : null, soldier: p && p.pilot != null && r.world ? r.world.pilots[p.pilot].soldier : null, room: roomView(r, io), send: m => io.send(c, { ...m, t: 'x' }) }; };
   const left = (c, r, io) => { const w = who(c, io, r); for (const h of hooks.left) call(h, 'left', w, w.room); };
   const body = (req, res, max, then) => { const parts = []; let size = 0; req.on('data', d => { size += d.length; if (size > max) { if (!res.writableEnded) json(res, 413, { error: 'too big' }); req.destroy(); return; } parts.push(d); }); req.on('end', () => { if (!res.writableEnded) then(Buffer.concat(parts).toString('utf8')); }); };
 
