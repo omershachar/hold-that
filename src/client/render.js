@@ -494,7 +494,9 @@ function fellTick(world) {
     const u = clamp((world.time - rec.t0) / rec.T, 0, 1), th = Math.PI / 2 * u * u; mesh.rotation.set(rec.dir[1] * th, 0, -rec.dir[0] * th); }
 }
 /* boxes a sandbox op changed (src/sim/sandbox.js: taken out, put in, the ground dug; world.edits): the wilds' chunks they touch built again, each with the chunks a column round it
-   (a pit's walls are the sides of the ground beside it, drawn by the chunk they stand in); the forest's trees, or a box room's boxes, all again. A world no op changed draws as it always did */
+   (a pit's walls are the sides of the ground beside it, drawn by the chunk they stand in); in every other room its trees (the forest), its stars, the Sphere's and the Deep's included, and the Hull's
+   ship all again, a star taken out drawn as nothing, and a box the room's own drawing has no place for (the Lab, the forest's rocks) as a plain block. A world no op changed draws as it always did.
+   The same for a room's world a server plug-in reshaped (net/protocol.js `ed`: a mirror's world.edits) */
 let editWorld = null, editSeen = 0;
 function rebuildChunks(world, keys) {
   const stars = world.stars, { chunks } = wildsParts(stars, keys), allTrunks = stars.filter(s => s.part === 'trunk'), r = mulberry(7 + stars.length);
@@ -507,14 +509,26 @@ function rebuildChunks(world, keys) {
 }
 export function renderEdits(world) {
   const e = (world && world.edits) || [];
-  if (editWorld !== world) { editWorld = world; editSeen = e.length; return; } // (a world is drawn with its boxes as they are when it is set: setStars)
+  if (editWorld !== world) { editWorld = world; editSeen = 0; editMesh.count = 0; editMesh.visible = false; } // (a new world: what it was given before its first frame, a room's newcomer's mirror, drawn now)
   if (e.length === editSeen) return; const fresh = e.slice(editSeen); editSeen = e.length;
   if (wildsOn) { const half = WILDS_N * WILDS_CHUNK / 2, ci = v => clamp(Math.floor((v + half) / WILDS_CHUNK), 0, WILDS_N - 1), keys = new Set(), m = 4;
     for (const r of fresh) for (let j = ci(r.z0 - m); j <= ci(r.z1 + m); j++) for (let i = ci(r.x0 - m); i <= ci(r.x1 + m); i++) keys.add(j * WILDS_N + i);
     rebuildChunks(world, keys); return; }
-  if (forestOn) { buildTrees(world.stars); return; }
-  if (!labOn && !hullOn && !starHalves(world.stars).octa) { const mt = new THREE.Matrix4(); let n = 0; for (const s of world.stars) { if (n >= MAX_STARS) break; mt.compose(s.c, new THREE.Quaternion(), s.h.clone().multiplyScalar(2)); starMesh.setMatrixAt(n++, mt); } starMesh.count = n; starMesh.instanceMatrix.needsUpdate = true; tintStars(); }
+  if (forestOn) buildTrees(world.stars);
+  if (!forestOn && !labOn) { // the room's own stars again, each one taken out drawn as nothing (the Hull's ship built again from the pieces still there)
+    const all = world.stars; if (hullOn) setHull(all.filter(s => s.part !== 'gone'));
+    const stars = octaOnly(all), { octa, parts, of } = starHalves(stars), n = [0, 0], mt = new THREE.Matrix4();
+    for (const s of stars) { const k = of(s); if (n[k] >= MAX_STARS) continue; mt.compose(s.c, _eq, s.part === 'gone' ? _e0 : octa ? _es.set(s.s || 0, s.s || 0, s.s || 0) : _es.copy(s.h).multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, mt); }
+    parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars(); }
+  // the boxes the room's own drawing leaves out (one put in: in the forest and the Lab a box that is not a tree, in a room of boxes one past what it holds, in a glass-ball room any box), drawn as plain blocks
+  const left = forestOn ? s => !TREE_PARTS[s.part] : labOn ? () => true : hullOn || starHalves(world.stars).octa ? s => !s.s && s.part == null : (s, i) => i >= MAX_STARS;
+  editMesh.material = forestOn || labOn ? editRock : starMesh.material; const mt = new THREE.Matrix4(); let k = 0;
+  world.stars.forEach((s, i) => { if (k >= EDIT_MAX || s.part === 'gone' || s.part === 'giant' || !left(s, i)) return; mt.compose(s.c, _eq, _es.copy(s.h).multiplyScalar(2)); editMesh.setMatrixAt(k++, mt); });
+  editMesh.count = k; editMesh.visible = k > 0; editMesh.instanceMatrix.needsUpdate = true;
 }
+const TREE_PARTS = { trunk: 1, bough: 1, log: 1, root: 1 }, EDIT_MAX = 1024, _eq = new THREE.Quaternion(), _e0 = new THREE.Vector3(0, 0, 0), _es = new THREE.Vector3();
+const editRock = new THREE.MeshStandardMaterial({ color: 0x7d7468, roughness: 0.95, metalness: 0 }), editMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), editRock, EDIT_MAX);
+editMesh.count = 0; editMesh.visible = false; editMesh.frustumCulled = false; scene.add(editMesh);
 export function renderGiants(world, me, dt) { fellTick(world); if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
 function forestShades(list, mesh = forestShade) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); mesh.setMatrixAt(n++, _shadeM); }

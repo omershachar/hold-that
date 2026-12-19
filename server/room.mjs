@@ -100,7 +100,7 @@ export function join(io, r, c) {
   io.log('room', { code: r.code, ev: 'join', name: c.name, battle: r.config.battle, players: r.players.length });
   if (r.state === 'live') {
     if (r.world.still && r.host !== c) still(r, false); // somebody else is here now, so everyone goes on
-    io.send(c, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: ownOrders(r.world, p, encodeSnapshot(r.world)) });
+    io.send(c, { t: 'start', config: worldConfig(r.world), pilot: p.pilot, side: p.side, late: true, snap: ownOrders(r.world, p, encodeSnapshot(r.world, 0)) });
   }
   broadcast(io, r, roomMsg(r));
 }
@@ -108,7 +108,7 @@ export function join(io, r, c) {
 // no seat and no pilot: the room's updates and snapshots, and nothing they do reaches the world. They count for nothing: not for a room being lived in, not as host
 export function watch(io, r, c) {
   c.room = r; c.watching = true; r.watchers.add(c);
-  if (r.state === 'live') io.send(c, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, late: true, snap: encodeSnapshot(r.world) });
+  if (r.state === 'live') io.send(c, { t: 'start', config: worldConfig(r.world), pilot: null, side: null, watch: true, late: true, snap: encodeSnapshot(r.world, 0) });
   io.log('room', { code: r.code, ev: 'watch', watchers: r.watchers.size });
   broadcast(io, r, roomMsg(r));
 }
@@ -193,7 +193,7 @@ export function tick(io, r, now) {
 const ownOrders = (w, p, snap) => ({ ...snap, orders: encodeOrders(w, p.side) });
 // what the room says to each of its people now: the world once for everyone, and each one's own events and orders on the end of it
 export function snapshot(io, r) {
-  const base = encodeSnapshot(r.world), ev = r.pending; r.pending = [];
+  const base = encodeSnapshot(r.world), ev = r.pending; r.pending = []; if (r.world.edLog) r.world.edSent = r.world.edLog.length; // (a reshaped world's rows go out once; a newcomer is sent them all, above)
   // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
   const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1); if (io.H) io.H.snapshot(head.length); // the world's part, raw: what the status page calls the snapshot's size
   const withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
