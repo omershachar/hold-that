@@ -17,7 +17,7 @@ import {
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, orderName, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
-import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK } from '../sim/index.js';
+import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
@@ -774,8 +774,8 @@ function throwNade() { if (!canAct() || !nadeCarried() || mySoldier().fr.arms) r
 const boltOf = s => s.hand !== 'm24' ? 0 : boltLeft(state.online ? M24.cd - (performance.now() - P.boltT) / 1000 : s.fireCd, M24.cd);
 function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingThrow = true; }
 // in a room with gravity Tuck's press is the roll, so there the key is held, not a toggle: a toggle would make every second press a release
-function tuckUp() { if (world && world.gravity) P.tucked = false; }
-function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
+function tuckUp() { if (world && (world.gravity || world.crouch)) P.tucked = false; } // (held, not toggled: under gravity, and with the crouch draft, whose crouch is the key held)
+function toggleTuck(v) { if (v === undefined && world && (world.gravity || world.crouch)) v = true; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;
@@ -2181,7 +2181,8 @@ function updateCamera(dt) {
   heldView(s);
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
-  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE);
+  P.crouchK = (P.crouchK || 0) + ((s.crouched ? 1 : 0) - (P.crouchK || 0)) * Math.min(1, dt * 14); // the crouch draft: the eye goes down with the body and comes back
+  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK);
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);
@@ -2875,7 +2876,7 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
