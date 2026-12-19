@@ -68,8 +68,8 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   r.land = land; // (the upper body folds over it: render.js)
-  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0);
-  const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land) : s.charge;
+  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.crouched);
+  const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land, s.crouched ? 1 : 0) : s.charge; // (the crouch draft: all the way down, held)
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
   const sinkTo = under ? r.crouch * LEG.sinkMax : 0; r.sink += (sinkTo - r.sink) * (sinkTo > r.sink ? 1 - Math.exp(-dt * 40) : k);
@@ -87,7 +87,7 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);
   const outright = [false, false]; // legs posed exactly this frame, not eased toward
   r.poles[0].set(0, 0, 0); r.poles[1].set(0, 0, 0);
-  if (s.tucked) { _f[0].copy(TUCK[0]); _f[1].copy(TUCK[1]); }
+  if (s.tucked && !s.crouched) { _f[0].copy(TUCK[0]); _f[1].copy(TUCK[1]); }
   else if (under) {
     // on the plane under the body, in the frame of a torso that has sunk toward it
     const dist = r.d - r.sink - LEG.sole; _a.copy(_nb).multiplyScalar(-dist);
