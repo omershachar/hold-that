@@ -44,6 +44,7 @@ const CODE = [
   /[\w$\])]\s*(?:[+\-*/]?=)\s*[^=\s>][^;]*;/,               // an assignment, then a semicolon: `x = 1;`
   /\b(?:if|for|while)\s*\([^)]*\)\s*\{/,                    // a block: `if (x) {`
   /\breturn\b[^;]*;/,                                        // `return x;`
+  /\b[A-Za-z_$][\w$]*:\s*[\w$.]+\((?:[^()]|\([^()]*\))*\)\s*,/, // an object's entry whose value is a call, then a comma: `key: f(x),`
 ];
 export function swallowed(c) {
   if (!c.before.trim() || /comments: ok\s*$/.test(c.text)) return false; // a comment on a line of its own is prose; a deliberate case says so

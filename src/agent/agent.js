@@ -153,7 +153,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   const g = w.gates[side];
   const down = V3(0, -1, 0).applyQuaternion(view.bodyQ), toGate = V3(0, 0, egz).sub(s.pos).normalize();
   const hud = {
-    clock: Math.max(0, Math.round(w.timeLimit - w.time)), ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
+    clock: Math.max(0, Math.round((w.arena && w.def && Number.isFinite(w.def.timeLimit) ? w.def.timeLimit + (w.stopT || 0) : w.timeLimit) - w.time)), /* an arena ends at its own mode's limit (modes.js), not the world's, as the page's clock reads it */ ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
     gate_rule: { corners_lit: g.corners.filter(Boolean).length, armed: g.armed }, enemy_gate_is_down: down.dot(toGate) > 0.85,
     toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? orderName(army.orders[t].kind) : null })),
   };
