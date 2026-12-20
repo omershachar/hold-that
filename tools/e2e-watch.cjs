@@ -47,7 +47,8 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: the Watch button has nothing over it, and its click goes into the room\'s lobby, saying so', onTop && await until(eye, () => /You are watching/.test(document.getElementById('mpRoomNote').textContent)));
   await eye.waitForTimeout(700);
   { const btns = await buttonsOn(eye, 'mpRoom'), sides = await eye.evaluate(() => document.getElementById('mpSides').textContent);
-    check('watch: a watcher in a lobby has no Start and no Switch side, only Leave, and is on neither side\'s list', JSON.stringify(btns) === JSON.stringify(['Leave room']) && /Hostess/.test(sides) && /Guesty/.test(sides) && !/Eyes/.test(sides), { btns, sides }); }
+    // (Copy link, the room's link to pass on, is everyone's since #126)
+    check('watch: a watcher in a lobby has no Start and no Switch side, only Copy link and Leave, and is on neither side\'s list', JSON.stringify(btns) === JSON.stringify(['Copy link', 'Leave room']) && /Hostess/.test(sides) && /Guesty/.test(sides) && !/Eyes/.test(sides), { btns, sides }); }
   check('watch: the players are told someone is watching', await until(host, () => /1 watching/.test(document.getElementById('mpRoomNote').textContent)));
   await host.click('#mpStart'); await Promise.all([intoPlay(host), intoPlay(guest)]);
   const up = await watching(eye), upMode = await eye.evaluate(() => __holdthat.state.mode);

@@ -12,6 +12,9 @@ const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 async function lineChecks({ browser, url, check, watch }) {
   const { WHIP } = await import('../src/sim/index.js'); // the whip's speed is the rules', not a number written here
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
+  // a browser that refuses the mouse, so the view turns by dragging and a drag here is a turn: since #135 a click asks for the mouse again, and a mouse held moves the view by every
+  // later move, which took back each turn as the pointer went back to the middle
+  await page.addInitScript(() => { Element.prototype.requestPointerLock = function () { return Promise.reject(new Error('refused here')); }; });
   const B = (fn, arg) => page.evaluate(fn, arg);
   const step = (n = 1) => B(n => __holdthat.step(n), n);
   // a battle in manual time, the others out of the way, a wall in range
@@ -24,7 +27,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const feed = () => B(() => document.getElementById('feed').textContent);
   const foe = (x, y, z) => B(([x, y, z]) => { const b = __holdthat, o = b.world.soldiers.find(s => s.army !== b.player.army); o.dormant = false; o.pos.set(x, y, z); o.vel.set(0, 0, 0); o.shieldT = -9; o.armor = 0; o.ai.think = 99; return o.id; }, [x, y, z]);
   await page.goto(url); await ready(page); await wait(400);
-  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = b.SET.lineHint = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
 
   /* ---------- the keys ---------- */
   await enter();
@@ -139,7 +142,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await old.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
   // (F froze your own legs once; that action is gone from the saved map, and F is the action's now: Use)
   const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)), onF = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].filter(k => k.textContent === 'F').map(k => k.dataset.act).join()), onR = await old.evaluate(() => [...document.querySelectorAll('#settings #keymap .keybtn')].filter(k => k.textContent === 'R').map(k => k.dataset.act).join());
-  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, with Set down on ; and the roll listed (on unless turned off)', shown.length === 41 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && shown.includes(';'), { onF, onR, shown: shown.join(' ') });
+  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, with Set down on ; and the roll listed (on unless turned off)', shown.length === 42 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && shown.includes(';'), { onF, onR, shown: shown.join(' ') });
   // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
   const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
   const kLoaded = await keyState(); await old.evaluate(() => { __holdthat.showTab('keys'); }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();
@@ -156,7 +159,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await v1.evaluate(() => { const b = __holdthat; b.closeSettings(); b.startBattle('tdm', { side: 0, arms: 'all' }); b.skipIntro(); b.setManual(true); }); await v1.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(v1, 2);
   const tab0 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; }); await v1.keyboard.press('Tab'); const tab1 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; });
   check('keys: a map saved before the weapons had the numbers migrates: the map leaves Tab for ~, Tab is the last weapon and draws one, the keys the player chose (F, 1, 5) stay his, the new actions they are in the way of take free keys, and no key has two actions',
-    moved.n === 41 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
+    moved.n === 42 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
   await v1.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await v1Ctx.close();
   }
 
