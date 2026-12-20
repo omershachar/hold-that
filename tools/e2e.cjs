@@ -159,7 +159,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await B(page, () => __holdthat.toTitle()); await wait(500);
   // back to what the rest of these checks were written against
   await B(page, k => { const st = __holdthat.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __holdthat.state.unlocked = k.live; }, seeded);
-  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]'); await page.click('#settingsClose'); await wait(500);
+  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]');
+  // the landing preview is off by default since #50; the push and drift checks below read it, so it is turned on as a player would
+  await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await page.click('#settingsClose'); await wait(500);
 
   // Play, the real button: the fight last set up on Modes (the armies: onMatch leaves their card picked), at once, its intro card and no menu between
   await page.click('#title #startBtn'); await wait(300);
@@ -251,11 +253,13 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await B(page, () => { const b = __holdthat; window.__first = b.player; b.world.armies[0].soldiers.forEach(() => {}); });
     await B(page, () => { const b = __holdthat, w = b.world; const s = b.player; const { freezePart } = window.__simForTest || {}; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = w.time; b.step(90); });
     await frames(page);
-    const before = await B(page, () => ({ banner: !document.getElementById('frozenbanner').hidden, hint: document.getElementById('takeHint').textContent }));
+    // frozen in a battle of your own, Command Mode opens by itself to pick who to fly next (#113); Esc closes it, and Space is the quick way into the next body
+    const before = await B(page, () => ({ banner: !document.getElementById('frozenbanner').hidden, hint: document.getElementById('takeHint').textContent, cmd: !document.getElementById('cmdView').hidden }));
+    await page.keyboard.press('Escape'); await frames(page); before.cmdAfterEsc = await B(page, () => !document.getElementById('cmdView').hidden);
     await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __holdthat.step(2));
     return Object.assign(before, await B(page, () => ({ switched: __holdthat.player !== window.__first, takeovers: __holdthat.pilot.stats.takeovers, lead: __holdthat.world.armies[0].lead === __holdthat.player })));
   })();
-  check('frozen: banner + hint, Space jumps into a squadmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.switched && tk.takeovers === 1 && tk.lead, tk);
+  check('frozen: banner + hint and Command Mode opens by itself; Esc closes it, and Space jumps into a squadmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.cmd && !tk.cmdAfterEsc && tk.switched && tk.takeovers === 1 && tk.lead, tk);
   await shot(page, '04-after-takeover');
 
   // end screens: win by freeze, loss, draw, gate
@@ -401,7 +405,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const f = () => { if (--k > 0) return requestAnimationFrame(f); const gl = b.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4), sum = [0, 0, 0];
       gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 150) for (let c = 0; c < 3; c++) sum[c] += px[i + c];
       b.freecam(null); done(sum); }; requestAnimationFrame(f); }), n);
-  const halfOrange = await halfColor(0), halfPurple = await halfColor(2), redOverBlue = c => c[0] / c[2];
+  // Comic, the default look since #56, inks every star the same cream and greys the colours this reads: it is turned off for it, as a player would, and back on after
+  const comic = async v => { await B(page, () => __holdthat.toTitle()); await page.click('#title #settingsBtn'); await shown(page, '#sComic'); await page.click(`#sComic button[data-v="${v}"]`); await page.click('#settingsClose'); await wait(300); };
+  await comic(0); const halfOrange = await halfColor(0), halfPurple = await halfColor(2), redOverBlue = c => c[0] / c[2]; await comic(1);
   check('the enemy\'s half of the room takes the enemy army\'s colour: redder against orange than against purple', redOverBlue(halfOrange) > redOverBlue(halfPurple) * 1.1, { halfOrange, halfPurple });
   await B(page, () => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await wait(300); await onMatch(page, '[data-k="map"] button[data-v="steel"]');
   check('the cube comes back when picked', await B(page, () => __holdthat.world.map === 'steel'));
@@ -555,12 +561,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       const taken = await B(pg, () => { const e = new KeyboardEvent('keydown', { code: 'F5', key: 'F5', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; }), out = { taken };
       if (taken) {
         await shown(pg, '#tellText'); out.open = await B(pg, () => ({ mode: __holdthat.state.mode, eyes: __holdthat.ownEyes, mics: window.__mics, under: document.getElementById('pause').hidden, wide: [...document.querySelectorAll('#tell .field')].every(f => f.getBoundingClientRect().right <= document.querySelector('#tell .plate').getBoundingClientRect().right) }));
-        await pg.keyboard.type('wrm the rope'); await pg.click('#tellRec'); await wait(900); await pg.keyboard.press('F5'); // sends while it still records: the voice goes along
+        await pg.keyboard.type('wrm the rope'); await pg.click('#tellRec'); await wait(2000); await pg.keyboard.press('F5'); await wait(300); await pg.keyboard.press('F5'); await pg.keyboard.press('Enter'); // since #115 a voice under TELL.minMs (1.5 s) is never offered, and no one press both stops the recording and sends: F5 stops it (the voice is kept), F5 again goes to Send, and Enter sends
         await pg.waitForFunction(() => document.getElementById('tellNote').textContent.match(/Thank you|Saved/), null, { polling: 50, timeout: 10000 }).catch(() => { });
         const r = sent || JSON.parse(await B(pg, () => window.__saved || 'null')); Object.assign(out, { text: r && r.text, shot: r && r.shot ? r.shot.length : 0, voice: r && r.voice ? r.voice.length : 0, battle: r && r.meta.battle, note: await B(pg, () => document.getElementById('tellNote').textContent), micOff: await B(pg, () => window.__mic.getTracks().every(t => t.readyState === 'ended')) });
         if (way === 'file') await pg.keyboard.press('Escape'); await pg.waitForFunction(() => __holdthat.state.mode === 'pause', null, { polling: 50, timeout: 5000 }).catch(() => { }); out.after = await B(pg, () => [__holdthat.state.mode, document.getElementById('pause').hidden, document.getElementById('pauseTell').hidden]);
-        // a microphone allowed only after the report was sent is shut again at once
-        if (way === 'file') { await B(pg, () => { const was = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => new Promise(ok => { window.__allow = async () => ok(await was()); }); document.getElementById('pauseTell').click(); document.getElementById('tellText').value = 'late'; document.getElementById('tellRec').click(); document.getElementById('tellSend').click(); });
+        // a microphone allowed only after the report was sent is shut again at once (Send is lit only by words typed, since #115: the input event is what typing gives)
+        if (way === 'file') { await B(pg, () => { const was = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => new Promise(ok => { window.__allow = async () => ok(await was()); }); document.getElementById('pauseTell').click(); document.getElementById('tellText').value = 'late'; document.getElementById('tellText').dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('tellRec').click(); document.getElementById('tellSend').click(); });
           await pg.waitForFunction(() => /Saved/.test(document.getElementById('tellNote').textContent), null, { polling: 50, timeout: 5000 }).catch(() => { }); await B(pg, () => window.__allow()); await wait(200); out.late = await B(pg, () => [window.__mic.getTracks().every(t => t.readyState === 'ended'), document.getElementById('tellRecRow').classList.contains('live')]); }
       } else { out.button = await B(pg, () => !document.getElementById('pauseTell').hidden); }
       await ctx.close(); return out;
@@ -568,7 +574,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const off = await told('none'), server = await told('server'), file = await told('file');
     const good = r => r.taken && r.open.mode === 'tell' && r.open.eyes && r.open.under && r.open.wide && r.open.mics === 0 && r.text === 'wrm the rope' && r.shot > 5000 && r.voice > 500 && r.battle === 'tdm' && r.micOff && r.after[0] === 'pause' && !r.after[1] && !r.after[2];
     check('tell us: with nowhere to send it F5 stays the browser\'s and the pause has no button', !off.taken && !off.button, off);
-    check('tell us: F5 over the pause opens it, the microphone waits for Record, and F5 again sends the words, the voice, the picture and the battle', good(server) && /Thank you/.test(server.note), server);
+    check('tell us: F5 over the pause opens it, the microphone waits for Record, F5 stops the recording and again goes to Send, and Enter sends the words, the voice, the picture and the battle', good(server) && /Thank you/.test(server.note), server);
     check('tell us: the desktop game saves the same report as a file and says its name', good(file) && /hold-that-report-x\.json/.test(file.note) && file.late[0] && !file.late[1], file);
   }
 
