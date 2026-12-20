@@ -41,4 +41,3 @@ export function placeCrates(scene, world, colors) {
     _c.setHex(colors[side] ?? 0x9aa4ac); C.body.material.color.copy(_c).lerp(new THREE.Color(0xffffff), 0.5); C.body.material.emissive.copy(_c).multiplyScalar(0.22); C.lamp.material.color.copy(_c).multiplyScalar(1.6); // (the paint lit a little by its own lamp, so it reads on a dark wall; the glow keeps its hue and still blooms)
   }
 }
-export const crateGroups = () => crates.map(c => c.g);

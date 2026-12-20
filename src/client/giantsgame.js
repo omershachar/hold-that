@@ -20,7 +20,6 @@ export const giantsFight = p => p.mode === 'hunt' && p.alone ? 'alone' : p.mode;
 export const withFight = (p, fight) => giantsPick({ ...p, mode: fight === 'alone' ? 'hunt' : fight, alone: fight === 'alone' });
 // whether the bots' level means anything: alone there are none
 export const giantsHasBots = p => giantsFight(p) !== 'alone';
-export const giantsHasGiants = p => fieldHasGiants(p);
 // what a pick starts: field.js's plan (the room, two swords, the ropes, the fury and the bots' level into the tuning), a side of one when alone
 // and an ambush (the giants in a ring round you, hunting at once: what Alone is for; no other fight has it),
 // and the mark that makes it this game's battle

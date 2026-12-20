@@ -3,7 +3,6 @@
 // planBar is the notes as a pure function, so a test can check them with no browser. A small fixed number of voices sound at once.
 
 export const BPM = 66, BEAT = 60 / BPM, BAR = 4 * BEAT, CHORD_BARS = 2, XFADE = 3, AHEAD = 2, BED_AHEAD = 16, MARGIN = .02;
-export const SCALE = [2, 4, 6, 7, 9, 11, 1];
 // F# and G are the only semitone these chords could make, so no chord holding one follows a chord holding the other, and C# stays out: even a cross-fade has no clash in it
 const ch = (name, bass, pad, bell) => ({ name, bass, pad, bell });
 const D = [57, 62, 64, 66], Bm = [57, 59, 62, 66], A4 = [57, 62, 64, 71], G = [55, 59, 62, 69], Em = [55, 59, 62, 64];

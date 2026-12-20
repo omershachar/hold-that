@@ -105,7 +105,7 @@ export const WORDS = {
     },
   },
   // the board everybody shares (board.js). why: what stopped a change, by the server's word for it
-  board: { heading: 'Board', name: 'Your name', back: 'Back', bare: 'Nothing here yet. Press a plus.', areas: { draft: 'Drafts', todo: 'To do', doing: 'Doing', done: 'Done' }, addTo: ({ area = '' } = {}) => `A new note in ${area}`, save: 'Keep', cancel: 'Cancel', away: 'Put away', gone: 'Put away.', undo: 'Bring it back', nobody: 'Somebody', live: 'Live', history: 'History', link: 'link', today: 'today', days: ({ n = 0 } = {}) => `${n} d`, parts: { board: 'Board', watch: 'Watch', tell: 'Tell us', bots: 'Bots', rooms: 'Rooms', ghost: 'Ghost', lab: 'Bot Lab', touch: 'Phone and pad', arms: 'Arms', look: 'Look', menu: 'Menus', friends: 'Friends' }, say: 'Answer', sayHere: 'Answer here', says: ({ n = 0 } = {}) => n === 1 ? '1 answer' : `${n} answers`,
+  board: { heading: 'Board', name: 'Your name', back: 'Back', bare: 'Nothing here yet. Press a plus.', areas: { draft: 'Drafts', todo: 'To do', doing: 'Doing', done: 'Done' }, addTo: ({ area = '' } = {}) => `A new note in ${area}`, save: 'Keep', cancel: 'Cancel', away: 'Put away', gone: 'Put away.', undo: 'Bring it back', nobody: 'Somebody', live: 'Live', history: 'History', link: 'link', today: 'today', days: ({ n = 0 } = {}) => `${n} d`, parts: { board: 'Board', watch: 'Watch', tell: 'Tell us', bots: 'Bots', rooms: 'Rooms', ghost: 'Ghost', lab: 'Bot Lab', touch: 'Phone and pad', arms: 'Arms', look: 'Look', menu: 'Menus', friends: 'Friends' }, say: 'Answer', says: ({ n = 0 } = {}) => n === 1 ? '1 answer' : `${n} answers`,
     voiceNote: 'Voice note', voice: { record: 'Say it', stop: 'Stop', discard: 'Discard', send: 'Send', pause: 'Pause', play: ({ s = '' } = {}) => `Play, ${s}`, asking: 'Allow the microphone to go on.', none: 'This browser cannot record here. Type it instead.', blocked: 'The microphone is blocked. Allow it for this page, or type it instead.', nomic: 'No microphone found. Type it instead.', empty: 'Nothing was recorded. Try again, or type it.', big: 'That recording is too long. Keep it under a minute.', sending: 'Sending…', often: 'Too many recordings. Wait a few minutes.', lost: 'No connection. The recording was not sent.' },
     newLane: 'A new column', laneName: 'Name of the column', laneAdd: 'Add', unlane: ({ area = '' } = {}) => `Take ${area} away`, zoomIn: 'Closer', zoomOut: 'Farther', fit: 'Fit all', real: 'Full size',
     why: { full: 'The board is full. Put something away first.', lanes: 'There are enough new columns. Take an empty one away first.', same: 'There is a column with that name.', busy: 'Move its notes out first.', lane: 'That column was taken away.', gone: 'Somebody put that note away.', changed: 'Somebody changed this note while you wrote. Close it again to use yours.', often: 'Too many changes. Wait a few minutes.', lost: 'No connection. It was not kept.' } },
@@ -135,7 +135,6 @@ export const WORDS = {
     },
     // the fury row's fourth choice (the duel and the team fight only), the line under it when it is picked, and why a hunt cannot have it
     furies: ['Calm', 'Hungry', 'Nightmare'], none: 'No giants', noneShort: 'Just the bots and you.', furyLines: ['They walk, swat and grab.', 'They run, and they eat.', 'Faster and hungrier.'],
-    noneLine: 'No giants. Only blades decide.',
     noneHunt: 'A hunt needs giants.', levels: ['Easy', 'Even', 'Hard'],
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
@@ -195,13 +194,11 @@ export const WORDS = {
     eyebrow: 'Suit fitting', heading: 'Settings', back: 'Back',
     autoCatch: { key: () => `Off: hold ${key('grab')} to catch, fast arrivals ricochet`, pad: () => `Off: hold ${padName('grab')} to catch, fast arrivals ricochet`, touch: () => `Off: hold ${touchName('grab')} to catch, fast arrivals ricochet` },
     trim: { key: () => `In the air ${wasd()} steers a little. Off: a flight is a straight line, by the book`, pad: () => `In the air ${padName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book`, touch: () => `In the air the ${touchName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book` },
-    // the real swing, an experiment: the row's name, and the line under it. a: the key or button that changes the style
-    swingLabel: 'Experimental: real swing',
+    // the real swing, an experiment: the line under its row. a: the key or button that changes the style
     swing: { key: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${key('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
       pad: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${padName('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
       touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
-    // Set down and the roll keys: off unless asked for. The row's name, and the line under it
-    rollLabel: 'Turn upright',
+    // Set down and the roll keys: off unless asked for. The line under its row
     rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you upright`, touch: () => `On: a ${touchName('setdown')} button turns you upright` },
     // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
     browserKey: 'Ctrl, Alt and the system key belong to the browser: with a move key they are its shortcuts (Ctrl+W closes the tab). Press another key.',
@@ -677,11 +674,8 @@ export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: 
 // floor, a face that points up, is the ground, and anything else of the room is its edge
 export const gravSurfaceKey = (kind, star, ny) => kind === 'star' && star ? (star.part === 'trunk' && star.felled ? 'stump' : Object.hasOwn(WORDS.grav.surface, star.part) && star.part !== 'edge' ? star.part : 'block') : ny >= 0.7 ? 'ground' : 'edge';
 export const gravSurface = (kind, star, ny) => WORDS.grav.surface[gravSurfaceKey(kind, star, ny)];
-const gravWhere = s => gravSurface(s.contact.kind, s.contact.star, s.contact.n.y);
-// which of the situations the pilot is in: one word for the status line and for the hint line
-export const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
-// the status line's first words: 'Standing on the ground', 'Holding a trunk', 'On a rope', 'In the air'
-export const gravStatus = (s, stunned) => { const st = gravState(s, stunned), w = WORDS.grav.status[st]; return s.contact && st !== 'stun' ? `${w} ${gravWhere(s)}` : w; };
+// which of the situations the pilot is in: one word for the hint line
+const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
 // the hint line
 export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : s.fr && s.fr.legs && st !== 'rope' ? (st === 'air' ? H.hurtAir : H.hurtGround) : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
 // the feed's line for a landing that put a suit down: where: the surface it hit (gravSurface's key), or null

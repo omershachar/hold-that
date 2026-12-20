@@ -460,8 +460,6 @@ const _shadeM = new THREE.Matrix4(), _shadeQ = new THREE.Quaternion(), _shadeP =
 // the giants: figures built from code that walk, turn, reach and fall as the rules say (giantfig.js). Made when a battle's boxes are, posed every frame (renderGiants)
 let giantFigs = null, giantRoom = null;
 function buildGiants(giants, room = forestRoom) { dropFigures(giantFigs); giantFigs = null; giantRoom = room; if (giants && giants.length) { giantFigs = makeFigures(giants, room); setFigureDetail(giantFigs, GFX.level); } }
-// the giants' figures built again: the sandbox adds giants to a room while it runs (src/sim/sandbox.js), and a figure is made only as the room is built
-export function refreshGiants(world) { if (forestOn) buildGiants(world.giants); else if (labOn) buildGiants(world.giants, labRoom); }
 export const giantEvent = e => figureEvent(giantFigs, e); // a wind-up, a scream, a lunge, a leap: a moment the giant's figure plays
 /* trees the giants fell (src/sim/giants.js fellTree, world.felled): the trees round the trunk built again (a stump, then the log it lands as, its boughs gone), and the trunk drawn
    falling, over its foot, slowly and then fast, until it lands */
@@ -2171,14 +2169,18 @@ const tail = Array.from({ length: 7 }, () => { const m = new THREE.Mesh(tailGeo,
 const flyMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.9, 0.6) }), flyCore = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), flyMat); cometGroup.add(flyCore);
 const flyHalo = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.3, 0.4), transparent: true, opacity: 0.22, depthWrite: false })); cometGroup.add(flyHalo);
 const _cp = V3(), _cv = V3();
+// one tick shape for every hoop; the rest of a hoop is made per battle and given back to the GPU when the next one is made
+const ringTick = new THREE.BoxGeometry(0.12, 0.5, 0.12);
 export function setComet(world, colors) {
+  ringGroup.traverse(o => { if (!o.isMesh) return; if (o.geometry !== ringTick) o.geometry.dispose(); o.material.dispose(); });
   ringGroup.clear(); cometGroup.visible = !!world.ball; if (!world.ball) return;
   for (const r of world.rings) {
     const c = new THREE.Color(colors[r.side]), g = new THREE.Group(); g.position.copy(r.c); g.quaternion.setFromUnitVectors(_zf, r.n);
     g.add(new THREE.Mesh(new THREE.TorusGeometry(2.8 + 0.2, 0.2, 10, 48), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.4) })));
     // the face that scores, toward the middle: a faint skin across the hoop and a ring of ticks round it; from behind the skin is not drawn
     g.add(new THREE.Mesh(new THREE.CircleGeometry(2.8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.12, depthWrite: false })));
-    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) })); t.position.set(Math.cos(a) * 3.35, Math.sin(a) * 3.35, 0.1); t.rotation.z = a - Math.PI / 2; g.add(t); }
+    const tickMat = new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.8) });
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, t = new THREE.Mesh(ringTick, tickMat); t.position.set(Math.cos(a) * 3.35, Math.sin(a) * 3.35, 0.1); t.rotation.z = a - Math.PI / 2; g.add(t); }
     ringGroup.add(g);
   }
 }

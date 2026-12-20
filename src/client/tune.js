@@ -110,7 +110,6 @@ export const ownBattle = s => !!s && !s.online && !s.attract && !(s.training && 
 export const cardOn = (id, where) => !!where && !!where.own && (!!where.gravity || WEIGHTLESS_CARDS.includes(id));
 // every knob's value in force in such a battle: the set's where its card is used there, else the rules' own
 export const inForce = (vals, def, where) => Object.fromEntries(KNOBS.map(k => [k.key, cardOn(k.card, where) ? vals[k.key] ?? def[k.key] : def[k.key]]));
-export const KNOB_KEYS = KNOBS.map(k => k.key);
 export const knob = key => KNOBS.find(k => k.key === key);
 export const LEVEL_WORD = ['Easy', 'Even', 'Hard']; // the bots' skill, the same three words as Settings, Play (words.js set.levels)
 

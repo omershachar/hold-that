@@ -20,8 +20,6 @@ export function ringStep(has, current, dir, handsOn) {
 export const toHands = s => !inHands(s);
 // the trigger in hands takes no weapon out
 export const triggerSilent = s => inHands(s);
-// no weapon left: the rules leave him with nothing in the hand, and this says so for the display
-export const emptyHanded = (s, has) => !!s && has.length === 0;
 
 // 3. Ropes from free hands on the mouse. Left button: the left rope; right button: the right rope; only in hands. The rope keys do nothing with a weapon in hand
 export const mouseRope = (button, s) => inHands(s) ? (button === 0 ? -1 : button === 2 ? 1 : 0) : 0;
