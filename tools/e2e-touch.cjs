@@ -597,7 +597,9 @@ async function lookChecks({ browser, url, check, watch }) {
       await place('held'); const before = await me();
       if (look === 'a') check(`${n}: holding a star, the one button says Push`, await ctxWord() === 'Push', await ctxWord());
       { const [x, y] = look === 'a' ? await mid('#tCtx') : await open(); check(`${n}: held, it coils the push`, await holdAt(x, y, 500, () => B(() => !!__holdthat.P.charge))); }
-      await B(() => __holdthat.step(3)); const pushed = await me();
+      // (the push goes along the look, 0.6 up: off a steel cube's flat top, the room the full run plays in, the body keeps its hands' reach of the face a few ticks longer than off a sphere's star,
+      // so the ticks are counted until it is clear, a quarter of a second at most)
+      await B(() => __holdthat.step(3)); const pushed = await me(); pushed.ticks = await B(() => { const b = __holdthat; let n = 3; while (b.player.contact && n < 15) { b.step(1); n++; } return n; }); pushed.contact = await B(() => { const c = __holdthat.player.contact; return c && c.kind; });
       check(`${n}: let go, and the soldier pushes off the star`, pushed.pushes === before.pushes + 1 && pushed.v > 1 && !pushed.contact, { before, pushed });
       // grab a star touched with open hands
       await place('touch'); const t0 = await me();
@@ -618,9 +620,9 @@ async function lookChecks({ browser, url, check, watch }) {
         await place('air'); await B(() => { const b = __holdthat, T = b.THREE, s = b.player, st = b.world.stars.filter(x => x.c.distanceTo(s.pos) > 10).sort((x, y) => x.c.distanceTo(s.pos) - y.c.distanceTo(s.pos))[0]; window.__star = st.c.toArray();
           b.P.bodyQ.setFromRotationMatrix(new T.Matrix4().lookAt(s.pos, st.c, new T.Vector3(0, 1, 0))); b.P.bodyQ.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.12)); }); await frames(page, 4);
         const sp = await B(() => { const v = new __holdthat.THREE.Vector3(...window.__star).project(__holdthat.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; });
-        const off = () => B(() => { const b = __holdthat, T = b.THREE, s = b.player, a = new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), b.P.pitch))), to = new T.Vector3(...window.__star).sub(s.pos).normalize(); return +(Math.acos(Math.min(1, a.dot(to))) * 180 / Math.PI).toFixed(1); }), was = await off();
+        const off = () => B(() => { const b = __holdthat, T = b.THREE, a = new T.Vector3(0, 0, -1).applyQuaternion(b.P.bodyQ.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), b.P.pitch))), to = new T.Vector3(...window.__star).sub(b.camera.position).normalize(); return +(Math.acos(Math.min(1, a.dot(to))) * 180 / Math.PI).toFixed(1); }), was = await off();
         await wait(400); { const t = Date.now() / 1000; at = t; await press(1, sp[0], sp[1]); at = t + 0.05; await lift(1); at = t + 0.2; await press(1, sp[0] + 3, sp[1] + 2); at = t + 0.25; await lift(1); at = 0; }
-        // (the turn is measured from the body to the star's middle, and the view turns from the eye: it comes to within a few degrees, from seven)
+        // (the turn is measured from the eye, where the view turns from: measured from the body, a star 10 m off, as the steel room's nearest is, still read 4 degrees from 7)
         const aim = await off(); await B(() => __holdthat.step(2)); const roped = await me(); check(`${n}: a double tap on a star turns the view to it and ropes to it`, roped.line && aim < was / 2, { was, aim, roped });
         await wait(400); { const [x, y] = await open(); await tapAt(x, y); } await B(() => __holdthat.step(2)); check(`${n}: the next tap lets the rope go`, !(await me()).line);
         const sx = w * 0.18, sy = h * 0.8; await press(3, sx, sy); for (let k = 1; k <= 4; k++) await move(3, sx, sy - k * 12);
