@@ -102,6 +102,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) room.start(io, r, c); },
     still: (c, m) => room.askStill(c, m),
     cmd: (c, m) => room.command(c, m),
+    netstat: (c, m) => room.netstat(c, m), // a page's own network numbers, for the status page (room.mjs); a server from before drops it
     x: (c, m) => { if (extras) extras.message(c, m, io); }, // a server operator's extras (server/extras.mjs); nothing without them
     leave(c) { leave(c); send(c.ws, { t: 'left' }); },
     ping(c, m) { send(c.ws, { t: 'pong', t0: m.t0 }); },
@@ -172,7 +173,8 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
         ring: { bucketSeconds: RING_MS / 1000, clients: inOrder(ring.clients), rooms: inOrder(ring.rooms), bytesOut: inOrder(ring.bytesOut) },
         rooms: [...rooms.values()].map(r => { const w = r.world, flying = w ? w.pilots.filter(p => p.connected).length : 0;
           return { code: r.code, public: r.public, state: r.state, mode: r.config.battle, map: r.config.map, seats: r.players.length, connected: r.players.filter(p => present(r, p)).length, sides: [sideCount(r, 0), sideCount(r, 1)],
-            watchers: r.watchers.size, bots: w ? w.soldiers.length - flying : 0, score: w && w.score ? [...w.score] : null, seconds: w ? Math.round(w.time) : 0, result: w && w.result ? { winner: w.result.winner, how: w.result.how } : null }; }),
+            watchers: r.watchers.size, bots: w ? w.soldiers.length - flying : 0, score: w && w.score ? [...w.score] : null, seconds: w ? Math.round(w.time) : 0, result: w && w.result ? { winner: w.result.winner, how: w.result.how } : null,
+            lateSteps: r.lateSteps || 0, players: r.state === 'lobby' ? [] : r.players.map(p => room.netRow(r, p)) }; }), // each seat's network numbers: no address, no token
       };
     },
     world: code => rooms.get(code)?.world || null, // for tests in the same process; never reachable over the network
