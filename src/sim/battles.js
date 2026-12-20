@@ -47,7 +47,7 @@ export const VERSUS = { name: 'Mirror Room', eyebrow: 'Versus · army against ar
 export const HORDE_ARMY = { name: 'The Drift', short: 'Drift', color: 0x8fd14f };
 export const MODES = {
   duel: { name: 'Duel', eyebrow: 'Arena · one against one', intro: 'Two suits. One room. First to five.', arena: 'duel', team: 1, scoreTo: 5, respawn: 3, timeLimit: 300, stars: 'duel', seed: 61,
-    text: 'One soldier against one. Every freeze scores, and a frozen suit thaws back at its own gate three seconds later. The blade is worth carrying in: one cut ends a duel the gun has been dragging out.',
+    text: 'One soldier against one. A suit frozen whole, by a hit to the body or the head, scores, and thaws back at its own gate three seconds later. The blade is worth carrying in: one cut ends a duel the gun has been dragging out.',
     tip: 'Throw the blade only when they cannot dodge: right after they push off, when their path is a straight line. You will not get it back until you respawn.' },
   tdm: { name: 'Team Deathmatch', eyebrow: 'Arena · four against four', intro: 'Thirty freezes wins it', arena: 'tdm', team: 4, scoreTo: 30, respawn: 4, timeLimit: 420, stars: 'arena', seed: 67,
     text: 'Two squads, endless thaws. Every enemy suit you lock is a point, every one of yours is a point for them. Thirty wins; when the clock runs out, the lead does.',
