@@ -5,6 +5,7 @@
 //
 //   client → server   hello {name} · list · create {battle, diff, map, arms, lines (true, false or 'endless'), team, public} · join {code} · side {side} · config {battle, diff}
 //                     start · still {on}: the host of a battle stops everyone but the players, or lets them go on; a room whose server knows it says so (`can` in room has 'still') · cmd {c} · leave · ping {t0} · watch {code}: in a room with no seat, and it can only leave
+//                     netstat {rtt, jit, gap, gapMax, corr, corrMax, fps, hz}: optional, every 2 s from a page in a live battle, its own network numbers (ms, metres, a second) for the host's status page; a server that does not know it drops it
 //   server → client   welcome {id, token, v, server} · rooms {list} · room {...} · start {config, pilot, side, snap, watch?, late?}
 //                     snap {...} · end {result, outcome, stats} · error {msg} · left · pong {t0} · gone {msg}: the room you were watching closed
 //   a seat is taken back after a dropped connection by connecting to /ws?token=<the token from welcome>. the wiki's API page lists every field

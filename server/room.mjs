@@ -167,7 +167,36 @@ export function askStill(c, m) {
 export function command(c, m) {
   const r = c.room; if (!r || r.state !== 'live') return;
   const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
-  setCommand(r.world, p.pilot, m.c); p.lastCmd = performance.now(); p.idled = false;
+  const now = performance.now(); setCommand(r.world, p.pilot, m.c); p.lastCmd = now; p.idled = false;
+  const n = netOf(p, now); n.cmds++; if (n.lastAt != null) { const g = now - n.lastAt; n.gapSum += g; n.gapN++; if (g > n.gapMax) n.gapMax = g; } n.lastAt = now;
+}
+
+// What the status page shows of each seat's network: what the server measures itself (commands arriving, the gaps between them),
+// counted over a window of NET_WINDOW_MS and published when it closes, and the page's own last report (netstat), clamped. Numbers only
+export const NET_WINDOW_MS = 2000, NET_LOG_MS = 10_000, NETSTAT_MIN_MS = 500;
+const NETSTAT = { rtt: 10_000, jit: 10_000, gap: 10_000, gapMax: 60_000, corr: 1000, corrMax: 1000, fps: 1000, hz: 1000 }; // each field's ceiling; the floor is 0
+const netOf = (p, now) => p.net ??= { t0: now, cmds: 0, gapSum: 0, gapN: 0, gapMax: 0, lastAt: null, rate: 0, gapMean: 0, gapWorst: 0, stat: null, statAt: null, loggedAt: now };
+const r1 = v => Math.round(v * 10) / 10;
+function rollNet(n, now) {
+  const dt = now - n.t0; if (dt < NET_WINDOW_MS) return;
+  n.rate = r1(n.cmds * 1000 / dt); n.gapMean = n.gapN ? r1(n.gapSum / n.gapN) : 0; n.gapWorst = r1(n.gapMax);
+  n.t0 = now; n.cmds = 0; n.gapSum = 0; n.gapN = 0; n.gapMax = 0;
+}
+// the page's report of what it sees: rtt, jitter, snapshot gaps, how far its picture jumped, its fps and command rate. A field that is not
+// a finite number is left out, the rest are clamped; a message with none, or sooner than NETSTAT_MIN_MS after the last, is dropped
+export function netstat(c, m) {
+  const r = c.room; if (!r || r.state !== 'live') return;
+  const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
+  const now = performance.now(), n = netOf(p, now); if (n.statAt != null && now - n.statAt < NETSTAT_MIN_MS) return;
+  const s = {}; let any = false;
+  for (const k in NETSTAT) { const v = m[k]; if (typeof v === 'number' && Number.isFinite(v)) { s[k] = r1(Math.min(NETSTAT[k], Math.max(0, v))); any = true; } }
+  if (any) { n.stat = s; n.statAt = now; }
+}
+// a seat's row for the status page and the log
+export function netRow(r, p, now = performance.now()) {
+  const n = p.net; return { name: p.name, side: p.side, connected: !!present(r, p), lateSteps: r.lateSteps || 0,
+    cmdsPerSec: n ? n.rate : 0, cmdGapMs: n ? n.gapMean : 0, cmdGapMaxMs: n ? n.gapWorst : 0,
+    stat: n && n.stat ? { ...n.stat } : null, statAge: n && n.statAt != null ? Math.round((now - n.statAt) / 1000) : null };
 }
 
 export function tick(io, r, now) {
@@ -177,6 +206,7 @@ export function tick(io, r, now) {
   if (last != null && r.scale) r.t0 += (now - last) * (1 - r.scale); // a room an extra has slowed (server/extras.mjs timeScale): its clock runs at that share of real time
   const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
   let n = 0;
+  if (due - r.ticks > 1) r.lateSteps = (r.lateSteps || 0) + Math.min(6, due - r.ticks) - 1; // steps this visit had to catch up: the loop was late
   while (r.ticks < due && n < 6) {
     for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
     if (io.H) { const t = performance.now(); step(w); io.H.step(performance.now() - t); } else step(w);
@@ -186,6 +216,9 @@ export function tick(io, r, now) {
     if (w.result && r.state === 'live') { snapshot(io, r); end(io, r); return; }
   }
   if (io.X) io.X.tick(r, io);
+  for (const p of r.players) { if (!p.net) continue; rollNet(p.net, now);
+    if (now - p.net.loggedAt >= NET_LOG_MS && present(r, p)) { p.net.loggedAt = now; const x = netRow(r, p, now), s = x.stat || {};
+      io.log('net', { code: r.code, name: x.name, ping: s.rtt ?? null, jit: s.jit ?? null, gap: s.gap ?? null, gapMax: s.gapMax ?? null, jump: s.corr ?? null, jumpMax: s.corrMax ?? null, fps: s.fps ?? null, sent: s.hz ?? null, got: x.cmdsPerSec, cmdGapMax: x.cmdGapMaxMs, late: x.lateSteps, age: x.statAge }); } }
   if (r.ticks < due - 30) r.t0 = now - r.ticks * STEP * 1000; // fell far behind (a stalled process): skip ahead rather than fast-forward
 }
 

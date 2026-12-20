@@ -16,6 +16,7 @@ p { margin: 0; }
 .sub { color: var(--soft); font-size: 14px; }
 .flag { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 13px; font-weight: 600; background: #173524; color: var(--green); margin-left: 8px; vertical-align: 3px; }
 .flag.bad { background: #47201c; color: var(--red); }
+td.bad { color: var(--red); font-weight: 600; }
 section { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 14px; margin-top: 14px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
 .tile b { display: block; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -51,6 +52,9 @@ footer { color: var(--soft); font-size: 14px; margin: 16px 0 30px; }
 </div></section>
 
 <section><h2>Rooms</h2><div class="scroll"><table><thead><tr><th>Code</th><th>Battle</th><th>State</th><th>Score</th><th>Players</th><th>Watching</th><th>Bots</th><th>Clock</th></tr></thead><tbody id="rooms"></tbody></table></div><p class="sub" id="norooms">No room is open.</p></section>
+
+<section><h2>Players, their network</h2><div class="scroll"><table><thead><tr><th>Room</th><th>Name</th><th>Ping</th><th>Jitter</th><th>Snapshot gap, mean / worst</th><th>Picture jump, mean / worst</th><th>Page fps</th><th>Commands/s sent / arriving</th><th>Command gap, worst</th><th>Late steps</th><th>Report age</th></tr></thead><tbody id="players"></tbody></table></div>
+<p class="sub" id="noplayers">Nobody is in a battle. A page sends its numbers every 2 s; red is past ping 150 ms, snapshot gap 150 ms, picture jump 1 m, or under 40 fps.</p></section>
 
 <section><h2>How it is doing, the last minute or so</h2><dl id="health"></dl></section>
 
@@ -104,6 +108,15 @@ function show(s) {
     [r.code + (r.public ? '' : ' (private)'), String(r.mode) + ' · ' + r.map, words[r.state] || r.state, r.score ? r.score[0] + ' to ' + r.score[1] : '—', r.connected + ' here of ' + r.seats + ' (' + r.sides[0] + ' v ' + r.sides[1] + ')', r.watchers, r.state === 'lobby' ? '—' : r.bots, r.state === 'lobby' ? '—' : clock(r.seconds)].forEach(function (t) { tr.appendChild(el('td', String(t))); });
     return tr; });
   $('norooms').hidden = s.rooms.length > 0;
+  // every seat of every battle: what its page reports (st) beside what the server measured of its commands. Red past the thresholds in the note
+  var seats = []; s.rooms.forEach(function (r) { (r.players || []).forEach(function (p) { seats.push([r, p]); }); });
+  fill($('players'), seats, function (rp) {
+    var r = rp[0], p = rp[1], st = p.stat || {}, tr = el('tr'), v = function (x, unit) { return x == null ? '—' : x + unit; };
+    [[r.code], [p.name + (p.connected ? '' : ' (away)')], [v(st.rtt, ' ms'), st.rtt > 150], [v(st.jit, ' ms')], [v(st.gap, '') + ' / ' + v(st.gapMax, ' ms'), st.gapMax > 150], [v(st.corr, '') + ' / ' + v(st.corrMax, ' m'), st.corrMax > 1],
+      [v(st.fps, ''), st.fps != null && st.fps < 40], [v(st.hz, '') + ' / ' + p.cmdsPerSec], [p.cmdGapMaxMs + ' ms', p.cmdGapMaxMs > 150], [p.lateSteps], [p.statAge == null ? 'none yet' : p.statAge + ' s', p.statAge > 6]]
+      .forEach(function (c) { tr.appendChild(el('td', String(c[0]), c[1] ? 'bad' : undefined)); });
+    return tr; });
+  $('noplayers').hidden = false;
   fill($('settings'), [['Port', set.port], ['Listening on', set.host], ['Multiplayer', set.multiplayer ? 'on' : 'off'], ['Diagnostics log', set.diagnostics ? 'on' : 'off'], ['Pages allowed to connect', set.allowedOrigins.length ? set.allowedOrigins.join(', ') : 'any'],
     ['Status token', set.statusToken], ['Logs token', set.logsToken]].concat(L ? [['Messages a second, each player', L.messagesPerSecond + ' (' + L.burst + ' at once)']] : []), pair);
   $('log').textContent = s.recent.length ? s.recent.slice().reverse().map(function (l) { return l.slice(11, 19) + '  ' + l.slice(25); }).join('\n') : 'Nothing yet.';
