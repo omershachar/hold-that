@@ -42,7 +42,7 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', teaser: 'Teaser',
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', prev: 'Previous', next: 'Next', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', suit: 'Suit', teaser: 'Teaser',
     // the sub-lines under Training's and Extras' items: what each one starts, in a few words
     firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
     extras: 'Extras', about: 'The first game', aboutLine: 'Where it began: alone in the forest, every giant round you', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
@@ -51,9 +51,10 @@ export const WORDS = {
   // the Credits page (credits.js): the people first, the owner at the top, then what the game is built with. Names are as their people write them
   credits: {
     eyebrow: 'Thank you', heading: 'Credits', owner: 'Omer Shachar', ownerRole: 'Designed and built the game',
-    people: 'People', made: 'Built with', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back', first: 'Play the first game',
+    people: 'Contributors', made: 'Built with', source: 'The code is on GitHub', sourceWhere: 'github.com/omershachar/hold-that', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back', first: 'Play the first game',
     rows: [
       { who: 'Hagai', what: 'The command system: leading a squad, then a whole army' },
+      { who: 'Hillel', what: 'Gameplay and feel: how a body moves, pushes and catches in the physics' },
       { who: 'Everyone who played', what: 'Every bug, idea and note sent with Tell us and the Board' },
     ],
     // lic: its text in public/licenses/, which every build carries

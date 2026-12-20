@@ -301,15 +301,41 @@ body.padmode #title .menu-item:focus{outline:none}
 #title .title-strip .by{color:var(--dim)}#title .title-strip .by b{font-weight:600;color:var(--text);letter-spacing:var(--ls-3)}
 #title .title-strip .by+button{position:relative}
 /* the Credits page: the owner large at its head, then two short lists of who and what */
-#credits .cr-owner{display:grid;gap:2px;margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-3);border-left:3px solid var(--ours)}
+/* the credits: no plate, words straight over the fight down the left, the owner first with his fox, then the contributors as cards, the code on GitHub, and what it is built with */
+#credits .cr{position:relative;width:min(100%,660px);margin:0;padding:clamp(18px,5vh,56px) 0 0;display:flex;flex-direction:column;text-shadow:0 1px 3px #000}
+#credits h2{font-family:var(--display);font-weight:900;font-size:clamp(56px,10vw,112px)/* off-scale: fluid */;line-height:.85;text-transform:uppercase;margin:6px 0 var(--sp-5);color:var(--ice-hi)}
+#credits .cr-owner{display:grid;gap:6px;margin:0 0 var(--sp-3)}
 #credits .cr-k{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
-#credits .cr-owner b{font-family:var(--display);font-weight:900;font-size:clamp(34px,7vw,54px)/* off-scale: fluid */;line-height:1;text-transform:uppercase;color:var(--ice-hi)}
+#credits .cr-owner .me{gap:14px}
+#credits .cr-owner .me img{width:56px;height:56px}
+#credits .cr-owner b{font-family:var(--display);font-weight:900;font-size:clamp(34px,6vw,52px)/* off-scale: fluid */;line-height:1;text-transform:uppercase;color:var(--text)}
 #credits .cr-what{color:var(--dim)}
-#credits h3{margin:var(--sp-4) 0 var(--sp-2)}
-#credits .cr-list{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:var(--sp-2) var(--sp-4);margin:0}
+#credits h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);margin:var(--sp-5) 0 var(--sp-2)}
+#credits .cr-people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--sp-2)}
+#credits .cr-people li{display:grid;align-content:start;gap:4px;padding:12px 14px;border-left:3px solid var(--ours);background:rgba(8,11,14,.6)}
+#credits .cr-people b{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase}
+#credits .cr-people span{color:var(--dim);font-size:var(--fs-note)}
+#credits .cr-src{display:flex;align-items:center;gap:14px;margin-top:var(--sp-3);padding:12px 16px;border:1px solid var(--line);background:rgba(8,11,14,.6);color:var(--text);text-decoration:none;transition:border-color .12s}
+#credits .cr-src:hover,#credits .cr-src:focus-visible{outline:none;border-color:var(--ice)}
+#credits .cr-src .si{flex:none;width:30px;height:30px;background:var(--text);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3'/%3E%3C/svg%3E") center/contain no-repeat}
+#credits .cr-src span{display:grid;gap:2px}#credits .cr-src b{font-family:var(--display);font-size:var(--fs-d4);letter-spacing:var(--ls-2);text-transform:uppercase}#credits .cr-src small{color:var(--dim);font-size:var(--fs-note)}
+#credits .cr-list{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:var(--sp-2) var(--sp-4);margin:0;font-size:var(--fs-note)}
 #credits .cr-list dt{font-weight:600;color:var(--text)}#credits .cr-list dd{margin:0;color:var(--dim)}
-#credits a{color:var(--ice)}
-@media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
+#credits a{color:var(--ice)}#credits .me{color:inherit}
+#credits .cr>.actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(8,10,12,0),rgba(8,10,12,.92) 35%);text-shadow:none}
+@media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}#credits .cr-people{grid-template-columns:1fr}}
+/* the owner's name, wherever it is shown, is a link to his GitHub page, his fox beside it */
+.me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
+.me img{flex:none;border-radius:50%;background:#000;box-shadow:0 0 0 1px var(--line)}
+.me:hover b,.me:focus-visible b{color:var(--ice);text-decoration:underline;text-underline-offset:3px}
+/* an open screen: a panel down the left over the fight, darkest behind the words and clear by the right edge, so the battle stays in view */
+.overlay.open{justify-content:flex-start;padding-left:max(clamp(16px,5vw,72px),env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(8,10,12,.88) 0,rgba(8,10,12,.74) min(620px,70vw),rgba(8,10,12,0) min(960px,100vw))}
+.overlay.open>.plate{margin:0;width:min(100%,620px);background:rgba(16,20,24,.5);border:0;border-left:3px solid var(--ours);box-shadow:none}
+.overlay.open>.plate::before,.overlay.open>.plate::after{display:none}
+/* Modes is wide (cards in rows, two columns of choices): the same open screen, its panel wider and a little darker, the fight still in view past it */
+#modes.overlay.open{background:linear-gradient(90deg,rgba(8,10,12,.82) 0,rgba(8,10,12,.62) min(1040px,80vw),rgba(8,10,12,.2) 100%)}
+#modes.overlay.open>.plate{width:min(100%,1040px);background:rgba(16,20,24,.62)}
+@media (max-width:760px){.overlay.open{background:linear-gradient(180deg,rgba(8,10,12,.82),rgba(8,10,12,.7))}.overlay.open>.plate{width:100%;background:transparent;border-left:0}}
 #title #newsBtn:hover b,#title #newsBtn:focus-visible b{color:var(--freeze)}
 /* the desktop app's update note and its button: one item of the strip, so the two wrap together and the button never leaves its sentence */
 /* a teaser in the menu (teaser.js): the hat in the title's top right corner, out of the menu's way, breathing slowly so it is seen */
@@ -366,6 +392,8 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 /* a tall one: the menu and its strip are about 630px of it, and the room above them is the showreel's, so the shade stops where the menu does */
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
+/* a window smaller than any phone on its side (the smoke check's duel windows): the strip would cover the menu, so it goes */
+@media (max-height:300px) and (max-width:560px){#title .title-strip{display:none}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -1466,7 +1494,7 @@ body.touch .tunebox .tk input{min-height:40px}
 .pick svg{width:16px;height:16px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round}
 .pick span+span::before{content:"·";margin-right:10px;color:var(--dim)}
 .pick:hover,.pick:focus-visible{border-color:var(--ice)}
-@media (max-width:640px){#settings .set-tabs button{min-width:0;flex:1 0 18%;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
+@media (max-width:640px){#settings .set-tabs{flex-wrap:nowrap;gap:3px}#settings .set-tabs button{min-width:0;flex:1 1 0;padding-inline:2px;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
 #settings .tune-tabs{display:none} /* in Settings each card's own head opens it: the strip is the side panel's */
@@ -1838,7 +1866,7 @@ body.sbx-edit #lockhint{display:none}
 #settings .srow.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:104px;padding:var(--sp-3) var(--sp-2);border:1px solid var(--line);background:rgba(8,11,14,.35);text-align:center;transition:background .12s,border-color .12s}
 #settings .srow.tile>label{flex-direction:column;gap:var(--sp-2);font-size:var(--fs-d1);color:var(--dim);pointer-events:none}
 #settings .srow.tile .si{width:34px;height:34px;background:var(--dim)}
-#settings .srow.tile .seg.sw{position:absolute;inset:0;border:0;background:none;padding:0;margin:0}
+#settings .srow.tile .seg.sw{position:absolute;inset:0;justify-self:stretch;align-self:stretch;border:0;background:none;padding:0;margin:0}
 #settings .srow.tile .seg.sw button{position:absolute;inset:0;width:auto;height:auto;min-width:0;min-height:0;opacity:0;cursor:pointer}
 #settings .srow.tile .seg.sw button[aria-pressed="true"]{display:none}
 #settings .srow.tile:has(.sw button[data-v="1"][aria-pressed="true"]){border-color:var(--sel-line);background:var(--sel-fill);box-shadow:var(--sel-ring)}
@@ -1858,29 +1886,44 @@ body.sbx-edit #lockhint{display:none}
 #settings #sQuality svg .a{fill:currentColor;stroke:none}
 #settings .seg.pics svg .f{fill:currentColor;stroke:none}
 
-/* the title's chooser: two choices side by side under Play, the mode and the map, each its picture and its name */
-#title .choose{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0 clamp(8px,2.6vh,22px) 17px}
-#title .choice{display:flex;align-items:center;gap:var(--sp-3);min-width:0;padding:6px 14px 6px 6px;background:rgba(8,11,14,.55);border:1px solid var(--line);color:var(--text);text-align:left;cursor:pointer;transition:border-color .12s,background .12s,transform .12s}
-#title .choice:hover,#title .choice:focus-visible{outline:none;border-color:var(--ice);background:rgba(20,32,40,.75)}
-#title .choice:focus-visible,body.padmode #title .choice:focus{outline:3px solid var(--freeze);outline-offset:3px}
-#title .choice:active{transform:translateY(1px)}
-#title .choice .pic{flex:none;display:block;width:82px;height:42px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#1c242b,#070a0c 78%)}
-#title .choice .mpic{width:100%;height:100%;aspect-ratio:auto;background:none;border:0}
-#title .choice .plan{width:100%;height:100%;max-height:none;aspect-ratio:auto;padding:2px}
-#title .choice .txt{display:grid;min-width:0}
-#title .choice small{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
-#title .choice b{font-family:var(--display);font-weight:700;font-size:var(--fs-d3);letter-spacing:var(--ls-2);text-transform:uppercase;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#title .choice small::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;background:var(--ice);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
-#title #modesBtn small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l14 9-14 9z'/%3E%3C/svg%3E")}
-#title #mapBtn small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3C/svg%3E")}
-body.touch #title .choice{min-height:52px}
-@media (max-width:640px){#title .choose{margin-left:0;flex-wrap:nowrap}#title .choice{flex:1 1 0;padding-right:8px;gap:var(--sp-2)}}
-/* a tall narrow phone: each choice a card, its picture over its name, so a long name like Team Deathmatch fits */
-@media (max-width:640px) and (min-height:501px){#title .choice{flex-direction:column;align-items:stretch;padding:6px}#title .choice .pic{width:100%;height:44px}#title .choice .txt{padding:0 4px}#title .choice b{font-size:clamp(18px,5.4vw,24px);white-space:normal}}
-@media (max-height:500px){#title .choose{margin:2px 0 4px 0}#title .choice{min-height:0;padding-block:3px}#title .choice .pic{height:32px;width:64px}}
+/* the title's chooser: the mode and the map, each a name between two arrows. An arrow steps to the next one in place and the battle behind the menu follows it; the name opens Modes for the rest */
+#title .choose{display:grid;gap:6px;margin:var(--sp-2) 0 clamp(10px,2.6vh,22px) 17px;width:max-content;max-width:100%}
+#title .choice{display:grid;grid-template-columns:5.4em auto;align-items:center;gap:var(--sp-2)}
+#title .choice small{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#title .choice small::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:var(--ice);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+#title #modeChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l14 9-14 9z'/%3E%3C/svg%3E")}
+#title #mapChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+#title .step{display:flex;align-items:stretch;min-width:0;background:rgba(8,11,14,.5);border:1px solid var(--line)}
+#title .step .arr{flex:none;width:38px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--dim);cursor:pointer;transition:color .12s,background .12s}
+#title .step .arr::before{content:"";width:15px;height:15px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat}
+#title .step .arr.next::before{transform:scaleX(-1)}
+#title .step .arr:hover,#title .step .arr:focus-visible{outline:none;color:var(--ice-hi);background:rgba(127,214,242,.14)}
+#title .step .arr:active::before{transform:translateX(-2px)}#title .step .arr.next:active::before{transform:scaleX(-1) translateX(-2px)}
+#title .step .nm{flex:1;min-width:13ch;padding:6px 12px;border:0;border-inline:1px solid var(--line);background:none;color:var(--text);text-align:center;cursor:pointer;transition:color .12s,background .12s}
+#title .step .nm b{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase;white-space:nowrap;line-height:1.1}
+#title .step .nm:hover,#title .step .nm:focus-visible{outline:none;color:var(--ice-hi);background:rgba(127,214,242,.08)}
+#title .step :focus-visible,body.padmode #title .step :focus{outline:3px solid var(--freeze);outline-offset:2px}
+body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:44px}
+@media (max-width:640px){#title .choose{margin-left:0;width:100%}#title .choice{grid-template-columns:4.6em minmax(0,1fr)}#title .step .nm{min-width:0;padding-inline:6px}#title .step .nm b{font-size:var(--fs-d3);white-space:normal}}
+@media (max-height:500px){#title .choose{margin:2px 0 4px 0;gap:4px}#title .step .nm{padding-block:2px;min-height:0}body.touch #title .step .nm{min-height:34px}#title .step .nm b{font-size:var(--fs-d3)}}
+/* the name of what was just chosen, big over the battle for a moment: the room behind the menu is the map */
+#title .room-card{position:absolute;left:50%;top:16%;transform:translate(-50%,-50%);display:grid;justify-items:center;text-align:center;pointer-events:none;text-shadow:0 2px 14px #000,0 0 2px #000;z-index:1;opacity:0}
+#title .room-card small{font-family:var(--mono);font-size:var(--fs-note);letter-spacing:.3em/* off-scale: .3em */;text-transform:uppercase;color:var(--ice)}
+#title .room-card b{font-family:var(--display);font-weight:900;font-size:clamp(44px,9vw,120px)/* off-scale: fluid */;line-height:.9;text-transform:uppercase;color:#fff}
+#title .room-card.show{animation:roomCard 1.8s ease forwards}
+@keyframes roomCard{0%{opacity:0;transform:translate(-50%,-38%)}12%{opacity:1;transform:translate(-50%,-50%)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%)}}
+@media (min-width:760px){#title .room-card{left:66%;top:44%}}
+@media (prefers-reduced-motion:reduce){#title .room-card.show{animation:none;opacity:1}}
+/* Settings, a gear in the corner of the title; the teaser's hat, when it is there, stands beside it */
+#title #settingsBtn{position:absolute;top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px));right:max(var(--tx),env(safe-area-inset-right,0px));width:54px;height:54px}
+#title #settingsBtn svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .3s}
+#title #settingsBtn:hover svg,#title #settingsBtn:focus-visible svg{transform:rotate(45deg)}
+body.padmode #title #settingsBtn:focus{outline:3px solid var(--freeze);outline-offset:3px}
+#title #teaserBtn{right:calc(max(var(--tx),env(safe-area-inset-right,0px)) + 68px)}
+/* Multiplayer: the other way to play, a size between Play and the rest */
+#title .menu-item.big{font-size:clamp(28px,6vh,48px)/* off-scale: fluid */;color:var(--text)}
+@media (max-height:500px){#title .menu-item.big{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */}}
 /* the ready layouts as small pictures of the screen (main.js layoutPic), in Settings and over the screen while arranging it */
 #sHud button,#hudPresets button{display:inline-grid;place-items:center;padding:4px 6px}
 svg.lay{width:40px;height:24px;display:block}
 svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.6}
-@media (max-height:500px){#title .choose{flex-wrap:nowrap}}
-@media (min-width:760px) and (max-height:500px){body.touch #title .title-col{width:auto}#title .choice b{overflow:visible}}

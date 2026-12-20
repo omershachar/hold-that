@@ -2132,13 +2132,16 @@ export function setFlags(world, colors) {
    flags: with the two flag lamps counted in or not (a flag room lights two lamps more, and the renderer builds every lit material again for a new number of lamps).
    They are built for the target the picture is really drawn into: with bloom on that is the composer's, whose colour space and tone mapping are part of a material's program, so
    materials built for the canvas (as warmFlags did) were built again at the cut all the same: 12 programs and 200 ms */
+// how many warmScene builds are still running: three's compileAsync polls each material's program until it is ready, so a scene torn down under it (its materials disposed) throws from that poll
+let warmN = 0; export const warming = () => warmN > 0;
 export function warmScene(cam, flags = false) {
   if (!renderer.compileAsync) return Promise.resolve(false);
   const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let p = null;
   for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
   try { if (composer.comic || useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); p = renderer.compileAsync(scene, cam); } catch { p = null; }
   renderer.setRenderTarget(was); flagVis.forEach((v, n) => { v.g.visible = vis[n][0]; v.home.visible = vis[n][1]; });
-  return Promise.resolve(p).then(() => true, () => false);
+  if (!p) return Promise.resolve(false);
+  warmN++; return Promise.resolve(p).then(() => true, () => false).finally(() => { warmN--; });
 }
 // own: the soldier whose eyes the camera is. The flag he carries is the one in his first-person hand; the one in the room, with its lamp, is not drawn for him: his own body is not
 // posed in his eyes, so it would sit on his eye, its cloth through the camera and its lamp lighting his own gloves and gun. Every other camera sees it on him
