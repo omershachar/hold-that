@@ -18,7 +18,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const before = await page.evaluate(() => ({ keys: localStorage.getItem('hold-that.keys'), settings: localStorage.getItem('hold-that.settings') }));
 
   /* ---------- in from the title: one player, two dummies, the Steel Cube made small, nothing that is not a sandbox's ---------- */
-  check('the title has a Sandbox button', await shown(page, '#sandboxBtn'));
+  await page.click('#trainMenu'); check('the title has a Sandbox button, under Training', await shown(page, '#sandboxBtn'));
   await page.click('#sandboxBtn'); const inside = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.sandbox.scene === 'sandbox');
   const w = await page.evaluate(() => { const b = __holdthat, w = b.world; return { map: w.map, soldiers: w.soldiers.length, pilots: w.pilots.length, foes: w.soldiers.filter(s => s.army.side !== b.player.army.side).length, size: w.stars.length }; });
   check('the button starts the sandbox: a room of its own, one pilot, two dummies, six handholds', inside && w.map === 'cube' && w.pilots === 1 && w.foes === 2 && w.soldiers === 3 && w.size === 6, w);
@@ -259,7 +259,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   /* ---------- a phone has none of it: its touch controls stay ---------- */
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), mp = await phone.newPage(); watch(mp);
   await mp.goto(url); await mp.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 240000 });
-  await mp.locator('#sandboxBtn').tap(); await until(mp, () => __holdthat.sandbox.scene === 'sandbox' && __holdthat.state.mode === 'play'); await frames(mp, 3);
+  await mp.locator('#trainMenu').tap(); await mp.locator('#sandboxBtn').tap(); await until(mp, () => __holdthat.sandbox.scene === 'sandbox' && __holdthat.state.mode === 'play'); await frames(mp, 3);
   check('on a phone the keys and the strip are not drawn and the touch controls are there', !(await shown(mp, '#sbxKeys')) && !(await shown(mp, '#sbxStrip')) && await shown(mp, '#touch'));
   await phone.close();
 }

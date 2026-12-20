@@ -42,7 +42,33 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', about: 'About us', teaser: 'Teaser' },
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', teaser: 'Teaser',
+    // the sub-lines under Training's and Extras' items: what each one starts, in a few words
+    firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
+    extras: 'Extras', about: 'The first game', aboutLine: 'Where it began: alone in the forest, every giant round you', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
+    // the strip under the menu: whose game it is first, then the Credits page
+    by: 'Made by', credits: 'Credits' },
+  // the Credits page (credits.js): the people first, the owner at the top, then what the game is built with. Names are as their people write them
+  credits: {
+    eyebrow: 'Thank you', heading: 'Credits', owner: 'Omer Shachar', ownerRole: 'Designed and built the game',
+    people: 'People', made: 'Built with', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back', first: 'Play the first game',
+    rows: [
+      { who: 'Hagai', what: 'The command system: leading a squad, then a whole army' },
+      { who: 'Everyone who played', what: 'Every bug, idea and note sent with Tell us and the Board' },
+    ],
+    // lic: its text in public/licenses/, which every build carries
+    built: [
+      { who: 'three.js', what: 'Everything drawn · MIT', lic: 'three' },
+      { who: 'Quaternius', what: 'Sci-Fi Essentials Kit: the rifles, grenade and mine · CC0', lic: 'guns' },
+      { who: 'Project A2B', what: 'Low-Poly 3D Gun Pack: how a weapon is drawn and kicks · MIT', lic: 'gun-moves' },
+      { who: 'Kenney', what: 'Particle Pack: sparks and smoke · CC0', lic: 'particles' },
+      { who: 'Kay Lousberg', what: 'Space Base Bits: the shape of the Cargo Bay · CC0' },
+      { who: 'Big Shoulders Display, IBM Plex Mono', what: 'The type · SIL Open Font License', lic: 'big-shoulders-display' },
+      { who: "Alpha Cephei, Ciaran O'Reilly, Lichess", what: 'Vosk: voice orders · Apache 2.0', lic: 'vosk' },
+      { who: 'Piper and LibriTTS-R', what: "The teaser's radio voices · CC BY 4.0", lic: 'teaser' },
+      { who: 'ws, Electron', what: 'The server and the desktop app · MIT' },
+    ],
+  },
   // a teaser in the menu (teaser.js): its one line, and the close button's name for a screen reader
   teaser: { line: 'It has been spotted.', close: 'Close' },
   // the sandbox (sbxroom.js, sbxui.js): all pictures. The only words: the one a key says while it is held (short), the three setups' names under their small keyboards, and a draft's one word under its switch (a draft's row in sbxdrafts.js)
@@ -500,7 +526,7 @@ export const WORDS = {
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
-    tabs: { play: 'Play', look: 'Look', screen: 'Screen', sound: 'Sound', voice: 'Voice', keys: 'Keys' },
+    tabs: { play: 'Play', look: 'Controls', screen: 'Display', sound: 'Sound', voice: 'Voice', keys: 'Keys', extra: 'Extras' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
@@ -508,7 +534,7 @@ export const WORDS = {
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
-    teaser: 'Teaser',
+    teaser: 'Teaser hat',
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     holo: 'Hologram (draft)', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
@@ -556,7 +582,7 @@ export const WORDS = {
   },
   // Command Mode and the Hagai page (command.js, commandview.js): the command system, concept by Hagai. A side in Armies is five squads of eight
   hagay: {
-    btn: 'Hagai', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
+    btn: 'Command system', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
     mode: 'Command mode', tabs: { soldier: 'Soldier', squad: 'Squad', army: 'Army' }, leave: 'Caps: leave · wheel in: your squad · Tab: mark group', leaveTouch: 'Close to leave',
     time: ({ x = 1 } = {}) => `Time × ${x}`, slow: 'Single player: time slows while you command', online: 'Online: real time · your suit grabs the first star it meets and tucks in',
     squads: 'Squads', squad: ({ n = 1 } = {}) => `Squad ${n}`, all: 'The whole army', groups: 'Mark groups · click one', idle: 'no order',

@@ -17,10 +17,10 @@ test('watching the film hides the hat, and the switch turned back on shows it ag
   set.teaser = 1; assert.ok(teaserShown(set));
 });
 
-test('the main menu keeps every item it had, in order, and the hat is not one of them', () => {
+test('the main menu has its items in order, Sandbox under Training and the extras under Extras, and the hat is not one of them', () => {
   const nav = html.slice(html.indexOf('<nav class="menu" aria-label="Main menu">'), html.indexOf('</nav>'));
   const ids = [...nav.matchAll(/<button[^>]* id="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(ids, ['startBtn', 'titlePick', 'modesBtn', 'mpBtn', 'trainMenu', 'firstBtn', 'trainBtn', 'practiceBtn', 'swordBtn', 'sandboxBtn', 'dressBtn', 'settingsBtn', 'aboutBtn', 'boardBtn', 'giantsBtn']);
+  assert.deepEqual(ids, ['startBtn', 'titlePick', 'modesBtn', 'mpBtn', 'trainMenu', 'firstBtn', 'trainBtn', 'practiceBtn', 'swordBtn', 'sandboxBtn', 'dressBtn', 'settingsBtn', 'boardBtn', 'extrasMenu', 'aboutBtn', 'labBtn', 'hagayBtn', 'giantsBtn']);
   assert.ok(!nav.includes('teaser'));
 });
 

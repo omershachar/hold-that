@@ -62,7 +62,7 @@ const sun2 = new THREE.DirectionalLight(0xdfe8f2, 1.3); sun2.position.set(-50, -
 const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); hemi.position.set(0, 0, 1); scene.add(hemi);
 // bloom, tone mapping and the room's grade (the Steel Cube has one): post.js. `composer` is its name in the debug hook
 export const composer = makePost(renderer, scene, camera, QUALITY[GFX.level].msaa);
-const bloom = composer.bloom; composer.setComic(!!SET.comic || new URLSearchParams(location.search).get('look') === 'comic'); // (Settings, Screen, Comic; or ?look=comic for one visit)
+const bloom = composer.bloom; composer.setComic(!!SET.comic || new URLSearchParams(location.search).get('look') === 'comic'); // (Settings, Display, Comic; or ?look=comic for one visit)
 // res: the share of the level's own scale it is drawn at: 1, but for what auto quality took off (autoquality.js stepDown)
 export function applyQuality(level, why, res = 1) {
   level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level], scale = q.scale * res; GFX.res = res; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw

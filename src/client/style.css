@@ -301,6 +301,18 @@ body.padmode #title .menu-item:focus{outline:none}
 #title .title-strip button{padding:6px 0;text-transform:uppercase;letter-spacing:inherit;text-shadow:inherit;border-bottom:1px solid transparent}
 #title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
 #title #newsBtn b{font-weight:600;color:var(--text)}
+#title .title-strip .by{color:var(--dim)}#title .title-strip .by b{font-weight:600;color:var(--text);letter-spacing:var(--ls-3)}
+#title .title-strip .by+button{position:relative}
+/* the Credits page: the owner large at its head, then two short lists of who and what */
+#credits .cr-owner{display:grid;gap:2px;margin:var(--sp-3) 0 var(--sp-5);padding-left:var(--sp-3);border-left:3px solid var(--ours)}
+#credits .cr-k{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
+#credits .cr-owner b{font-family:var(--display);font-weight:900;font-size:clamp(34px,7vw,54px)/* off-scale: fluid */;line-height:1;text-transform:uppercase;color:var(--ice-hi)}
+#credits .cr-what{color:var(--dim)}
+#credits h3{margin:var(--sp-4) 0 var(--sp-2)}
+#credits .cr-list{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:var(--sp-2) var(--sp-4);margin:0}
+#credits .cr-list dt{font-weight:600;color:var(--text)}#credits .cr-list dd{margin:0;color:var(--dim)}
+#credits a{color:var(--ice)}
+@media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
 #title #newsBtn:hover b,#title #newsBtn:focus-visible b{color:var(--freeze)}
 /* the desktop app's update note and its button: one item of the strip, so the two wrap together and the button never leaves its sentence */
 /* a teaser in the menu (teaser.js): the hat in the title's top right corner, out of the menu's way, breathing slowly so it is seen */
@@ -345,10 +357,11 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
   #title .title-strip{margin-top:var(--sp-4)}
-  /* two short pairs share a row (Modes and Multiplayer, Settings and About us), so the column stays under the band the showreel frames its action in (reel.js, MENU.upH) */
-  #title .menu{flex-flow:row wrap}
-  #title .menu>*{flex:0 0 100%}
-  #title .menu>#modesBtn,#title .menu>#mpBtn,#title .menu>#settingsBtn,#title .menu>#aboutBtn{flex-basis:auto}
+  /* one column of six rows since Sandbox went under Training and the extras under Extras: it stays under the band the showreel frames its action in (reel.js, MENU.upH) */
+  #title .menu-item{font-size:clamp(22px,3.6vh,30px)/* off-scale: fluid */;padding-block:clamp(3px,.8vh,7px)}
+  #title .menu-item.play{font-size:clamp(46px,9vh,80px)/* off-scale: fluid */}
+  #title .menu-item.sub{font-size:clamp(17px,2.6vh,21px)/* off-scale: fluid */}
+  #title .play-sub .pick{flex-wrap:wrap;text-align:left}
   /* the strip in one row on a 390 px phone: a closer gap and letter spacing */
   #title .title-strip{column-gap:var(--sp-3);letter-spacing:var(--ls-4)}
   /* the update note takes a row of its own under the strip, 44 px high like the strip's */
@@ -366,7 +379,8 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title .menu-item.sub{font-size:var(--fs-d3)}
   #title .play-sub{margin-bottom:var(--sp-1)}
   #title .menu-item.apart{margin-top:6px}
-  #title .menu-sub{flex-direction:row}
+  #title .menu-sub{flex-flow:row wrap;column-gap:var(--sp-2)}
+  #title .menu-item.sub .sub-line{display:none}
   #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0}
   /* the update note stands above the strip, at its right end, so the version line stays where it is */
   #title .update{position:absolute;right:0;bottom:100%;width:max-content;max-width:calc(100vw - 260px);justify-content:flex-end;text-align:right;padding-bottom:var(--sp-1)}
@@ -1738,9 +1752,9 @@ body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx
 .sbx-btn.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}
 .sbx-btn.left{left:5px;top:5px;width:41px;height:56px;border-radius:42px 6px 6px 6px}.sbx-btn.right{right:5px;top:5px;width:41px;height:56px;border-radius:6px 42px 6px 6px}
 .sbx-pill{position:absolute;left:5px;right:5px;top:65px;height:38px;display:flex;gap:4px}.sbx-pill .sbx-btn{position:relative;flex:1;border-radius:6px 6px 18px 18px}.sbx-pill .sbx-btn.wheel{border-radius:6px 6px 6px 18px}.sbx-pill .sbx-btn.middle{border-radius:6px 6px 18px 6px}
-.cue,.pick{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
-.cue .ic,.pick .ic{opacity:1!important}.cue i,.pick i{color:#fff}
-.cue::before,.pick::before{content:'';position:absolute;left:50%;top:-40px;margin-left:-15px;border:15px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
+.cue,.sbx-key.pick{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
+.cue .ic,.sbx-key.pick .ic{opacity:1!important}.cue i,.sbx-key.pick i{color:#fff}
+.cue::before,.sbx-key.pick::before{content:'';position:absolute;left:50%;top:-40px;margin-left:-15px;border:15px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
 .hint{animation:sbxhint 3s ease-in-out;border-color:#fff!important;z-index:4;opacity:1!important}
 .blink{animation:sbxhint 1s ease-in-out;z-index:4}
 .sbx-key .bg{position:absolute;right:-3px;bottom:-3px;display:flex;pointer-events:none}.sbx-key .bg u{display:flex;text-decoration:none;color:#fff;background:#0a0f13;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:1px}
@@ -1789,3 +1803,30 @@ body.sbx-edit #lockhint{display:none}
 
 #board .bd-top p .bd-undo{width:40px;height:36px;display:inline-grid;place-items:center;border:1px solid var(--freeze);border-radius:18px;color:var(--freeze);background:rgba(20,30,40,.55)}#board .bd-top p .bd-undo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#board .bd-top p .bd-undo:hover{background:var(--freeze);color:var(--ink)}
 #boardForm .bd-mic b{font-weight:inherit}
+
+/* the pause: Resume across the top, the rest two by two, the way out across the bottom; one column on a narrow phone */
+#pause .pause-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+#pause .pause-acts>.btn{margin:0;width:100%}
+#pause .pause-acts>#resumeBtn,#pause .pause-acts>#quitBtn{grid-column:1/-1}
+#pause .pause-acts>[hidden]{display:none}
+@media (max-width:420px){#pause .pause-acts{grid-template-columns:1fr}}
+#mp .mp-note{min-width:0;display:block;text-align:left}
+#mp .mp-join{margin-top:18px}#mp .mp-code{margin-top:6px}
+/* a wide screen (a desk, a phone on its side): an open group (Training, Extras) stands in a column beside the menu, from the Modes row down,
+   instead of pushing the rows under it and the strip off the screen */
+@media (min-width:760px){
+  #title .title-col{width:auto;max-width:100%}
+  #title .menu{display:grid;grid-template-columns:max-content minmax(0,max-content);column-gap:clamp(24px,4vw,64px);align-items:start;justify-items:start}
+  #title .menu>*{grid-column:1}
+  #title .menu>.menu-sub{grid-column:2;grid-row:3/span 12;padding-left:var(--sp-3);border-left:1px solid var(--line);align-self:start}
+  #title .menu-item.sub{margin-left:0}
+}
+@media (min-width:760px) and (max-height:500px){
+  #title .menu>.menu-sub{display:grid;grid-template-columns:repeat(2,max-content);column-gap:var(--sp-4)}
+  #title .menu>.menu-sub[hidden]{display:none}
+  body.touch #title .menu{grid-template-columns:max-content minmax(0,max-content)}
+  body.touch #title .menu>*{grid-column:1}
+  body.touch #title .menu>.play{grid-column:1}
+  body.touch #title .menu>.play-sub{grid-column:2}
+  body.touch #title .menu>.menu-sub{grid-column:2}
+}
