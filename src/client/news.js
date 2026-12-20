@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.70.0', date: '2026-12-20', items: [
+    'The menus are lighter: see-through panels with fine lines, an icon beside every choice, and the strip at the foot of the title is the maker on the left and small icons on the right, each saying its word when you point at it.',
+    'Training and Extras open right under their row, and the rows below move down to make room.',
+    'Settings, Multiplayer, Keys and What\'s new each open as one panel down the left that slides in, with its buttons at its foot.',
+    'The pause is small, see-through and in the middle, so you still see where you were: one round Resume, the rest as icons.',
+  ] },
   { v: '0.69.0', date: '2026-12-20', items: [
     'A hat on the title opens a short film. It hides after you have seen it; Settings brings it back.',
     'On an upright phone the title\'s menu is short enough again for the showreel above it: Modes and Multiplayer share a row, and so do Settings and About us.',

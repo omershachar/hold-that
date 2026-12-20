@@ -289,14 +289,21 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .menu-item.apart{margin-top:clamp(8px,3vh,26px)}
 /* the lit item: an accent bar on its left and a small shift. The mouse lights what it is over (main.js moves the focus), so one item is lit at a time */
 #title .menu-item:focus,#title .menu-item:hover{outline:none;color:var(--freeze);border-left-color:var(--ours);transform:translateX(6px)}
-#title .menu-item.play:focus,#title .menu-item.play:hover{color:#fff}
+#title .menu-item.play:focus,#title .menu-item.play:hover{color:#fff;border-left-color:var(--freeze)}
 #title .menu-item:active{transform:translateX(8px)}
 body.padmode #title .menu-item:focus{outline:none}
 #title .menu-sub{display:flex;flex-direction:column;align-items:flex-start}
+/* before the first flight Play starts that, whatever the chooser would say: the chooser waits for it (main.js renderPlayLine) */
+#title.unflown .choose{display:none}
 /* the bottom strip: small and dim */
 #title .title-strip{margin-top:auto;padding-top:var(--sp-3);display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-5);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim)}
 #title .title-strip button{padding:6px 0;text-transform:uppercase;letter-spacing:inherit;text-shadow:inherit;border-bottom:1px solid transparent}
-#title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
+#title .title-strip button:hover,#title .title-strip button:focus-visible,#title .title-strip .me:hover,#title .title-strip .me:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
+#title .title-strip button:focus-visible,#title .title-strip .me:focus-visible,body.padmode #title .title-strip button:focus,body.padmode #title .title-strip .me:focus{outline:none;border-bottom:2px solid var(--freeze)}
+#title .title-strip .me{border-bottom:1px solid transparent}
+/* a strip control is small to look at and big to touch: an invisible ring round it, as the update button has */
+body.touch #title .title-strip button,body.touch #title .title-strip .me{position:relative}
+body.touch #title .title-strip button::after,body.touch #title .title-strip .me::after{content:'';position:absolute;inset:-12px -5px}
 #title #newsBtn b{font-weight:600;color:var(--text)}
 #title .title-strip .by{color:var(--dim)}#title .title-strip .by b{font-weight:600;color:var(--text);letter-spacing:var(--ls-3)}
 #title .title-strip .by+button{position:relative}
@@ -319,7 +326,7 @@ body.padmode #title .menu-item:focus{outline:none}
 #credits .cr-list{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:var(--sp-2) var(--sp-4);margin:0;font-size:var(--fs-note)}
 #credits .cr-list dt{font-weight:600;color:var(--text)}#credits .cr-list dd{margin:0;color:var(--dim)}
 #credits a{color:var(--ice)}#credits .me{color:inherit}
-#credits .cr>.actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(8,10,12,0),rgba(8,10,12,.92) 35%);text-shadow:none}
+#credits .cr>.actions{position:sticky;bottom:calc(-1 * var(--pad-end));display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-5) 0 calc(var(--sp-3) + var(--pad-end));z-index:1;background:linear-gradient(180deg,rgba(8,10,12,0),rgb(8,10,12) 42%);text-shadow:none}
 @media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
 /* the owner's name, wherever it is shown, is a link to his GitHub page, his fox beside it */
 .me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
@@ -376,19 +383,17 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
+  /* an open Training or Extras pushes the menu up to the hat's corner: the hat steps aside till it closes */
+  #title.subopen #teaserBtn{visibility:hidden}
   #title .title-strip{margin-top:var(--sp-4)}
   /* one column of six rows since Sandbox went under Training and the extras under Extras: it stays under the band the showreel frames its action in (reel.js, MENU.upH) */
   #title .menu-item{font-size:clamp(22px,3.6vh,30px)/* off-scale: fluid */;padding-block:clamp(3px,.8vh,7px)}
   #title .menu-item.play{font-size:clamp(46px,9vh,80px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:clamp(17px,2.6vh,21px)/* off-scale: fluid */}
   /* the strip in one row on a phone, the maker, Credits, Help, the gear and the version all on it down to 360 px: close gaps, little letter spacing, a smaller picture (the update note still takes a row of its own, below) */
-  #title .title-strip{column-gap:7px;letter-spacing:.02em;font-size:10px/* off-scale: fits one row at 360 px, the gear too */}
-  #title .title-strip #settingsBtn{min-width:20px}#title .title-strip #settingsBtn svg{width:17px;height:17px}
-  #title .title-strip button,#title .title-strip .by,#title .title-strip .by b{white-space:nowrap;letter-spacing:.02em}
-  #title .title-strip .me{gap:4px}#title .title-strip .me img{width:16px;height:16px}
-  /* "Made by" is said by the picture and the name here: read out, not shown; the dot before What's new becomes a space */
+  /* the strip on a phone: the maker on the left, the icons on the right, one row down to 360 px */
+  #title .title-strip .by{font-size:10px/* off-scale: fits one row at 360 px */;letter-spacing:.04em}#title .title-strip .me img{width:18px;height:18px}
   #title .title-strip .by>span:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  #title .title-strip #newsBtn .dot{display:inline-block;width:.5em;overflow:hidden;vertical-align:bottom;color:transparent}
   /* the update note takes a row of its own under the strip, 44 px high like the strip's */
   #title .update{flex-basis:100%;min-height:44px;gap:var(--sp-1) var(--sp-3)}
 }
@@ -396,7 +401,7 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a window smaller than any phone on its side (the smoke check's duel windows): the strip would cover the menu, so it goes */
-@media (max-height:300px) and (max-width:560px){#title .title-strip>:not(#settingsBtn){display:none}}
+@media (max-height:300px) and (max-width:560px){#title .title-strip .by,#title .title-strip #newsBtn,#title .title-strip #creditsBtn,#title .title-strip #tellBtn{display:none}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -407,7 +412,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item.apart{margin-top:6px}
   #title .menu-sub{flex-flow:row wrap;column-gap:var(--sp-2)}
   #title .menu-item.sub .sub-line{display:none}
-  #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0}
+  #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0;color:var(--text)}
+  /* over the battle's brightest corner: a soft shade under the one line, not a plate */
+  #title .title-strip::before{content:'';position:absolute;inset:-14px -24px -8px -40px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(6,8,10,.82),rgba(6,8,10,0));filter:blur(4px)}
   /* the update note stands above the strip, at its right end, so the version line stays where it is */
   #title .update{position:absolute;right:0;bottom:100%;width:max-content;max-width:calc(100vw - 260px);justify-content:flex-end;text-align:right;padding-bottom:var(--sp-1)}
   /* a phone on its side: rows 40 px high do not fit one under another with the small line under Play, so that line stands beside Play, in a second column only it uses */
@@ -698,6 +705,7 @@ body.touch .iconbtn{width:46px;height:46px}
 #help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
 #help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
 @media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){#help #helpKeys{grid-template-columns:1fr}#help #helpKeys .caps{max-width:45%}}
 @media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
@@ -1445,6 +1453,7 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .si.ropes,#settings .si.ring{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 20L16 6'/%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='4' cy='20' r='1.5'/%3E%3C/svg%3E")}
 #settings .si.teams{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='7' cy='8' r='2.5'/%3E%3Ccircle cx='17' cy='8' r='2.5'/%3E%3Cpath d='M3 20l2-7h4l2 7M13 20l2-7h4l2 7'/%3E%3C/svg%3E")}
 #settings .si.kit{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V4h6v3'/%3E%3C/svg%3E")}
+#settings .si.drag{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13V5a1.6 1.6 0 0 1 3.2 0v6l4.3 1a2 2 0 0 1 1.5 2.3L18 20H10l-3.6-4.4a1.6 1.6 0 0 1 2.4-2.1L10 15'/%3E%3Cpath d='M4 5h3M17 5h3'/%3E%3C/svg%3E")}
 #settings .si.mouse{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='6' y='3' width='12' height='18' rx='6'/%3E%3Cpath d='M12 7v4'/%3E%3C/svg%3E")}
 #settings .si.pad{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M6 8h12a4 4 0 0 1 4 4l-1 5a2 2 0 0 1-3.5 1L15 16H9l-2.5 2A2 2 0 0 1 3 17l-1-5a4 4 0 0 1 4-4z'/%3E%3Cpath d='M7 11v3M5.5 12.5h3'/%3E%3C/svg%3E")}
 #settings .si.eye{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
@@ -1841,6 +1850,7 @@ body.sbx-edit #lockhint{display:none}
 #pause .pause-acts>.btn{margin:0;width:100%}
 #pause .pause-acts>#resumeBtn,#pause .pause-acts>#quitBtn{grid-column:1/-1}
 #pause .pause-acts>[hidden]{display:none}
+body:not(.touch) #pause .pause-acts>#pauseHelp{grid-column:1/-1}
 @media (max-width:420px){#pause .pause-acts{grid-template-columns:1fr}}
 #mp .mp-note{min-width:0;display:block;text-align:left}
 #mp .mp-join{margin-top:18px}#mp .mp-code{margin-top:6px}
@@ -1901,12 +1911,13 @@ body.sbx-edit #lockhint{display:none}
 #title .choice small{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);white-space:nowrap}
 #title .choice small::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:var(--ice);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 #title #modeChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l14 9-14 9z'/%3E%3C/svg%3E")}
-#title #mapChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+#title #mapChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z'/%3E%3Cpath d='M9 4v14M15 6v14'/%3E%3C/svg%3E")}
 #title .step{display:flex;align-items:stretch;min-width:0;background:rgba(8,11,14,.5);border:1px solid var(--line)}
 #title .step .arr{flex:none;width:38px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--dim);cursor:pointer;transition:color .12s,background .12s}
 #title .step .arr::before{content:"";width:15px;height:15px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat}
 #title .step .arr.next::before{transform:scaleX(-1)}
 #title .step .arr:hover,#title .step .arr:focus-visible{outline:none;color:var(--ice-hi);background:rgba(127,214,242,.14)}
+#title .step .arr:focus-visible,#title .step .nm:focus-visible,body.padmode #title .step .arr:focus,body.padmode #title .step .nm:focus{box-shadow:inset 0 0 0 1px var(--freeze)}
 #title .step .arr:active::before{transform:translateX(-2px)}#title .step .arr.next:active::before{transform:scaleX(-1) translateX(-2px)}
 #title .step .nm{flex:1;min-width:13ch;padding:6px 12px;border:0;border-inline:1px solid var(--line);background:none;color:var(--text);text-align:center;cursor:pointer;transition:color .12s,background .12s}
 #title .step .nm b{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase;white-space:nowrap;line-height:1.1}
@@ -1914,7 +1925,7 @@ body.sbx-edit #lockhint{display:none}
 #title .step :focus-visible,body.padmode #title .step :focus{outline:3px solid var(--freeze);outline-offset:2px}
 body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:44px}
 @media (max-width:640px){#title .choose{margin-left:0;width:100%}#title .choice{grid-template-columns:4.6em minmax(0,1fr)}#title .step .nm{min-width:0;padding-inline:6px}#title .step .nm b{font-size:var(--fs-d3);white-space:normal}}
-@media (max-height:500px){#title .choose{margin:2px 0 4px 0;gap:4px}#title .step .nm{padding-block:2px;min-height:0}body.touch #title .step .nm{min-height:34px}#title .step .nm b{font-size:var(--fs-d3)}}
+@media (max-height:500px){#title .choose{margin:2px 0 4px 0;gap:4px}#title .step .nm{padding-block:2px;min-height:0}body.touch #title .step .nm{min-height:44px}body.touch #title .step .arr{width:44px}#title .step .nm b{font-size:var(--fs-d3)}}
 /* the name of what was just chosen, big over the battle for a moment: the room behind the menu is the map */
 #title .room-card{position:absolute;left:50%;top:16%;transform:translate(-50%,-50%);display:grid;justify-items:center;text-align:center;pointer-events:none;text-shadow:0 2px 14px #000,0 0 2px #000;z-index:1;opacity:0}
 #title .room-card small{font-family:var(--mono);font-size:var(--fs-note);letter-spacing:.3em/* off-scale: .3em */;text-transform:uppercase;color:var(--ice)}
@@ -1923,11 +1934,10 @@ body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:4
 @keyframes roomCard{0%{opacity:0;transform:translate(-50%,-38%)}12%{opacity:1;transform:translate(-50%,-50%)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%)}}
 @media (min-width:760px){#title .room-card{left:66%;top:44%}}
 @media (prefers-reduced-motion:reduce){#title .room-card.show{animation:none;opacity:1}}
-/* Settings, a gear in the corner of the title; the teaser's hat, when it is there, stands beside it */
+/* Settings, a gear in the strip under the menu */
 #title #settingsBtn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px}
 #title #settingsBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .3s}
 #title #settingsBtn:hover svg,#title #settingsBtn:focus-visible svg{transform:rotate(45deg)}
-#title #teaserBtn{right:calc(max(var(--tx),env(safe-area-inset-right,0px)) + 68px)}
 /* Multiplayer: the other way to play, a size between Play and the rest */
 #title .menu-item.big{font-size:clamp(28px,6vh,48px)/* off-scale: fluid */;color:var(--text)}
 @media (max-height:500px){#title .menu-item.big{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */}}
@@ -1935,3 +1945,174 @@ body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:4
 #sHud button,#hudPresets button{display:inline-grid;place-items:center;padding:4px 6px}
 svg.lay{width:40px;height:24px;display:block}
 svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.6}
+
+/* ---------- finer: the menus as glass and hairlines ----------
+   A plate is frosted glass over the battle, not a painted box; a line is a hairline of light, not a pen stroke; what is chosen is lit from inside (a soft tint and a thin bright edge), never filled solid. Over everything above, for the screens that stand over the room */
+:root{--hair:rgba(214,232,242,.10);--hair-hi:rgba(214,232,242,.2);--tint:rgba(127,214,242,.08);--tint-hi:rgba(127,214,242,.14);--lit-edge:rgba(127,214,242,.5);
+  --sel-fill:rgba(79,159,216,.16);--sel-ring:inset 0 0 0 1px rgba(127,214,242,.42);--sel-line:rgba(127,214,242,.5);--ease:cubic-bezier(.2,.7,.2,1)}
+.overlay.open{background:linear-gradient(90deg,rgba(8,10,12,.72) 0,rgba(8,10,12,.5) min(620px,70vw),rgba(8,10,12,0) min(960px,100vw))}
+#modes.overlay.open{background:linear-gradient(90deg,rgba(8,10,12,.7) 0,rgba(8,10,12,.5) min(1040px,80vw),rgba(8,10,12,.15) 100%)}
+.overlay.open>.plate{background:rgba(14,18,22,.34);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
+#modes.overlay.open>.plate{background:rgba(14,18,22,.42)}
+.overlay.open>.plate>.actions{background:rgba(12,15,18,.84);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--hair);z-index:6}
+@media (max-width:760px){.overlay.open{background:linear-gradient(180deg,rgba(8,10,12,.7),rgba(8,10,12,.58))}.overlay.open>.plate{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-left:0;box-shadow:none}}
+/* buttons: the main one a lit pane of the side's blue, the rest glass with a hairline */
+.btn{background:linear-gradient(180deg,rgba(110,186,236,.92),rgba(79,159,216,.88));border:1px solid rgba(223,247,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 20px -8px rgba(79,159,216,.55);transition:transform .08s,background .16s var(--ease),box-shadow .16s var(--ease)}
+.btn:hover{background:linear-gradient(180deg,rgba(130,198,240,.95),rgba(95,172,224,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 8px 26px -8px rgba(79,159,216,.7)}
+.btn.ghost{background:rgba(214,232,242,.03);color:var(--text);border-color:var(--hair-hi);box-shadow:none}
+.btn.ghost:hover{background:rgba(214,232,242,.07);border-color:rgba(214,232,242,.32)}
+.btn:focus-visible,body.padmode .btn:focus{outline:1px solid var(--freeze);outline-offset:2px}
+.seg{border-color:var(--hair-hi);background:rgba(214,232,242,.02)}
+.seg button{transition:background .16s var(--ease),color .16s}
+.seg button:hover{background:rgba(214,232,242,.05)}
+.seg button[aria-pressed="true"]{background:var(--tint-hi);color:var(--ice-hi);box-shadow:inset 0 -2px 0 var(--ice)}
+.field{background:rgba(214,232,242,.04);border-color:var(--hair-hi);transition:border-color .16s,background .16s}
+.field:hover{border-color:rgba(214,232,242,.3)}
+.field:focus{outline:none;border-color:var(--lit-edge);background:rgba(127,214,242,.06);box-shadow:0 0 0 3px rgba(127,214,242,.12)}
+.chip{border-color:var(--hair-hi);background:rgba(214,232,242,.02)}
+/* Settings: tabs lit from below, rows split by a breath of light, switches as glass tiles */
+#settings .set-tabs{border-bottom-color:var(--hair)}
+#settings .set-tabs button{border-color:transparent;background:none;transition:color .16s,background .16s var(--ease)}
+#settings .set-tabs button:hover{border-color:transparent;background:rgba(214,232,242,.04)}
+#settings .set-tabs button[aria-selected="true"]{border-color:transparent;background:var(--tint);box-shadow:inset 0 -2px 0 var(--ice);color:var(--ice-hi)}
+#settings .srow{border-bottom:1px solid rgba(214,232,242,.06)}
+#settings .srow.tile{border-color:var(--hair);background:rgba(214,232,242,.025);transition:background .18s var(--ease),border-color .18s}
+#settings .srow.tile:hover{background:rgba(214,232,242,.05);border-color:var(--hair-hi)}
+#settings .srow.tile:has(.sw button[data-v="1"][aria-pressed="true"]){background:var(--tint);border-color:var(--lit-edge);box-shadow:inset 0 0 24px -8px rgba(127,214,242,.35)}
+#settings input[type=range]{accent-color:var(--ice)}
+/* Modes: cards of glass; the chosen one edged in light */
+#modes .card{border-color:var(--hair-hi);background:rgba(10,13,16,.5);transition:border-color .16s,background .16s var(--ease),transform .12s}
+#modes .card:hover{border-color:rgba(214,232,242,.34);background:rgba(14,18,22,.62)}
+/* the title: the chooser in glass, a hairline round it; the shade behind the menu lighter, so the room shows */
+#title{--shade:rgba(8,10,12,.78);--shade-mid:rgba(8,10,12,.52)}
+#title .step{background:rgba(10,13,16,.3);border-color:var(--hair-hi);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#title .step .nm{border-inline-color:var(--hair)}
+#title .step .arr:hover,#title .step .arr:focus-visible{background:var(--tint)}
+#title .step .nm:hover,#title .step .nm:focus-visible{background:rgba(127,214,242,.05)}
+#title #teaserBtn{border-color:rgba(127,214,242,.3);background:rgba(10,13,16,.3);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+@media (prefers-reduced-transparency:reduce){.overlay.open>.plate,#title .step{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,18,22,.85)}}
+#modes .card[aria-checked="true"]{border-color:var(--lit-edge);box-shadow:inset 0 0 0 1px rgba(191,238,252,.5),0 0 22px -6px rgba(127,214,242,.4);background:linear-gradient(180deg,rgba(127,214,242,.14),rgba(10,13,16,.5))}
+#modes .card[aria-checked="true"]::after{border-width:0 12px 12px 0;opacity:.85}
+
+/* an icon for every menu choice, drawn before its word (the word is the owner's and stays): one shape, the word's own colour */
+#mpBtn::before, #trainMenu::before, #extrasMenu::before, #boardBtn::before, #firstBtn::before, #trainBtn::before, #practiceBtn::before, #swordBtn::before, #sandboxBtn::before, #aboutBtn::before, #labBtn::before, #hagayBtn::before, #resumeBtn::before, #pauseSettings::before, #restartBtn::before, #pauseHelp::before, #pauseSound::before, #pauseTell::before, #pauseHear::before, #pauseNotes::before, #quitBtn::before{content:'';flex:none;display:inline-block;width:.78em;height:.78em;background:currentColor;opacity:.85;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#mpBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3'/%3E%3Cpath d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/%3E%3Ccircle cx='17' cy='9' r='2.5'/%3E%3Cpath d='M16 14c2.8 0 5 2.2 5 5'/%3E%3C/svg%3E")}
+#trainMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E")}
+#extrasMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z'/%3E%3Cpath d='M18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9z'/%3E%3C/svg%3E")}
+#boardBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='13' rx='1.5'/%3E%3Cpath d='M8 21l4-4 4 4M7 9h6M7 12h10'/%3E%3C/svg%3E")}
+#firstBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 3L3 10.5l7 2.5 2.5 7z'/%3E%3Cpath d='M10 13l5-5'/%3E%3C/svg%3E")}
+#trainBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z'/%3E%3Cpath d='M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5'/%3E%3C/svg%3E")}
+#practiceBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 13.7-5.7L20 8.5'/%3E%3Cpath d='M20 3v5.5h-5.5'/%3E%3Cpath d='M20 12a8 8 0 0 1-13.7 5.7L4 15.5'/%3E%3Cpath d='M4 21v-5.5h5.5'/%3E%3C/svg%3E")}
+#swordBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19L18 6l1-3-3 1L3 17M4 15l5 5M3 21l2-2'/%3E%3C/svg%3E")}
+#sandboxBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/%3E%3Cpath d='M4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E")}
+#aboutBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l5 7h-3l4 6H6l4-6H7z'/%3E%3Cpath d='M12 16v5'/%3E%3C/svg%3E")}
+#labBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3'/%3E%3Cpath d='M7.5 15h9'/%3E%3C/svg%3E")}
+#hagayBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4'/%3E%3Cpath d='M5 4h12l-2.5 4L17 12H5'/%3E%3C/svg%3E")}
+#resumeBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4.5v15l12-7.5z'/%3E%3C/svg%3E")}
+#pauseSettings{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z'/%3E%3C/svg%3E")}
+#restartBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.5-5.8'/%3E%3Cpath d='M4 3v5h5'/%3E%3C/svg%3E")}
+#pauseHelp{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.3-1.5 2.4v.5'/%3E%3Ccircle cx='12' cy='19' r='.6' fill='black'/%3E%3C/svg%3E")}
+#pauseSound{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
+#pauseTell{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E")}
+#pauseHear{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
+#pauseNotes{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5M9 13h7M9 17h5'/%3E%3C/svg%3E")}
+#quitBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h5v16h-5'/%3E%3Cpath d='M10 8l-4 4 4 4M6 12h10'/%3E%3C/svg%3E")}
+#title .menu-item:not(.play):not(.sub){display:flex;align-items:center;gap:.42em}
+#title .menu-item.sub{display:grid;grid-template-columns:auto 1fr;column-gap:.5em;align-items:center}#title .menu-item.sub::before{grid-row:1/span 2;width:.9em;height:.9em}#title .menu-item.sub>*{grid-column:2}
+#pause .pause-acts>.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em}#pause .pause-acts>.btn::before{width:1em;height:1em}
+/* the strip, sorted: who made it on the left, the tools on the right as icons in one quiet row; each word shows as a label over its icon on hover or focus */
+#title .title-strip{justify-content:space-between;flex-wrap:nowrap;gap:var(--sp-3);width:100%;max-width:none}
+#title .title-strip .by{display:inline-flex;align-items:center;gap:.5em;white-space:nowrap}
+#title .title-strip .me{display:inline-flex;align-items:center;gap:6px}
+#title .title-strip .me img{border-radius:50%}
+#title .title-strip .tools{display:flex;align-items:center;gap:2px;margin-left:auto}#title .title-strip button.version{margin-left:6px}
+#title .title-strip button.ico,#title .title-strip button.version{position:relative;display:inline-grid;place-items:center;min-width:36px;height:36px;padding:0;border:0;border-radius:18px;color:var(--text);opacity:.78;transition:opacity .15s,background-color .15s,color .15s}
+#title .title-strip button.version{display:inline-flex;gap:6px;padding:0 10px;font-variant-numeric:tabular-nums;color:var(--dim);opacity:1}
+#title .title-strip button.version::before{content:'';width:10px;height:10px;background:var(--ice);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/%3E%3C/svg%3E") center/contain no-repeat}
+#title .title-strip button.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#title .title-strip button.ico svg .dotf{stroke-width:2.8}
+#title .title-strip button.ico:hover,#title .title-strip button.ico:focus-visible,body.padmode #title .title-strip button.ico:focus,#title .title-strip button.version:hover,#title .title-strip button.version:focus-visible,body.padmode #title .title-strip button.version:focus{opacity:1;color:var(--freeze);background:var(--tint-hi);border:0;outline:none;box-shadow:inset 0 0 0 1px var(--lit-edge)}
+#title .title-strip .dot{display:none}
+#title .title-strip .lbl{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translate(-50%,4px);padding:4px 8px;font:600 var(--fs-micro)/1.2 var(--body,inherit);letter-spacing:var(--ls-3);text-transform:uppercase;white-space:nowrap;color:var(--text);background:rgba(10,13,16,.88);border:1px solid var(--hair);border-radius:4px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#title .title-strip .tools>button:last-child .lbl{left:auto;right:0;transform:translateY(4px)}
+#title .title-strip button:hover .lbl,#title .title-strip button:focus-visible .lbl,body.padmode #title .title-strip button:focus .lbl{opacity:1;transform:translate(-50%,0)}
+#title .title-strip .tools>button:last-child:hover .lbl,#title .title-strip .tools>button:last-child:focus-visible .lbl,body.padmode #title .title-strip .tools>button:last-child:focus .lbl{transform:none}
+#title .title-strip #settingsBtn svg{width:20px;height:20px;stroke-width:1.7}
+body.touch #title .title-strip button.ico{min-width:40px;height:40px}
+body.touch #title .title-strip button.ico::after,body.touch #title .title-strip button.version::after{inset:-4px -2px}
+@media (max-width:640px) and (orientation:portrait){#title .title-strip{gap:var(--sp-1)}#title .title-strip button.version{padding:0 6px;font-size:10px/* off-scale: one row at 360 px */}#title .title-strip .tools{gap:0}}
+/* the menu's icons one size whatever the word's size, so the words start in one column */
+#title .menu-item:not(.play):not(.sub)::before{width:clamp(18px,3.4vh,24px);height:clamp(18px,3.4vh,24px)}
+#title .menu-item.big::before{margin-right:clamp(0px,.3vh,2px)}
+/* a phone on its side: the strip runs the width, from the menu's left edge to the right gutter */
+@media (max-height:500px){#title .title-strip{left:max(var(--tx),env(safe-area-inset-left,0px));width:auto}}
+#title .menu-item:not(.play):not(.sub){gap:clamp(10px,1.8vh,14px)}#title .menu-item.big::before{margin-right:0}
+
+/* a desk tall enough: an open group (Training, Extras) opens in place under its own row, a step in, and the rows under it move down to make room (main.js subMenu glides them); only a short screen still puts it in a column beside */
+@media (min-width:760px) and (min-height:640px){
+  #title .menu>.menu-sub{grid-column:1;grid-row:auto;margin:2px 0 clamp(4px,1vh,10px) clamp(22px,2.6vh,28px);padding-left:var(--sp-3);border-left:1px solid var(--hair-hi)}
+  #title .menu-item.sub{font-size:clamp(16px,2.4vh,20px)/* off-scale: fluid */;padding-block:clamp(2px,.5vh,5px)}
+  #title .menu-item.sub .sub-line{font-size:.68em}
+}
+/* not tall enough for every line under its name: the rows are names only, and the one in hand says its line beside it, so the group is no taller and the strip stays on screen */
+@media (min-width:760px) and (min-height:640px) and (max-height:860px){
+  #title .menu-item.sub{grid-template-columns:auto max-content}
+  #title .menu-item.sub .sub-line{position:absolute;left:calc(100% + var(--sp-3));top:50%;transform:translate(-4px,-50%);width:max-content;max-width:min(42vw,420px);font-size:clamp(12px,1.8vh,14px);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+  #title .menu-item.sub:hover .sub-line,#title .menu-item.sub:focus .sub-line{opacity:.8;transform:translate(0,-50%)}
+}
+/* every screen the menu opens is one sheet in one place: the full height of the window down its left side, where the menu was, sliding in from the menu's edge; its buttons sit at its foot (a short form leaves room above them, not a box hanging from the top) */
+@media (min-width:641px){
+  .overlay.open{align-items:stretch;padding-block:0}
+  .overlay.open>.plate{display:flex;flex-direction:column;min-height:100%;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px))}
+  .overlay.open>.plate>.actions{margin-top:auto}
+  #help.keycard:not(.live){justify-content:flex-start;align-items:stretch;padding:0 var(--gutter-r) 0 max(clamp(16px,5vw,72px),env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(8,10,12,.72) 0,rgba(8,10,12,.5) min(900px,80vw),rgba(8,10,12,0) 100vw)}
+  #help.keycard:not(.live) .card{max-height:none;min-height:100%;display:flex;flex-direction:column;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px));background:rgba(14,18,22,.34);border:0;border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
+}
+@keyframes sheetIn{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes shadeIn{from{opacity:0}to{opacity:1}}
+.overlay.open:not([hidden]),#help.keycard:not(.live):not([hidden]){animation:shadeIn .2s ease-out}
+.overlay.open:not([hidden])>.plate,#help.keycard:not(.live):not([hidden]) .card{animation:sheetIn .26s cubic-bezier(.2,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){.overlay.open:not([hidden]),.overlay.open:not([hidden])>.plate,#help.keycard:not([hidden]),#help.keycard:not([hidden]) .card{animation:none}}
+body.still .overlay.open,body.still .overlay.open>.plate,body.still #help .card{animation:none}
+@media (min-width:641px){#help.keycard:not(.live) .card-foot{margin-top:auto;padding-bottom:var(--sp-4)}}
+/* Multiplayer's steps are each a sheet's body: the step fills it and its own row of buttons sits at the foot, as every other sheet's does */
+@media (min-width:641px){
+  #mp .plate>#mpConnect:not([hidden]),#mp .plate>#mpLobby:not([hidden]),#mp .plate>#mpRoom:not([hidden]){flex:1;display:flex;flex-direction:column}
+  #mp .plate>div>.actions:last-child{margin-top:auto;padding-top:var(--sp-3);padding-bottom:var(--sp-4)}
+  #help.keycard:not(.live) .card{padding-left:var(--pad-x,40px);padding-right:var(--pad-x,40px)}
+}
+@media (min-width:641px){.overlay.open>.plate,#help.keycard:not(.live) .card{box-sizing:border-box}}
+/* the pause: small, in the middle, nearly see-through, so the room and where you were stay in view. One round Resume to press, the rest a row of icons with their word under them */
+#pause.overlay.open{justify-content:center;align-items:center;padding:var(--gutter-l);background:radial-gradient(circle at 50% 50%,rgba(8,10,12,.42),rgba(8,10,12,.12) 38%,rgba(8,10,12,0) 70%);animation:shadeIn .16s ease-out}
+#pause.overlay.open>.plate{display:flex;flex-direction:column;align-items:center;width:auto;max-width:min(100%,560px);min-height:0;margin:auto;padding:var(--sp-4) var(--sp-4) var(--sp-3);background:rgba(10,13,16,.28);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid var(--hair);border-radius:20px;box-shadow:0 10px 40px rgba(0,0,0,.25);text-align:center;animation:pauseIn .2s cubic-bezier(.2,.7,.2,1)}
+@keyframes pauseIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+#pause .plate>.eyebrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#pause .plate>h2{margin:0;font-size:var(--fs-d5);letter-spacing:var(--ls-5);color:var(--dim);text-shadow:0 1px 3px #000}
+#pause .plate>#pauseLine{margin:2px 0 0;font-size:var(--fs-micro);opacity:.75;text-shadow:0 1px 3px #000}
+#pause .plate>#pauseLine:empty{display:none}
+#pause .pause-acts{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:var(--sp-2) 6px;margin:var(--sp-3) 0 0;padding:0;background:none;border:0;position:static;-webkit-backdrop-filter:none;backdrop-filter:none}
+#pause .pause-acts>.btn{flex-direction:column;gap:6px;width:64px;min-height:0;padding:0;margin:0;background:none;border:0;box-shadow:none;font:600 10px/1.15 var(--body,inherit)/* off-scale: a caption under an icon */;letter-spacing:.04em;color:var(--text);text-shadow:0 1px 3px #000;opacity:.85}
+#pause .pause-acts>.btn::before{width:22px;height:22px;padding:13px;box-sizing:content-box;border-radius:50%;background-color:currentColor;-webkit-mask-origin:content-box;mask-origin:content-box;-webkit-mask-clip:content-box;mask-clip:content-box;opacity:1}
+#pause .pause-acts>.btn::after{content:'';position:absolute;top:0;left:50%;width:48px;height:48px;transform:translateX(-50%);border-radius:50%;background:rgba(10,13,16,.38);border:1px solid var(--hair-hi);z-index:-1;transition:background-color .15s,border-color .15s}
+#pause .pause-acts>.btn{position:relative;z-index:0}
+#pause .pause-acts>.btn:hover,#pause .pause-acts>.btn:focus-visible,body.padmode #pause .pause-acts>.btn:focus{opacity:1;color:var(--freeze);outline:none;background:none}
+#pause .pause-acts>.btn:hover::after,#pause .pause-acts>.btn:focus-visible::after,body.padmode #pause .pause-acts>.btn:focus::after{background:var(--tint-hi);border-color:var(--lit-edge)}
+/* Resume first and biggest, on a row of its own */
+#pause .pause-acts>#resumeBtn{flex-basis:100%;width:auto;font-size:var(--fs-small);color:var(--ice-hi);opacity:1;margin-bottom:var(--sp-2)}
+#pause .pause-acts>#resumeBtn::before{width:30px;height:30px;padding:25px}
+#pause .pause-acts>#resumeBtn::after{width:80px;height:80px;background:linear-gradient(180deg,rgba(127,214,242,.32),rgba(79,159,216,.22));border-color:var(--lit-edge);box-shadow:0 0 24px rgba(127,214,242,.25)}
+#pause .pause-acts>#resumeBtn:hover::after,#pause .pause-acts>#resumeBtn:focus-visible::after,body.padmode #pause .pause-acts>#resumeBtn:focus::after{background:linear-gradient(180deg,rgba(127,214,242,.5),rgba(79,159,216,.36))}
+#pause .pause-acts>#quitBtn{grid-column:auto}
+body.touch #pause .pause-acts>.btn{width:70px}
+@media (prefers-reduced-motion:reduce){#pause.overlay.open,#pause.overlay.open>.plate{animation:none}}
+/* a short screen (a phone on its side): the pause smaller still, Resume beside the icons rather than over them */
+@media (max-height:500px){
+  #pause.overlay.open>.plate{padding:var(--sp-2) var(--sp-3);border-radius:16px}
+  #pause .plate>#pauseLine{display:none}
+  #pause .pause-acts{margin-top:var(--sp-2);flex-wrap:nowrap;align-items:center}
+  #pause .pause-acts>#resumeBtn{flex-basis:auto;width:72px;margin:0 var(--sp-2) 0 0}
+  #pause .pause-acts>#resumeBtn::before{width:24px;height:24px;padding:18px}
+  #pause .pause-acts>#resumeBtn::after{width:60px;height:60px}
+  #pause .pause-acts>.btn,body.touch #pause .pause-acts>.btn{width:56px}
+}
+@media (max-height:500px){#pause .pause-acts{column-gap:12px}#pause .pause-acts>.btn{font-size:9px}}

@@ -201,14 +201,16 @@
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
   </div>
+  <!-- the strip: who made it on the left; on the right one icon each for Credits, Help, Tell us and Settings, then the version (What's new), their words a label that shows on hover or focus -->
   <div class="title-strip">
     <span class="by"><span data-w="title.by">Made by</span> <a class="me" href="https://github.com/omershachar" target="_blank" rel="noopener"><img src="people/omer.png" alt="" width="20" height="20"><b data-w="credits.owner">Omer Shachar</b></a></span>
-    <button id="creditsBtn" data-w="title.credits">Credits</button>
-    <button id="helpBtn" data-w="title.help">Help</button>
-    <!-- Settings, a gear in the strip; the Dressing room is a tab of Settings -->
-    <button class="gear" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"/></svg><span class="vh" data-w="title.settings">Settings</span></button>
-    <button id="tellBtn" data-w="tell.open" hidden>Tell us</button>
-    <button class="version" id="newsBtn"><span id="gameVersion"></span><span class="dot"> · </span><b data-w="news.open">What's new</b></button>
+    <span class="tools">
+    <button class="ico" id="creditsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg><span class="lbl" data-w="title.credits">Credits</span></button>
+    <button class="ico" id="helpBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8.6a3.6 3.6 0 1 1 5.3 3.2c-1.1.6-1.8 1.5-1.8 2.8v.6"/><path class="dotf" d="M12 19.2v.1"/></svg><span class="lbl" data-w="title.help">Help</span></button>
+    <button class="ico" id="tellBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lbl" data-w="tell.open">Tell us</span></button>
+    <button class="ico gear" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"/></svg><span class="lbl" data-w="title.settings">Settings</span></button>
+    <button class="version" id="newsBtn"><span id="gameVersion"></span><span class="dot"> · </span><b class="lbl" data-w="news.open">What's new</b></button>
+    </span>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
   </div>
   <!-- the name of the mode or map just chosen, big over the battle for a moment, so it is plain that the room behind the menu is the map -->
@@ -339,7 +341,7 @@
     <section class="set-pane" data-tab="look">
       <div class="srow"><label for="sSens"><i class="si mouse"></i><span data-w="set.mouse">Aim</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sSensV">1.0</span></div>
       <div class="srow"><label for="sPadLook"><i class="si pad"></i><span data-w="set.stick">Stick</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sPadLookV">1.0</span></div>
-      <div class="srow touch-only"><label for="sTouchSens"><i class="si mouse"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
+      <div class="srow touch-only"><label for="sTouchSens"><i class="si drag"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
       <div class="srow touch-only" id="tlookRow"><label><i class="si layout"></i><span data-w="touchLook.label">Buttons</span></label><div class="tlooks" id="sTouchLook" role="radiogroup"><button data-v="classic" role="radio" aria-checked="true"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="22" cy="29" r="3"/><circle cx="22" cy="21" r="3"/><circle cx="29" cy="29" r="3"/><circle cx="41" cy="29" r="3"/><circle cx="41" cy="21" r="3"/><circle cx="48" cy="29" r="3"/><circle cx="55" cy="27" r="3"/><circle cx="48" cy="20" r="3"/><circle cx="55" cy="18" r="3"/><circle cx="41" cy="13" r="3"/><circle cx="22" cy="13" r="3"/><circle cx="57" cy="6" r="3"/></svg><b data-w="touchLook.names.classic">Classic</b></button><button data-v="a" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="52" cy="25" r="6.5"/><rect x="38" y="15" width="7" height="4" rx="2"/></svg><b data-w="touchLook.names.a">Two thumbs</b></button><button data-v="b" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st ghost"/><circle cx="46" cy="18" r="2.5"/><circle cx="46" cy="18" r="6" class="ring"/><path d="M22 31h20" class="line"/></svg><b data-w="touchLook.names.b">Gestures</b></button></div><span class="tip" data-w="touchLook.tip">On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.</span></div>
       <div class="tiles">
       <div class="srow tile"><label><i class="si invert"></i><span data-w="set.invert">Invert Y</span></label><div class="seg sw" id="sInvert"><button data-v="1" aria-label="On" aria-pressed="false"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>

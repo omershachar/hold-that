@@ -18,7 +18,7 @@ import {
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
-import { SET, store, saveSettings, resetSettings } from './settings.js';
+import { SET, store, saveSettings, resetSettings, resetSome } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
@@ -1763,12 +1763,13 @@ function padPlay(b, hit, rel, dt) {
 const PAD_BACK = { hudedit: ['hudDone'], tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
-function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
+function padItems(root) { return [...root.querySelectorAll('button,summary,input,.title-strip a[href]')].filter(shown); }
 const MENU_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 // up and down on the title walk its menu in order
 function menuArrow(dx, dy) {
   const root = $(state.mode), items = padItems(root), cur = document.activeElement; if (!items.length) return;
   if (!items.includes(cur)) { (root.querySelector('[data-main]') || items[0]).focus(); return; }
+  if (state.mode === 'title' && dx && !dy && (cur.id === 'modesBtn' || cur.id === 'mapBtn')) { stepPick(cur.id === 'mapBtn' ? 'map' : 'mode', dx > 0 ? 1 : -1); return; }
   if (!(state.mode === 'title' && titleStep(cur, items, dy))) padMove(cur, items, dx, dy);
 }
 // the title's walk, for the keys and the pad alike: the chooser is one row (Mode, with Map under it: left and right go to their arrows), and up from the strip is back into the menu at its last row, wherever the strip stands (bottom right on a short screen, under the icons in the corner)
@@ -1788,6 +1789,8 @@ function padMove(cur, items, dx, dy) {
     const along = (r.left + r.width / 2 - ax) * dx + (r.top + r.height / 2 - ay) * dy, across = dx ? Math.max(0, r.top - a.bottom, a.top - r.bottom) : Math.max(0, r.left - a.right, a.left - r.right);
     if (along <= 0 || (dx && (dx > 0 ? r.left < a.right - 1 : r.right > a.left + 1)) || (dy && (dy > 0 ? r.top < a.bottom - 1 : r.bottom > a.top + 1))) continue;
     const sc = along + across * 2.5; if (sc < bs) { bs = sc; best = e; } }
+  // the pause on a short screen is one row (Resume beside the icons): up and down walk it too
+  if (!best && dy && cur.closest('#pause')) { padMove(cur, items, dy, 0); return; }
   if (best) best.focus(); else if (dy) cur.closest('.overlay,#tune').scrollBy(0, dy * 140);
 }
 function padMenu(b, hit, dt) {
@@ -3011,7 +3014,7 @@ function renderPlayLine() {
   const F = modeFacts(MSEL.mode), map = shownMap(), name = WORDS.modes.names[MSEL.mode] || F.def.name;
   // a mode that is its own map (the Hull) is named by its kind of battle here, so Mode and Map never say the same thing
   $('chooseMode').textContent = name === MAPS[map] ? F.def.name : name; $('chooseMap').textContent = MAPS[map] || '';
-  renderPicks(); titleSync();
+  $('title').classList.toggle('unflown', !flownNow()); renderPicks(); titleSync();
 }
 // the map Play is fought in: the card's own room (the Hull), else the stored one, or the first a card fought in some rooms only allows, as Modes does
 function shownMap() { const F = modeFacts(MSEL.mode); return F.room || (F.rooms && !F.rooms.includes(chosenMap()) ? F.rooms[0] : chosenMap()); }
@@ -3083,7 +3086,18 @@ $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
 $('creditsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openCredits(); }); $('creditsClose').addEventListener('click', () => { Audio.click(); closeCredits(); });
 // Extras opens under its row the way Training does; one group open at a time, so the column stays on the screen
-function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', () => { Audio.init(); Audio.click(); const open = $(sub).hidden; $(sub).hidden = !open; $(btn).setAttribute('aria-expanded', open); if (open) { $(otherSub).hidden = true; $(other).setAttribute('aria-expanded', 'false'); $(sub).querySelector('button').focus(); } }); }
+const UPRIGHT = matchMedia('(max-width:640px) and (orientation:portrait)');
+const INLINE = matchMedia('(min-width:760px) and (min-height:640px)');
+function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', () => { Audio.init(); Audio.click(); const col = $('title').querySelector('.title-col'), y0 = $(btn).getBoundingClientRect().top;
+  const rows = [...$(btn).parentElement.children], tops = new Map(rows.filter(e => !e.hidden).map(e => [e, e.getBoundingClientRect().top]));
+  const open = $(sub).hidden; $(sub).hidden = !open; $(btn).setAttribute('aria-expanded', open); if (open) { $(otherSub).hidden = true; $(other).setAttribute('aria-expanded', 'false'); $(sub).querySelector('button').focus({ preventScroll: true }); }
+  $('title').classList.toggle('subopen', !$(sub).hidden || !$(otherSub).hidden);
+  // the menu stands on the screen's foot there, so what opens pushes the rest up: it slides from where it was, so the row under the thumb is seen to move
+  const dy = y0 - $(btn).getBoundingClientRect().top; if (UPRIGHT.matches && dy && SET.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches) col.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  // on a desk the group opens under its row: the rows under it glide down to make room (or back up), and its own rows come in one after another
+  if (INLINE.matches && SET.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const ease = 'cubic-bezier(.2,.7,.2,1)';
+    for (const [e, t] of tops) { const d = t - e.getBoundingClientRect().top; if (d && !e.hidden) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: ease }); }
+    if (open) [...$(sub).children].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 30 + i * 35, easing: ease, fill: 'backwards' })); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
@@ -3261,6 +3275,20 @@ $('sMute').addEventListener('click', e => { const b = e.target.closest('button')
 /* Reset to defaults: two clicks rather than a browser dialog, which would block input. Everything it changes takes effect here, not at the next reload */
 let resetTimer = 0;
 function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = WORDS.set.reset; b.classList.remove('armed'); }
+// what each tab's Reset puts back: the settings its own controls show (SEGS, the sliders and the pickers in that pane); Keys puts back the keys, Voice the words too
+const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTouchSens', 'touchSens'], ['sFov', 'fov'], ['sMusic', 'music'], ['sSfx', 'sfx'], ['sTouchLook', 'touchLook'], ['sHud', 'hud'], ['sVoice', 'voice'], ['sVoiceBy', 'voiceBy']];
+function resetTab(tab) {
+  const keys = RESETS().filter(([id]) => $(id) && $(id).closest('.set-pane')?.dataset.tab === tab).map(([, k]) => k);
+  if (tab === 'play' || (!keys.length && tab !== 'keys')) return resetToDefaults();
+  const wasMap = chosenMap(); resetSome(keys);
+  if (tab === 'keys') { resetKeys(); bindingAction = null; }
+  if (tab === 'voice') { store.set('voiceWords', {}); if (!SET.voice) voiceOff(); renderVoice(); }
+  if (tab === 'sound' && Audio.muted) toggleMute();
+  if (keys.includes('touchLook')) { TL.look = SET.touchLook; tlookShow(); }
+  Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
+  if (chosenMap() !== wasMap && settingsReturn === 'title') startTitle();
+  renderKeymap(); renderOrderKeys(); renderPlayLine(); syncSettingsUI();
+}
 function resetToDefaults() {
   const wasMap = chosenMap(); resetSettings(); resetKeys(); bindingAction = null; store.set('voiceWords', {}); voiceOff(); renderVoice();
   if (Audio.muted) toggleMute();
@@ -3277,7 +3305,7 @@ function resetToDefaults() {
     if (state.mode === 'title' && !$('title').hidden) $('startBtn').focus({ preventScroll: true }); } });
   $('teaserBtn').addEventListener('click', () => { if (!Audio.muted) { Audio.toggleMute(); hushed = true; } TZ.play(); });
   $('teaserBtn').hidden = !teaserShown(SET); }
-$('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = WORDS.set.resetSure; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetToDefaults(); });
+$('resetSettings').addEventListener('click', e => { Audio.click(); if (!resetTimer) { e.target.textContent = WORDS.set.resetSure; e.target.classList.add('armed'); resetTimer = setTimeout(disarmReset, 4000); return; } disarmReset(); resetTab(settingsTab); });
 $('introcard').addEventListener('click', skipIntro);
 /* the room a multiplayer lobby makes (one .match block in Settings, reached only from the lobby's pointer). It writes the same stored settings
    the Modes screen writes */
