@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Online cuts under lag: two browsers in a blades-only dojo duel through tools/lag-relay.mjs at 0, 50, 100, 150 ms one way; how many cuts land and how far the page draws the other from the server's. Its own server on :8812 and relay on :8813, about 3 minutes"
+#USAGE arg "[args]..." help="Passed to tools/lag-probe-net.cjs: --lags, --trials, --jitter, --stall, --dash, --json, --port, --relay"
+set -euo pipefail
+timeout 180 npm run -s build >/dev/null
+exec node tools/lag-probe-net.cjs "$@"
