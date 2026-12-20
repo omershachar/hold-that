@@ -28,6 +28,7 @@ async function runKept(name, cmd, args, parse) {
   fs.mkdirSync(KEEP, { recursive: true }); const t0 = Date.now();
   const out = await new Promise(done => { const p = spawn(cmd, args, { cwd: ROOT }); let s = ''; p.stdout.on('data', d => { s += d; }); p.stderr.on('data', d => { s += d; }); p.on('close', code => done({ s, code })); });
   const r = { at: new Date().toISOString(), commit: await head(), seconds: Math.round((Date.now() - t0) / 1000), exit: out.code, ...parse(out.s) };
+  fs.writeFileSync(path.join(KEEP, name + '.log'), out.s); // the whole output: a failing check's values are only here, and a flake may not fail again
   fs.writeFileSync(path.join(KEEP, name + '.json'), JSON.stringify(r, null, 1)); return r;
 }
 const e2eUrl = opt('--e2e');
@@ -55,7 +56,7 @@ else {
 const e2e = readJson(path.join(KEEP, 'e2e-last.json'));
 if (!e2e) add(1, 'No full browser run on record: nobody knows whether the screens work', 'clips/health/e2e-last.json is missing. CI (mise run ci) runs only the 10-check smoke', 'start a server of your own on a quiet machine, then: node tools/health.mjs --e2e http://127.0.0.1:<port>/');
 else {
-  if (e2e.failing.length) add(1, `${e2e.failing.length} browser check(s) failing (${e2e.passed}/${e2e.total})`, `at ${e2e.commit}, ${ago(e2e.at)}: ` + e2e.failing.slice(0, 12).join(' | ') + (e2e.failing.length > 12 ? ` | and ${e2e.failing.length - 12} more` : ''), 'run each failing suite alone (tools/e2e-<suite>.cjs) and decide: stale check or real bug');
+  if (e2e.failing.length) add(1, `${e2e.failing.length} browser check(s) failing (${e2e.passed}/${e2e.total})`, `at ${e2e.commit}, ${ago(e2e.at)}: ` + e2e.failing.slice(0, 12).join(' | ') + (e2e.failing.length > 12 ? ` | and ${e2e.failing.length - 12} more` : ''), 'read what each failed with in clips/health/e2e-last.log, then run its suite alone (tools/e2e-<suite>.cjs; a check in tools/e2e.cjs itself: SUITES= node tools/e2e.cjs <url>, the core alone) and decide: stale check or real bug');
   if (e2e.commit !== now || days(e2e.at) > STALE_DAYS) add(2, 'The browser run on record is stale', `${e2e.commit} ${ago(e2e.at)}; this checkout is ${now}`, 'node tools/health.mjs --e2e <url of a server of your own>');
 }
 const unit = readJson(path.join(KEEP, 'tests-last.json'));
