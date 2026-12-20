@@ -3063,11 +3063,17 @@ $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); open
 $('creditsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openCredits(); }); $('creditsClose').addEventListener('click', () => { Audio.click(); closeCredits(); });
 // Extras opens under its row the way Training does; one group open at a time, so the column stays on the screen
 const UPRIGHT = matchMedia('(max-width:640px) and (orientation:portrait)');
+const INLINE = matchMedia('(min-width:760px) and (min-height:640px)');
 function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', () => { Audio.init(); Audio.click(); const col = $('title').querySelector('.title-col'), y0 = $(btn).getBoundingClientRect().top;
+  const rows = [...$(btn).parentElement.children], tops = new Map(rows.filter(e => !e.hidden).map(e => [e, e.getBoundingClientRect().top]));
   const open = $(sub).hidden; $(sub).hidden = !open; $(btn).setAttribute('aria-expanded', open); if (open) { $(otherSub).hidden = true; $(other).setAttribute('aria-expanded', 'false'); $(sub).querySelector('button').focus({ preventScroll: true }); }
   $('title').classList.toggle('subopen', !$(sub).hidden || !$(otherSub).hidden);
   // the menu stands on the screen's foot there, so what opens pushes the rest up: it slides from where it was, so the row under the thumb is seen to move
-  const dy = y0 - $(btn).getBoundingClientRect().top; if (UPRIGHT.matches && dy && SET.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches) col.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' }); }); }
+  const dy = y0 - $(btn).getBoundingClientRect().top; if (UPRIGHT.matches && dy && SET.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches) col.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  // on a desk the group opens under its row: the rows under it glide down to make room (or back up), and its own rows come in one after another
+  if (INLINE.matches && SET.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const ease = 'cubic-bezier(.2,.7,.2,1)';
+    for (const [e, t] of tops) { const d = t - e.getBoundingClientRect().top; if (d && !e.hidden) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: ease }); }
+    if (open) [...$(sub).children].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 30 + i * 35, easing: ease, fill: 'backwards' })); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from

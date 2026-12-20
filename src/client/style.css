@@ -391,13 +391,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item.play{font-size:clamp(46px,9vh,80px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:clamp(17px,2.6vh,21px)/* off-scale: fluid */}
   /* the strip in one row on a phone, the maker, Credits, Help, the gear and the version all on it down to 360 px: close gaps, little letter spacing, a smaller picture (the update note still takes a row of its own, below) */
-  #title .title-strip{column-gap:7px;letter-spacing:.02em;font-size:10px/* off-scale: fits one row at 360 px, the gear too */}
-  #title .title-strip #settingsBtn{min-width:20px}#title .title-strip #settingsBtn svg{width:17px;height:17px}
-  #title .title-strip button,#title .title-strip .by,#title .title-strip .by b{white-space:nowrap;letter-spacing:.02em}
-  #title .title-strip .me{gap:4px}#title .title-strip .me img{width:16px;height:16px}
-  /* "Made by" is said by the picture and the name here: read out, not shown; the dot before What's new becomes a space */
+  /* the strip on a phone: the maker on the left, the icons on the right, one row down to 360 px */
+  #title .title-strip .by{font-size:10px/* off-scale: fits one row at 360 px */;letter-spacing:.04em}#title .title-strip .me img{width:18px;height:18px}
   #title .title-strip .by>span:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  #title .title-strip #newsBtn .dot{display:inline-block;width:.5em;overflow:hidden;vertical-align:bottom;color:transparent}
   /* the update note takes a row of its own under the strip, 44 px high like the strip's */
   #title .update{flex-basis:100%;min-height:44px;gap:var(--sp-1) var(--sp-3)}
 }
@@ -405,7 +401,7 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a window smaller than any phone on its side (the smoke check's duel windows): the strip would cover the menu, so it goes */
-@media (max-height:300px) and (max-width:560px){#title .title-strip>:not(#settingsBtn):not(#helpBtn){display:none}}
+@media (max-height:300px) and (max-width:560px){#title .title-strip .by,#title .title-strip #newsBtn,#title .title-strip #creditsBtn,#title .title-strip #tellBtn{display:none}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -1991,3 +1987,70 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 @media (prefers-reduced-transparency:reduce){.overlay.open>.plate,#title .step{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,18,22,.85)}}
 #modes .card[aria-checked="true"]{border-color:var(--lit-edge);box-shadow:inset 0 0 0 1px rgba(191,238,252,.5),0 0 22px -6px rgba(127,214,242,.4);background:linear-gradient(180deg,rgba(127,214,242,.14),rgba(10,13,16,.5))}
 #modes .card[aria-checked="true"]::after{border-width:0 12px 12px 0;opacity:.85}
+
+/* an icon for every menu choice, drawn before its word (the word is the owner's and stays): one shape, the word's own colour */
+#mpBtn::before, #trainMenu::before, #extrasMenu::before, #boardBtn::before, #firstBtn::before, #trainBtn::before, #practiceBtn::before, #swordBtn::before, #sandboxBtn::before, #aboutBtn::before, #labBtn::before, #hagayBtn::before, #resumeBtn::before, #pauseSettings::before, #restartBtn::before, #pauseHelp::before, #pauseSound::before, #pauseTell::before, #pauseHear::before, #pauseNotes::before, #quitBtn::before{content:'';flex:none;display:inline-block;width:.78em;height:.78em;background:currentColor;opacity:.85;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#mpBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3'/%3E%3Cpath d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/%3E%3Ccircle cx='17' cy='9' r='2.5'/%3E%3Cpath d='M16 14c2.8 0 5 2.2 5 5'/%3E%3C/svg%3E")}
+#trainMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E")}
+#extrasMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z'/%3E%3Cpath d='M18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9z'/%3E%3C/svg%3E")}
+#boardBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='13' rx='1.5'/%3E%3Cpath d='M8 21l4-4 4 4M7 9h6M7 12h10'/%3E%3C/svg%3E")}
+#firstBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 3L3 10.5l7 2.5 2.5 7z'/%3E%3Cpath d='M10 13l5-5'/%3E%3C/svg%3E")}
+#trainBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z'/%3E%3Cpath d='M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5'/%3E%3C/svg%3E")}
+#practiceBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 13.7-5.7L20 8.5'/%3E%3Cpath d='M20 3v5.5h-5.5'/%3E%3Cpath d='M20 12a8 8 0 0 1-13.7 5.7L4 15.5'/%3E%3Cpath d='M4 21v-5.5h5.5'/%3E%3C/svg%3E")}
+#swordBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19L18 6l1-3-3 1L3 17M4 15l5 5M3 21l2-2'/%3E%3C/svg%3E")}
+#sandboxBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/%3E%3Cpath d='M4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E")}
+#aboutBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l5 7h-3l4 6H6l4-6H7z'/%3E%3Cpath d='M12 16v5'/%3E%3C/svg%3E")}
+#labBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3'/%3E%3Cpath d='M7.5 15h9'/%3E%3C/svg%3E")}
+#hagayBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4'/%3E%3Cpath d='M5 4h12l-2.5 4L17 12H5'/%3E%3C/svg%3E")}
+#resumeBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4.5v15l12-7.5z'/%3E%3C/svg%3E")}
+#pauseSettings{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z'/%3E%3C/svg%3E")}
+#restartBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.5-5.8'/%3E%3Cpath d='M4 3v5h5'/%3E%3C/svg%3E")}
+#pauseHelp{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.3-1.5 2.4v.5'/%3E%3Ccircle cx='12' cy='19' r='.6' fill='black'/%3E%3C/svg%3E")}
+#pauseSound{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
+#pauseTell{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E")}
+#pauseHear{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
+#pauseNotes{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5M9 13h7M9 17h5'/%3E%3C/svg%3E")}
+#quitBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h5v16h-5'/%3E%3Cpath d='M10 8l-4 4 4 4M6 12h10'/%3E%3C/svg%3E")}
+#title .menu-item:not(.play):not(.sub){display:flex;align-items:center;gap:.42em}
+#title .menu-item.sub{display:grid;grid-template-columns:auto 1fr;column-gap:.5em;align-items:center}#title .menu-item.sub::before{grid-row:1/span 2;width:.9em;height:.9em}#title .menu-item.sub>*{grid-column:2}
+#pause .pause-acts>.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em}#pause .pause-acts>.btn::before{width:1em;height:1em}
+/* the strip, sorted: who made it on the left, the tools on the right as icons in one quiet row; each word shows as a label over its icon on hover or focus */
+#title .title-strip{justify-content:space-between;flex-wrap:nowrap;gap:var(--sp-3);width:100%;max-width:none}
+#title .title-strip .by{display:inline-flex;align-items:center;gap:.5em;white-space:nowrap}
+#title .title-strip .me{display:inline-flex;align-items:center;gap:6px}
+#title .title-strip .me img{border-radius:50%}
+#title .title-strip .tools{display:flex;align-items:center;gap:2px;margin-left:auto}#title .title-strip button.version{margin-left:6px}
+#title .title-strip button.ico,#title .title-strip button.version{position:relative;display:inline-grid;place-items:center;min-width:36px;height:36px;padding:0;border:0;border-radius:18px;color:var(--text);opacity:.78;transition:opacity .15s,background-color .15s,color .15s}
+#title .title-strip button.version{display:inline-flex;gap:6px;padding:0 10px;font-variant-numeric:tabular-nums;color:var(--dim);opacity:1}
+#title .title-strip button.version::before{content:'';width:10px;height:10px;background:var(--ice);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'/%3E%3C/svg%3E") center/contain no-repeat}
+#title .title-strip button.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#title .title-strip button.ico svg .dotf{stroke-width:2.8}
+#title .title-strip button.ico:hover,#title .title-strip button.ico:focus-visible,body.padmode #title .title-strip button.ico:focus,#title .title-strip button.version:hover,#title .title-strip button.version:focus-visible,body.padmode #title .title-strip button.version:focus{opacity:1;color:var(--freeze);background:var(--tint-hi);border:0;outline:none;box-shadow:inset 0 0 0 1px var(--lit-edge)}
+#title .title-strip .dot{display:none}
+#title .title-strip .lbl{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translate(-50%,4px);padding:4px 8px;font:600 var(--fs-micro)/1.2 var(--body,inherit);letter-spacing:var(--ls-3);text-transform:uppercase;white-space:nowrap;color:var(--text);background:rgba(10,13,16,.88);border:1px solid var(--hair);border-radius:4px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+#title .title-strip .tools>button:last-child .lbl{left:auto;right:0;transform:translateY(4px)}
+#title .title-strip button:hover .lbl,#title .title-strip button:focus-visible .lbl,body.padmode #title .title-strip button:focus .lbl{opacity:1;transform:translate(-50%,0)}
+#title .title-strip .tools>button:last-child:hover .lbl,#title .title-strip .tools>button:last-child:focus-visible .lbl,body.padmode #title .title-strip .tools>button:last-child:focus .lbl{transform:none}
+#title .title-strip #settingsBtn svg{width:20px;height:20px;stroke-width:1.7}
+body.touch #title .title-strip button.ico{min-width:40px;height:40px}
+body.touch #title .title-strip button.ico::after,body.touch #title .title-strip button.version::after{inset:-4px -2px}
+@media (max-width:640px) and (orientation:portrait){#title .title-strip{gap:var(--sp-1)}#title .title-strip button.version{padding:0 6px;font-size:10px/* off-scale: one row at 360 px */}#title .title-strip .tools{gap:0}}
+/* the menu's icons one size whatever the word's size, so the words start in one column */
+#title .menu-item:not(.play):not(.sub)::before{width:clamp(18px,3.4vh,24px);height:clamp(18px,3.4vh,24px)}
+#title .menu-item.big::before{margin-right:clamp(0px,.3vh,2px)}
+/* a phone on its side: the strip runs the width, from the menu's left edge to the right gutter */
+@media (max-height:500px){#title .title-strip{left:max(var(--tx),env(safe-area-inset-left,0px));width:auto}}
+#title .menu-item:not(.play):not(.sub){gap:clamp(10px,1.8vh,14px)}#title .menu-item.big::before{margin-right:0}
+
+/* a desk tall enough: an open group (Training, Extras) opens in place under its own row, a step in, and the rows under it move down to make room (main.js subMenu glides them); only a short screen still puts it in a column beside */
+@media (min-width:760px) and (min-height:640px){
+  #title .menu>.menu-sub{grid-column:1;grid-row:auto;margin:2px 0 clamp(4px,1vh,10px) clamp(22px,2.6vh,28px);padding-left:var(--sp-3);border-left:1px solid var(--hair-hi)}
+  #title .menu-item.sub{font-size:clamp(16px,2.4vh,20px)/* off-scale: fluid */;padding-block:clamp(2px,.5vh,5px)}
+  #title .menu-item.sub .sub-line{font-size:.68em}
+}
+/* not tall enough for every line under its name: the rows are names only, and the one in hand says its line beside it, so the group is no taller and the strip stays on screen */
+@media (min-width:760px) and (min-height:640px) and (max-height:860px){
+  #title .menu-item.sub{grid-template-columns:auto max-content}
+  #title .menu-item.sub .sub-line{position:absolute;left:calc(100% + var(--sp-3));top:50%;transform:translate(-4px,-50%);width:max-content;max-width:min(42vw,420px);font-size:clamp(12px,1.8vh,14px);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+  #title .menu-item.sub:hover .sub-line,#title .menu-item.sub:focus .sub-line{opacity:.8;transform:translate(0,-50%)}
+}
