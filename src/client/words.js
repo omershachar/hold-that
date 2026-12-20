@@ -11,7 +11,7 @@ export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
 export const say = (e, a = {}, as = form()) => { const v = e && typeof e === 'object' ? e[as] : e; return typeof v === 'function' ? v(a) : v; };
 // the mouse and Esc: on no key map, so named once, here
-export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', watch: 'hold the wheel', tell: 'F5' };
+export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', watch: 'hold the wheel', tell: 'F5', netstat: 'Shift+N' };
 const key = id => keyName(KEY[id]), chip = t => `<kbd>${t}</kbd>`, wasd = () => ['forward', 'left', 'back', 'right'].map(key).join('');
 // the squads' keys as one cap, the first squad's to the one for all of them (5–0 until somebody moves them), and the weapons' numbers the same way
 export const squadKeys = () => `${key('squad1')}–${key('squadAll')}`;
@@ -167,6 +167,8 @@ export const WORDS = {
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
   mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes', copyLink: 'Copy link', linkCopied: 'Link copied', share: 'Come and play with me', joining: a => `Joining room ${a.code ?? ''}…`, lost: 'Connection lost, trying again…', roomGone: 'That room has closed or the code is wrong.', lostEnd: 'Lost the connection to the room.' },
+  // the network readout of an online battle (Shift+N, netstat.js): what this page sees of its connection, the last 2 s. Before the slash the mean, after it the worst
+  netstat: { head: 'Network', wait: 'measuring…', rows: m => [['Ping', `${m.rtt} ms`], ['Jitter', `${m.jit} ms`], ['Snapshots', `${m.gap} / ${m.gapMax} ms`], ['Picture jump', `${m.corr.toFixed(2)} / ${m.corrMax.toFixed(2)} m`], ['Frames', `${m.fps} a second`], ['Commands', `${m.hz} a second`]] },
   // modes: after the training, on to the Modes screen; coop: an army battle in a shared room, by its number (a: n); against: a team fight's sides, yours first (a: ours, theirs)
   end: { modes: 'Modes', army: 'Armies', coop: a => `Co-op ${a.n ?? 1}`, against: a => `${a.ours ?? 4} against ${a.theirs ?? 4}`, again: 'Play again', againArena: 'Play again', toRoom: 'Back to the room', toMp: 'Back to Multiplayer', menu: 'Main menu' },
   // the last freeze of a battle, shown again as it ends (lastkill.js), and the clip of it. tag: over the caption, `final` when that freeze ended the battle; line: who did it to whom
@@ -679,6 +681,7 @@ export const KEYCARD = [
     { id: 'mute', name: 'Sound', does: 'sound on or off' },
     { id: 'restart', name: 'Restart', does: 'restart', if: 'own' },
     { id: 'tune', name: 'Tuning', does: 'tuning panel', if: 'own' },
+    { id: 'netstat', does: 'network readout', if: 'online' },
   ]],
 ];
 // the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes, the two rolls

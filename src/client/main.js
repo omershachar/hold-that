@@ -1372,6 +1372,13 @@ const CMD = initCommand({ world: () => world, me, soldier: () => mySoldier(), on
   can: () => !!world && state.mode === 'play' && !state.paused && !(state.online && typeof world.battle !== 'number') && !state.watching && !state.training && !world.arena && !GH.on && !LK.play && !(JUMP && JUMP.wait) && !!me() && !!ourArmy().orders,
   lockMouse: () => lockMouse(), unlock: () => { if (document.pointerLockElement) document.exitPointerLock(); }, showOnly: id => showOnly(id), mode: m => (m === undefined ? state.mode : (state.mode = m)),
   tryArmies: () => { Audio.init(); const p = startPlan({ mode: 'army', side: 0 }, SET.bodies, SET.nades, SET.mines); startBattle(p.battle, p.opts); lockMouse(); } });
+// the network readout (netstat.js measures, net.js sends): a small panel in a corner of an online battle with the last 2 s of the connection, on and off with Shift+N
+const NS = { on: false, shown: undefined };
+function netReadout() {
+  const el = $('netstat'), on = NS.on && state.online && !!net && !!net.world; if (el.hidden === on) el.hidden = !on; if (!on) return;
+  const m = net.stat.last; if (m === NS.shown) return; NS.shown = m;
+  el.innerHTML = `<b>${WORDS.netstat.head}</b>` + (m ? WORDS.netstat.rows(m).map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('') : `<span class="wait">${WORDS.netstat.wait}</span>`);
+}
 window.addEventListener('keydown', e => {
   setPadMode(false);
   // Tell us: F5 over a battle (instead of reloading it) is the watch, held to talk; with no watch worn, and from the pause, it opens the form, and again sends it. While that is open every other key is the form's
@@ -1402,6 +1409,8 @@ window.addEventListener('keydown', e => {
   // the tutorial's own keys, unless a key of the game's has been moved onto them: Enter skips (the first flight, or a step), the left arrow goes back a step
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'ArrowLeft') && state.mode === 'play' && state.training && !state.practice && !actionOf(e.code)) { e.preventDefault(); if (e.code === 'ArrowLeft') tutorialBack(); else tutorialSkip(); return; }
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
+  // the network readout: Shift+N in a battle on a server, watching too. Offline the key is what it always was
+  if (e.code === 'KeyN' && e.shiftKey && state.online && (state.mode === 'play' || state.mode === 'pause')) { e.preventDefault(); NS.on = !NS.on; netReadout(); return; }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
   if (act === 'mute') { toggleMute(); return; }
   if (act === 'restart' && (state.mode === 'play' || state.mode === 'pause') && !state.online) { e.preventDefault(); restartOnSpot(); return; } // (never the browser's: Backspace goes back nowhere in a page)
@@ -2767,7 +2776,9 @@ function frameBody(now) {
     if (net && LK.play && net.world === LK.real) { net.frame(null); drainEvents(LK.real); }
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.retrying) flashStatus(WORDS.mp.lost); else if (net.stale()) flashStatus('Connection to the room is stalling'); }
     for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
-  } else {
+  }
+  netReadout();
+  if (!state.online) {
     if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held) && !SBXU.editing) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1) * CMD.rate(dt); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
@@ -3317,7 +3328,7 @@ function renderHelp() {
   // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
   const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
   $('helpKeys').innerHTML = keyCard({ tell: tellOn(), watch: worn(), voice: !!SET.voice && (voiceBy() === 'own' || VOICE.state === 'ready'), ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, nade: carries.includes('grenade'), scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
-    roll: !!SET.rollKeys, own: title || !state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length), mines: title ? minesOpt(MSEL.mode, SET.mines) === true : !!world.minesOn });
+    roll: !!SET.rollKeys, own: title || !state.online, online: !title && !!state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length), mines: title ? minesOpt(MSEL.mode, SET.mines) === true : !!world.minesOn });
   const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
 function openHelp(from) {
