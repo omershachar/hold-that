@@ -1,6 +1,7 @@
 // The browser's side of multiplayer: one WebSocket to a room server, the lobby state, and, once a battle
 // starts, a mirror world kept in step with the server's snapshots (see src/net/protocol.js).
 import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
+import { makeNetStat, noteRtt, noteSnap, noteFrame, noteCmd, due, readStat, drawnBefore, jumpsAfter } from './netstat.js';
 
 const now = () => performance.now() / 1000;
 // the seat token is per tab: a reload gets its seat back, a second tab is a second player
@@ -31,6 +32,7 @@ export const xhook = { message: null, welcome: null };
 export class NetClient {
   constructor(handlers) {
     this.h = handlers; this.room = null; this.rooms = []; this.world = null; this.pilot = null; this.side = 0; this.lastSnap = 0; this.rtt = 0; this.lastSend = 0;
+    this.stat = makeNetStat(performance.now()); this.drawn = []; // the network readout (netstat.js): measured in every live room, sent every 2 s, shown with Shift+N
   }
   connect(address, name) {
     const { ws } = serverUrls(address), token = tokenStore.get();
@@ -51,6 +53,7 @@ export class NetClient {
   send(m) {
     if (m.t === 'join' || m.t === 'watch') this.asked = m.t;
     if (m.t === 'leave') this.want = null; // a deliberate leave: nothing to come back to
+    if (m.t === 'cmd') noteCmd(this.stat);
     if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
   }
   // the socket went while we were in a room: try again, with the same token, until RETRY_MS are up, then say so
@@ -87,12 +90,12 @@ export class NetClient {
         break;
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
       case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
-      case 'start': this.resumed = !!this.retrying; this.back(); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
+      case 'start': this.resumed = !!this.retrying; this.back(); this.stat = makeNetStat(performance.now()); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
         this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
-      case 'snap': if (this.world) { applySnapshot(this.world, m, now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
+      case 'snap': if (this.world) { const w = this.world, mine = w.pilots[this.pilot], before = drawnBefore(w.soldiers, mine && mine.soldier, now(), this.drawn); applySnapshot(w, m, now()); jumpsAfter(this.stat, w.soldiers, before); noteSnap(this.stat, performance.now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
       case 'x': if (xhook.message) xhook.message(m); break;
-      case 'pong': this.rtt = performance.now() - m.t0; break;
+      case 'pong': this.rtt = performance.now() - m.t0; noteRtt(this.stat, this.rtt); break;
       case 'error': if (this.retrying) return this.giveUp(); this.h.error && this.h.error(m.msg); break;
       case 'gone': this.want = null; this.room = null; this.world = null; this.h.gone && this.h.gone(m.msg); break;
       case 'left': this.want = null; this.room = null; this.world = null; this.h.room && this.h.room(null); break;
@@ -112,6 +115,7 @@ export class NetClient {
     this.lastLine = cmd ? cmd.line || 0 : 0; if (cmd) this.lastCmd = cmd;
     if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
     if (t - (this.lastPing || 0) > 2000) { this.lastPing = t; this.send({ t: 'ping', t0: t }); }
+    noteFrame(this.stat); if (due(this.stat, t)) this.send(readStat(this.stat, t)); // what this page sees of the connection, for the server and for the readout (stat.last)
   }
   back() { if (!this.retrying) return; this.retrying = false; this.h.back && this.h.back(); }
   stale() { return this.world && now() - this.lastSnap > 1.5; }

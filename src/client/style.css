@@ -757,6 +757,12 @@ body.touch .iconbtn{width:46px;height:46px}
 .corners i.on{background:var(--freeze);border-color:var(--freeze);box-shadow:0 0 8px var(--freeze)}
 #ritual.armed .k{color:var(--freeze)}
 #mapbox{text-align:center}
+/* the network readout of an online battle (Shift+N): middle of the left edge, clear of the roster above and the suit below; light type on a near-opaque plate */
+#hud #netstat{position:absolute;left:var(--gutter-l);top:50%;transform:translateY(-50%);z-index:3;display:grid;grid-template-columns:auto auto;column-gap:10px;row-gap:1px;padding:6px 10px;background:rgba(9,12,15,.88);border:1px solid var(--glass-line);font:500 var(--fs-small) var(--mono);color:var(--text);white-space:nowrap}
+#hud #netstat[hidden]{display:none}
+@media (max-height:500px){#hud #netstat{left:auto;right:var(--gutter-r)}} /* a short window has the map at the left edge's middle: the right edge is clear */
+#hud #netstat b{grid-column:1/-1;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--freeze);margin-bottom:2px}
+#hud #netstat span:nth-of-type(odd){color:var(--dim)}#hud #netstat span:nth-of-type(even){text-align:right}#hud #netstat .wait{grid-column:1/-1}
 #map{display:block;width:200px;height:200px}
 #mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin-top:1px;text-shadow:0 0 3px #000}
 #killfeed{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(300px,45vw)}
