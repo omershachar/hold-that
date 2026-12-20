@@ -2054,3 +2054,48 @@ body.touch #title .title-strip button.ico::after,body.touch #title .title-strip 
   #title .menu-item.sub .sub-line{position:absolute;left:calc(100% + var(--sp-3));top:50%;transform:translate(-4px,-50%);width:max-content;max-width:min(42vw,420px);font-size:clamp(12px,1.8vh,14px);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
   #title .menu-item.sub:hover .sub-line,#title .menu-item.sub:focus .sub-line{opacity:.8;transform:translate(0,-50%)}
 }
+/* every screen the menu opens is one sheet in one place: the full height of the window down its left side, where the menu was, sliding in from the menu's edge; its buttons sit at its foot (a short form leaves room above them, not a box hanging from the top) */
+@media (min-width:641px){
+  .overlay.open{align-items:stretch;padding-block:0}
+  .overlay.open>.plate{display:flex;flex-direction:column;min-height:100%;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px))}
+  .overlay.open>.plate>.actions{margin-top:auto}
+  #help.keycard:not(.live){justify-content:flex-start;align-items:stretch;padding:0 var(--gutter-r) 0 max(clamp(16px,5vw,72px),env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(8,10,12,.72) 0,rgba(8,10,12,.5) min(900px,80vw),rgba(8,10,12,0) 100vw)}
+  #help.keycard:not(.live) .card{max-height:none;min-height:100%;display:flex;flex-direction:column;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px));background:rgba(14,18,22,.34);border:0;border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
+}
+@keyframes sheetIn{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes shadeIn{from{opacity:0}to{opacity:1}}
+.overlay.open:not([hidden]),#help.keycard:not(.live):not([hidden]){animation:shadeIn .2s ease-out}
+.overlay.open:not([hidden])>.plate,#help.keycard:not(.live):not([hidden]) .card{animation:sheetIn .26s cubic-bezier(.2,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){.overlay.open:not([hidden]),.overlay.open:not([hidden])>.plate,#help.keycard:not([hidden]),#help.keycard:not([hidden]) .card{animation:none}}
+body.still .overlay.open,body.still .overlay.open>.plate,body.still #help .card{animation:none}
+@media (min-width:641px){#help.keycard:not(.live) .card-foot{margin-top:auto;padding-bottom:var(--sp-4)}}
+/* Multiplayer's steps are each a sheet's body: the step fills it and its own row of buttons sits at the foot, as every other sheet's does */
+@media (min-width:641px){
+  #mp .plate>#mpConnect:not([hidden]),#mp .plate>#mpLobby:not([hidden]),#mp .plate>#mpRoom:not([hidden]){flex:1;display:flex;flex-direction:column}
+  #mp .plate>div>.actions:last-child{margin-top:auto;padding-top:var(--sp-3);padding-bottom:var(--sp-4)}
+  #help.keycard:not(.live) .card{padding-left:var(--pad-x,40px);padding-right:var(--pad-x,40px)}
+}
+@media (min-width:641px){.overlay.open>.plate,#help.keycard:not(.live) .card{box-sizing:border-box}}
+/* the pause: small, in the middle, nearly see-through, so the room and where you were stay in view. One round Resume to press, the rest a row of icons with their word under them */
+#pause.overlay.open{justify-content:center;align-items:center;padding:var(--gutter-l);background:radial-gradient(circle at 50% 50%,rgba(8,10,12,.42),rgba(8,10,12,.12) 38%,rgba(8,10,12,0) 70%);animation:shadeIn .16s ease-out}
+#pause.overlay.open>.plate{display:flex;flex-direction:column;align-items:center;width:auto;max-width:min(100%,560px);min-height:0;margin:auto;padding:var(--sp-4) var(--sp-4) var(--sp-3);background:rgba(10,13,16,.28);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid var(--hair);border-radius:20px;box-shadow:0 10px 40px rgba(0,0,0,.25);text-align:center;animation:pauseIn .2s cubic-bezier(.2,.7,.2,1)}
+@keyframes pauseIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+#pause .plate>.eyebrow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#pause .plate>h2{margin:0;font-size:var(--fs-d5);letter-spacing:var(--ls-5);color:var(--dim);text-shadow:0 1px 3px #000}
+#pause .plate>#pauseLine{margin:2px 0 0;font-size:var(--fs-micro);opacity:.75;text-shadow:0 1px 3px #000}
+#pause .plate>#pauseLine:empty{display:none}
+#pause .pause-acts{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:var(--sp-2) 6px;margin:var(--sp-3) 0 0;padding:0;background:none;border:0;position:static;-webkit-backdrop-filter:none;backdrop-filter:none}
+#pause .pause-acts>.btn{flex-direction:column;gap:6px;width:64px;min-height:0;padding:0;margin:0;background:none;border:0;box-shadow:none;font:600 10px/1.15 var(--body,inherit)/* off-scale: a caption under an icon */;letter-spacing:.04em;color:var(--text);text-shadow:0 1px 3px #000;opacity:.85}
+#pause .pause-acts>.btn::before{width:22px;height:22px;padding:13px;box-sizing:content-box;border-radius:50%;background-color:currentColor;-webkit-mask-origin:content-box;mask-origin:content-box;-webkit-mask-clip:content-box;mask-clip:content-box;opacity:1}
+#pause .pause-acts>.btn::after{content:'';position:absolute;top:0;left:50%;width:48px;height:48px;transform:translateX(-50%);border-radius:50%;background:rgba(10,13,16,.38);border:1px solid var(--hair-hi);z-index:-1;transition:background-color .15s,border-color .15s}
+#pause .pause-acts>.btn{position:relative;z-index:0}
+#pause .pause-acts>.btn:hover,#pause .pause-acts>.btn:focus-visible,body.padmode #pause .pause-acts>.btn:focus{opacity:1;color:var(--freeze);outline:none;background:none}
+#pause .pause-acts>.btn:hover::after,#pause .pause-acts>.btn:focus-visible::after,body.padmode #pause .pause-acts>.btn:focus::after{background:var(--tint-hi);border-color:var(--lit-edge)}
+/* Resume first and biggest, on a row of its own */
+#pause .pause-acts>#resumeBtn{flex-basis:100%;width:auto;font-size:var(--fs-small);color:var(--ice-hi);opacity:1;margin-bottom:var(--sp-2)}
+#pause .pause-acts>#resumeBtn::before{width:30px;height:30px;padding:25px}
+#pause .pause-acts>#resumeBtn::after{width:80px;height:80px;background:linear-gradient(180deg,rgba(127,214,242,.32),rgba(79,159,216,.22));border-color:var(--lit-edge);box-shadow:0 0 24px rgba(127,214,242,.25)}
+#pause .pause-acts>#resumeBtn:hover::after,#pause .pause-acts>#resumeBtn:focus-visible::after,body.padmode #pause .pause-acts>#resumeBtn:focus::after{background:linear-gradient(180deg,rgba(127,214,242,.5),rgba(79,159,216,.36))}
+#pause .pause-acts>#quitBtn{grid-column:auto}
+body.touch #pause .pause-acts>.btn{width:70px}
+@media (prefers-reduced-motion:reduce){#pause.overlay.open,#pause.overlay.open>.plate{animation:none}}
