@@ -1,0 +1,10 @@
+The teaser in the menu (teaser/teaser.mp4) was filmed in the game itself. The voices on its radio were made with Piper
+(https://github.com/OHF-Voice/piper1-gpl) and its en_US-libritts_r-medium voice (https://huggingface.co/rhasspy/piper-voices),
+which was trained on LibriTTS-R:
+
+LibriTTS-R: A Restored Multi-Speaker Text-to-Speech Corpus, by Yuma Koizumi, Heiga Zen, Shigeki Karita, Yifan Ding,
+Kohei Yatabe, Nobuyuki Morioka, Michiel Bacchiani, Yu Zhang, Wei Han and Ankur Bapna, 2023. http://www.openslr.org/141/
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+The voices were changed: cut to one line, band-limited, distorted and mixed with static.
