@@ -1224,7 +1224,9 @@ async function talkTurnOn() {
   const ok = await voiceOn(orderWords()); clearInterval(t); if (ok) spoken(); tell(ok ? WORDS.watch.ready : [WORDS.watch.deaf[0], voiceText(VOICE) || ''], 5000);
 }
 // the watch is worn only by who turned it on (Settings, Screen); the test room (menuFor) always has it
-const watchWorn = () => !!SET.watchOn || !!wristHook.menuFor, holoOn = () => !!SET.holo || new URLSearchParams(location.search).get('holo') === '1', worn = () => watchWorn() || holoOn(); // the hologram (holo.js) stands in for the watch in a battle: the same menu, the same keys; the watch on the arm and over the menus is still SET.watchOn
+// ?holo=1 asks for the hologram: read once, not every frame
+const HOLO_URL = new URLSearchParams(location.search).get('holo') === '1';
+const watchWorn = () => !!SET.watchOn || !!wristHook.menuFor, holoOn = () => !!SET.holo || HOLO_URL, worn = () => watchWorn() || holoOn(); // the hologram (holo.js) stands in for the watch in a battle: the same menu, the same keys; the watch on the arm and over the menus is still SET.watchOn
 const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close: () => wrist.close(), say: l => wrist.say(l), get menu() { return wrist.menu; }, get busy() { return wrist.busy; }, can: () => worn() && !state.watching && state.mode === 'play' && !state.paused, home: () => watchApps.home(), get face() { return wrist.face; }, get lost() { return wrist.lost.length; } }; // menuFor: what a short press opens instead of the four answers, for the test room
 /* the watch's apps (watchapps.js): a short press raises it with the map on its face, the wheel goes through the apps, a click takes. Every switch here is the Settings screen's own button, pressed for you, so the two never differ.
    The menu a press opens is handed back to wrist.js; one opened from inside another goes straight on the watch */

@@ -21,8 +21,6 @@ export function contextAct(st) {
   if (st.use) return 'use';
   return 'fire';
 }
-// what the one button shows for each act: the word under the icon (WORDS.touchLook.act), and whether holding it does more than a tap
-export const ACT_HOLDS = Object.freeze({ take: false, push: true, grab: true, use: false, fire: true, none: false });
 
 /* The gestures of look b, from one finger's own numbers. ms: how long it was down; dist: how far it travelled (px); gap: ms since the last tap ended (Infinity if none); apart: px
    from that tap. A finger that travels is a look, and never anything else; one that stays down is a hold; a short one is a tap, and a tap close after a tap is a double */

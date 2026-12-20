@@ -62,19 +62,28 @@ export class NetClient {
     if (!this.retrying) return;
     const left = RETRY_MS - (performance.now() - this.t0); if (left <= 0) return this.giveUp();
     const { ws: url } = serverUrls(this.address), token = tokenStore.get(), ws = new WebSocket(url + (token ? `?token=${encodeURIComponent(token)}` : ''));
-    const again = () => { clearTimeout(stuck); if (this.ws === ws) this.ws = null; if (this.retrying && !this.ws) setTimeout(() => this.attempt(n + 1), RETRY_WAITS[Math.min(n, RETRY_WAITS.length - 1)]); };
+    const again = () => { clearTimeout(stuck); if (this.trying === ws) this.trying = null; if (this.ws === ws) this.ws = null; if (this.retrying && !this.ws) setTimeout(() => this.attempt(n + 1), RETRY_WAITS[Math.min(n, RETRY_WAITS.length - 1)]); };
+    this.trying = ws; // kept so close() and giveUp() can end a try still in flight
     const stuck = this.stuck = setTimeout(() => { try { ws.close(); } catch { } }, Math.min(4000, left)); // a handshake that never finishes is one more try
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (this.ws === ws || m.t === 'welcome') this.onMessage(m, ws); };
     ws.onclose = again;
     ws.onerror = () => { };
   }
-  giveUp() { this.retrying = false; this.want = null; try { this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; this.h.closed && this.h.closed(); }
+  // a try still in flight is closed too: its welcome would otherwise arrive on a client already thrown away
+  endTry() { clearTimeout(this.stuck); const ws = this.trying; this.trying = null; if (ws && ws !== this.ws) try { ws.close(); } catch { } }
+  giveUp() { this.retrying = false; this.want = null; this.endTry(); try { this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; this.h.closed && this.h.closed(); }
   onMessage(m, from) {
     switch (m.t) {
       case 'welcome':
         if (this.retrying) { // a new socket, the old token: ask for the room again
-          if (m.v !== PROTOCOL) return this.giveUp(); clearTimeout(this.stuck); this.ws = from; this.ws.onclose = () => this.dropped(); tokenStore.set(m.token); this.id = m.id;
-          this.send({ t: 'hello', name: this.name }); if (xhook.welcome) xhook.welcome(this); this.ws.send(JSON.stringify({ t: this.want.t, code: this.want.code })); } else this.welcomed && this.welcomed(m);
+          if (m.v !== PROTOCOL) return this.giveUp(); clearTimeout(this.stuck); this.trying = null; this.ws = from; this.ws.onclose = () => this.dropped(); tokenStore.set(m.token); this.id = m.id;
+          this.send({ t: 'hello', name: this.name }); if (xhook.welcome) xhook.welcome(this);
+          // Leave was pressed while we were away: the retry is over, and the leave the old socket never carried goes on this one (its 'left' clears the lobby)
+          if (!this.want) { this.back(); this.ws.send(JSON.stringify({ t: 'leave' })); } else this.ws.send(JSON.stringify({ t: this.want.t, code: this.want.code }));
+        }
+        // a late retry socket's welcome on a client no longer retrying is not ours
+        else if (!from || from === this.ws) this.welcomed && this.welcomed(m);
+        else try { from.close(); } catch { }
         break;
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
       case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
@@ -106,5 +115,5 @@ export class NetClient {
   }
   back() { if (!this.retrying) return; this.retrying = false; this.h.back && this.h.back(); }
   stale() { return this.world && now() - this.lastSnap > 1.5; }
-  close() { this.closing = true; this.retrying = false; try { this.send({ t: 'leave' }); this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; }
+  close() { this.closing = true; this.retrying = false; this.endTry(); try { this.send({ t: 'leave' }); this.ws && this.ws.close(); } catch { } this.ws = null; this.world = null; this.room = null; }
 }

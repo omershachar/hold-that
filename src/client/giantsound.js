@@ -7,8 +7,6 @@
 // how loud a giant's sound is d metres off: a giant carries further than a pilot (audio's own sounds die at 110 m), the biggest furthest
 export const giantRange = size => 130 + 70 * (size | 0);
 export const giantFalloff = (d, size = 1) => Math.max(0, 1 - d / giantRange(size)) ** 1.6;
-// the names play() knows, for the recordings and the checks
-export const GIANT_SOUNDS = ['step', 'stomp', 'breath', 'scream', 'sting', 'eat', 'treeFall', 'treeLand', 'sniff', 'snort', 'laugh'];
 
 import { leadOf } from './soundgate.js';
 export function giantVoice(ctx, { bus, verb, noise }) {

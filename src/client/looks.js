@@ -24,6 +24,5 @@ export function placeLook(s, pos, q) {
     p.seen = frame; p.obj.visible = true; p.obj.position.copy(pos); p.obj.quaternion.copy(q); p.obj.scale.setScalar(s.scale || 1); if (p.obj.userData.update) p.obj.userData.update(p.obj, { s, dt: lastDt, env }); return true;
   } catch { r.state = 'failed'; for (const [k, v] of pool) if (v.id === s.look) { scene.remove(v.obj); pool.delete(k); } return false; }
 }
-export const looksIn = () => pool.size;
 // a message from the server (a room's `x`) to the loaded looks that listen: what everybody in the room sees
 export function looksMessage(m) { for (const r of reg.values()) if (r.mod && r.mod.message) try { r.mod.message(m, env || { THREE, scene, dt: 0, world: null, now: 0 }); } catch { } }
