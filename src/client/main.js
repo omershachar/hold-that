@@ -1769,6 +1769,8 @@ function padMove(cur, items, dx, dy) {
     const along = (r.left + r.width / 2 - ax) * dx + (r.top + r.height / 2 - ay) * dy, across = dx ? Math.max(0, r.top - a.bottom, a.top - r.bottom) : Math.max(0, r.left - a.right, a.left - r.right);
     if (along <= 0 || (dx && (dx > 0 ? r.left < a.right - 1 : r.right > a.left + 1)) || (dy && (dy > 0 ? r.top < a.bottom - 1 : r.bottom > a.top + 1))) continue;
     const sc = along + across * 2.5; if (sc < bs) { bs = sc; best = e; } }
+  // the pause on a short screen is one row (Resume beside the icons): up and down walk it too
+  if (!best && dy && cur.closest('#pause')) { padMove(cur, items, dy, 0); return; }
   if (best) best.focus(); else if (dy) cur.closest('.overlay,#tune').scrollBy(0, dy * 140);
 }
 function padMenu(b, hit, dt) {
