@@ -19,6 +19,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import * as sim from '../src/sim/index.js';
 import { slidingWindow, json } from './limits.mjs';
@@ -126,7 +127,7 @@ function serve(req, res, file, root, headers) {
     fs.stat(real, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, headers); res.end('not found'); return; }
       res.writeHead(200, { 'content-type': MIME[path.extname(real)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': 'no-store', ...headers }); if (req.method === 'HEAD') { res.end(); return; }
-      fs.createReadStream(real).pipe(res);
+      pipeline(fs.createReadStream(real), res, () => { }); // closes the file when the client hangs up, and a file gone since the stat is not a crash
     });
   }));
 }
