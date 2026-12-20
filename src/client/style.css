@@ -1943,3 +1943,51 @@ body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:4
 #sHud button,#hudPresets button{display:inline-grid;place-items:center;padding:4px 6px}
 svg.lay{width:40px;height:24px;display:block}
 svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.6}
+
+/* ---------- finer: the menus as glass and hairlines ----------
+   A plate is frosted glass over the battle, not a painted box; a line is a hairline of light, not a pen stroke; what is chosen is lit from inside (a soft tint and a thin bright edge), never filled solid. Over everything above, for the screens that stand over the room */
+:root{--hair:rgba(214,232,242,.10);--hair-hi:rgba(214,232,242,.2);--tint:rgba(127,214,242,.08);--tint-hi:rgba(127,214,242,.14);--lit-edge:rgba(127,214,242,.5);
+  --sel-fill:rgba(79,159,216,.16);--sel-ring:inset 0 0 0 1px rgba(127,214,242,.42);--sel-line:rgba(127,214,242,.5);--ease:cubic-bezier(.2,.7,.2,1)}
+.overlay.open{background:linear-gradient(90deg,rgba(8,10,12,.72) 0,rgba(8,10,12,.5) min(620px,70vw),rgba(8,10,12,0) min(960px,100vw))}
+#modes.overlay.open{background:linear-gradient(90deg,rgba(8,10,12,.7) 0,rgba(8,10,12,.5) min(1040px,80vw),rgba(8,10,12,.15) 100%)}
+.overlay.open>.plate{background:rgba(14,18,22,.34);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
+#modes.overlay.open>.plate{background:rgba(14,18,22,.42)}
+.overlay.open>.plate>.actions{background:rgba(12,15,18,.84);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--hair);z-index:6}
+@media (max-width:760px){.overlay.open{background:linear-gradient(180deg,rgba(8,10,12,.7),rgba(8,10,12,.58))}.overlay.open>.plate{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-left:0;box-shadow:none}}
+/* buttons: the main one a lit pane of the side's blue, the rest glass with a hairline */
+.btn{background:linear-gradient(180deg,rgba(110,186,236,.92),rgba(79,159,216,.88));border:1px solid rgba(223,247,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 20px -8px rgba(79,159,216,.55);transition:transform .08s,background .16s var(--ease),box-shadow .16s var(--ease)}
+.btn:hover{background:linear-gradient(180deg,rgba(130,198,240,.95),rgba(95,172,224,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 8px 26px -8px rgba(79,159,216,.7)}
+.btn.ghost{background:rgba(214,232,242,.03);color:var(--text);border-color:var(--hair-hi);box-shadow:none}
+.btn.ghost:hover{background:rgba(214,232,242,.07);border-color:rgba(214,232,242,.32)}
+.btn:focus-visible,body.padmode .btn:focus{outline:1px solid var(--freeze);outline-offset:2px}
+.seg{border-color:var(--hair-hi);background:rgba(214,232,242,.02)}
+.seg button{transition:background .16s var(--ease),color .16s}
+.seg button:hover{background:rgba(214,232,242,.05)}
+.seg button[aria-pressed="true"]{background:var(--tint-hi);color:var(--ice-hi);box-shadow:inset 0 -2px 0 var(--ice)}
+.field{background:rgba(214,232,242,.04);border-color:var(--hair-hi);transition:border-color .16s,background .16s}
+.field:hover{border-color:rgba(214,232,242,.3)}
+.field:focus{outline:none;border-color:var(--lit-edge);background:rgba(127,214,242,.06);box-shadow:0 0 0 3px rgba(127,214,242,.12)}
+.chip{border-color:var(--hair-hi);background:rgba(214,232,242,.02)}
+/* Settings: tabs lit from below, rows split by a breath of light, switches as glass tiles */
+#settings .set-tabs{border-bottom-color:var(--hair)}
+#settings .set-tabs button{border-color:transparent;background:none;transition:color .16s,background .16s var(--ease)}
+#settings .set-tabs button:hover{border-color:transparent;background:rgba(214,232,242,.04)}
+#settings .set-tabs button[aria-selected="true"]{border-color:transparent;background:var(--tint);box-shadow:inset 0 -2px 0 var(--ice);color:var(--ice-hi)}
+#settings .srow{border-bottom:1px solid rgba(214,232,242,.06)}
+#settings .srow.tile{border-color:var(--hair);background:rgba(214,232,242,.025);transition:background .18s var(--ease),border-color .18s}
+#settings .srow.tile:hover{background:rgba(214,232,242,.05);border-color:var(--hair-hi)}
+#settings .srow.tile:has(.sw button[data-v="1"][aria-pressed="true"]){background:var(--tint);border-color:var(--lit-edge);box-shadow:inset 0 0 24px -8px rgba(127,214,242,.35)}
+#settings input[type=range]{accent-color:var(--ice)}
+/* Modes: cards of glass; the chosen one edged in light */
+#modes .card{border-color:var(--hair-hi);background:rgba(10,13,16,.5);transition:border-color .16s,background .16s var(--ease),transform .12s}
+#modes .card:hover{border-color:rgba(214,232,242,.34);background:rgba(14,18,22,.62)}
+/* the title: the chooser in glass, a hairline round it; the shade behind the menu lighter, so the room shows */
+#title{--shade:rgba(8,10,12,.78);--shade-mid:rgba(8,10,12,.52)}
+#title .step{background:rgba(10,13,16,.3);border-color:var(--hair-hi);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#title .step .nm{border-inline-color:var(--hair)}
+#title .step .arr:hover,#title .step .arr:focus-visible{background:var(--tint)}
+#title .step .nm:hover,#title .step .nm:focus-visible{background:rgba(127,214,242,.05)}
+#title #teaserBtn{border-color:rgba(127,214,242,.3);background:rgba(10,13,16,.3);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+@media (prefers-reduced-transparency:reduce){.overlay.open>.plate,#title .step{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(14,18,22,.85)}}
+#modes .card[aria-checked="true"]{border-color:var(--lit-edge);box-shadow:inset 0 0 0 1px rgba(191,238,252,.5),0 0 22px -6px rgba(127,214,242,.4);background:linear-gradient(180deg,rgba(127,214,242,.14),rgba(10,13,16,.5))}
+#modes .card[aria-checked="true"]::after{border-width:0 12px 12px 0;opacity:.85}
