@@ -381,8 +381,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item{font-size:clamp(22px,3.6vh,30px)/* off-scale: fluid */;padding-block:clamp(3px,.8vh,7px)}
   #title .menu-item.play{font-size:clamp(46px,9vh,80px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:clamp(17px,2.6vh,21px)/* off-scale: fluid */}
-  /* the strip in one row on a phone, the maker, Credits, Help and the version all on it down to 360 px: close gaps, little letter spacing, a smaller picture (the update note still takes a row of its own, below) */
-  #title .title-strip{column-gap:8px;letter-spacing:.02em;font-size:11px/* off-scale: fits one row at 360 px */}
+  /* the strip in one row on a phone, the maker, Credits, Help, the gear and the version all on it down to 360 px: close gaps, little letter spacing, a smaller picture (the update note still takes a row of its own, below) */
+  #title .title-strip{column-gap:7px;letter-spacing:.02em;font-size:10px/* off-scale: fits one row at 360 px, the gear too */}
+  #title .title-strip #settingsBtn{min-width:20px}#title .title-strip #settingsBtn svg{width:17px;height:17px}
   #title .title-strip button,#title .title-strip .by,#title .title-strip .by b{white-space:nowrap;letter-spacing:.02em}
   #title .title-strip .me{gap:4px}#title .title-strip .me img{width:16px;height:16px}
   /* "Made by" is said by the picture and the name here: read out, not shown; the dot before What's new becomes a space */
@@ -395,7 +396,7 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a window smaller than any phone on its side (the smoke check's duel windows): the strip would cover the menu, so it goes */
-@media (max-height:300px) and (max-width:560px){#title .title-strip{display:none}}
+@media (max-height:300px) and (max-width:560px){#title .title-strip>:not(#settingsBtn){display:none}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -1917,10 +1918,9 @@ body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:4
 @media (min-width:760px){#title .room-card{left:66%;top:44%}}
 @media (prefers-reduced-motion:reduce){#title .room-card.show{animation:none;opacity:1}}
 /* Settings, a gear in the corner of the title; the teaser's hat, when it is there, stands beside it */
-#title #settingsBtn{position:absolute;top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px));right:max(var(--tx),env(safe-area-inset-right,0px));width:54px;height:54px}
-#title #settingsBtn svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .3s}
+#title #settingsBtn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px}
+#title #settingsBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .3s}
 #title #settingsBtn:hover svg,#title #settingsBtn:focus-visible svg{transform:rotate(45deg)}
-body.padmode #title #settingsBtn:focus{outline:3px solid var(--freeze);outline-offset:3px}
 #title #teaserBtn{right:calc(max(var(--tx),env(safe-area-inset-right,0px)) + 68px)}
 /* Multiplayer: the other way to play, a size between Play and the rest */
 #title .menu-item.big{font-size:clamp(28px,6vh,48px)/* off-scale: fluid */;color:var(--text)}

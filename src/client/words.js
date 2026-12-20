@@ -45,13 +45,13 @@ export const WORDS = {
   title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', prev: 'Previous', next: 'Next', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', suit: 'Suit', teaser: 'Teaser',
     // the sub-lines under Training's and Extras' items: what each one starts, in a few words
     firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
-    extras: 'Extras', about: 'The first game', aboutLine: 'Where it began: alone in the forest, every giant round you', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
+    extras: 'Extras', about: 'About us', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
     // the strip under the menu: whose game it is first, then the Credits page
     by: 'Made by', credits: 'Credits' },
   // the Credits page (credits.js): the contributors first, each a row with a picture (pic: a file in public/; none: the initial), the owner the first of them; then what the game is built with. Names are as their people write them
   credits: {
     eyebrow: 'Thank you', heading: 'Credits', owner: 'Omer Shachar', ownerRole: 'Designed and built the game',
-    people: 'Contributors', made: 'Built with', source: 'The code is on GitHub', sourceWhere: 'github.com/omershachar/hold-that', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back', first: 'Play the first game',
+    people: 'Contributors', made: 'Built with', source: 'The code is on GitHub', sourceWhere: 'github.com/omershachar/hold-that', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back',
     rows: [
       { who: 'Omer Shachar', what: 'Designed and built the game', pic: 'people/omer.png', href: 'https://github.com/omershachar' },
       { who: 'Hagai', what: 'The command system: leading a squad, then a whole army' },

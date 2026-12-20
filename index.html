@@ -188,10 +188,10 @@
       </div>
       <!-- the board everybody shares (board.js): there only where the server keeps one -->
       <button class="menu-item" id="boardBtn" data-w="title.board" hidden>Board</button>
-      <!-- Extras: what is not a battle of the game as it is today: the giants' game as it first was (it was About us until the Credits page came), the Bot Lab, Hagai's command system -->
+      <!-- Extras: About us (the giants' game as it first was, alone in the forest with every giant round you: the owner, 2026-12-15; its name is on purpose), the Bot Lab, Hagai's command system -->
       <button class="menu-item" id="extrasMenu" aria-expanded="false" aria-controls="extrasSub" data-w="title.extras">Extras</button>
       <div class="menu-sub" id="extrasSub" hidden>
-        <button class="menu-item sub" id="aboutBtn"><span data-w="title.about">The first game</span><span class="sub-line" data-w="title.aboutLine">Where it began: alone in the forest, every giant round you</span></button>
+        <button class="menu-item sub" id="aboutBtn" data-w="title.about">About us</button>
         <button class="menu-item sub" id="labBtn"><span data-w="title.lab">Bot Lab</span><span class="sub-line" data-w="title.labLine">Watch the bots think, and jump into one</span></button>
         <!-- the command system, concept by Hagai (commandview.js) -->
         <button class="menu-item sub" id="hagayBtn"><span data-w="hagay.btn">Command system</span><span class="sub-line" data-w="title.hagayLine">Hagai's idea for leading a whole army</span></button>
@@ -204,14 +204,14 @@
     <span class="by"><span data-w="title.by">Made by</span> <a class="me" href="https://github.com/omershachar" target="_blank" rel="noopener"><img src="people/omer.png" alt="" width="20" height="20"><b data-w="credits.owner">Omer Shachar</b></a></span>
     <button id="creditsBtn" data-w="title.credits">Credits</button>
     <button id="helpBtn" data-w="title.help">Help</button>
+    <!-- Settings, a gear in the strip; the Dressing room is a tab of Settings -->
+    <button class="gear" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"/></svg><span class="vh" data-w="title.settings">Settings</span></button>
     <button id="tellBtn" data-w="tell.open" hidden>Tell us</button>
     <button class="version" id="newsBtn"><span id="gameVersion"></span><span class="dot"> · </span><b data-w="news.open">What's new</b></button>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
   </div>
   <!-- the name of the mode or map just chosen, big over the battle for a moment, so it is plain that the room behind the menu is the map -->
   <div class="room-card" id="roomCard" aria-hidden="true" hidden><small id="roomCardK"></small><b id="roomCardName"></b></div>
-  <!-- Settings, as a gear in the corner; the Dressing room is a tab of Settings -->
-  <button class="iconbtn" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"/></svg><span class="vh" data-w="title.settings">Settings</span></button>
   <!-- a teaser in the menu (teaser.js): the hat, until its film has been watched once; Settings puts it back -->
   <button class="iconbtn" id="teaserBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hat" d="M7.4 18.2C9 12.6 10.6 7.6 12.3 3.6c1.7-.7 3.8.2 5 1.9-1.3-.4-2.6-.2-3.4.6.5 4.2 1.6 8.3 2.6 12.1"/><path class="brim" d="M3 18.6c2.4-1.5 15.6-1.5 18 0-2.4 1.7-15.6 1.7-18 0z"/><path class="star" d="M11.90 10.30L12.58 12.07L14.47 12.17L12.99 13.36L13.49 15.18L11.90 14.15L10.31 15.18L10.81 13.36L9.33 12.17L11.22 12.07z"/></svg><span class="vh" data-w="title.teaser">Teaser</span></button>
 </div>
@@ -291,7 +291,7 @@
     <a class="cr-src" id="creditsSource" href="https://github.com/omershachar/hold-that" target="_blank" rel="noopener"><i class="si github" aria-hidden="true"></i><span><b data-w="credits.source">The code is on GitHub</b><small data-w="credits.sourceWhere">github.com/omershachar/hold-that</small></span></a>
     <h3 data-w="credits.made">Built with</h3><dl class="cr-list" id="creditsBuilt"></dl>
     <p class="small-note"><span data-w="credits.licence"></span> <a href="licenses/hold-that.txt" target="_blank" rel="noopener" data-w="credits.licences">Licences</a></p>
-    <div class="actions"><button class="btn" id="creditsClose" data-main data-w="credits.back">Back</button><button class="btn ghost" id="creditsFirst" data-w="credits.first">Play the first game</button></div>
+    <div class="actions"><button class="btn" id="creditsClose" data-main data-w="credits.back">Back</button></div>
   </div>
 </div>
 
@@ -357,12 +357,12 @@
       <div class="srow tile"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       <div class="srow tile"><label><i class="si land"></i><span data-w="set.rings">Rings</span></label><div class="seg sw" id="sPreview"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ringsTip">Where a rope catches and you land.</span></div>
       <div class="srow tile"><label><i class="si watch"></i><span data-w="set.watch">Watch</span></label><div class="seg sw" id="sWatch"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.watchTip">On your wrist. Press the mouse wheel.</span></div>
-      <div class="srow tile" id="teaserRow"><label><i class="si hat"></i><span data-w="set.teaser">Teaser</span></label><div class="seg sw" id="sTeaser"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       </div>
     </section>
-    <!-- Extras: what is not about how the game looks or plays today: the anonymous play moments, and the drafts to try -->
+    <!-- Extras: what is not about how the game looks or plays today: the hat (its picture only, no word), the anonymous play moments, and the drafts to try -->
     <section class="set-pane" data-tab="extra">
       <div class="tiles">
+      <div class="srow tile" id="teaserRow"><label><i class="si hat"></i><span class="vh" data-w="set.teaser">Teaser</span></label><div class="seg sw" id="sTeaser"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       <div class="srow tile"><label><i class="si journey"></i><span data-w="set.journey">Play moments</span></label><div class="seg sw" id="sJourney"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.journeyTip">Help improve the game: send anonymous play moments.</span></div>
       <div class="srow tile draft"><label><i class="si holo"></i><span data-w="set.holo">Hologram</span></label><div class="seg sw" id="sHolo"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.holoTip">Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.</span></div>
       <div class="srow tile draft"><label><i class="si stopwatch"></i><span data-w="set.firstMinute">First minute</span></label><div class="seg sw" id="sFirstMinute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.firstMinuteTip">A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.</span></div>
