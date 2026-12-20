@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.69.0', date: '2026-12-20', items: [
+    'A hat on the title opens a short film. It hides after you have seen it; Settings brings it back.',
+    'On an upright phone the title\'s menu is short enough again for the showreel above it: Modes and Multiplayer share a row, and so do Settings and About us.',
+    'Fixed: after you press Leave in a room with friends, the game no longer tries to go back into it.',
+    'A host\'s game stays up when it is sent a broken message or a room goes wrong, and it no longer keeps a file for every download that was cut off.',
+    'An agent playing a duel is told how much time the duel really has left, and what scores in it.',
+  ] },
   { v: '0.68.0', date: '2026-12-19', items: [
     'A new switch on the Sandbox strip, off until you turn it on: hold the tuck key with a floor, a wall or a star under you and the body goes low and small, the eye comes down, and a walk slows; let go and you stand. In the air the key is the tuck and the roll as ever.',
   ] },
