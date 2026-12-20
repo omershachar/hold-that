@@ -131,7 +131,9 @@ export function applySnapshot(w, snap, nowSec) {
     const m = w.soldiers[i], o = i * STRIDE; if (o + STRIDE - 1 >= s.length) break;
     if (!m.netPos) { m.netPos = V3(); m.netVel = V3(); m.pos.set(s[o], s[o + 1], s[o + 2]); }
     if ((s[o + 10] & 65536) && !m.absorb) (m.landing || (m.landing = { p: V3(), v: V3(), due: false })).p.copy(m.netPos), m.landing.v.copy(m.netVel), m.landing.due = true; // the fold starts: what the body was doing just before it, for the pilot row below
-    m.netPos.set(s[o], s[o + 1], s[o + 2]); m.netVel.set(s[o + 3], s[o + 4], s[o + 5]); m.vel.copy(m.netVel); m.netT = nowSec;
+    // your own suit after a push, a rope or a let-go of yours (ownMove): a snapshot sent before the server stepped it would put you back on the old path for a round trip, so until one says it has (ack), yours stands. A server that sends no ack is believed as before
+    const waits = m.waitN != null && w.selfPilot != null && m.pilot === w.selfPilot && snap.ack != null && snap.ack < m.waitN && nowSec - m.waitT < 1;
+    if (!waits) { m.waitN = null; m.rebased = false; m.netPos.set(s[o], s[o + 1], s[o + 2]); m.netVel.set(s[o + 3], s[o + 4], s[o + 5]); m.vel.copy(m.netVel); m.netT = nowSec; }
     m.q.set(s[o + 6], s[o + 7], s[o + 8], s[o + 9]); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q);
     const f = s[o + 10]; if (snap.arms) m.arms = ARMS_WIRE[snap.arms[i]] || (isMixed(w) ? m.arms : null); else if (!isMixed(w)) m.arms = null; if (m.arms === BARE) m.armsWas = snap.was && ARMS_WIRE[snap.was[i]] || null;
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
@@ -237,11 +239,17 @@ function applyLines(w, snap, nowSec) { for (const m of w.soldiers) if (snap.line
 // a press answered at once from what the mirror sees (pickAnchor); it stands until the server's own rope for that hand comes back, or LINE_ANSWER passes with none
 export function pressLine(m, side, a, nowSec) { const l = ropeOn(m, side), off = m.lineOff && m.lineOff[side], old = l || off; if (off) m.lineOff[side] = null; putRope(m, l, { side, at: a.at.clone(), body: a.body || null, r: a.at.distanceTo(m.pos), u: 0, t: 0, e: V3(), pred: nowSec, was: old && old.at ? { at: old.at, body: old.body } : null }); }
 // that hand lets go, and what the server still says of it does not count for a moment. The other hand keeps its rope
+// your own suit moved by your own press, now: it runs on from where it is drawn, at the velocity it is drawn with (or `vel`), and the snapshots still on their way from before the server
+// steps command `n` do not put it back (applySnapshot)
+export function ownMove(m, n, nowSec, vel = null) { m.netPos.copy(m.pos); m.netVel.copy(vel || m.drawnVel || m.netVel); m.vel.copy(m.netVel); m.netT = nowSec; m.advT = nowSec; m.waitN = n; m.waitT = nowSec; m.rebased = true; }
 export function letGoLine(m, side, nowSec) { const l = ropeOn(m, side); if (l) dropRope(m, l); (m.lineOff || (m.lineOff = {}))[side] = { t: nowSec, at: l ? l.at : null, body: l ? l.body : null }; }
 
 // dead reckoning between snapshots: nothing pulls in the room, so position + velocity x age is close to
 // exact until something collides. The age is capped so a stalled connection freezes motion, not flings it
-const _p = V3(), _dq = new THREE.Quaternion(), _ax = V3(), _e = V3(), _t = V3(), _c = V3(), _pq = V3();
+const _p = V3(), _dq = new THREE.Quaternion(), _ax = V3(), _e = V3(), _t = V3(), _c = V3(), _pq = V3(), _dc = V3();
+// how a drawn body closes on where the snapshots say it should be: a share of the gap a second (1 - e^(-dt/TAU)), never faster than MIN m/s plus SHARE of its own
+// speed on top of its own motion. A share of the gap a frame turned a 1 m correction on a rope into bursts of 20 to 60 m/s at 150 ms of lag (a body seen to surge and stall)
+export const CORRECT = { tau: 0.12, min: 3, share: 0.5 };
 // where a body on one rope is, age seconds after its snapshot: round the anchor, the radius closing at its radial speed and the angle turned as angular momentum has it (vt age / r, the exact integral). False when it is not really turning. On two ropes there is no one point to go round, and it flies straight
 function swung(m, age, out) {
   const l = m.line, c = _c.copy(l.body ? l.body.pos : l.at); _e.subVectors(m.netPos, c); const r0 = _e.length(); if (r0 < 0.5) return false; _e.divideScalar(r0);
@@ -270,15 +278,17 @@ export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
     // a live body's tumble is the suit's only, drawn on top of its facing: worked out here from its spin
     if (!m.full) { turnOwn(m); const wl = m.spin.length(), adt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; if (m.hold) { if (m.tq.w < 0.9999) m.tq.slerp(_dq.identity(), Math.min(1, adt * 8)); } else if (wl > 1e-3) { _dq.setFromAxisAngle(_ax.copy(m.spin).divideScalar(wl), wl * adt); m.tq.premultiply(_dq).normalize(); if (wl < SPIN.level && !m.heldBy && !m.block) m.tq.slerp(_dq.identity(), Math.min(1, adt * SPIN.right)); } else if (!m.heldBy && m.tq.w < 0.9999) m.tq.slerp(_dq.identity(), Math.min(1, adt * 8)); }
     if (m.full && m.netQ) { const wl = m.spin.length(), age = Math.min(Math.max(nowSec - m.netT, 0), 0.15); if (wl > 1e-3) { _dq.setFromAxisAngle(_ax.copy(m.spin).divideScalar(wl), wl * age); m.q.copy(m.netQ).premultiply(_dq); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q); } }
-    const age = Math.min(Math.max(nowSec - m.netT, 0), 0.15);
+    const age = Math.min(Math.max(nowSec - m.netT, 0), m.rebased ? 1 : 0.15); // (a suit moved by its own player's press runs on from it until the server has heard it: see applySnapshot)
     // carry the body along at its velocity, then close part of any gap to the prediction: corrections
     // ease in, but a body in flight never trails behind where it should be
     const dt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; m.advT = nowSec;
     const a = m.absorb; if (a && a.T) { a.t = Math.min(a.T, a.t0 + Math.max(nowSec - a.seen, 0)); const sp = m.vel.length(), x = a.t / a.T; if (sp > 1e-6) m.vel.multiplyScalar(m.wantGrab ? Math.exp(-5 * dt / a.T) : a.v0 * (1 - x * x * x) / sp); } // the slide runs down through the fold as it does in the sim, for a kick asked for between snapshots
-    const far = self != null && m.pilot === self ? age : age + ahead;
-    if (m.line && !m.line2 && swung(m, far, _p) && swung(m, far - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
-    else { _p.copy(m.netPos).addScaledVector(m.netVel, far); if (age < 0.15) m.pos.addScaledVector(m.netVel, dt); }
-    if (m.pos.distanceToSquared(_p) > 9) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide
-    else m.pos.lerp(_p, smooth);
+    const far = (self != null && m.pilot === self) || m.rebased ? age : age + ahead; // rebased where it was drawn, which was already led
+    const runs = age < (m.rebased ? 1 : 0.15);
+    if (m.line && !m.line2 && swung(m, far, _p) && swung(m, far - dt, _pq)) { _pq.subVectors(_p, _pq); if (runs) m.pos.add(_pq); if (dt > 0) (m.drawnVel || (m.drawnVel = V3())).copy(_pq).divideScalar(dt); }
+    else { _p.copy(m.netPos).addScaledVector(m.netVel, far); if (runs) m.pos.addScaledVector(m.netVel, dt); (m.drawnVel || (m.drawnVel = V3())).copy(m.netVel); }
+    if (m.pos.distanceToSquared(_p) > 9 || smooth >= 1) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide; a replay draws the snapshots as they are
+    else if (CORRECT.tau <= 0) m.pos.lerp(_p, smooth);
+    else if (dt > 0) { _dc.subVectors(_p, m.pos); const gap = _dc.length(), cap = (CORRECT.min + CORRECT.share * m.netVel.length()) * dt, step = Math.min(gap * (1 - Math.exp(-dt / CORRECT.tau)), cap); if (gap > 1e-9) m.pos.addScaledVector(_dc, step / gap); }
   }
 }

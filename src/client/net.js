@@ -31,7 +31,7 @@ export const xhook = { message: null, welcome: null };
 
 export class NetClient {
   constructor(handlers) {
-    this.h = handlers; this.room = null; this.rooms = []; this.world = null; this.pilot = null; this.side = 0; this.lastSnap = 0; this.rtt = 0; this.lastSend = 0;
+    this.h = handlers; this.room = null; this.rooms = []; this.world = null; this.pilot = null; this.side = 0; this.lastSnap = 0; this.rtt = 0; this.lastSend = 0; this.seq = 0;
     this.stat = makeNetStat(performance.now()); this.drawn = []; // the network readout (netstat.js): measured in every live room, sent every 2 s, shown with Shift+N
   }
   connect(address, name) {
@@ -91,7 +91,7 @@ export class NetClient {
       case 'rooms': this.rooms = m.list; this.h.rooms && this.h.rooms(m.list); break;
       case 'room': if (m.code) this.want = { t: this.asked === 'watch' ? 'watch' : 'join', code: m.code }; this.room = m; this.back(); this.h.room && this.h.room(m); break;
       case 'start': this.resumed = !!this.retrying; this.back(); this.stat = makeNetStat(performance.now()); this.world = createMirror(m.config); if (m.snap) applySnapshot(this.world, { ...m.snap, ev: [] }, now()); this.lastSnap = now();
-        this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.h.start && this.h.start(m); break;
+        this.pilot = m.pilot; this.side = m.side; this.config = m.config; this.world.selfPilot = m.pilot; this.h.start && this.h.start(m); break;
       case 'snap': if (this.world) { const w = this.world, mine = w.pilots[this.pilot], before = drawnBefore(w.soldiers, mine && mine.soldier, now(), this.drawn); applySnapshot(w, m, now()); jumpsAfter(this.stat, w.soldiers, before); noteSnap(this.stat, performance.now()); this.lastSnap = now(); this.h.snap && this.h.snap(m); } break;
       case 'end': this.h.end && this.h.end(m); break;
       case 'x': if (xhook.message) xhook.message(m); break;
@@ -111,9 +111,9 @@ export class NetClient {
     this.lastFire = !!cmd && cmd.fire;
     // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
     if (!cmd && this.lastLine) this.linesOff = 4;
-    if (!cmd && this.linesOff > 0 && this.lastCmd) { this.linesOff--; this.send({ t: 'cmd', c: { q: this.lastCmd.q, aim: this.lastCmd.aim, line: 0 } }); this.lastSend = t; }
+    if (!cmd && this.linesOff > 0 && this.lastCmd) { this.linesOff--; this.send({ t: 'cmd', c: { q: this.lastCmd.q, aim: this.lastCmd.aim, line: 0 }, n: ++this.seq }); this.lastSend = t; }
     this.lastLine = cmd ? cmd.line || 0 : 0; if (cmd) this.lastCmd = cmd;
-    if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
+    if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd, n: ++this.seq }); this.lastSend = t; } // n: the server says in each snapshot the last one it stepped (ack), so the page knows which snapshots have heard its own push or rope yet
     if (t - (this.lastPing || 0) > 500) { this.lastPing = t; this.send({ t: 'ping', t0: t }); } // twice a second: one round trip every 2 s made the jitter a guess from two or three numbers
     noteFrame(this.stat); if (due(this.stat, t)) this.send(readStat(this.stat, t)); // what this page sees of the connection, for the server and for the readout (stat.last)
   }

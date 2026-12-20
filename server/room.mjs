@@ -167,7 +167,7 @@ export function askStill(c, m) {
 export function command(c, m) {
   const r = c.room; if (!r || r.state !== 'live') return;
   const p = r.players.find(x => x.client === c); if (!p || p.pilot == null) return;
-  const now = performance.now(); setCommand(r.world, p.pilot, m.c); p.lastCmd = now; p.idled = false;
+  const now = performance.now(); setCommand(r.world, p.pilot, m.c); p.lastCmd = now; p.idled = false; if (Number.isInteger(m.n) && m.n > 0) p.ackN = m.n; // the page's number for it, said back in the snapshots once stepped
   const n = netOf(p, now); n.cmds++; if (n.lastAt != null) { const g = now - n.lastAt; n.gapSum += g; n.gapN++; if (g > n.gapMax) n.gapMax = g; } n.lastAt = now;
 }
 
@@ -207,6 +207,7 @@ export function tick(io, r, now) {
   const w = r.world; const due = Math.floor((now - r.t0) / 1000 / STEP);
   let n = 0;
   if (due - r.ticks > 1) r.lateSteps = (r.lateSteps || 0) + Math.min(6, due - r.ticks) - 1; // steps this visit had to catch up: the loop was late
+  for (const p of r.players) p.ackStep = p.ackN; // what the steps below take in, for the snapshot after them to say
   while (r.ticks < due && n < 6) {
     for (const p of r.players) if (p.pilot != null && p.client.ws && now - p.lastCmd > IDLE_CMD_MS && !p.idled) { const q = w.pilots[p.pilot].cmd.q; const c = emptyCommand(); c.q = q; setCommand(w, p.pilot, c); p.idled = true; }
     if (io.H) { const t = performance.now(); step(w); io.H.step(performance.now() - t); } else step(w);
@@ -230,7 +231,7 @@ export function snapshot(io, r) {
   // the world is written out once for the room, not once a player: only the events differ, and they go on the end of it
   const head = JSON.stringify({ t: 'snap', ...base }).slice(0, -1); if (io.H) io.H.snapshot(head.length); // the world's part, raw: what the status page calls the snapshot's size
   const withEv = list => head + ',"ev":' + JSON.stringify(list) + '}';
-  const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null; const ord = [], own = (p, m) => m.slice(0, -1) + (ord[p.side] ??= ',"orders":' + JSON.stringify(encodeOrders(r.world, p.side))) + '}';
+  const anyLog = ev.some(e => e.type === 'log' || e.type === 'order' || e.type === 'deny'); let all = null; const ord = [], own = (p, m) => m.slice(0, -1) + (ord[p.side] ??= ',"orders":' + JSON.stringify(encodeOrders(r.world, p.side))) + (p.ackStep != null ? ',"ack":' + p.ackStep : '') + '}'; // ack: the last of this player's commands the world has stepped
   for (const p of r.players) {
     if (!present(r, p)) continue;
     // log lines are private to a side, sometimes to one pilot; an order is its side's, a refusal its pilot's; everything else everyone sees
