@@ -20,8 +20,8 @@ import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debu
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
-import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, modeFacts, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
+import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
+import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -93,7 +93,7 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMi
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from './hudlayout.js';
+import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
@@ -1746,11 +1746,12 @@ const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
 const MENU_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-// up and down on the title walk its menu in order, past the small line under Play (the pad's d-pad reaches that one, by place)
+// up and down on the title walk its menu in order
 function menuArrow(dx, dy) {
   const root = $(state.mode), items = padItems(root), cur = document.activeElement; if (!items.length) return;
   if (!items.includes(cur)) { (root.querySelector('[data-main]') || items[0]).focus(); return; }
-  const list = items.filter(e => e.classList.contains('menu-item')), at = list.indexOf(cur);
+  // the title's chooser is one row of the walk (Mode, with Map beside it: left and right go between them)
+  const list = items.filter(e => e.classList.contains('menu-item') || e.id === 'modesBtn'), at = list.indexOf(cur.id === 'mapBtn' ? $('modesBtn') : cur);
   if (dy && at >= 0) list[Math.max(0, Math.min(list.length - 1, at + dy))].focus(); else padMove(cur, items, dx, dy);
 }
 function padPress(id) { const e = $(id); if (e && shown(e)) e.click(); }
@@ -2976,9 +2977,15 @@ function closeBattleMenus() { if (state.mode === 'hudedit') closeHudEdit(); if (
 function toggleMute() { const m = Audio.toggleMute(); $('mute').classList.toggle('muted', m); $('mute').textContent = $('pauseSound').textContent = m ? WORDS.sound.off : WORDS.sound.on; }
 $('mute').addEventListener('click', toggleMute);
 $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
-// the small line under the title's Play: what one press starts, which is the card last picked on Modes (the Hull until one is), with its sides where they are sized
+// the chooser under the title's Play: what one press starts, as the mode (its card's picture and name) and the map it is fought in (the room as drawn with this fight's stars).
+// A card that has its own room (the Hull) shows that one; a card that is fought in some rooms only shows the first it allows when the stored one is not among them, as Modes does
 function renderPlayLine() {
-  const F = modeFacts(MSEL.mode); $('playLine').textContent = WORDS.modes.play({ name: WORDS.modes.names[MSEL.mode] || F.def.name, ...(F.sized ? sizes(MSEL.mode, SET.teams) : {}) }); renderPicks();
+  const F = modeFacts(MSEL.mode), map = F.room || (F.rooms && !F.rooms.includes(chosenMap()) ? 'sphere' : chosenMap());
+  $('chooseModePic').innerHTML = modePic(MSEL.mode); const name = WORDS.modes.names[MSEL.mode] || F.def.name;
+  // a mode that is its own map (the Hull) is named by its kind of battle here, so Mode and Map never say the same thing
+  $('chooseMode').textContent = name === MAPS[map] ? F.def.name : name;
+  $('chooseMapPic').innerHTML = planSvg(modePlan(map, F.battle)); $('chooseMap').textContent = MAPS[map] || '';
+  renderPicks();
 }
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)
 function goFullscreen() {
@@ -3005,7 +3012,7 @@ function openDress() { state.mode = 'dress'; showOnly('dress'); DRESS.open(); }
 function closeDress() { $('dressDone').click(); }
 $('dressBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openDress(); });
 function closeModes() { state.mode = 'title'; showOnly('title'); }
-$('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
+$('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('mapBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(null, 'map'); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
 // Training opens in place: the Tutorial and Practice under it
 subMenu('trainMenu', 'trainSub', 'extrasMenu', 'extrasSub'); subMenu('extrasMenu', 'extrasSub', 'trainMenu', 'trainSub');
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
@@ -3117,12 +3124,12 @@ $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderPlayLine();
   const back = settingsReturn; state.mode = back; showOnly(back);
   if (back === 'giants') renderGiantsMenu(); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
-// the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The title's opens the Modes screen; the multiplayer lobby's (it names a tab) opens the lobby's room in Settings
+// the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The multiplayer lobby's (it names a tab) opens the lobby's room in Settings
 // The title's is about what Play starts: a card that fixes its room and arms (the Hull) shows those, and no room when the card is named for it
-function renderPicks() { const S = WORDS.set, F = modeFacts(MSEL.mode);
-  for (const b of document.querySelectorAll('.pick')) { const play = b.id === 'titlePick', arms = (play && F.arms) || SET.arms;
+function renderPicks() { const S = WORDS.set;
+  for (const b of document.querySelectorAll('.pick')) { const arms = SET.arms;
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>`
-    + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `${play && F.room ? '' : `<span>${esc(MAPS[chosenMap()] || '')}</span>`}<span>${esc(LOADOUTS[arms] ? LOADOUTS[arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); } }
+    + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `<span>${esc(MAPS[chosenMap()] || '')}</span><span>${esc(LOADOUTS[arms] ? LOADOUTS[arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); } }
 document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); if (b.dataset.tab) openSettings(from, b.dataset.tab); else openModes(); });
 function syncSettingsUI() {
   renderHudPick(); applyHud();
@@ -3135,7 +3142,12 @@ function syncSettingsUI() {
 /* the battle screen's layout (hudlayout.js): a ready one or the player's own, for a screen wide enough to have a choice. Arranged over the real screen, from Settings */
 const layoutOn = () => !isTouch && innerWidth > 640, applyHud = () => { if (!layoutOn() && state.mode === 'hudedit') closeHudEdit(); applyLayout(SET.hud, layoutOn()); };
 const HUDED = makeEditor({ get: () => SET.hud, set: v => { SET.hud = v; saveSettings(); }, names: WORDS.set.hud.panels, changed: renderHudEdit }); let hudWas = false;
-function renderHudPick() { const v = cleanLayout(SET.hud), S = WORDS.set.hud, html = PRESET_IDS.map(id => `<button data-v="${id}" aria-pressed="${!v.own && v.preset === id}">${esc(S.presets[id])}</button>`).join('') + (v.own ? `<button data-v="own" aria-pressed="true">${esc(S.own)}</button>` : '');
+// a ready layout as a small picture of the screen: each panel it shows, where it stands (PLACES, or the corner the preset hangs it from) and at its size; its name stays for a screen reader and the pointer's title
+function layoutPic(id) { const P = PRESETS[id] || {}, r = [];
+  for (const [k, [x, y, w, h]] of Object.entries(PLACES)) { const p = P[k] || {}; if (p.off) continue; const s = p.s || 1, W = w * s, H = h * s, X = p.ax != null ? p.ax * (1 - W) : x, Y = p.ay != null ? p.ay * (1 - H) : y;
+    r.push(`<rect x="${(2 + X * 36).toFixed(1)}" y="${(2 + Y * 20).toFixed(1)}" width="${Math.max(1.5, W * 36).toFixed(1)}" height="${Math.max(1.5, H * 20).toFixed(1)}"/>`); }
+  return `<svg class="lay" viewBox="0 0 40 24" aria-hidden="true"><rect class="fr" x=".75" y=".75" width="38.5" height="22.5" rx="2"/>${r.join('')}</svg>`; }
+function renderHudPick() { const v = cleanLayout(SET.hud), S = WORDS.set.hud, html = PRESET_IDS.map(id => `<button data-v="${id}" title="${esc(S.presets[id])}" aria-pressed="${!v.own && v.preset === id}">${layoutPic(id)}<span class="vh">${esc(S.presets[id])}</span></button>`).join('') + (v.own ? `<button data-v="own" aria-pressed="true">${esc(S.own)}</button>` : '');
   for (const id of ['sHud', 'hudPresets']) if ($(id).dataset.t !== html) { $(id).dataset.t = html; $(id).innerHTML = html; } }
 function renderHudEdit() { renderHudPick(); const id = HUDED.lit, S = WORDS.set.hud; $('hudLit').hidden = !id; if (!id) return; txt($('hudName'), S.panels[id]); txt($('hudSize'), `${Math.round(HUDED.sizeOf(id) * 100)}%`); txt($('hudHide'), HUDED.isOff(id) ? S.show : S.hide); }
 function pickHud(e) { const b = e.target.closest('button'); if (!b || b.dataset.v === 'own') return; Audio.click(); HUDED.preset(b.dataset.v); renderHudPick(); }

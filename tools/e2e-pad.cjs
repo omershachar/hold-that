@@ -112,7 +112,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: Help from the pause screen is a screen, and Back, B and Start each close it back to the pause', Object.values(closed).every(v => v === 'help > pause'), closed);
   await tap(BTN.B);
 
-  await tap(BTN.START); await tap(BTN.RIGHT);
+  await tap(BTN.START); await tap(BTN.DOWN); // the pause screen is two columns under Resume: Settings is the first below it
   const toSettings = await focus();
   await tap(BTN.A); const inSettings = await mode();
   check('pad: d-pad walks the pause screen to Settings and A opens it', toSettings === 'pauseSettings' && inSettings === 'settings', { toSettings, inSettings });
@@ -125,7 +125,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   check('pad: Settings has a look speed for the stick, and d-pad left and right move its slider', lookRow === 'sPadLook' && Math.abs(slid - before - 0.1) < 1e-6 && shown, { lookRow, before, slid, shown });
   await tap(BTN.LEFT);
   await tap(BTN.B); check('pad: B leaves Settings back to the pause screen', (await mode()) === 'pause', await mode());
-  await tap(BTN.RIGHT); await tap(BTN.RIGHT); const toQuit = await focus();
+  guard = 0; while ((await focus()) !== 'quitBtn' && guard++ < 8) await tap(BTN.DOWN); const toQuit = await focus(); // Main menu is the last row
   await tap(BTN.A); const left0 = await mode();
   check('pad: d-pad reaches Main menu and A leaves the battle for the title', toQuit === 'quitBtn' && left0 === 'title', { toQuit, left0 });
 

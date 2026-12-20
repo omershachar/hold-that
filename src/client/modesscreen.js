@@ -91,7 +91,10 @@ function renderModes() {
   if (litSel) { const e = root.querySelector(litSel), o = e && e.disabled ? e.parentElement.querySelector('button:not(:disabled)') : e; if (o) o.focus({ preventScroll: true }); }
 }
 // opened from the title, or by a pick ({ mode, side }: the tools): Start is lit, so Enter starts what is picked
-export function openModes(pick) {
+// at 'map': the title's Map choice, so the rooms are brought into view and the one picked is lit
+export function openModes(pick, at) {
   if (pick) { Object.assign(MSEL, cleanPick({ ...MSEL, ...pick })); store.set('modesPick', MSEL); }
-  state.mode = 'modes'; renderModes(); showOnly('modes'); $('modes').scrollTop = 0; $('modesStart').focus({ preventScroll: true });
+  state.mode = 'modes'; renderModes(); showOnly('modes'); $('modes').scrollTop = 0;
+  const room = at === 'map' && $('modeRooms').querySelector('[aria-checked="true"]');
+  if (room) { room.scrollIntoView({ block: 'center' }); room.focus({ preventScroll: true }); } else $('modesStart').focus({ preventScroll: true });
 }
