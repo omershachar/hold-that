@@ -22,7 +22,7 @@ import { _k, _sd, _sq, _su, _st, _sg, _sp } from './scratch.js';
 export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 2.9], misjudge: [1.4, 0.5, 0.05], crowd: [0.35, 0.35, 0], crowdVar: 0.3, drift: 1, sweeps: 8, open: 4, pad: 0.5, facing: 0.3,
   react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.3, 0.5, 0.75], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5 };
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
-const swingTicks = s => { const t = stylesOf(W), y = t[s.style] || t.medium; return (y.wind || 0) + y.ticks; }; // how long the swing it would start takes: its own style's, in this room (the wind-up and the sweep under gravity)
+export const swingTicks = s => { const t = stylesOf(W), y = t[s.style] || t.medium; return (y.wind || 0) + y.ticks; }; // how long the swing it would start takes: its own style's, in this room (the wind-up and the sweep under gravity)
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 export function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;

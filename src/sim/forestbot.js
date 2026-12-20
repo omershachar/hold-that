@@ -17,6 +17,8 @@ import { swingFight, faceBody, swingLevel, sweepKeys, BOT_SWING } from './ai.js'
 import { lookTicks, chainOpen } from './blade.js';
 import { isBig, keepIn } from './bigmaps.js';
 import { giantTop } from './giants.js';
+import { swingTicks } from './mind/sword.js';
+import { anchorOf } from './gravity.js';
 
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
    cruise: metres over the ground it flies at. above: metres over itself it ties a rope, at least. least, most: metres from the eye a rope may go. release: metres from the anchor it lets go (and misjudge: by up to this much).
@@ -67,7 +69,6 @@ let T = BOT_FOREST; // the table of the bot thinking now (forestThink sets it)
 const _aim = [0, 0, 0], _at = V3(), _fp = V3(), _m = V3(), _rv = V3(), _eye = V3(), _p = V3(), _d = V3(), _u = V3(), _g = V3(), _best = V3(), _v = V3(), _q = new THREE.Quaternion();
 // the ground under a body: the room's floor, or in the wilds the top of the ground's blocks there (wilds.js; not a roof)
 const floorY = (p = null) => (p && W.groundAt ? W.groundAt(p.x, p.z) : -HY) + R;
-const anchorOf = l => l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.body ? l.body.pos : l.at;
 const onFooting = s => !!s.contact && s.contact.n.y >= GRAV.footing;
 // on a perch's star (GRAV.perchOn), held or not yet: one still sliding along a bough it has just reached is there, though it fills nothing until it holds on or stops (gravity.perched)
 const onPerch = s => !!s.contact && s.contact.kind === 'star' && !!s.contact.star && GRAV.perchOn.includes(s.contact.star.part);
@@ -358,7 +359,6 @@ function shaky(l, st = null) {
 /* The dive: from over and behind it, a rope down onto its back, through the point where the hand is level with the nape and `cut` m behind it. The pull carries the body down past
    the back of its neck (a dive: the least speed cuts it), Grab held as late as brakes it to a speed that hurts nobody where the rope meets its back, and the swing goes across, level,
    through the gap between its shoulders and its head, timed to cross the nape's height mid-swing (strikeCut) */
-const swingTicks = s => { const t = stylesOf(W), y = t[s.style] || t.medium; return (y.wind || 0) + y.ticks; }; // how long its swing takes in this room's table (GRAV_STYLES: the wind-up and the sweep)
 // how far a fall at v m/s drops in t seconds while Grab brakes it (GRAV.pull) to c m/s and no slower
 const braked = (v, c, t) => { const tb = (v - c) / GRAV.pull; return t <= tb ? v * t - 0.5 * GRAV.pull * t * t : v * tb - 0.5 * GRAV.pull * tb * tb + c * (t - tb); };
 const strikeAt = (g, out) => out.set(g.weak.c.x - g.face[0] * T.cut, g.weak.c.y - (EYE - ARC.drop), g.weak.c.z - g.face[1] * T.cut); // (where the body is as its hand passes)
