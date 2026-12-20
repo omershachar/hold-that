@@ -43,7 +43,7 @@ services:
   tunnel:
     profiles: [share]
     image: cloudflare/cloudflared:2026.11.2
-    command: tunnel --no-autoupdate --url http://hold-that:8790
+    command: tunnel --no-autoupdate --protocol http2 --url http://hold-that:8790 # http2: over TCP the tunnel lands in the nearest Cloudflare city far more often than over QUIC (measured from Israel: Tel Aviv 2 of 3 against Marseille 2 of 2); mise run share on checks it either way
     depends_on: [hold-that]
     restart: "no"
     logging:
