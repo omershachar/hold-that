@@ -114,7 +114,9 @@ async function touchChecks({ browser, url, check, watch }) {
   // a drill: frozen, the prompt says tap Fire to take over, and Fire says Fire even with the blade in hand
   await enter(0, {}); await B(() => { __holdthat.player.hand = 'blade'; __holdthat.step(1); }); await freezeMe(); await B(() => __holdthat.step(90)); await frames(page, 2);
   { const out = await B(() => { const f = document.getElementById('tFire'); return { fire: f.textContent, off: f.classList.contains('off') }; }), first = await B(() => __holdthat.player.id), [x, y] = await mid('#tFire');
-    check('touch: out of action the button reads Fire, whatever was in hand', out.fire === 'Fire' && !out.off, out);
+    // frozen in a battle of your own, Command Mode opens by itself over the controls (#113): its Close gives them back, and Fire is the quick way into the next body
+    out.cmd = await B(() => !document.getElementById('cmdView').hidden); await tap('#cmdView .cm-bar button[data-act="close"]'); await frames(page, 2); out.cmdAfter = await B(() => !document.getElementById('cmdView').hidden);
+    check('touch: out of action Command Mode opens by itself and Close shuts it, and the button reads Fire, whatever was in hand', out.cmd && !out.cmdAfter && out.fire === 'Fire' && !out.off, out);
     await press(1, x, y); await B(() => __holdthat.step(4)); const taken = await B(() => ({ id: __holdthat.player.id, overs: __holdthat.pilot.stats.takeovers, shots: __holdthat.pilot.stats.shots })); await lift(1); await B(() => __holdthat.step(30));
     check('touch: a press on Fire that takes over a body does not also fire from it', taken.id !== first && taken.overs === 1 && taken.shots === 0 && await shots() === 0, { first, taken, shots: await shots() });
     await tap('#tFire'); await B(() => __holdthat.step(2));
