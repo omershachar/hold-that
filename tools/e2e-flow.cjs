@@ -24,10 +24,15 @@ async function flowChecks({ browser, check, watch }) {
   const { MODE_IDS } = await import('../src/client/setupscreen.js'); // the cards of Modes, in the order shown
   const BRUTAL =(await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
   const { createGameServer } = await import('../server/app.mjs');
-  const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'); return { app, url: `http://127.0.0.1:${port}/` }; };
+  // a server closed here on purpose: a page that was in a room on it tries again for 15 s (net.js RETRY_MS, since #126), and the browser writes each refused try as a console error. Those, to a
+  // server this file closed itself, are the retry working, not an error; any other console error still counts
+  const closed = new Set();
+  const serve = async () => { const app = createGameServer({ multiplayer: true, diagnostics: false }), { port } = await app.listen(0, '127.0.0.1'), close = app.close.bind(app); app.close = (...a) => { closed.add(port); return close(...a); }; return { app, url: `http://127.0.0.1:${port}/` }; };
+  const retry = m => { const r = /^WebSocket connection to 'ws:\/\/127\.0\.0\.1:(\d+)\/ws[^']*' failed: .*ERR_CONNECTION_REFUSED/.exec(m.text()); return !!r && closed.has(+r[1]); };
+  const watched = page => watch({ on: (ev, fn) => page.on(ev, ev === 'console' ? m => { if (!retry(m)) fn(m); } : fn) });
   const open = async (url, { init, ...opts } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block', ...opts }); await ctx.addInitScript(slowLink); if (init) await ctx.addInitScript(init);
-    const page = await ctx.newPage(); watch(page);
+    const page = await ctx.newPage(); watched(page);
     await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 240000 });
     return page;
   };
@@ -226,7 +231,7 @@ async function flowChecks({ browser, check, watch }) {
       fights[id] = { ok: began && lit.card === id && got.arena === (id === 'army' || id === 'command' ? null : id === 'hull' ? 'tdm' : id) && (id !== 'army' || got.drill === 0) && got.map === lit.map && got.arms === lit.arms && (id !== 'hull' || (got.map === 'hull' && got.arms === 'mixed')), lit, got };
       await home();
     }
-    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the four fights of the rules, the Command Range, and the armies', Object.keys(fights).length === 7 && Object.values(fights).every(f => f.ok), fights);
+    check('flow: each mode card starts the fight it shows, in the room and with the arms lit on the screen: the Hull as a team fight on the Hull with mixed arms, the fights of the rules, the Command Range, and the armies', Object.keys(fights).length === MODE_IDS.length && Object.values(fights).every(f => f.ok), fights);
     // the size of a side, on a team fight's card: real clicks on its minus and plus, the number beside them read off the screen, the world read after Start
     const size = side => page.evaluate(side => { const st = document.querySelector(`#modes #modesTeams .stepper[data-side="${side}"]`); return { n: +st.querySelector('b').textContent, figures: st.closest('.trow').querySelectorAll('svg.tpic g, svg.tpic circle').length > 0, minusOff: st.querySelector('[data-d="-1"]').disabled, plusOff: st.querySelector('[data-d="1"]').disabled }; }, side);
     const minus = '#modes #modesTeams .stepper[data-side="0"] [data-d="-1"]', plus = '#modes #modesTeams .stepper[data-side="0"] [data-d="1"]';
@@ -368,7 +373,8 @@ async function flowChecks({ browser, check, watch }) {
     const { app, url } = await serve(), page = await open(url);
     await page.evaluate(() => { const b = __holdthat; b.sandbox.load(b.sandbox.scenes[0]); if (document.pointerLockElement) document.exitPointerLock(); }); const loaded = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.sandbox.on && __holdthat.sandbox.scene === __holdthat.sandbox.scenes[0]);
     await page.evaluate(() => { window.__was = __holdthat.world; }); await page.keyboard.press('Backspace'); const restarted = await until(page, () => __holdthat.state.mode === 'play' && __holdthat.world !== window.__was && __holdthat.sandbox.on, 30000);
-    const released = await page.evaluate(() => !document.getElementById('tryList') && !window.__try && !document.getElementById('sandboxBtn'));
+    // (the title's Sandbox, a room of the game's own since #139, is not the test room: that is the moments' list and its hook, in a VITE_TRY build only)
+    const released = await page.evaluate(() => !document.getElementById('tryList') && !document.getElementById('tryRemote') && !window.__try);
     check('a staged battle: loaded straight into play, Restart on the spot builds it again, and the released game has no test room in it', loaded && restarted && released, { loaded, restarted, released });
     await page.context().close(); await app.close();
   }

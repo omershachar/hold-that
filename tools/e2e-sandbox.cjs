@@ -8,6 +8,8 @@ const until = (page, fn, ms = 20000, arg) => page.waitForFunction(fn, arg, { pol
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); return !!e && !e.hidden && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }, sel);
 const keyEl = c => `#sbxKeys .sbx-key[data-c="${c}"]`;
 const iconOn = (page, c) => page.evaluate(sel => { const k = document.querySelector(sel); return { act: k.dataset.act, svg: !!k.querySelector('svg') }; }, keyEl(c));
+// the keys grow into the edit and glide to new places: wait for every transition and glide on the page to end (any that ends; 3 s at most), so a place read is where the key stays
+const settled = page => page.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => { }))), new Promise(r => setTimeout(r, 3000))]));
 const centre = async (page, sel) => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
 
 async function sandboxChecks({ browser, url, check, watch }) {
@@ -66,6 +68,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   check('click Reload, press B: Reload is on B', swapped.reload === 'KeyB', swapped); await frames(page, 2);
   await page.evaluate(() => document.querySelector('#sbxStrip [data-t="undo"]').click());
   check('one undo puts Reload back on R', await page.evaluate(() => __holdthat.sandbox.keys.reload === 'KeyR'));
+  await settled(page); // (F2's growth, 0.28 s, and the undo's glide were still under way here on a fast machine: the drop landed a key or two along)
   const from = await centre(page, keyEl('KeyG')), to = await centre(page, keyEl('KeyH')), g0 = await page.evaluate(() => __holdthat.sandbox.keys.nade);
   await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2 - 6, { steps: 4 }); await page.mouse.move(to.x, to.y, { steps: 4 });
   const held = await until(page, () => { const f = document.querySelector('.sbx-fly.held'); return !!f && getComputedStyle(f).display !== 'none'; }, 3000); await page.mouse.up(); // (the browser hands pointer moves over once a frame: a slow frame is a late picture)
@@ -220,6 +223,8 @@ async function sandboxChecks({ browser, url, check, watch }) {
 
   /* ---------- Shift at the crate shows its result: bare weapon keys until the crate gives them back (the Shift test above); thinner Today keys ---------- */
   await page.evaluate(() => document.querySelector('#sbxStrip [data-s="today"]').click()); await frames(page, 4);
+  // the keys fade to their new look: read them once their transitions have ended, not part way (a plain key read mid-fade still had a background, under load)
+  await settled(page);
   const thin = await page.evaluate(() => { const ks = [...document.querySelectorAll('#sbxKeys .sbx-key')], op = k => { let o = 1; for (let n = k; n && n.id !== 'sbxKeys'; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; };
     const strong = ks.filter(k => k.classList.contains('bound') && !k.classList.contains('calm')), calm = ks.filter(k => k.classList.contains('calm')), plain = ks.filter(k => !k.classList.contains('bound') && !k.classList.contains('fixed'));
     const legends = ks.filter(k => +getComputedStyle(k.querySelector('i')).opacity > 0.1 && k.querySelector('i').textContent.trim()).length;

@@ -6,9 +6,12 @@ const { wait, frames } = require('./e2e-lib.cjs');
 
 
 async function renderChecks({ browser, url, check, watch }) {
+  // the comic look (the default since #56, and put on once for everyone: `comicOn` says that is done) is off on every page here: it draws twice a frame (the scene, then its ink), which three's frame count reads as two frames, and it smooths no edge,
+  // so it would hide the samples each level asks for
+  const LOOK = '{"quality":0,"comic":0}';
   const phone = async (settings, viewport = { width: 844, height: 390 }) => {
     const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
-    await ctx.addInitScript(s => { localStorage.setItem('hold-that.settings', JSON.stringify(s)); }, settings);
+    await ctx.addInitScript(s => { localStorage.setItem('hold-that.settings', JSON.stringify(s)); localStorage.setItem('hold-that.comicOn', 'true'); }, { comic: 0, ...settings });
     const page = await ctx.newPage(); watch(page); const cdp = await ctx.newCDPSession(page);
     await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const tap = async sel => { const b = await page.locator(sel).evaluate(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); const t = Date.now() / 1000;
@@ -40,7 +43,10 @@ async function renderChecks({ browser, url, check, watch }) {
   { const { ctx, page, B } = await phone({ quality: 0 });
     // read after the renderer has really drawn the new battle: a requestAnimationFrame can pass with no draw (a lost context draws nothing and three's memory reads 0), so count three's own drawn frames
     const start = async n => { const f0 = await B(n => { __holdthat.startBattle(n, { side: 0 }); return __holdthat.renderer.info.render.frame; }, n); await page.waitForFunction(f0 => __holdthat.renderer.info.render.frame >= f0 + 3, f0, { polling: 'raf', timeout: 60000 }); return B(() => { const b = __holdthat, seen = new Set(); let vents = 0; b.camera.parent.traverse(o => { if (o.geometry && o.geometry.parameters && o.geometry.parameters.radiusTop === 2.2) { vents++; seen.add(o.geometry); } }); return { ...b.renderer.info.memory, vents, discs: seen.size }; }); };
-    await start('survival'); const runs = []; for (let i = 0; i < 4; i++) runs.push(await start('survival'));
+    // the first battle is played into for a moment before counting: what a battle builds once, when play begins (about six textures and two geometries, read 2026-12-20), is built by then and
+    // is not a leak; the restarts after it must add nothing
+    await start('survival'); await B(() => __holdthat.skipIntro()); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 100, timeout: 30000 }); await frames(page, 30);
+    const runs = []; for (let i = 0; i < 4; i++) runs.push(await start('survival'));
     const other = await start('tdm');
     check('render: Dead Orbit over three more restarts keeps geometries and textures level with ten vents on one shared disc, and another battle has no vents', runs.every(r => r.geometries === runs[0].geometries && r.textures === runs[0].textures && r.vents === 10 && r.discs === 1) && other.vents === 0, { runs, other });
     await ctx.close(); }
@@ -70,7 +76,7 @@ async function renderChecks({ browser, url, check, watch }) {
 
   /* ---------- the calm title. A real 60 Hz can't happen on software rendering, so the real frame() runs on the clock above: drawn frames, the fps and the sim's time are all read against that clock ---------- */
   const rates = async (touch, hz, seconds) => { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
-    await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, hz);
+    await ctx.addInitScript(look => { localStorage.setItem('hold-that.settings', look); localStorage.setItem('hold-that.comicOn', 'true'); }, LOOK); await ctx.addInitScript(clocked, hz);
     const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     const read = () => page.evaluate(() => ({ clock: __clock, n: __n, drawn: __holdthat.renderer.info.render.frame, sim: __holdthat.world.time, fps: __holdthat.fps, attract: __holdthat.state.attract }));
     // the battle behind the title starts a moment after the page is up, in real time, while this clock runs on: read from when it moves
@@ -82,7 +88,7 @@ async function renderChecks({ browser, url, check, watch }) {
   check('render: a phone at 60, 120 or 30 Hz draws the title at about 30 fps with its battle in real time and fps reading the display rate, and a desktop still draws every frame of it',
     phones.every(r => r.attract && Math.abs(r.drawn - 30) <= 2 && Math.abs(r.simPerSecond - 1) <= 0.1 && Math.abs(r.fps - r.hz) <= r.hz * 0.1) && plain.attract && Math.abs(plain.drawn - 60) <= 3 && Math.abs(plain.simPerSecond - 1) <= 0.1, { phones, plain });
   /* ---------- a size change draws at once on the calm title, where the next frame might have been skipped ---------- */
-  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(() => localStorage.setItem('hold-that.settings', JSON.stringify({ quality: 0 }))); await ctx.addInitScript(clocked, 60);
+  { const ctx = await browser.newContext({ viewport: { width: 320, height: 180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }); await ctx.addInitScript(look => { localStorage.setItem('hold-that.settings', look); localStorage.setItem('hold-that.comicOn', 'true'); }, LOOK); await ctx.addInitScript(clocked, 60);
     const page = await ctx.newPage(); watch(page); await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
     // from the frame just after a draw, does the very next frame draw?
     const nextDraws = act => page.evaluate(act => new Promise(done => { const b = __holdthat, info = b.renderer.info.render; let was = info.frame; const seek = () => { if (info.frame === was) { was = info.frame; return requestAnimationFrame(seek); } const f = info.frame; if (act === 'quality') b.applyQuality(0, 'check'); if (act === 'resize') dispatchEvent(new Event('resize')); requestAnimationFrame(() => done(info.frame - f)); }; requestAnimationFrame(seek); }), act);
