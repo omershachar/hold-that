@@ -1,7 +1,7 @@
 // The world's config, spelled once. cleanRoomConfig turns what a client asked for into the config a room keeps (and sends in `room`);
 // worldOptions turns a config, from a room, from `start` or from a record, into what createWorld is given. A new world option is added
 // here and nowhere else: test/world-config.test.mjs checks that a mirror built from a room's config is the room's world. No DOM, no sockets.
-import { BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, AMMO, cleanBotRespawn } from '../sim/index.js';
+import { BATTLES, MODES, MAPS, DEFAULT_MAP, LOADOUTS, DEFAULT_ARMS, AMMO, DOJO_BATTLES, cleanBotRespawn } from '../sim/index.js';
 
 export const ROOM_SIDE_LIMIT = 8;       // humans per side
 
@@ -14,9 +14,10 @@ export const sideLimit = b => b === 'duel' ? 1 : ROOM_SIDE_LIMIT;
 export const cleanTeam = t => Array.isArray(t) && t.length === 2 && t.every(n => n === null || Number.isInteger(n)) && t.some(n => n !== null) ? t.map(n => n === null ? null : Math.max(1, Math.min(40, n))) : null;
 
 // a client's create message, cleaned: every field is one the sim knows or its default
+// (the dojo, a development room, is open online for what it holds: a duel or a team fight)
 export function cleanRoomConfig(m) {
   const battle = validBattle(m.battle) ? m.battle : 'versus', diff = [0, 1, 2].includes(m.diff) ? m.diff : 1;
-  return { battle, diff, map: typeof m.map === 'string' && Object.hasOwn(MAPS, m.map) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) };
+  return { battle, diff, map: typeof m.map === 'string' && (Object.hasOwn(MAPS, m.map) || m.map === 'dojo' && DOJO_BATTLES.includes(battle)) ? m.map : DEFAULT_MAP, arms: typeof m.arms === 'string' && Object.hasOwn(LOADOUTS, m.arms) ? m.arms : DEFAULT_ARMS, lines: m.lines === 'endless' ? 'endless' : m.lines !== false, swing: m.swing === true, team: cleanTeam(m.team), botRespawn: cleanBotRespawn(m.botRespawn), grenades: m.grenades === true, mines: m.mines === true, ...(Number.isInteger(m.ammo) && m.ammo >= 0 && m.ammo <= AMMO.most ? { ammo: m.ammo } : {}) };
 }
 
 // what createWorld is given for a config. The seed, the seats, the mind and the like are the caller's to add; `team` is the config's own sizes
