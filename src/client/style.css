@@ -345,10 +345,16 @@ body.touch #title .menu-item,body.touch #title .play-sub .pick{min-height:40px;m
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
   #title .title-strip{margin-top:var(--sp-4)}
+  /* two short pairs share a row (Modes and Multiplayer, Settings and About us), so the column stays under the band the showreel frames its action in (reel.js, MENU.upH) */
+  #title .menu{flex-flow:row wrap}
+  #title .menu>*{flex:0 0 100%}
+  #title .menu>#modesBtn,#title .menu>#mpBtn,#title .menu>#settingsBtn,#title .menu>#aboutBtn{flex-basis:auto}
+  /* the strip in one row on a 390 px phone: a closer gap and letter spacing */
+  #title .title-strip{column-gap:var(--sp-3);letter-spacing:var(--ls-4)}
   /* the update note takes a row of its own under the strip, 44 px high like the strip's */
   #title .update{flex-basis:100%;min-height:44px;gap:var(--sp-1) var(--sp-3)}
 }
-/* a tall one: the menu and its strip are 625px of it, and the room above them is the showreel's, so the shade stops where the menu does */
+/* a tall one: the menu and its strip are about 630px of it, and the room above them is the showreel's, so the shade stops where the menu does */
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
