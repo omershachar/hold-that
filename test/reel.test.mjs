@@ -121,13 +121,13 @@ test('A blade\'s cut is filmed close, a rifle\'s kill and a grenade from the sho
 
 /* ---------- the screen ---------- */
 test('The menu\'s rectangle is the built page\'s at each size, and the action\'s part of the screen never overlaps it', () => {
-  assert.deepEqual(menuRect(390, 844, true), { x: 20, y: 219, w: 354, h: 543 }); // (as tools/advert/reel.cjs measured `#title .title-col` on the built page)
+  assert.deepEqual(menuRect(390, 844, true), { x: 20, y: 214, w: 354, h: 548 }); // (as tools/advert/reel.cjs measured `#title .title-col` on the built page)
   const desk = menuRect(1280, 720), side = menuRect(844, 390, true); assert.deepEqual([desk.x, desk.y, desk.w], [64, 36, 460]); assert.deepEqual([Math.round(side.x), side.y, side.w], [42, 10, 540]);
   for (const v of VIEWS) {
     const m = menuRect(v.w, v.h, v.touch), s = reelSafe(v.w, v.h, v.touch); assert.ok(s.w >= 160 && s.h >= 120, `${v.name}: ${JSON.stringify(s)}`); assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= v.w && s.y + s.h <= v.h);
     assert.ok(s.x >= m.x + m.w || s.x + s.w <= m.x || s.y >= m.y + m.h || s.y + s.h <= m.y, `${v.name}: the action's part ${JSON.stringify(s)} is under the menu ${JSON.stringify(m)}`);
   }
-  assert.equal(reelSafe(390, 844, true).h, 207); assert.deepEqual(reelSafe(0, 0), { x: 0, y: 0, w: 1, h: 1 }); assert.equal(reelFov(40, 16 / 9), 40); assert.ok(reelFov(40, 0.46) > 70 && reelFov(40, 0.46) <= 100); assert.equal(reelFov(90, 0.3), 100);
+  assert.equal(reelSafe(390, 844, true).h, 202); assert.deepEqual(reelSafe(0, 0), { x: 0, y: 0, w: 1, h: 1 }); assert.equal(reelFov(40, 16 / 9), 40); assert.ok(reelFov(40, 0.46) > 70 && reelFov(40, 0.46) <= 100); assert.equal(reelFov(90, 0.3), 100);
 });
 
 /* ---------- the rig: every clip played tick by tick, at three screens ---------- */

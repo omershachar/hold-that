@@ -156,7 +156,7 @@ export function catchUp(w, to, { ticks = Infinity, ms = Infinity, now = null } =
 /* The title's menu as style.css lays it out (`#title`, `#title .title-col`), in pixels: { x, y, w, h }. A column down the left, 460 wide (540 on a phone on its side) after a margin of 5% of the
    width (20 to 72 px), taken here as reaching the bottom of the screen. On an upright phone (`max-width:640px` and portrait) it stands at the bottom: 543 px high with 82 px of strip and padding
    under it, as the built page measures it at 390x844 */
-export const MENU = { col: 460, colSide: 540, right: 16, upH: 543, upUnder: 82 };
+export const MENU = { col: 460, colSide: 540, right: 16, upH: 548, upUnder: 82 };
 export function menuRect(w, h, touch = false) {
   const pad = Math.min(72, Math.max(20, w * 0.05));
   if (w <= 640 && h > w) { const bottom = h - MENU.upUnder, top = Math.max(0, bottom - MENU.upH); return { x: pad, y: top, w: Math.max(0, w - pad - MENU.right), h: bottom - top }; }
