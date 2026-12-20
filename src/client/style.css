@@ -2099,3 +2099,14 @@ body.still .overlay.open,body.still .overlay.open>.plate,body.still #help .card{
 #pause .pause-acts>#quitBtn{grid-column:auto}
 body.touch #pause .pause-acts>.btn{width:70px}
 @media (prefers-reduced-motion:reduce){#pause.overlay.open,#pause.overlay.open>.plate{animation:none}}
+/* a short screen (a phone on its side): the pause smaller still, Resume beside the icons rather than over them */
+@media (max-height:500px){
+  #pause.overlay.open>.plate{padding:var(--sp-2) var(--sp-3);border-radius:16px}
+  #pause .plate>#pauseLine{display:none}
+  #pause .pause-acts{margin-top:var(--sp-2);flex-wrap:nowrap;align-items:center}
+  #pause .pause-acts>#resumeBtn{flex-basis:auto;width:72px;margin:0 var(--sp-2) 0 0}
+  #pause .pause-acts>#resumeBtn::before{width:24px;height:24px;padding:18px}
+  #pause .pause-acts>#resumeBtn::after{width:60px;height:60px}
+  #pause .pause-acts>.btn,body.touch #pause .pause-acts>.btn{width:56px}
+}
+@media (max-height:500px){#pause .pause-acts{column-gap:12px}#pause .pause-acts>.btn{font-size:9px}}
