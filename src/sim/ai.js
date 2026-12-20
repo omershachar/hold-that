@@ -8,10 +8,10 @@ import { isActive, aiAim } from './combat.js';
 import { firearmOf, armsOf } from './weapons.js';
 import { forestThink } from './forestbot.js';
 import { RUSH, botLine, swingStep, foldHands, faceBody, seek, coilStep, botTrim, settle, onOrdered, noMove } from './mind/steer.js';
-import { nearestFoe, roomK, acquireTarget, because, orderOf, CMD_FIRE } from './mind/sense.js';
+import { nearestFoe, roomK, acquireTarget, because } from './mind/sense.js';
 import { bladeWork, toCrate, gunner, lob, handToHand, crateHands, starHands, gunHands } from './mind/hands.js';
 import { arenaGoal, lootGoal, meleeGoal, starGoal, aiArmyGoal } from './mind/goals.js';
-import { toonGoal, orderedTarget } from './mind/orders.js';
+import { toonGoal } from './mind/orders.js';
 import { viaGap } from './mind/places.js';
 import { swingFight } from './mind/sword.js';
 import { thinksNew } from './mind/choose.js';
@@ -20,7 +20,7 @@ import { chooseTarget, FAR } from './mind/squad.js';
 export { botCommand, holdPose, handBack, faceBody } from './mind/steer.js';
 export { BOT_SWING, swingLevel, sweepKeys, swingFight } from './mind/sword.js';
 export { coverPointForStar, onOcta } from './mind/places.js';
-export { ORDER_NAMES, MORE_ORDERS, orderName, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
+export { ORDER_NAMES, initOrders, giveOrder, updateMopUp } from './mind/orders.js';
 export { commanderStep } from './mind/commander.js';
 
 // how much slower or quicker an army shoots for a level of its own (createWorld's minds); one with none shoots as it always has
@@ -55,20 +55,17 @@ function brain(s, dt) {
     // (the old mind keeps an enemy for as long as it sees him; the new one looks round again now and then, knowing who its teammates are on)
     s.ai.target = thinksNew(s) ? (still && isActive(cur) && W.time < (s.ai.pickT || 0) ? cur : chooseTarget(s)) : still ? cur : acquireTarget(s);
   }
-  // a player's fire order (Command Mode): a focus, a lane watched or his aim picks the one to shoot at; hold fire shoots at nobody
-  const o = orderOf(s); if (armed && o && (o.focus || o.fire === 'aim' || (o.kind === 'watch' && o.lane))) s.ai.target = orderedTarget(s, o, s.ai.target);
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
-  const t = armed && !(o && o.fire === 'hold') && s.ai.target;
+  const t = armed && s.ai.target;
   if (s.mount == null && !(W.ball && cometBusy(s)) && toCrate(s)) { because(s, 'rearm'); return; } // (Comet: the comet's fetcher and its carrier have better to do than go home for a gun)
-  if (W.guns && !(o && o.fire === 'hold') && gunner(s)) { because(s, 'machine-gun'); return; }
+  if (W.guns && gunner(s)) { because(s, 'machine-gun'); return; }
   if (t && !(s.carry && s.carry.ball)) { // (Comet's carrier has both hands on the ball: its thinking is the goal's, cometGoal)
     t.lastSeen = W.time;
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
     if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
     else if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && (s.hand === firearmOf(W, s) || (W.star === s.id && s.hand === 'gun')) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c)) {
-      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1);
-      if (o && o.suppress) s.ai.cd *= CMD_FIRE.suppress; } // suppressing fire: steady, sooner than it would aim
+      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1); }
   }
   if (handToHand(s) || s.block) { because(s, s.block ? 'in-block' : 'held'); if (!s.grab) c.grab = false; return; }
   const spoil = lootGoal(s); if (spoil) { because(s, 'fetch-blade'); s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
@@ -85,7 +82,6 @@ function think(s, dt) {
   if (s.ai.coil) coilStep(s, dt);
   // knees up cannot push (world.applyCommand): a bot unfolds for the coil and the push, and folds again the tick after
   if (!W.gravity) { if (s.ai.coil || c.push) { if (c.tuck) s.ai.refold = true; c.tuck = false; } else if (s.ai.refold) { s.ai.refold = false; c.tuck = true; } }
-  if (!W.gravity && !s.ai.coil && !c.push) { const o = orderOf(s); if (o && o.crouch) c.tuck = true; } // crouched (Command Mode): knees up whenever it is not pushing off
   botTrim(s, dt); settle(s);
   if (s.ai.ballThrow) ballHands(s); // (Comet: the throw its goal asked for, after every turn of the aim: mind/comet.js)
   // sliding along the star it was sent to, too fast to crawl: the hand closes on it, to stop or swing round it (swingStep), every tick, not a think at a time: a think late is off the star

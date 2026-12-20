@@ -7,9 +7,6 @@ export const REASONS = {
   'order-gate': ['Ordered: gate', 'Taking the corners of the enemy gate, or waiting beside it to go through.'],
   'order-spread': ['Ordered: spread', 'On a star of its own near the rest of the squad.'],
   'order-lock': ['Ordered: lock on', 'Flying to its leader to grip on.'],
-  'order-storm': ['Ordered: storm', 'Flying straight onto the star it was sent to take, fighting on the way.'],
-  'order-cover': ['Ordered: take cover', 'Behind the nearest star, on the side away from the enemy.'],
-  'order-retreat': ['Ordered: retreat', 'Falling back to the star by its own gate.'],
   'leader-lost': ['Leader lost', 'The one it followed is out, so it holds the nearest star.'],
   'mop-up': ['Hunting the last ones', 'Few enemies are left, so it goes looking from star to star.'],
   'join-block': ['Joining a block', 'Flying to the soldier the block is forming on.'],
@@ -79,19 +76,6 @@ export const REASONS = {
   'comet-guard': ['Guarding our rings', 'Every fourth soldier stays in front of our rings, between their carrier and the nearest.'],
   'comet-support': ['Moving up', 'Up the room toward their rings, to take a pass.'],
   'firefly': ['After the firefly', 'The firefly is out: thirty points to whoever touches it.'],
-  // Command Mode's second stage (the leader's orders): the ones that move a squad are its goal, the ones that change how it fires or sits leave its goal as it was
-  'order-watch': ['Ordered: watch a lane', 'On the star nearest where it was told, facing the lane it watches.'],
-  'order-focus': ['Ordered: focus fire', 'Everyone who can see the one marked shoots at him.'],
-  'order-suppress': ['Ordered: suppress', 'Steady fire to keep the enemy down.'],
-  'order-crouch': ['Ordered: crouch', 'Knees up: a smaller target, a slower suit.'],
-  'order-free': ['Ordered: free fire', 'It picks its own targets.'],
-  'order-aim': ['Ordered: fire on my aim', 'It shoots where its leader aims.'],
-  'order-holdfire': ['Ordered: hold fire', 'No shots.'],
-  'order-split': ['Ordered: split', 'The squad is in two halves that take orders apart.'],
-  'order-regroup': ['Ordered: regroup', 'The two halves are one squad again.'],
-  'focus': ['Focus fire', 'Its squad was told to shoot this one.'],
-  'on-aim': ['On its leader\'s aim', 'The enemy nearest the line its leader aims along.'],
-  'lane': ['In its lane', 'This enemy is crossing the lane its squad watches.'],
 };
 export const CODES = Object.keys(REASONS);
 const at = new Map(CODES.map((c, i) => [c, i]));

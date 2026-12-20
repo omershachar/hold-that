@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, orderName, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
+  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -155,7 +155,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
   const hud = {
     clock: Math.max(0, Math.round((w.arena && w.def && Number.isFinite(w.def.timeLimit) ? w.def.timeLimit + (w.stopT || 0) : w.timeLimit) - w.time)), /* an arena ends at its own mode's limit (modes.js), not the world's, as the page's clock reads it */ ours_active: countActive(w, side), enemies_active: countActive(w, 1 - side),
     gate_rule: { corners_lit: g.corners.filter(Boolean).length, armed: g.armed }, enemy_gate_is_down: down.dot(toGate) > 0.85,
-    toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? orderName(army.orders[t].kind) : null })),
+    toons: army.toons.map((m, t) => ({ toon: t + 1, active: m.filter(isActive).length, order: army.orders ? ORDER_NAMES[army.orders[t].kind] : null })),
   };
   if (w.arena) {
     hud.mode = w.arena; hud.score = { ours: w.score[side], theirs: w.score[1 - side], to: w.def.scoreTo ?? null };

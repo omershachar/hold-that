@@ -15,7 +15,6 @@
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
-//   { op: 'ride', id }                                                  Command Mode's jump: the player, standing, flies a teammate in the fight instead; his suit goes back to its bot
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
@@ -35,13 +34,13 @@ import { WILDS } from './wilds.js';
 import { DEEPWOOD } from './deepwood.js';
 import { W, bind, emit } from './ctx.js';
 import { makeSoldier, makeArmy, rearm, attach } from './world.js';
-import { faceBody, initOrders, botCommand, handBack } from './ai.js';
+import { faceBody, initOrders, botCommand } from './ai.js';
 import { addGiant, putGiant, removeGiant } from './giants.js';
 import { rangeSuit, sleep, thaw } from './modes.js';
 import { mount, dismount } from './mg.js';
 import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
-import { lowerGuard, freezePart, isActive } from './combat.js';
+import { lowerGuard, freezePart } from './combat.js';
 import { setStill } from './stop.js';
 import { ghostOp, handOp } from './ghost.js';
 
@@ -76,7 +75,6 @@ const OPS = {
     return Object.keys(out).length > 2 ? out : null; },
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
   ghost: o => o.into === null ? { op: 'ghost', into: null } : int(o.into, 0, 1e6) != null ? { op: 'ghost', into: o.into } : null,
-  ride: o => int(o.id, 0, 1e6) != null ? { op: 'ride', id: o.id } : null,
   hand: o => { const id = int(o.id, 0, 1e6), to = place(o.to); return id != null && to ? { op: 'hand', id, to } : null; },
   brace: o => typeof o.on === 'boolean' ? { op: 'brace', on: o.on } : null,
   crouch: o => typeof o.on === 'boolean' ? { op: 'crouch', on: o.on } : null,
@@ -196,8 +194,6 @@ function apply(p, o) {
   }
   if (op === 'clear') { const keep = new Set(o.keep); let n = 0; for (const s of W.soldiers) if (!s.gone && s.pilot == null && !keep.has(s.id)) { takeOut(s); n++; } return say(p, op, { n }); }
   if (op === 'ghost') { const from = p.soldier.id, why = ghostOp(p, o.into, attach); return why ? no(p, op, why) : say(p, op, { into: o.into, from, home: p.home ?? null }); }
-  if (op === 'ride') { const s = suit(o.id), from = p.soldier; if (!s || s.gone || s.orb || s.dormant || !isActive(s)) return no(p, op, 'Nobody there'); if (s.army !== p.army) return no(p, op, 'Not one of yours'); if (s.pilot != null) return no(p, op, 'Somebody is in there'); if (p.ghost || p.home != null) return no(p, op, 'Not while you are out of your body');
-    if (from.pilot === p.id) { handBack(from, p.cmd); from.ai.think = 0; from.ai.goal = null; from.ai.target = null; } attach(p, s); return say(p, op, { id: s.id, from: from.id }); }
   if (op === 'hand') { const s = suit(o.id); return !s || s.gone || s.orb || s.dormant || s.pilot != null ? no(p, op, 'Nobody to take hold of') : handOp(s, o.to); } // (no word when it works: it is sent every tick)
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
   if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) { W.arms = o.arms; W.twin = isTwin(W); }

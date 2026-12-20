@@ -45,7 +45,7 @@ export const WORDS = {
   title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', prev: 'Previous', next: 'Next', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Sword duel', swordLine: 'One against one in the Dojo, blades only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', suit: 'Suit', teaser: 'Teaser',
     // the sub-lines under Training's and Extras' items: what each one starts, in a few words
     firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
-    extras: 'Extras', about: 'About us', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
+    extras: 'Extras', about: 'About us', labLine: 'Watch the bots think, and jump into one',
     // the strip under the menu: whose game it is first, then the Credits page
     by: 'Made by', credits: 'Credits' },
   // the Credits page (credits.js): the contributors first, each a row with a picture (pic: a file in public/; none: the initial), the owner the first of them; then what the game is built with. Names are as their people write them
@@ -54,7 +54,6 @@ export const WORDS = {
     people: 'Contributors', made: 'Built with', source: 'The code is on GitHub', sourceWhere: 'github.com/omershachar/hold-that', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back',
     rows: [
       { who: 'Omer Shachar', what: 'Designed and built the game', pic: 'people/omer.png', href: 'https://github.com/omershachar' },
-      { who: 'Hagai', what: 'The command system: leading a squad, then a whole army' },
       { who: 'Hillel', what: 'Gameplay and feel: how a body moves, pushes and catches in the physics' },
       { who: 'Everyone who played', what: 'Every bug, idea and note sent with Tell us and the Board' },
     ],
@@ -583,50 +582,6 @@ export const WORDS = {
     off: 'Tune works in your own battles.',
     run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
     score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy link',
-  },
-  // Command Mode and the Hagai page (command.js, commandview.js): the command system, concept by Hagai. A side in Armies is five squads of eight
-  hagay: {
-    btn: 'Command system', hud: 'Command', hint: 'Press Caps Lock: Command Mode', hintTouch: 'Tap Command: the whole room, and orders to every squad',
-    mode: 'Command mode', tabs: { soldier: 'Soldier', squad: 'Squad', army: 'Army' }, leave: 'Caps: leave · wheel in: your squad · Tab: mark group', leaveTouch: 'Close to leave',
-    time: ({ x = 1 } = {}) => `Time × ${x}`, slow: 'Single player: time slows while you command', online: 'Online: real time · your suit grabs the first star it meets and tucks in',
-    squads: 'Squads', squad: ({ n = 1 } = {}) => `Squad ${n}`, all: 'The whole army', groups: 'Mark groups · click one', idle: 'no order',
-    given: 'Orders given', none: 'Nothing yet. Pick a squad (5 to 9, 0 for all), hold Q or W and click a star.', undo: 'Ctrl+Z takes back the last order', undoTouch: 'Undo takes back the last order',
-    who: ({ n = 0 } = {}) => n ? String(n) : 'army', line: ({ who = '', what = '', where = '' } = {}) => `${who} · ${what}${where ? ' ' + where : ''} · keys`,
-    markOnly: ({ m = '' } = {}) => `mark ${m} · no order yet`,
-    kinds: { hold: 'hold', storm: 'storm', cover: 'take cover', retreat: 'retreat', watch: 'watch', focus: 'focus', suppress: 'suppress', crouch: 'crouch', free: 'free fire', aim: 'on my aim', holdfire: 'hold fire', split: 'split', regroup: 'regroup', follow: 'follow me', gate: 'rush the gate', spread: 'spread out', lock: 'one block' },
-    crouched: 'crouched', suppressing: 'suppressing', halves: 'split',
-    bar: { marks: 'Marks · key + click', hold: 'Hold', storm: 'Storm', watch: 'Watch', focus: 'Focus', empty: 'Empty mark', emptyKey: 'click', orders: 'Orders · anywhere', cover: 'Cover', retreat: 'Retreat', go: 'Last mark',
-      suppress: 'Suppress', crouch: 'Crouch', fire: 'Fire mode', split: 'Split', regroup: 'Regroup', jump: 'Fly the one you picked', close: 'Close', undo: 'Undo', chord: ({ k = 'P' } = {}) => `In play: hold ${k} with A F E S D C Z X` },
-    ourGate: 'Our gate', theirGate: 'Their gate', noMark: 'Lay a mark first', noPick: 'Click one of your soldiers first', back: 'Taken back', ridden: ({ n = '' } = {}) => `You fly ${n} now`,
-    frozen: 'Your suit is frozen. Click one of yours, then Enter: you fly them', noJumpOnline: 'Online you keep your own suit', hit: 'Your suit is hit',
-    lead: ({ n = '' } = {}) => `Leading squad ${n}`, leadKeys: ({ up = '.', down = ',' } = {}) => `${down} drops · ${up} climbs · Caps: Command Mode`,
-    page: {
-      eyebrow: 'The command system', heading: 'Hagai', credit: 'Concept by Hagai',
-      lead: 'You are the army. Fly one suit, steer a squad, or command all forty, and move between them without leaving the fight.',
-      ladder: 'The ladder', today: 'Works today', part: 'Part of it today', next: 'Next',
-      rungs: [
-        { name: 'Soldier', size: '1', state: 'today', text: 'You fly one suit with your own hands. Your squads keep the last order you gave them.' },
-        { name: 'Fragment', size: '4', state: 'part', text: 'Z splits a squad in two, 2-A and 2-B, each taking orders of its own; X joins them again. Leading a half yourself comes next.' },
-        { name: 'Squad', size: '8', state: 'today', text: 'Climb one level (. or the Squad tab): your squad keeps shape round you and the view sits wider behind it. Comma drops back.' },
-        { name: 'Army', size: '40', state: 'today', text: 'Command Mode: the whole room from outside, every order to all forty or to one squad, and a jump into any of your soldiers. Online too, in real time.' },
-      ],
-      keys: 'The keys', keyRows: [
-        ['Caps Lock', 'Command Mode, open and close (Esc closes it too). Alone, time slows to 0.15 while it is open; online the room keeps real time and your suit grabs a star and tucks in'],
-        ['. and ,', 'Climb and drop a level: soldier, squad, army. In Command Mode the wheel does it too (in play the wheel is your weapons), and so do the tabs at the top'],
-        ['5 to 9, 0', 'Who: one squad, or 0 for the whole army. Press a split squad\'s key again for its halves, A then B'],
-        ['Q + click', 'Hold: go to that star, take it, defend it'], ['W + click', 'Storm: push in and take it, fighting all the way'],
-        ['R + click', 'Watch this lane: cover from where they are, fire at whatever crosses the line to the mark'], ['T + click', 'Focus fire: click an enemy (or a spot), everyone who can see him shoots him'],
-        ['Click', 'An empty mark of the group you picked: A1, A2, B1 ...'],
-        ['A', 'Take cover: behind the nearest star, away from fire'], ['F', 'Retreat: back to the star by your own gate'], ['E', 'Go: attack the last mark laid'],
-        ['S', 'Suppressing fire: steady fire to keep their heads down'], ['D', 'Crouch: knees up, a smaller target and a slower suit; again to stand'],
-        ['C', 'Fire mode: free fire, on my aim (where you aim), hold fire (not one shot)'], ['Z / X', 'Split the squad into two halves / regroup it'],
-        ['Ctrl+Z', 'Take back the last order'], ['Click a soldier, Enter', 'Fly that suit; your own goes back to its bot. When your suit is frozen, Command Mode opens for this by itself'],
-        ['Hold P + a letter', 'Every order that needs no place, in normal play, without Command Mode (G is the grenade, so it is P)'],
-      ],
-      picture: 'A squad told to storm B1', nextHead: 'Coming next',
-      nextList: ['Orders by voice: "Two, storm Bravo one."', 'People as squad leaders online, under a human commander', 'The 10 against 10 mode: one squad a side, from soldier to leader', 'Leading a half of a split squad yourself'],
-      try: 'Try it', tryNote: 'An Armies battle, forty a side. Press Caps Lock in it.', back: 'Back',
-    },
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.
