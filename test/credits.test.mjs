@@ -23,3 +23,11 @@ test('every licence text the game ships is credited on the page', () => {
   const linked = new Set(creditLists(WORDS).built.map(r => r.href).filter(Boolean));
   for (const f of ['three', 'guns', 'gun-moves', 'particles', 'big-shoulders-display', 'vosk', 'teaser']) assert.ok(linked.has(`licenses/${f}.txt`), f);
 });
+
+test('every contributor is the same kind of row: a picture or an initial, a name and what they gave, the owner the first of them with a link to the owner\'s page', () => {
+  const P = creditLists(WORDS).people;
+  assert.equal(P[0].who, WORDS.credits.owner); assert.equal(P[0].page, 'https://github.com/omershachar'); assert.ok(existsSync(new URL(`../public/${P[0].pic}`, import.meta.url)));
+  for (const r of P) { assert.ok(r.who && r.what); assert.ok(r.pic ? existsSync(new URL(`../public/${r.pic}`, import.meta.url)) : r.initial.length === 1, r.who); }
+  const page = html.slice(html.indexOf('<div id="credits"'), html.indexOf('<div id="help"'));
+  assert.ok(!page.includes('cr-owner'), 'no block of the owner\'s own above the contributors');
+});

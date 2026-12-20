@@ -3341,8 +3341,11 @@ function closeNews() { state.mode = 'title'; showOnly('title'); }
 // Credits: opened from the strip under the menu, closed the way What's new is; its lists come from credits.js
 function openCredits() {
   const L = creditLists(WORDS), fill = (id, rows) => { const dl = $(id); dl.textContent = ''; for (const r of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = r.who; dd.textContent = r.what; if (r.href) { const a = document.createElement('a'); a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = WORDS.credits.licences; dd.append(' ', a); } dl.append(dt, dd); } };
-  // the contributors are cards, a name over what they gave; what the game is built with is a list of names, each with its licence
-  const ul = $('creditsPeople'); ul.textContent = ''; for (const r of L.people) { const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = r.who; sp.textContent = r.what; li.append(b, sp); ul.append(li); }
+  // the contributors are rows, all alike: a picture (or the initial), the name (a link to their page where they have one) over what they gave; what the game is built with is a list of names, each with its licence
+  const ul = $('creditsPeople'); ul.textContent = ''; for (const r of L.people) { const li = document.createElement('li'), txt = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span');
+    let face; if (r.pic) { face = document.createElement('img'); face.src = r.pic; face.alt = ''; face.width = face.height = 44; } else { face = document.createElement('i'); face.textContent = r.initial; face.setAttribute('aria-hidden', 'true'); } face.className = 'face';
+    if (r.page) { const a = document.createElement('a'); a.href = r.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.who; b.append(a); } else b.textContent = r.who;
+    sp.textContent = r.what; txt.append(b, sp); li.append(face, txt); ul.append(li); }
   fill('creditsBuilt', L.built); state.mode = 'credits'; showOnly('credits'); $('credits').scrollTop = 0;
 }
 function closeCredits() { state.mode = 'title'; showOnly('title'); $('creditsBtn').focus({ preventScroll: true }); }

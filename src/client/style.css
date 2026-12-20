@@ -304,16 +304,13 @@ body.padmode #title .menu-item:focus{outline:none}
 /* the credits: no plate, words straight over the fight down the left, the owner first with his fox, then the contributors as cards, the code on GitHub, and what it is built with */
 #credits .cr{position:relative;width:min(100%,660px);margin:0;padding:clamp(18px,5vh,56px) 0 0;display:flex;flex-direction:column;text-shadow:0 1px 3px #000}
 #credits h2{font-family:var(--display);font-weight:900;font-size:clamp(56px,10vw,112px)/* off-scale: fluid */;line-height:.85;text-transform:uppercase;margin:6px 0 var(--sp-5);color:var(--ice-hi)}
-#credits .cr-owner{display:grid;gap:6px;margin:0 0 var(--sp-3)}
-#credits .cr-k{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim)}
-#credits .cr-owner .me{gap:14px}
-#credits .cr-owner .me img{width:56px;height:56px}
-#credits .cr-owner b{font-family:var(--display);font-weight:900;font-size:clamp(34px,6vw,52px)/* off-scale: fluid */;line-height:1;text-transform:uppercase;color:var(--text)}
-#credits .cr-what{color:var(--dim)}
 #credits h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);margin:var(--sp-5) 0 var(--sp-2)}
-#credits .cr-people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--sp-2)}
-#credits .cr-people li{display:grid;align-content:start;gap:4px;padding:12px 14px;border-left:3px solid var(--ours);background:rgba(8,11,14,.6)}
+#credits .cr-people{list-style:none;margin:0;padding:0;display:grid;gap:0;border-top:1px solid var(--seam)}
+#credits .cr-people li{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--seam)}
+#credits .cr-people .face{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--line);display:grid;place-items:center;font-style:normal;font-family:var(--display);font-weight:700;font-size:var(--fs-d4);color:var(--text)}
+#credits .cr-people li>div{display:grid;gap:2px}
 #credits .cr-people b{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase}
+#credits .cr-people b a{color:inherit;text-decoration:none;border-bottom:1px solid transparent}#credits .cr-people b a:hover,#credits .cr-people b a:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
 #credits .cr-people span{color:var(--dim);font-size:var(--fs-note)}
 #credits .cr-src{display:flex;align-items:center;gap:14px;margin-top:var(--sp-3);padding:12px 16px;border:1px solid var(--line);background:rgba(8,11,14,.6);color:var(--text);text-decoration:none;transition:border-color .12s}
 #credits .cr-src:hover,#credits .cr-src:focus-visible{outline:none;border-color:var(--ice)}
@@ -323,7 +320,7 @@ body.padmode #title .menu-item:focus{outline:none}
 #credits .cr-list dt{font-weight:600;color:var(--text)}#credits .cr-list dd{margin:0;color:var(--dim)}
 #credits a{color:var(--ice)}#credits .me{color:inherit}
 #credits .cr>.actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(8,10,12,0),rgba(8,10,12,.92) 35%);text-shadow:none}
-@media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}#credits .cr-people{grid-template-columns:1fr}}
+@media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
 /* the owner's name, wherever it is shown, is a link to his GitHub page, his fox beside it */
 .me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
 .me img{flex:none;border-radius:50%;background:#000;box-shadow:0 0 0 1px var(--line)}

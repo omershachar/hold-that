@@ -48,11 +48,12 @@ export const WORDS = {
     extras: 'Extras', about: 'The first game', aboutLine: 'Where it began: alone in the forest, every giant round you', labLine: 'Watch the bots think, and jump into one', hagayLine: "Hagai's idea for leading a whole army",
     // the strip under the menu: whose game it is first, then the Credits page
     by: 'Made by', credits: 'Credits' },
-  // the Credits page (credits.js): the people first, the owner at the top, then what the game is built with. Names are as their people write them
+  // the Credits page (credits.js): the contributors first, each a row with a picture (pic: a file in public/; none: the initial), the owner the first of them; then what the game is built with. Names are as their people write them
   credits: {
     eyebrow: 'Thank you', heading: 'Credits', owner: 'Omer Shachar', ownerRole: 'Designed and built the game',
     people: 'Contributors', made: 'Built with', source: 'The code is on GitHub', sourceWhere: 'github.com/omershachar/hold-that', licence: 'Hold That is free software under the MIT licence.', licences: 'Read the licence', back: 'Back', first: 'Play the first game',
     rows: [
+      { who: 'Omer Shachar', what: 'Designed and built the game', pic: 'people/omer.png', href: 'https://github.com/omershachar' },
       { who: 'Hagai', what: 'The command system: leading a squad, then a whole army' },
       { who: 'Hillel', what: 'Gameplay and feel: how a body moves, pushes and catches in the physics' },
       { who: 'Everyone who played', what: 'Every bug, idea and note sent with Tell us and the Board' },
