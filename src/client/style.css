@@ -289,14 +289,21 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 #title .menu-item.apart{margin-top:clamp(8px,3vh,26px)}
 /* the lit item: an accent bar on its left and a small shift. The mouse lights what it is over (main.js moves the focus), so one item is lit at a time */
 #title .menu-item:focus,#title .menu-item:hover{outline:none;color:var(--freeze);border-left-color:var(--ours);transform:translateX(6px)}
-#title .menu-item.play:focus,#title .menu-item.play:hover{color:#fff}
+#title .menu-item.play:focus,#title .menu-item.play:hover{color:#fff;border-left-color:var(--freeze)}
 #title .menu-item:active{transform:translateX(8px)}
 body.padmode #title .menu-item:focus{outline:none}
 #title .menu-sub{display:flex;flex-direction:column;align-items:flex-start}
+/* before the first flight Play starts that, whatever the chooser would say: the chooser waits for it (main.js renderPlayLine) */
+#title.unflown .choose{display:none}
 /* the bottom strip: small and dim */
 #title .title-strip{margin-top:auto;padding-top:var(--sp-3);display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-5);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim)}
 #title .title-strip button{padding:6px 0;text-transform:uppercase;letter-spacing:inherit;text-shadow:inherit;border-bottom:1px solid transparent}
-#title .title-strip button:hover,#title .title-strip button:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
+#title .title-strip button:hover,#title .title-strip button:focus-visible,#title .title-strip .me:hover,#title .title-strip .me:focus-visible{color:var(--freeze);border-bottom-color:var(--freeze)}
+#title .title-strip button:focus-visible,#title .title-strip .me:focus-visible,body.padmode #title .title-strip button:focus,body.padmode #title .title-strip .me:focus{outline:none;border-bottom:2px solid var(--freeze)}
+#title .title-strip .me{border-bottom:1px solid transparent}
+/* a strip control is small to look at and big to touch: an invisible ring round it, as the update button has */
+body.touch #title .title-strip button,body.touch #title .title-strip .me{position:relative}
+body.touch #title .title-strip button::after,body.touch #title .title-strip .me::after{content:'';position:absolute;inset:-12px -5px}
 #title #newsBtn b{font-weight:600;color:var(--text)}
 #title .title-strip .by{color:var(--dim)}#title .title-strip .by b{font-weight:600;color:var(--text);letter-spacing:var(--ls-3)}
 #title .title-strip .by+button{position:relative}
@@ -319,7 +326,7 @@ body.padmode #title .menu-item:focus{outline:none}
 #credits .cr-list{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:var(--sp-2) var(--sp-4);margin:0;font-size:var(--fs-note)}
 #credits .cr-list dt{font-weight:600;color:var(--text)}#credits .cr-list dd{margin:0;color:var(--dim)}
 #credits a{color:var(--ice)}#credits .me{color:inherit}
-#credits .cr>.actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(8,10,12,0),rgba(8,10,12,.92) 35%);text-shadow:none}
+#credits .cr>.actions{position:sticky;bottom:calc(-1 * var(--pad-end));display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-5) 0 calc(var(--sp-3) + var(--pad-end));z-index:1;background:linear-gradient(180deg,rgba(8,10,12,0),rgb(8,10,12) 42%);text-shadow:none}
 @media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
 /* the owner's name, wherever it is shown, is a link to his GitHub page, his fox beside it */
 .me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
@@ -376,6 +383,8 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)),linear-gradient(0deg,var(--shade),var(--shade) 50%,var(--shade-mid) 72%,var(--shade-0) 92%)}
   #title .title-col{margin-top:auto}
+  /* an open Training or Extras pushes the menu up to the hat's corner: the hat steps aside till it closes */
+  #title.subopen #teaserBtn{visibility:hidden}
   #title .title-strip{margin-top:var(--sp-4)}
   /* one column of six rows since Sandbox went under Training and the extras under Extras: it stays under the band the showreel frames its action in (reel.js, MENU.upH) */
   #title .menu-item{font-size:clamp(22px,3.6vh,30px)/* off-scale: fluid */;padding-block:clamp(3px,.8vh,7px)}
@@ -396,7 +405,7 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 @media (max-width:640px) and (orientation:portrait) and (min-height:780px){
   #title{background:linear-gradient(90deg,var(--shade-mid),var(--shade-0)) bottom/100% 640px no-repeat,linear-gradient(0deg,var(--shade),var(--shade) 420px,var(--shade-mid) 560px,var(--shade-0) 640px)}}
 /* a window smaller than any phone on its side (the smoke check's duel windows): the strip would cover the menu, so it goes */
-@media (max-height:300px) and (max-width:560px){#title .title-strip>:not(#settingsBtn){display:none}}
+@media (max-height:300px) and (max-width:560px){#title .title-strip>:not(#settingsBtn):not(#helpBtn){display:none}}
 /* a short screen (a phone on its side): Play to Giants in one column with no scrolling; Training opens along its row, and the strip goes to the bottom right */
 @media (max-height:500px){
   #title{padding-block:calc(10px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-bottom,0px))}
@@ -407,7 +416,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item.apart{margin-top:6px}
   #title .menu-sub{flex-flow:row wrap;column-gap:var(--sp-2)}
   #title .menu-item.sub .sub-line{display:none}
-  #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0}
+  #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0;color:var(--text)}
+  /* over the battle's brightest corner: a soft shade under the one line, not a plate */
+  #title .title-strip::before{content:'';position:absolute;inset:-14px -24px -8px -40px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(6,8,10,.82),rgba(6,8,10,0));filter:blur(4px)}
   /* the update note stands above the strip, at its right end, so the version line stays where it is */
   #title .update{position:absolute;right:0;bottom:100%;width:max-content;max-width:calc(100vw - 260px);justify-content:flex-end;text-align:right;padding-bottom:var(--sp-1)}
   /* a phone on its side: rows 40 px high do not fit one under another with the small line under Play, so that line stands beside Play, in a second column only it uses */
@@ -698,6 +709,7 @@ body.touch .iconbtn{width:46px;height:46px}
 #help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
 #help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
 @media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){#help #helpKeys{grid-template-columns:1fr}#help #helpKeys .caps{max-width:45%}}
 @media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
@@ -1439,6 +1451,7 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .si.ropes,#settings .si.ring{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 20L16 6'/%3E%3Ccircle cx='18' cy='5' r='3'/%3E%3Ccircle cx='4' cy='20' r='1.5'/%3E%3C/svg%3E")}
 #settings .si.teams{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='7' cy='8' r='2.5'/%3E%3Ccircle cx='17' cy='8' r='2.5'/%3E%3Cpath d='M3 20l2-7h4l2 7M13 20l2-7h4l2 7'/%3E%3C/svg%3E")}
 #settings .si.kit{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V4h6v3'/%3E%3C/svg%3E")}
+#settings .si.drag{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13V5a1.6 1.6 0 0 1 3.2 0v6l4.3 1a2 2 0 0 1 1.5 2.3L18 20H10l-3.6-4.4a1.6 1.6 0 0 1 2.4-2.1L10 15'/%3E%3Cpath d='M4 5h3M17 5h3'/%3E%3C/svg%3E")}
 #settings .si.mouse{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='6' y='3' width='12' height='18' rx='6'/%3E%3Cpath d='M12 7v4'/%3E%3C/svg%3E")}
 #settings .si.pad{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M6 8h12a4 4 0 0 1 4 4l-1 5a2 2 0 0 1-3.5 1L15 16H9l-2.5 2A2 2 0 0 1 3 17l-1-5a4 4 0 0 1 4-4z'/%3E%3Cpath d='M7 11v3M5.5 12.5h3'/%3E%3C/svg%3E")}
 #settings .si.eye{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
@@ -1835,6 +1848,7 @@ body.sbx-edit #lockhint{display:none}
 #pause .pause-acts>.btn{margin:0;width:100%}
 #pause .pause-acts>#resumeBtn,#pause .pause-acts>#quitBtn{grid-column:1/-1}
 #pause .pause-acts>[hidden]{display:none}
+body:not(.touch) #pause .pause-acts>#pauseHelp{grid-column:1/-1}
 @media (max-width:420px){#pause .pause-acts{grid-template-columns:1fr}}
 #mp .mp-note{min-width:0;display:block;text-align:left}
 #mp .mp-join{margin-top:18px}#mp .mp-code{margin-top:6px}
@@ -1895,12 +1909,13 @@ body.sbx-edit #lockhint{display:none}
 #title .choice small{font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);white-space:nowrap}
 #title .choice small::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;background:var(--ice);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 #title #modeChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3l14 9-14 9z'/%3E%3C/svg%3E")}
-#title #mapChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+#title #mapChoice small::before{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'%3E%3Cpath d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z'/%3E%3Cpath d='M9 4v14M15 6v14'/%3E%3C/svg%3E")}
 #title .step{display:flex;align-items:stretch;min-width:0;background:rgba(8,11,14,.5);border:1px solid var(--line)}
 #title .step .arr{flex:none;width:38px;display:grid;place-items:center;padding:0;border:0;background:none;color:var(--dim);cursor:pointer;transition:color .12s,background .12s}
 #title .step .arr::before{content:"";width:15px;height:15px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4l-8 8 8 8'/%3E%3C/svg%3E") center/contain no-repeat}
 #title .step .arr.next::before{transform:scaleX(-1)}
 #title .step .arr:hover,#title .step .arr:focus-visible{outline:none;color:var(--ice-hi);background:rgba(127,214,242,.14)}
+#title .step .arr:focus-visible,#title .step .nm:focus-visible,body.padmode #title .step .arr:focus,body.padmode #title .step .nm:focus{box-shadow:inset 0 0 0 1px var(--freeze)}
 #title .step .arr:active::before{transform:translateX(-2px)}#title .step .arr.next:active::before{transform:scaleX(-1) translateX(-2px)}
 #title .step .nm{flex:1;min-width:13ch;padding:6px 12px;border:0;border-inline:1px solid var(--line);background:none;color:var(--text);text-align:center;cursor:pointer;transition:color .12s,background .12s}
 #title .step .nm b{font-family:var(--display);font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-2);text-transform:uppercase;white-space:nowrap;line-height:1.1}
@@ -1908,7 +1923,7 @@ body.sbx-edit #lockhint{display:none}
 #title .step :focus-visible,body.padmode #title .step :focus{outline:3px solid var(--freeze);outline-offset:2px}
 body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:44px}
 @media (max-width:640px){#title .choose{margin-left:0;width:100%}#title .choice{grid-template-columns:4.6em minmax(0,1fr)}#title .step .nm{min-width:0;padding-inline:6px}#title .step .nm b{font-size:var(--fs-d3);white-space:normal}}
-@media (max-height:500px){#title .choose{margin:2px 0 4px 0;gap:4px}#title .step .nm{padding-block:2px;min-height:0}body.touch #title .step .nm{min-height:34px}#title .step .nm b{font-size:var(--fs-d3)}}
+@media (max-height:500px){#title .choose{margin:2px 0 4px 0;gap:4px}#title .step .nm{padding-block:2px;min-height:0}body.touch #title .step .nm{min-height:44px}body.touch #title .step .arr{width:44px}#title .step .nm b{font-size:var(--fs-d3)}}
 /* the name of what was just chosen, big over the battle for a moment: the room behind the menu is the map */
 #title .room-card{position:absolute;left:50%;top:16%;transform:translate(-50%,-50%);display:grid;justify-items:center;text-align:center;pointer-events:none;text-shadow:0 2px 14px #000,0 0 2px #000;z-index:1;opacity:0}
 #title .room-card small{font-family:var(--mono);font-size:var(--fs-note);letter-spacing:.3em/* off-scale: .3em */;text-transform:uppercase;color:var(--ice)}
@@ -1917,11 +1932,10 @@ body.touch #title .step .arr{width:46px}body.touch #title .step .nm{min-height:4
 @keyframes roomCard{0%{opacity:0;transform:translate(-50%,-38%)}12%{opacity:1;transform:translate(-50%,-50%)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%)}}
 @media (min-width:760px){#title .room-card{left:66%;top:44%}}
 @media (prefers-reduced-motion:reduce){#title .room-card.show{animation:none;opacity:1}}
-/* Settings, a gear in the corner of the title; the teaser's hat, when it is there, stands beside it */
+/* Settings, a gear in the strip under the menu */
 #title #settingsBtn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px}
 #title #settingsBtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .3s}
 #title #settingsBtn:hover svg,#title #settingsBtn:focus-visible svg{transform:rotate(45deg)}
-#title #teaserBtn{right:calc(max(var(--tx),env(safe-area-inset-right,0px)) + 68px)}
 /* Multiplayer: the other way to play, a size between Play and the rest */
 #title .menu-item.big{font-size:clamp(28px,6vh,48px)/* off-scale: fluid */;color:var(--text)}
 @media (max-height:500px){#title .menu-item.big{font-size:clamp(20px,6.6vh,28px)/* off-scale: fluid */}}

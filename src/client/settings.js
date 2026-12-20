@@ -35,4 +35,6 @@ if (!store.get('ringsOff', false)) { SET.preview = SET.lineHint = 0; store.set('
 if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
+// Reset on one tab of Settings: only the settings it shows go back to what they were (journey: as a first visit picks it, off for a browser that asks not to be tracked)
+export function resetSome(keys) { const f = fresh(); for (const k of keys) SET[k] = Array.isArray(f[k]) ? [...f[k]] : f[k]; if (keys.includes('journey')) { store.set('journeyChosen', false); try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) SET.journey = 0; } catch (e) { } } saveSettings(); }
 export function resetSettings() { for (const k in SET) delete SET[k]; Object.assign(SET, fresh()); store.set('journeyChosen', false); try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) SET.journey = 0; } catch (e) { } saveSettings(); } // (play moments start off for a browser that asks not to be tracked, until the player picks)
