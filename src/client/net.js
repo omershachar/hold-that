@@ -106,7 +106,7 @@ export class NetClient {
   // down is not an edge: per frame, a fast display goes over the server's rate limit
   frame(cmd) {
     if (!this.world) return;
-    advanceMirror(this.world, now(), 0.35, Math.min(this.rtt, 150) / 1000, this.pilot);
+    advanceMirror(this.world, now(), 0.35, Math.min(this.rtt, 150) / 1000, null); // everyone, your own suit too, drawn where the server will have him when your command lands: led alone, the others came out right and your own body one trip late, and a cut aimed from there missed (tools/lag-probe-net.cjs: 0 of 6 at 150 ms one way, 6 of 6 with this)
     const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.slash || cmd.throw || cmd.swap || cmd.stow || cmd.use || cmd.slot || cmd.last || (cmd.line || 0) !== (this.lastLine || 0));
     this.lastFire = !!cmd && cmd.fire;
     // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
