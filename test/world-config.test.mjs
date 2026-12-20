@@ -24,3 +24,11 @@ for (const battle of battles) {
     }
   });
 }
+
+test('a room can be the dojo for a duel or a team fight, and for nothing else', async () => {
+  const { cleanRoomConfig } = await import('../src/net/config.js');
+  assert.equal(cleanRoomConfig({ battle: 'duel', map: 'dojo' }).map, 'dojo'); assert.equal(cleanRoomConfig({ battle: 'tdm', map: 'dojo' }).map, 'dojo');
+  assert.notEqual(cleanRoomConfig({ battle: 'versus', map: 'dojo' }).map, 'dojo');
+  const c = { ...cleanRoomConfig({ battle: 'duel', map: 'dojo', arms: 'blades', team: [1, 1] }), seed: 7 }, w = createWorld({ ...c, seats: [0, 1] });
+  assert.equal(w.map, 'dojo'); assert.equal(stateHash(createMirror(worldConfig(w))), stateHash(w));
+});
