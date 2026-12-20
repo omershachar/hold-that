@@ -37,7 +37,7 @@ test('a recording is the battle itself: its last frame is where a plain run of t
 test('every reason the bots can give has words, and no word is left without a bot that gives it', () => {
   const src = mindSource(), given = new Set(['']);
   for (const l of src.split('\n')) { if (/because\(|chance\(|T\.why = /.test(l)) for (const m of l.matchAll(/(?:because\(s, |chance\(s, |T\.why = )([^;]*)/g)) for (const q of m[1].split(') &&')[0].replace(/=== '[^']*'/g, '').matchAll(/'([a-z-]{4,})'/g)) given.add(q[1]); }
-  for (const k of [...Object.keys(sim.ORDER_NAMES), ...Object.keys(sim.MORE_ORDERS)]) given.add('order-' + k); given.delete('order-'); given.delete('aimWhy'); given.add('you'); // (a player's, not a bot's)
+  for (const k of Object.keys(sim.ORDER_NAMES)) given.add('order-' + k); given.delete('order-'); given.delete('aimWhy'); given.add('you'); // (a player's, not a bot's)
   for (const c of given) assert.ok(c in REASONS, `no words for ${c}`); for (const c of CODES) assert.ok(given.has(c), `nobody gives ${c}`);
   const w = run(createWorld({ battle: 'tdm', pilots: 0, seed: 3 }), 20); for (const s of w.soldiers) assert.ok(codeIndex(s.ai.why) > 0 || !s.ai.why, s.ai.why);
 });

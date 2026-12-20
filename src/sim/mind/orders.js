@@ -1,12 +1,12 @@
 // The orders a squad is given by a player, and where they send each of its soldiers
 import { GATE_Z, enemyGateZ, GATE_HALF, CORRIDOR, CORNERS, R, V3, dsin, dcos } from '../constants.js';
 import { W, log } from '../ctx.js';
-import { nearestStar, los } from '../physics.js';
+import { nearestStar } from '../physics.js';
 import { isActive } from '../combat.js';
-import { because, enemyList, halfOf, halfMembers, CMD_FIRE } from './sense.js';
+import { because, enemyList } from './sense.js';
 import { holdStar, coverPointForStar } from './places.js';
 import { thinksNew } from './choose.js';
-import { chooseSpot, duckSpot, FAR } from './squad.js';
+import { chooseSpot, duckSpot } from './squad.js';
 
 // its place on the star it holds: the new mind looks for one it can shoot from, and goes behind the star while its gun is cold
 function placeOn(s, st, egz, star) {
@@ -16,13 +16,6 @@ function placeOn(s, st, egz, star) {
 
 /* ---- human-commanded toons: orders ---- */
 export const ORDER_NAMES = { follow: 'Follow me', hold: 'Hold that star', gate: 'Rush the gate', spread: 'Spread out', lock: 'Lock on me' };
-// Command Mode's own (Hagai's concept): the commander's basic set beside the quick five (stage 1: storm, cover, retreat), and the leader's (stage 2: watch a lane, focus fire,
-// suppress, crouch, the three fire modes, split and regroup). Hold is the quick one. Voice and the squad keys know only the five
-export const MORE_ORDERS = { storm: 'Storm', cover: 'Take cover', retreat: 'Retreat', watch: 'Watch this lane', focus: 'Focus fire', suppress: 'Suppressing fire', crouch: 'Crouch',
-  free: 'Free fire', aim: 'Fire on my aim', holdfire: 'Hold fire', split: 'Split', regroup: 'Regroup' };
-// the orders that change how a squad fires or sits, not where it goes: they leave its place as it was
-export const POSTURE = ['focus', 'suppress', 'crouch', 'free', 'aim', 'holdfire'];
-export const orderName = k => ORDER_NAMES[k] || MORE_ORDERS[k] || '';
 export function initOrders(army) {
   army.orders = [];
   const ownZ = GATE_Z[army.side];
@@ -30,72 +23,22 @@ export function initOrders(army) {
   const sorted = W.cover.filter(st => st.c.z * Math.sign(ownZ) > -10).sort((a, b) => Math.abs(a.c.z - ownZ) - Math.abs(b.c.z - ownZ));
   for (let t = 0; t < 5; t++) army.orders.push({ kind: 'hold', star: sorted[t % Math.max(sorted.length, 1)] || W.cover[0], stars: null, roles: null, t: 0 });
 }
-// a half of a split squad starts with the squad's order, a copy of its own
-const copyOrder = o => ({ kind: o.kind, star: o.star, stars: o.stars, roles: null, t: o.t, by: o.by, given: o.given, lost: null, fire: o.fire, fby: o.fby, focus: o.focus, suppress: o.suppress, crouch: o.crouch, lane: o.lane });
-const middleOf = list => { const live = list.filter(isActive); if (!live.length) return null; const mid = V3(); for (const m of live) mid.add(m.pos); return mid.divideScalar(live.length); };
 // `which` is a toon index or 'all'; `star` is the aimed star (for hold) or null; `by` the pilot giving it.
-// "Follow me" follows whoever gave the order, so two players on one army can each lead their own toons.
-// x: what Command Mode's orders add. half: 0 or 1, one half of a split squad (an order to the squad reaches both halves); id: the enemy a focus is on; at: the spot of a watch or a focus;
-// undo: an order taken back, which puts back one nobody had given (the squad's opening place), so it is not a given one
-export function giveOrder(army, which, kind, star, by = null, x = {}) {
+// "Follow me" follows whoever gave the order, so two players on one army can each lead their own toons
+export function giveOrder(army, which, kind, star, by = null) {
   const lead = by ? by.soldier : army.lead;
   const from = lead ? lead.pos : V3(0, 0, GATE_Z[army.side]);
   const toons = which === 'all' ? [0, 1, 2, 3, 4] : [which];
   for (const t of toons) {
-    const top = army.orders[t], all = army.toons[t];
-    if (kind === 'split') { if (!top.halves && all.length > 1) top.halves = [copyOrder(top), copyOrder(top)]; continue; }
-    if (kind === 'regroup') { top.halves = null; continue; }
-    const half = top.halves && (x.half === 0 || x.half === 1) ? x.half : null;
-    if (half != null) applyOrder(army, top.halves[half], halfMembers(all, half), kind, star, by, x, from);
-    else { applyOrder(army, top, all, kind, star, by, x, from); if (top.halves) top.halves.forEach((o, h) => applyOrder(army, o, halfMembers(all, h), kind, star, by, x, from)); }
+    const o = army.orders[t]; o.kind = kind; o.t = W.time; o.by = by ? by.id : null; o.given = true; o.lost = null;
+    if (kind === 'hold') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from); // a handhold is no place for a toon: the nearest real star
+    if (kind === 'spread') o.stars = W.cover.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
+    if (kind === 'gate') o.roles = null;
   }
-  log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1) + (x.half === 0 ? '-A' : x.half === 1 ? '-B' : '')}: ${orderName(kind).toLowerCase()}`, 'ours', army.side);
-}
-function applyOrder(army, o, members, kind, star, by, x, from) {
-  if (POSTURE.includes(kind)) {
-    if (kind === 'crouch') o.crouch = !o.crouch;
-    else if (kind === 'suppress') { o.suppress = true; if (o.fire === 'hold') o.fire = null; }
-    else if (kind === 'focus') { o.focus = Number.isInteger(x.id) && x.id >= 0 && W.soldiers[x.id] ? { id: x.id } : x.at ? { at: V3(x.at[0], x.at[1], x.at[2]) } : null; if (o.fire === 'hold') o.fire = null; }
-    else { o.fire = kind === 'aim' ? 'aim' : kind === 'holdfire' ? 'hold' : null; o.suppress = false; o.focus = null; }
-    o.fby = by ? by.id : null; return;
-  }
-  o.kind = kind; o.t = W.time; o.by = by ? by.id : null; o.given = !x.undo; o.lost = null; o.lane = null;
-  if (kind === 'hold') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from); // a handhold is no place for a toon: the nearest real star
-  if (kind === 'spread') o.stars = W.cover.slice().sort((a, b) => a.c.distanceTo(from) - b.c.distanceTo(from)).slice(0, 8);
-  if (kind === 'gate') o.roles = null;
-  if (kind === 'storm') o.star = star && !star.minor ? star : nearestStar(star ? star.c : from);
-  // cover: the star nearest where the squad is now, picked once. Retreat: the star nearest its own gate
-  if (kind === 'cover') o.star = nearestStar(middleOf(members) || from) || W.cover[0] || null;
-  if (kind === 'retreat') o.star = nearestStar(V3(0, 0, GATE_Z[army.side])) || W.cover[0] || null;
-  // watch: the star nearest where the squad is now, and the lane from it to the mark (a spot, or the star the mark is on)
-  if (kind === 'watch') { const mid = middleOf(members) || from; o.star = nearestStar(mid) || W.cover[0] || null; const to = x.at ? V3(x.at[0], x.at[1], x.at[2]) : star ? star.c.clone() : null; o.lane = to && o.star ? { from: o.star.c.clone(), to } : null; }
-}
-// the one this soldier should be shooting at under its order, or its own pick (cur) where the order leaves it free. Null: nothing it may shoot at
-const _l = V3(), _d = V3();
-export function orderedTarget(s, o, cur) {
-  const a = s.army;
-  if (o.focus) {
-    if (o.focus.id != null) { const e = W.soldiers[o.focus.id]; if (!e || !isActive(e) || e.army.side === a.side) o.focus = null; else if (e.pos.distanceTo(s.pos) < FAR && los(s.pos, e.pos)) { because(s, 'focus', 'aimWhy'); return e; } }
-    else { let best = null, bd = CMD_FIRE.spot * CMD_FIRE.spot; for (const e of enemyList(a)) { if (!isActive(e)) continue; const d = e.pos.distanceToSquared(o.focus.at); if (d < bd && e.pos.distanceTo(s.pos) < FAR && los(s.pos, e.pos)) { bd = d; best = e; } } if (best) { because(s, 'focus', 'aimWhy'); return best; } }
-  }
-  if (o.fire === 'aim') {
-    // where the player it follows aims: the enemy nearest his line of sight, close enough to it; none there, no shot
-    const p = W.pilots[o.fby != null ? o.fby : o.by], L = p && p.soldier && !p.soldier.full ? p.soldier : a.lead; if (!L || L === s) return cur;
-    const aim = (p && p.soldier === L ? p.cmd.aim : L.aim) || null; if (!aim) return null; _d.set(aim[0] ?? aim.x, aim[1] ?? aim.y, aim[2] ?? aim.z).normalize();
-    let best = null, bc = CMD_FIRE.aimCos; for (const e of enemyList(a)) { if (!isActive(e)) continue; _l.subVectors(e.pos, L.pos); const d = _l.length(); if (d < 1) continue; const c = _l.dot(_d) / d; if (c > bc && e.pos.distanceTo(s.pos) < FAR && los(s.pos, e.pos)) { bc = c; best = e; } }
-    if (best) because(s, 'on-aim', 'aimWhy'); return best;
-  }
-  if (o.kind === 'watch' && o.lane) {
-    // its lane: what crosses it, the nearest first; outside it only one close enough to be a danger
-    const { from, to } = o.lane; _d.subVectors(to, from); const len2 = Math.max(1, _d.lengthSq());
-    let best = null, bd = Infinity; for (const e of enemyList(a)) { if (!isActive(e)) continue; const k = Math.max(-0.1, Math.min(1.1, _l.subVectors(e.pos, from).dot(_d) / len2)); _l.copy(from).addScaledVector(_d, k); if (_l.distanceTo(e.pos) > CMD_FIRE.lane) continue; const d = e.pos.distanceToSquared(s.pos); if (d < bd && d < FAR * FAR && los(s.pos, e.pos)) { bd = d; best = e; } }
-    if (best) { because(s, 'lane', 'aimWhy'); return best; }
-    return cur && cur.pos.distanceTo(s.pos) < CMD_FIRE.near ? cur : null;
-  }
-  return cur;
+  log(`${which === 'all' ? 'All toons' : 'Toon ' + (which + 1)}: ${ORDER_NAMES[kind].toLowerCase()}`, 'ours', army.side);
 }
 export function toonGoal(s) {
-  const a = s.army, top = a.orders[s.toon], h = top.halves ? halfOf(s) : -1, o = h < 0 ? top : top.halves[h], members = h < 0 ? a.toons[s.toon] : halfMembers(a.toons[s.toon], h), egz = enemyGateZ(a.side), sg = Math.sign(egz);
+  const a = s.army, o = a.orders[s.toon], members = a.toons[s.toon], egz = enemyGateZ(a.side), sg = Math.sign(egz);
   const by = o.by != null ? W.pilots[o.by] : null;
   const leader = by && by.connected ? by.soldier : a.lead;
   const lead = leader && leader !== s && !leader.full ? leader : null;
@@ -134,15 +77,6 @@ export function toonGoal(s) {
       if (W.gates[a.side].armed) return { goal: V3(0, 0, egz + sg * (CORRIDOR - 1.5)), arrive: 1.0 };
       const k = s.idx; return { goal: V3((k % 2 ? 1 : -1) * (GATE_HALF + 1.8 + (k % 3) * 1.2), ((k >> 1) % 2 ? 1 : -1) * (GATE_HALF + 1.8), egz - sg * (R + 0.02)), arrive: 1.8 };
     }
-    // storm: straight onto the star, no ducking behind it on the way, shooting as it goes (its hands are its own: ai.js)
-    case 'storm': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; return { goal: holdStar(s, st, egz, s.idx), arrive: 1.4, star: st }; }
-    // cover: behind its star, on the side away from the nearest enemy it knows of (their gate when it knows of none)
-    case 'cover': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; let fz = egz, bd = Infinity; for (const e of enemyList(a)) if (isActive(e) && W.time - e.lastSeen < 6) { const d = e.pos.distanceToSquared(st.c); if (d < bd) { bd = d; fz = e.pos.z; } }
-      return { goal: coverPointForStar(st, fz, s.idx), arrive: 1.2, star: st }; }
-    // watch: on the face of the star nearest where it was told, the side toward the lane it watches (orderedTarget: what it shoots at)
-    case 'watch': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; const tz = o.lane ? o.lane.to.z : egz; return { goal: coverPointForStar(st, 2 * st.c.z - tz, s.idx), arrive: 1.2, star: st }; }
-    // retreat: back to the star by its own gate, on the far side of it from the enemy
-    case 'retreat': { const st = o.star || W.cover[0]; if (!st) break; s.ai.cmd.tuck = true; return { goal: coverPointForStar(st, egz, s.idx), arrive: 2.2, star: st }; }
   }
   if (a.mopUp && !o.given) { because(s, 'mop-up'); return mopUpGoal(s); } // a player's own order outranks the hunt: only the toons he has not ordered go looking
   s.ai.cmd.tuck = true;

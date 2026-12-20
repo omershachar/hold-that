@@ -19,7 +19,7 @@ import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
-import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES, MORE_ORDERS } from './ai.js';
+import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { layMine, detonate } from './mine.js';
@@ -50,7 +50,7 @@ export const emptyCommand = () => ({
   trim: true,           // in the air, move fires the suit's trim jets; off: a flight is a straight line, nothing else
   push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
   takeover: false,      // edge: jump into a toonmate once your own suit is out
-  order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }. kind: ORDER_NAMES' or MORE_ORDERS' (storm, cover, retreat: Command Mode's)
+  order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
   slash: false,         // edge: cut with the ice blade where you look, drawing it if it is on your back (the Drift: claw)
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
@@ -92,11 +92,8 @@ export function sanitizeCommand(raw) {
   const sw = num(raw.sword); if (sw > 0) c.sword = Math.max(RANGE.sword[0], Math.min(RANGE.sword[1], sw));
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
   const o = raw.order;
-  if (o && typeof o === 'object' && typeof o.kind === 'string' && (Object.hasOwn(ORDER_NAMES, o.kind) || Object.hasOwn(MORE_ORDERS, o.kind)) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
-  { c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
-    // Command Mode's: a half of a split squad, the enemy a focus is on, the spot of a watch or a focus, an order taken back
-    if (o.half === 0 || o.half === 1) c.order.half = o.half; if (Number.isInteger(o.id) && o.id >= 0 && o.id < 1e6) c.order.id = o.id;
-    if (Array.isArray(o.at) && o.at.length === 3 && o.at.every(Number.isFinite)) c.order.at = o.at.map(v => Math.max(-1e4, Math.min(1e4, v))); if (o.undo === true) c.order.undo = true; }
+  if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
+    c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
   return c;
 }
 
@@ -377,7 +374,7 @@ function applyPilot(p) {
   const c = p.cmd; p.consumed = true;
   if (c.sbx) { if (W.sandbox || W.own) applySandbox(p, c.sbx); else deny(p, 'Only in a sandbox battle'); c.sbx = null; } // (first: what it makes is in the world for this tick's commands)
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
-  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p, o); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
+  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
 }
 const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };

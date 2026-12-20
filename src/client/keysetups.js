@@ -14,7 +14,7 @@ export const FIGHT = ['forward', 'back', 'left', 'right', 'push', 'grab', 'tuck'
 export const ALL_ACTIONS = ACTIONS.flatMap(([, list]) => list.map(([id]) => id));
 
 // Standard: layout A of the keys research with the owner's answers that are only keys. Hands on the grave key, mines laid on X (setting them off is on V until X can do both), Use on F,
-// the orders but Follow me left to Command Mode (Caps) and the watch, Backspace free (no restart key). Whatever is not in this table is bound to nothing
+// the orders but Follow me left to the watch, Backspace free (no restart key). Whatever is not in this table is bound to nothing
 export const STANDARD = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', push: 'Space', grab: 'ShiftLeft', tuck: 'KeyC', lineL: 'KeyQ', lineR: 'KeyE', stow: 'Backquote',
   use: 'KeyF', slot1: 'Digit1', slot2: 'Digit2', slot3: 'Digit3', slot4: 'Digit4', reload: 'KeyR', last: 'Tab', nade: 'KeyG', lay: 'KeyX', detonate: 'KeyV', throw: 'KeyT',
   follow: 'KeyZ', talk: 'KeyK', help: 'KeyH', map: 'KeyM' };

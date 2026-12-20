@@ -241,7 +241,7 @@ async function sandboxChecks({ browser, url, check, watch }) {
   const caps = await page.evaluate(() => ({ talk: __holdthat.sandbox.keys.talk, capsIcon: document.querySelector('#sbxKeys .sbx-key[data-c="CapsLock"]').dataset.a, kFree: !document.querySelector('#sbxKeys .sbx-key[data-c="KeyK"]').dataset.a }));
   check('Caps speaks: the key of Talk is Caps, drawn there, and K is free', caps.talk === 'CapsLock' && caps.capsIcon === 'talk' && caps.kFree, caps);
   await page.keyboard.down('CapsLock'); await frames(page, 3); const capsLit = await page.evaluate(() => document.querySelector('#sbxKeys .sbx-key[data-c="CapsLock"]').classList.contains('on')); await page.keyboard.up('CapsLock'); await frames(page, 2);
-  check('Caps lights when pressed, and the game takes it as the Talk key', capsLit && !(await page.evaluate(() => __holdthat.command.open)));
+  check('Caps lights when pressed', capsLit);
   await tile('capstalk'); check('switched off, Talk is on K again', await page.evaluate(() => __holdthat.sandbox.keys.talk === 'KeyK'));
   await page.evaluate(() => document.querySelector('#sbxStrip [data-s="today"]').click());
   for (const id of ['hands', 'ropes', 'wheel', 'grabuse', 'brace', 'crouch', 'mines', 'uprightuse', 'capstalk']) if (await lit(id)) await tile(id);

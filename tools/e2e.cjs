@@ -253,13 +253,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await B(page, () => { const b = __holdthat; window.__first = b.player; b.world.armies[0].soldiers.forEach(() => {}); });
     await B(page, () => { const b = __holdthat, w = b.world; const s = b.player; const { freezePart } = window.__simForTest || {}; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = w.time; b.step(90); });
     await frames(page);
-    // frozen in a battle of your own, Command Mode opens by itself to pick who to fly next (#113); Esc closes it, and Space is the quick way into the next body
-    const before = await B(page, () => ({ banner: !document.getElementById('frozenbanner').hidden, hint: document.getElementById('takeHint').textContent, cmd: !document.getElementById('cmdView').hidden }));
-    await page.keyboard.press('Escape'); await frames(page); before.cmdAfterEsc = await B(page, () => !document.getElementById('cmdView').hidden);
+    const before = await B(page, () => ({ banner: !document.getElementById('frozenbanner').hidden, hint: document.getElementById('takeHint').textContent }));
     await page.keyboard.down('Space'); await page.keyboard.up('Space'); await B(page, () => __holdthat.step(2));
     return Object.assign(before, await B(page, () => ({ switched: __holdthat.player !== window.__first, takeovers: __holdthat.pilot.stats.takeovers, lead: __holdthat.world.armies[0].lead === __holdthat.player })));
   })();
-  check('frozen: banner + hint and Command Mode opens by itself; Esc closes it, and Space jumps into a squadmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.cmd && !tk.cmdAfterEsc && tk.switched && tk.takeovers === 1 && tk.lead, tk);
+  check('frozen: banner + hint, and Space jumps into a squadmate who becomes the leader', tk.banner && /take over/.test(tk.hint) && tk.switched && tk.takeovers === 1 && tk.lead, tk);
   await shot(page, '04-after-takeover');
 
   // end screens: win by freeze, loss, draw, gate
