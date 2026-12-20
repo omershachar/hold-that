@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="What is broken, ranked, with its evidence and how old it is: the live game, GitHub, the last full browser run, unit tests, the owner's test-room verdicts, players' reports, bug issues. Start here when asked to stabilise. It only reads, unless --e2e or --tests"
+#USAGE flag "--json" help="One JSON object, for a script or an agent"
+#USAGE flag "--e2e <url>" help="Also run every browser check (about 15 min) against a server of your own, and keep the result"
+#USAGE flag "--tests" help="Also run the unit tests (2-4 min) and keep the result"
+set -euo pipefail
+args=(); [ "${usage_json:-false}" = true ] && args+=(--json); [ -n "${usage_e2e:-}" ] && args+=(--e2e "$usage_e2e"); [ "${usage_tests:-false}" = true ] && args+=(--tests)
+exec node tools/health.mjs "${args[@]}"

@@ -7,6 +7,10 @@ description: How the main session runs work in this repository through its own a
 
 You plan, brief, check and record. The agents in `.claude/agents/` build: `sim-rules`, `client-screens`, `browser-checks`, `filming`, `docs`, `reviewer`. A handful at a time, not a swarm.
 
+## The start of a session
+
+`mise run health` first: what is broken, from the evidence, with its age. The work of a session is chosen from that list (or the owner's brief, read against it), and a task that does not fix something on it says why it comes first.
+
 ## The loop, once a task
 
 | # | Step | How |
