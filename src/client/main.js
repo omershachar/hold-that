@@ -120,7 +120,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 // the view and input side of the pilot. The body itself lives in the sim
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, predCut: -1e9, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -667,6 +667,7 @@ function buildCommand() {
     c.fire = P.pendingFire || touchFiring || pad.fire || (mouseFire && !!gunOf(world, s)); P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
+    if ((c.fire || P.pendingSlash) && state.online) predictCut(s);
     c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
@@ -731,6 +732,14 @@ function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block) return;
   s.netVel.copy(pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3()));
   s.netPos.copy(s.pos); s.netT = performance.now() / 1000; s.vel.copy(s.netVel); s.contact = null; s.grab = false;
+}
+// online, a cut is the server's: its swipe, swish and shake came back with the 'slash' event a round trip after the click (300 ms and more on a slow
+// link). The plain cut is drawn on the click instead, once its cooldown is over, as the server would allow it; the server's own 'slash' then says
+// only whether it met anyone. The real swing (world.swing) draws the blade where the rules have it, so it waits for them
+function predictCut(s) {
+  if (!s || !isActive(s) || s.hand !== 'blade' || s.zombie || s.carry || world.swing) return;
+  const t = performance.now(); if (t - P.predCut < BLADE.cd * 1000) return;
+  P.predCut = t; s.fxSlash = t; P.slashT = t; FX.shake = Math.max(FX.shake, 0.12); sfx(Audio.slash, s.pos, 1, false, 0);
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }
 // the blade button. With the gun out it draws the blade and cuts, on the press. With the blade out it is the guard for as long as it is held: the trigger cuts, and lowers the guard for that cut; the throw has its own key and its own button on a phone (and, with the Roll and Set down keys on, Set down with the guard held).
@@ -1004,6 +1013,8 @@ function handleEvents() {
       case 'slash': {
         const s = world.soldiers[e.id];
         if (e.act === 'flag') { s.fxFlag = performance.now(); sfx(Audio.bump, s.pos, s === mine ? 1 : 0.8); if (s === mine) FX.shake = Math.max(FX.shake, 0.18); break; } // the flag's pole: a heavy swing, no blade's swish, and no "Missed" (its strike lands at once or not at all)
+        const told = s === mine && state.online && !e.arc && performance.now() - P.predCut < 1000; // drawn already, on the click (predictCut)
+        if (told) { P.predCut = -1e9; P.missAt = e.hit < 0 && !e.ropes && !cutMet ? world.tick + (e.claw ? 0 : BLADE.sweep + 1) : 0; break; }
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw, e.chain || 0); // a chained swing is pitched above the one before it
         s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
         if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
