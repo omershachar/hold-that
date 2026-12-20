@@ -381,8 +381,13 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item{font-size:clamp(22px,3.6vh,30px)/* off-scale: fluid */;padding-block:clamp(3px,.8vh,7px)}
   #title .menu-item.play{font-size:clamp(46px,9vh,80px)/* off-scale: fluid */}
   #title .menu-item.sub{font-size:clamp(17px,2.6vh,21px)/* off-scale: fluid */}
-  /* the strip in one row on a 390 px phone: a closer gap and letter spacing */
-  #title .title-strip{column-gap:var(--sp-3);letter-spacing:var(--ls-4)}
+  /* the strip in one row on a phone, the maker, Credits, Help and the version all on it down to 360 px: close gaps, little letter spacing, a smaller picture (the update note still takes a row of its own, below) */
+  #title .title-strip{column-gap:8px;letter-spacing:.02em;font-size:11px/* off-scale: fits one row at 360 px */}
+  #title .title-strip button,#title .title-strip .by,#title .title-strip .by b{white-space:nowrap;letter-spacing:.02em}
+  #title .title-strip .me{gap:4px}#title .title-strip .me img{width:16px;height:16px}
+  /* "Made by" is said by the picture and the name here: read out, not shown; the dot before What's new becomes a space */
+  #title .title-strip .by>span:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #title .title-strip #newsBtn .dot{display:inline-block;width:.5em;overflow:hidden;vertical-align:bottom;color:transparent}
   /* the update note takes a row of its own under the strip, 44 px high like the strip's */
   #title .update{flex-basis:100%;min-height:44px;gap:var(--sp-1) var(--sp-3)}
 }
