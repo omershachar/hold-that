@@ -233,7 +233,7 @@ export function createGameServer({
     const size = fs.statSync(f).size, h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400', ...SECURITY }, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     let a = 0, b = size - 1, code = 200;
     if (m && (m[1] || m[2])) { if (m[1]) { a = +m[1]; if (m[2]) b = Math.min(b, +m[2]); } else { a = Math.max(0, size - +m[2]); } if (a > b || a >= size) { res.writeHead(416, { 'content-range': `bytes */${size}`, ...SECURITY }); res.end(); return; } code = 206; h['content-range'] = `bytes ${a}-${b}/${size}`; }
-    h['content-length'] = b - a + 1; res.writeHead(code, h); if (req.method === 'HEAD') { res.end(); return; } fs.createReadStream(f, { start: a, end: b }).pipe(res);
+    h['content-length'] = b - a + 1; res.writeHead(code, h); if (req.method === 'HEAD') { res.end(); return; } pipeline(fs.createReadStream(f, { start: a, end: b }), res, () => { }); // a seek or a closed page aborts the download: pipeline closes the file too, and a file gone since the stat is an error here, not a crash
   }
   // a recording for a note or an answer: the body is the audio itself, its length in seconds is ?s=. Cut to what the board holds before anything is written: size, seconds, type, the first bytes, and how many an address may send
   function voiceApi(req, res, url, ip) {

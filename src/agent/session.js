@@ -52,7 +52,7 @@ export class RemoteSession {
   open(url, name) {
     const u = new URL(url); u.protocol = u.protocol === 'https:' || u.protocol === 'wss:' ? 'wss:' : 'ws:'; if (!u.pathname.endsWith('/ws')) u.pathname = u.pathname.replace(/\/?$/, '/ws');
     this.ws = new WebSocket(u.toString());
-    this.ws.onmessage = e => this.onMessage(JSON.parse(e.data));
+    this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } try { this.onMessage(m); } catch { this.heard.push('Server: a message could not be read.'); } }; // a broken or hostile server may not take the agent's process down
     this.ws.onclose = () => { this.closed = true; this.heard.push('Server: the connection closed.'); for (const w of this.waiters.splice(0)) w.rej(new Error('the connection to the server closed')); };
     return new Promise((res, rej) => {
       this.ws.onerror = () => rej(new Error(`could not connect to ${u}`));

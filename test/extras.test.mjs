@@ -85,13 +85,13 @@ test('extras on a soldier are off unless set, ride the snapshot only when set, a
 });
 
 test('five wrong codes lock an address to one try every so often, and the right code still gets in then; another address is not touched', async () => {
-  const { app, port } = await serverWith(folder(), await hashCode(CODE), { slowMs: 150 });
+  const { app, port } = await serverWith(folder(), await hashCode(CODE), { slowMs: 1500 }); // wide enough that a loaded machine (CI's Docker build beside other tests) still makes the next try "at once"
   try {
     for (let i = 0; i < 5; i++) assert.equal((await post(port, 'wrong' + i, '10.0.0.1')).status, 401);
     assert.equal((await post(port, 'wrong', '10.0.0.1')).status, 401); // the first locked try is let through
     assert.equal((await post(port, CODE, '10.0.0.1')).status, 429); // the next, at once, waits
     assert.equal((await post(port, CODE, '10.0.0.2')).status, 200); // somebody else is not locked out by it
-    await sleep(200); assert.equal((await post(port, CODE, '10.0.0.1')).status, 200); // and after the wait the right code is in
+    await sleep(1600); assert.equal((await post(port, CODE, '10.0.0.1')).status, 200); // and after the wait the right code is in
   } finally { await app.close(); }
 });
 

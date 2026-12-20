@@ -126,7 +126,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       try { handlers[m.t](c, m); } catch (e) { log('error', { where: 'ws ' + m.t, msg: String(e && e.message) }); }
     });
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
-    ws.on('close', () => { clients.delete(c); bump(clientsByIp, ip, -1); c.ws = null; leave(c, 'disconnected'); });
+    ws.on('close', () => { clients.delete(c); bump(clientsByIp, ip, -1); c.ws = null; try { leave(c, 'disconnected'); } catch (e) { log('error', { where: 'ws close', msg: String(e && e.message) }); } });
     ws.on('error', () => { });
   });
 
@@ -136,10 +136,12 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     for (const r of rooms.values()) {
       if (H) soldiers += soldiersOf(r);
       if (r.state === 'live') { try { room.tick(io, r, now); } catch (e) { room.crash(io, r, e); } }
+      try { // one room's bookkeeping that throws closes that room, not the process with every room on it
       const empty = r.emptySince && wall - r.emptySince > EMPTY_ROOM_MS, stale = r.state === 'over' && wall - r.overAt > OVER_ROOM_MS;
       if (r.state === 'lobby' && wall - r.activeAt > LOBBY_IDLE_MS) { S.lobbiesExpired++; log('room', { code: r.code, ev: 'expired', players: r.players.length }); for (const p of r.players) if (present(r, p)) send(p.client.ws, { t: 'gone', msg: 'Nobody did anything in that room for a long while, so it has closed.' }); closeRoom(r, 'That room sat unused and has closed.'); continue; }
       if (r.state === 'lobby' && room.releaseHeld(io, r, wall)) continue; // a held seat nobody came back for is let go
       if (empty || stale) closeRoom(r, empty ? 'Everyone left, so the room has closed.' : 'That battle is over and the room has closed.');
+      } catch (e) { log('error', { where: 'room ' + r.code, msg: String(e && e.message) }); try { closeRoom(r, 'Something went wrong in that room, so it has closed.'); } catch { rooms.delete(r.code); } }
     }
     if (H) H.soldiers(soldiers);
     const busy = performance.now() - now; S.busyMs += busy; if (busy > S.busyMaxMs) S.busyMaxMs = busy;
