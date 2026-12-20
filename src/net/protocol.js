@@ -254,7 +254,9 @@ function swung(m, age, out) {
   const r = Math.max(LINE.min * 0.5, r0 + Math.min(vr, 0) * age), a = vt * age / r;
   out.copy(c).addScaledVector(_e, r * Math.cos(a)).addScaledVector(_t, r * Math.sin(a)); return true;
 }
-export function advanceMirror(w, nowSec, smooth = 1) {
+// lead (seconds, capped at 0.15): everyone but the pilot `self` is drawn that much further on, where the server has him by the time a shot from here reaches it (the player's ping). A free body flies straight, so this is near exact but at a contact or a push. 0 is the picture as it was
+export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
+  const ahead = Math.min(Math.max(lead, 0), 0.15);
   const stands = s => !!w.still && !!s && s.pilot == null; // (stopped, stop.js: nothing of his moves on between snapshots)
   // thrown blades and a loose flag fly straight: position + velocity x age
   for (const b of w.blades) if (b.state === 'in') { if (b.in) seatBlade(b); } else if (b.state !== 'stuck' && b.netPos) { _p.copy(b.netPos).addScaledVector(b.vel, b.hung ? 0 : Math.min(nowSec - b.netT, 0.2)); b.pos.lerp(_p, b.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
@@ -278,8 +280,9 @@ export function advanceMirror(w, nowSec, smooth = 1) {
     // ease in, but a body in flight never trails behind where it should be
     const dt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; m.advT = nowSec;
     const a = m.absorb; if (a && a.T) { a.t = Math.min(a.T, a.t0 + Math.max(nowSec - a.seen, 0)); const sp = m.vel.length(), x = a.t / a.T; if (sp > 1e-6) m.vel.multiplyScalar(m.wantGrab ? Math.exp(-5 * dt / a.T) : a.v0 * (1 - x * x * x) / sp); } // the slide runs down through the fold as it does in the sim, for a kick asked for between snapshots
-    if (m.line && !m.line2 && swung(m, age, _p) && swung(m, age - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
-    else { _p.copy(m.netPos).addScaledVector(m.netVel, age); if (age < 0.15) m.pos.addScaledVector(m.netVel, dt); }
+    const far = self != null && m.pilot === self ? age : age + ahead;
+    if (m.line && !m.line2 && swung(m, far, _p) && swung(m, far - dt, _pq)) { _pq.subVectors(_p, _pq); if (age < 0.15) m.pos.add(_pq); }
+    else { _p.copy(m.netPos).addScaledVector(m.netVel, far); if (age < 0.15) m.pos.addScaledVector(m.netVel, dt); }
     if (m.pos.distanceToSquared(_p) > 9) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide
     else m.pos.lerp(_p, smooth);
   }
