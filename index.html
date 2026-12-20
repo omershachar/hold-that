@@ -144,7 +144,7 @@
   <button id="tReload" hidden>Reload<small>hold: top up</small></button>
   <button id="tNade" hidden>Grenade<small>2</small></button>
   <button id="tStyle" hidden>Med<small>style</small></button>
-  <!-- Two thumbs and Gestures (Settings > Screen > Controls, touchlook.js): the one button, the More pill, the fan it opens (the buttons above move into it), and the faint line that teaches a gesture -->
+  <!-- Two thumbs and Gestures (Settings > Controls, touchlook.js): the one button, the More pill, the fan it opens (the buttons above move into it), and the faint line that teaches a gesture -->
   <button id="tCtx" hidden><span class="ico"></span><small></small></button>
   <button id="tMore" hidden aria-label="More" aria-expanded="false"><i></i><i></i><i></i></button>
   <div id="tFan" role="menu" hidden></div>
@@ -171,36 +171,47 @@
     <p class="note-plain" id="titleNote" role="status" hidden></p>
     <nav class="menu" aria-label="Main menu">
       <button class="menu-item play" id="startBtn" data-main data-w="title.play">Play</button>
-      <div class="play-sub"><span id="playLine"></span><button class="pick" id="titlePick"></button></div>
-      <button class="menu-item" id="modesBtn" data-w="title.modes">Modes</button>
-      <button class="menu-item" id="mpBtn" data-w="title.multiplayer">Multiplayer</button>
+      <!-- what Play starts, as two choices and nothing else: the mode, and the map it is fought in. The battle behind the menu is that one, so stepping either changes the room you are looking at.
+           The arrows step through them in place; the name opens the Modes screen for the rest of the setup -->
+      <div class="choose" role="group" aria-label="What Play starts">
+        <div class="choice" id="modeChoice"><small data-w="title.mode">Mode</small><div class="step"><button class="arr prev" id="modePrev"><span class="vh" data-w="title.prev">Previous</span></button><button class="nm" id="modesBtn"><b id="chooseMode"></b></button><button class="arr next" id="modeNext"><span class="vh" data-w="title.next">Next</span></button></div></div>
+        <div class="choice" id="mapChoice"><small data-w="title.map">Map</small><div class="step"><button class="arr prev" id="mapPrev"><span class="vh" data-w="title.prev">Previous</span></button><button class="nm" id="mapBtn"><b id="chooseMap"></b></button><button class="arr next" id="mapNext"><span class="vh" data-w="title.next">Next</span></button></div></div>
+      </div>
+      <button class="menu-item big" id="mpBtn" data-w="title.multiplayer">Multiplayer</button>
       <button class="menu-item" id="trainMenu" aria-expanded="false" aria-controls="trainSub" data-w="title.training">Training</button>
       <div class="menu-sub" id="trainSub" hidden>
-        <button class="menu-item sub" id="firstBtn" data-w="title.first">First flight</button>
-        <button class="menu-item sub" id="trainBtn" data-w="title.tutorial">Full training</button>
-        <button class="menu-item sub" id="practiceBtn" data-w="title.practice">Practice</button>
+        <button class="menu-item sub" id="firstBtn"><span data-w="title.first">First flight</span><span class="sub-line" data-w="title.firstLine">Your first minute: look, push off, catch a star</span></button>
+        <button class="menu-item sub" id="trainBtn"><span data-w="title.tutorial">Full training</span><span class="sub-line" data-w="title.tutorialLine">Every move, one lesson at a time</span></button>
+        <button class="menu-item sub" id="practiceBtn"><span data-w="title.practice">Practice</span><span class="sub-line" data-w="title.practiceLine">The drills again, at your own pace</span></button>
         <button class="menu-item sub" id="swordBtn"><span data-w="title.sword">Sword duel</span><span class="sub-line" data-w="title.swordLine">One against one in the Dojo, blades only</span></button>
+        <button class="menu-item sub" id="sandboxBtn"><span data-w="title.sandbox">Sandbox</span><span class="sub-line" data-w="title.sandboxLine">Alone in a small cube with every weapon, to try the keys</span></button>
       </div>
-      <button class="menu-item" id="sandboxBtn"><span data-w="title.sandbox">Sandbox</span><span class="sub-line" data-w="title.sandboxLine">Alone in a small cube with every weapon, to try the keys</span></button>
-      <button class="menu-item" id="dressBtn" data-w="title.dress">Dressing room</button>
-      <button class="menu-item" id="settingsBtn" data-w="title.settings">Settings</button>
-      <!-- About us: the giants' game as it first was, alone in the forest with every giant round you (the owner, 2026-12-15) -->
-      <button class="menu-item" id="aboutBtn" data-w="title.about">About us</button>
       <!-- the board everybody shares (board.js): there only where the server keeps one -->
       <button class="menu-item" id="boardBtn" data-w="title.board" hidden>Board</button>
+      <!-- Extras: About us (the giants' game as it first was, alone in the forest with every giant round you: the owner, 2026-12-15; its name is on purpose), the Bot Lab, Hagai's command system -->
+      <button class="menu-item" id="extrasMenu" aria-expanded="false" aria-controls="extrasSub" data-w="title.extras">Extras</button>
+      <div class="menu-sub" id="extrasSub" hidden>
+        <button class="menu-item sub" id="aboutBtn" data-w="title.about">About us</button>
+        <button class="menu-item sub" id="labBtn"><span data-w="title.lab">Bot Lab</span><span class="sub-line" data-w="title.labLine">Watch the bots think, and jump into one</span></button>
+        <!-- the command system, concept by Hagai (commandview.js) -->
+        <button class="menu-item sub" id="hagayBtn"><span data-w="hagay.btn">Command system</span><span class="sub-line" data-w="title.hagayLine">Hagai's idea for leading a whole army</span></button>
+      </div>
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
   </div>
   <div class="title-strip">
+    <span class="by"><span data-w="title.by">Made by</span> <a class="me" href="https://github.com/omershachar" target="_blank" rel="noopener"><img src="people/omer.png" alt="" width="20" height="20"><b data-w="credits.owner">Omer Shachar</b></a></span>
+    <button id="creditsBtn" data-w="title.credits">Credits</button>
     <button id="helpBtn" data-w="title.help">Help</button>
+    <!-- Settings, a gear in the strip; the Dressing room is a tab of Settings -->
+    <button class="gear" id="settingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3L4.2 14.9 5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"/></svg><span class="vh" data-w="title.settings">Settings</span></button>
     <button id="tellBtn" data-w="tell.open" hidden>Tell us</button>
-    <button id="labBtn" data-w="title.lab">Bot Lab</button>
-    <!-- the command system, concept by Hagai (commandview.js): off the main menu, a quiet link in the strip below -->
-    <button id="hagayBtn" data-w="hagay.btn">Hagai</button>
-    <button class="version" id="newsBtn"><span id="gameVersion"></span> · <b data-w="news.open">What's new</b></button>
+    <button class="version" id="newsBtn"><span id="gameVersion"></span><span class="dot"> · </span><b data-w="news.open">What's new</b></button>
     <span class="update" id="updateBox" hidden><span id="updateNote" aria-live="polite" hidden></span><button id="updateBtn" hidden></button></span>
   </div>
+  <!-- the name of the mode or map just chosen, big over the battle for a moment, so it is plain that the room behind the menu is the map -->
+  <div class="room-card" id="roomCard" aria-hidden="true" hidden><small id="roomCardK"></small><b id="roomCardName"></b></div>
   <!-- a teaser in the menu (teaser.js): the hat, until its film has been watched once; Settings puts it back -->
   <button class="iconbtn" id="teaserBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="hat" d="M7.4 18.2C9 12.6 10.6 7.6 12.3 3.6c1.7-.7 3.8.2 5 1.9-1.3-.4-2.6-.2-3.4.6.5 4.2 1.6 8.3 2.6 12.1"/><path class="brim" d="M3 18.6c2.4-1.5 15.6-1.5 18 0-2.4 1.7-15.6 1.7-18 0z"/><path class="star" d="M11.90 10.30L12.58 12.07L14.47 12.17L12.99 13.36L13.49 15.18L11.90 14.15L10.31 15.18L10.81 13.36L9.33 12.17L11.22 12.07z"/></svg><span class="vh" data-w="title.teaser">Teaser</span></button>
 </div>
@@ -221,7 +232,7 @@
   </div>
 </div>
 
-<div id="modes" class="overlay" hidden>
+<div id="modes" class="overlay open" hidden>
   <div class="plate wide">
     <h2 data-w="modes.heading">Modes</h2>
     <div class="mcards" id="modeCards" data-k="mode" role="radiogroup" aria-label="Mode"></div>
@@ -262,12 +273,25 @@
   </div>
 </div>
 
-<div id="news" class="overlay" hidden>
+<div id="news" class="overlay open" hidden>
   <div class="plate">
     <div class="eyebrow" data-w="news.eyebrow">The latest versions</div>
     <h2 data-w="news.heading">What's new</h2>
     <div id="newsList"></div>
     <div class="actions"><button class="btn" id="newsClose" data-w="news.back">Back</button></div>
+  </div>
+</div>
+
+<!-- Credits (credits.js): the people first, the owner at the top, then what the game is built with -->
+<div id="credits" class="overlay open" hidden>
+  <div class="cr">
+    <div class="eyebrow" data-w="credits.eyebrow">Thank you</div>
+    <h2 data-w="credits.heading">Credits</h2>
+    <h3 data-w="credits.people">Contributors</h3><ul class="cr-people" id="creditsPeople"></ul>
+    <a class="cr-src" id="creditsSource" href="https://github.com/omershachar/hold-that" target="_blank" rel="noopener"><i class="si github" aria-hidden="true"></i><span><b data-w="credits.source">The code is on GitHub</b><small data-w="credits.sourceWhere">github.com/omershachar/hold-that</small></span></a>
+    <h3 data-w="credits.made">Built with</h3><dl class="cr-list" id="creditsBuilt"></dl>
+    <p class="small-note"><span data-w="credits.licence"></span> <a href="licenses/hold-that.txt" target="_blank" rel="noopener" data-w="credits.licences">Licences</a></p>
+    <div class="actions"><button class="btn" id="creditsClose" data-main data-w="credits.back">Back</button></div>
   </div>
 </div>
 
@@ -292,16 +316,19 @@
   </div>
 </div>
 
-<div id="settings" class="overlay" hidden>
+<div id="settings" class="overlay open" hidden>
   <div class="plate wide">
     <div class="set-top"><h2 data-w="set.heading">Settings</h2></div>
     <div class="set-tabs" role="tablist" id="setTabs">
       <button role="tab" id="setTab-play" data-tab="play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span data-w="set.tabs.play">Play</span></button>
-      <button role="tab" id="setTab-look" data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-w="set.tabs.look">Look</span></button>
-      <button role="tab" id="setTab-screen" data-tab="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-w="set.tabs.screen">Screen</span></button>
+      <button role="tab" id="setTab-look" data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-w="set.tabs.look">Controls</span></button>
+      <button role="tab" id="setTab-screen" data-tab="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span data-w="set.tabs.screen">Display</span></button>
       <button role="tab" id="setTab-sound" data-tab="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span data-w="set.tabs.sound">Sound</span></button>
       <button role="tab" id="setTab-voice" data-tab="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-w="set.tabs.voice">Voice</span></button>
       <button role="tab" id="setTab-keys" data-tab="keys" class="desk-only"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg><span data-w="set.tabs.keys">Keys</span></button>
+      <button role="tab" id="setTab-extra" data-tab="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg><span data-w="set.tabs.extra">Extras</span></button>
+      <!-- the Dressing room: not a pane but its own room, opened from here and back to here. Only from the title -->
+      <button id="setTab-suit" class="tab-go" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-.5 1.7-2 3-4 3s-3.5-1.3-4-3z"/></svg><span data-w="title.suit">Suit</span></button>
     </div>
     <!-- the room a multiplayer lobby makes: this pane and its tab are shown only when the lobby's pointer opened Settings. A single-player battle is set up on the Modes screen and nowhere else -->
     <section class="set-pane" data-tab="play">
@@ -312,31 +339,42 @@
       <div class="srow"><label for="sSens"><i class="si mouse"></i><span data-w="set.mouse">Aim</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sSensV">1.0</span></div>
       <div class="srow"><label for="sPadLook"><i class="si pad"></i><span data-w="set.stick">Stick</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sPadLookV">1.0</span></div>
       <div class="srow touch-only"><label for="sTouchSens"><i class="si mouse"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
-      <div class="srow"><label for="sFov"><i class="si eye"></i><span data-w="set.fov">View</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"><span class="val" id="sFovV">80</span></div>
-      <div class="srow"><label><i class="si invert"></i><span data-w="set.invert">Invert Y</span></label><div class="seg sw" id="sInvert"><button data-v="1" aria-label="On" aria-pressed="false"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
-      <div class="srow" tabindex="0"><label><i class="si land"></i><span data-w="set.comic">Comic</span></label><div class="seg sw" id="sComic"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.comicTip">Flat colours, ink lines, printed dots.</span></div>
-      <div class="srow" tabindex="0"><label><i class="si shake"></i><span data-w="set.motion">Motion</span></label><div class="seg sw" id="sMotion"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.motionTip">Off: no shake, steadier view.</span></div>
+      <div class="srow touch-only" id="tlookRow"><label><i class="si layout"></i><span data-w="touchLook.label">Buttons</span></label><div class="tlooks" id="sTouchLook" role="radiogroup"><button data-v="classic" role="radio" aria-checked="true"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="22" cy="29" r="3"/><circle cx="22" cy="21" r="3"/><circle cx="29" cy="29" r="3"/><circle cx="41" cy="29" r="3"/><circle cx="41" cy="21" r="3"/><circle cx="48" cy="29" r="3"/><circle cx="55" cy="27" r="3"/><circle cx="48" cy="20" r="3"/><circle cx="55" cy="18" r="3"/><circle cx="41" cy="13" r="3"/><circle cx="22" cy="13" r="3"/><circle cx="57" cy="6" r="3"/></svg><b data-w="touchLook.names.classic">Classic</b></button><button data-v="a" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="52" cy="25" r="6.5"/><rect x="38" y="15" width="7" height="4" rx="2"/></svg><b data-w="touchLook.names.a">Two thumbs</b></button><button data-v="b" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st ghost"/><circle cx="46" cy="18" r="2.5"/><circle cx="46" cy="18" r="6" class="ring"/><path d="M22 31h20" class="line"/></svg><b data-w="touchLook.names.b">Gestures</b></button></div><span class="tip" data-w="touchLook.tip">On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.</span></div>
+      <div class="tiles">
+      <div class="srow tile"><label><i class="si invert"></i><span data-w="set.invert">Invert Y</span></label><div class="seg sw" id="sInvert"><button data-v="1" aria-label="On" aria-pressed="false"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
+      <div class="srow tile desk-only"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
+      </div>
     </section>
     <!-- Rings is both rings at once (SET.preview and SET.lineHint): where a push lands you and where a rope catches -->
     <section class="set-pane" data-tab="screen">
-      <div class="srow" tabindex="0"><label><i class="si quality"></i><span data-w="set.quality">Quality</span></label><div class="seg" id="sQuality"><button data-v="-1" aria-pressed="true">Auto</button><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div><span class="tip" id="qualityNote"></span></div>
-      <div class="srow"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
-      <div class="srow" tabindex="0"><label><i class="si land"></i><span data-w="set.rings">Rings</span></label><div class="seg sw" id="sPreview"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ringsTip">Where a rope catches and you land.</span></div>
-      <div class="srow" tabindex="0"><label><i class="si ring"></i><span data-w="set.watch">Watch</span></label><div class="seg sw" id="sWatch"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.watchTip">On your wrist. Press the mouse wheel.</span></div>
-      <div class="srow" id="teaserRow" tabindex="0"><label><i class="si hat"></i><span class="vh" data-w="set.teaser">Teaser</span></label><div class="seg sw" id="sTeaser"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
-      <div class="srow" tabindex="0"><label><i class="si ring"></i><span data-w="set.holo">Hologram (draft)</span></label><div class="seg sw" id="sHolo"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.holoTip">Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.</span></div>
-      <div class="srow" tabindex="0"><label><i class="si hints"></i><span data-w="set.journey">Play moments</span></label><div class="seg sw" id="sJourney"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.journeyTip">Help improve the game: send anonymous play moments.</span></div>
-      <div class="srow" tabindex="0"><label><i class="si hints"></i><span data-w="set.firstMinute">First minute (draft)</span></label><div class="seg sw" id="sFirstMinute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.firstMinuteTip">A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.</span></div>
-      <div class="srow" tabindex="0"><label><i class="si ropes"></i><span data-w="set.brace">Brace (draft)</span></label><div class="seg sw" id="sBrace"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.braceTip">In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.</span></div>
-      <div class="srow touch-only" id="tlookRow"><label><i class="si layout"></i><span data-w="touchLook.label">Controls</span></label><div class="tlooks" id="sTouchLook" role="radiogroup"><button data-v="classic" role="radio" aria-checked="true"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="22" cy="29" r="3"/><circle cx="22" cy="21" r="3"/><circle cx="29" cy="29" r="3"/><circle cx="41" cy="29" r="3"/><circle cx="41" cy="21" r="3"/><circle cx="48" cy="29" r="3"/><circle cx="55" cy="27" r="3"/><circle cx="48" cy="20" r="3"/><circle cx="55" cy="18" r="3"/><circle cx="41" cy="13" r="3"/><circle cx="22" cy="13" r="3"/><circle cx="57" cy="6" r="3"/></svg><b data-w="touchLook.names.classic">Classic</b></button><button data-v="a" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="52" cy="25" r="6.5"/><rect x="38" y="15" width="7" height="4" rx="2"/></svg><b data-w="touchLook.names.a">Two thumbs</b></button><button data-v="b" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st ghost"/><circle cx="46" cy="18" r="2.5"/><circle cx="46" cy="18" r="6" class="ring"/><path d="M22 31h20" class="line"/></svg><b data-w="touchLook.names.b">Gestures</b></button></div><span class="tip" data-w="touchLook.tip">On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.</span></div>
+      <div class="srow" tabindex="0"><label><i class="si quality"></i><span data-w="set.quality">Quality</span></label><div class="seg pics" id="sQuality"><button data-v="-1" aria-pressed="true" title="Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class="on"/><path class="a" d="M17 3l1.2 2.6L21 7l-2.8 1.2L17 11l-1.2-2.8L13 7l2.8-1.4z"/></svg><span class="vh">Auto</span></button><button data-v="0" title="Low"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class=""/><rect x="17" y="6" width="4" height="15" class=""/></svg><span class="vh">Low</span></button><button data-v="1" title="Medium"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class=""/></svg><span class="vh">Medium</span></button><button data-v="2" title="High"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class="on"/></svg><span class="vh">High</span></button></div><span class="tip" id="qualityNote"></span></div>
+      <div class="srow"><label for="sFov"><i class="si eye"></i><span data-w="set.fov">View</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"><span class="val" id="sFovV">80</span></div>
       <div class="srow desk-only"><label><i class="si layout"></i><span data-w="set.hud.label">Layout</span></label><div class="seg" id="sHud"></div><button class="chip" id="hudArrange" data-w="set.hud.arrange">Arrange</button></div>
-      <div class="srow desk-only" tabindex="0"><label><i class="si map"></i><span data-w="set.map">Map</span></label><div class="seg" id="sMapTurn"><button data-v="1" data-w="set.mapTurns" aria-pressed="true">Turns</button><button data-v="0" data-w="set.mapFixed">Fixed</button></div><span class="tip" data-w="set.mapTip">Turns: ahead is up. Fixed: the far gate is up.</span></div>
-      <div class="srow desk-only" tabindex="0"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
+      <div class="srow desk-only" tabindex="0"><label><i class="si map"></i><span data-w="set.map">Map</span></label><div class="seg pics" id="sMapTurn"><button data-v="1" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 9-4-2-4 2z" class="f"/><path d="M19.5 5.5l1.5-2M19.5 5.5l-2.4-.3"/></svg><span class="vh" data-w="set.mapTurns">Turns</span></button><button data-v="0"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/><path d="M12 9l2 3h-4z" class="f"/></svg><span class="vh" data-w="set.mapFixed">Fixed</span></button></div><span class="tip" data-w="set.mapTip">Turns: ahead is up. Fixed: the far gate is up.</span></div>
+      <div class="tiles">
+      <div class="srow tile"><label><i class="si comic"></i><span data-w="set.comic">Comic</span></label><div class="seg sw" id="sComic"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.comicTip">Flat colours, ink lines, printed dots.</span></div>
+      <div class="srow tile"><label><i class="si shake"></i><span data-w="set.motion">Motion</span></label><div class="seg sw" id="sMotion"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.motionTip">Off: no shake, steadier view.</span></div>
+      <div class="srow tile"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
+      <div class="srow tile"><label><i class="si land"></i><span data-w="set.rings">Rings</span></label><div class="seg sw" id="sPreview"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ringsTip">Where a rope catches and you land.</span></div>
+      <div class="srow tile"><label><i class="si watch"></i><span data-w="set.watch">Watch</span></label><div class="seg sw" id="sWatch"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.watchTip">On your wrist. Press the mouse wheel.</span></div>
+      </div>
+    </section>
+    <!-- Extras: what is not about how the game looks or plays today: the hat (its picture only, no word), the anonymous play moments, and the drafts to try -->
+    <section class="set-pane" data-tab="extra">
+      <div class="tiles">
+      <div class="srow tile" id="teaserRow"><label><i class="si hat"></i><span class="vh" data-w="set.teaser">Teaser</span></label><div class="seg sw" id="sTeaser"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
+      <div class="srow tile"><label><i class="si journey"></i><span data-w="set.journey">Play moments</span></label><div class="seg sw" id="sJourney"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.journeyTip">Help improve the game: send anonymous play moments.</span></div>
+      <div class="srow tile draft"><label><i class="si holo"></i><span data-w="set.holo">Hologram</span></label><div class="seg sw" id="sHolo"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.holoTip">Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.</span></div>
+      <div class="srow tile draft"><label><i class="si stopwatch"></i><span data-w="set.firstMinute">First minute</span></label><div class="seg sw" id="sFirstMinute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.firstMinuteTip">A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.</span></div>
+      <div class="srow tile draft"><label><i class="si brace"></i><span data-w="set.brace">Brace</span></label><div class="seg sw" id="sBrace"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.braceTip">In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.</span></div>
+      </div>
     </section>
     <section class="set-pane" data-tab="sound">
       <div class="srow"><label for="sMusic"><i class="si music"></i><span data-w="set.music">Music</span></label><div class="seg sw" id="sMusicOn"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><input type="range" id="sMusic" min="0" max="100" step="5" value="70"><span class="val" id="sMusicV">70</span></div>
       <div class="srow"><label for="sSfx"><i class="si sfx"></i><span data-w="set.effects">Effects</span></label><input type="range" id="sSfx" min="0" max="100" step="5" value="80"><span class="val" id="sSfxV">80</span></div>
-      <div class="srow"><label><i class="si mute"></i><span data-w="set.mute">Mute</span></label><div class="seg sw" id="sMute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
+      <div class="tiles">
+      <div class="srow tile"><label><i class="si mute"></i><span data-w="set.mute">Mute</span></label><div class="seg sw" id="sMute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
+      </div>
     </section>
     <!-- Voice orders (voiceorders.js): off unless turned on here, the only place the browser asks for the microphone. Each order's words are the player's own.
          Listener: the built-in recogniser, or the player's own dictation typing into the orders panel's field (a phone has only that one) -->
@@ -355,12 +393,12 @@
 <!-- arranging the battle screen's panels (hudlayout.js), over the screen itself -->
 <div id="hudedit" hidden><div class="bar"><div class="seg" id="hudPresets"></div><span id="hudLit"><b id="hudName"></b><button class="chip" id="hudLess" aria-label="Smaller">−</button><span id="hudSize">100%</span><button class="chip" id="hudMore" aria-label="Larger">+</button><button class="chip" id="hudHide" data-w="set.hud.hide">Hide</button></span><button class="btn" id="hudDone" data-main data-w="set.hud.done">Done</button><small data-w="set.hud.help">Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.</small></div></div>
 
-<div id="pause" class="overlay" hidden>
+<div id="pause" class="overlay open" hidden>
   <div class="plate">
     <div class="eyebrow" data-w="pause.eyebrow">Hold position</div>
     <h2 data-w="pause.heading">Paused</h2>
     <p class="dim" id="pauseLine">Your body keeps drifting. The battle does not.</p>
-    <div class="actions"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button><button class="btn ghost" id="pauseHear" data-w="watch.hear" hidden>Let the watch hear you</button><button class="btn ghost" id="pauseNotes" data-w="watch.notes" hidden>Your notes</button><button class="btn ghost" id="pauseTell" data-w="tell.open" hidden>Tell us</button><button class="btn ghost" id="restartBtn" data-w="pause.restart">Restart</button><button class="btn ghost" id="pauseGiants" data-w="giants.change" hidden>Change the hunt</button></div>
+    <div class="actions pause-acts"><button class="btn" id="resumeBtn" data-w="pause.resume">Resume</button><button class="btn ghost" id="pauseSettings" data-w="pause.settings">Settings</button><button class="btn ghost" id="restartBtn" data-w="pause.restart">Restart</button><button class="btn ghost" id="pauseHelp" data-w="pause.help">Help</button><button class="btn ghost" id="pauseSound" data-w="sound.on">Sound: on</button><button class="btn ghost" id="pauseTell" data-w="tell.open" hidden>Tell us</button><button class="btn ghost" id="pauseHear" data-w="watch.hear" hidden>Let the watch hear you</button><button class="btn ghost" id="pauseNotes" data-w="watch.notes" hidden>Your notes</button><button class="btn ghost" id="pauseGiants" data-w="giants.change" hidden>Change the hunt</button><button class="btn ghost" id="quitBtn" data-w="pause.leave">Main menu</button></div>
   </div>
 </div>
 <!-- Tell us (tellpanel.js): a bug or an idea, from inside a battle -->
@@ -384,14 +422,14 @@
 <!-- the tuning panel (tunepanel.js builds what is inside): the right side of the screen, the battle beside it -->
 <aside id="tune" hidden aria-label="Tuning"></aside>
 
-<div id="mp" class="overlay" hidden>
+<div id="mp" class="overlay open" hidden>
   <div class="plate wide">
     <div class="eyebrow" data-w="mp.eyebrow">Shared room</div>
     <h2 data-w="mp.heading">Multiplayer</h2>
     <p class="small-note" id="mpStatus" role="status"></p>
     <div id="mpConnect">
       <div class="setting"><label for="mpName">Your name</label><input class="field" id="mpName" maxlength="20" autocomplete="nickname" spellcheck="false"></div>
-      <div class="setting"><label for="mpServer">Server<span class="val" id="mpServerNote" style="min-width:0;display:block;text-align:left">The address of a game server</span></label><input class="field" id="mpServer" placeholder="host:8790" autocomplete="url" spellcheck="false"></div>
+      <div class="setting"><label for="mpServer">Server<span class="val mp-note" id="mpServerNote">The address of a game server</span></label><input class="field" id="mpServer" placeholder="host:8790" autocomplete="url" spellcheck="false"></div>
       <div class="actions"><button class="btn" id="mpConnectBtn">Connect</button><button class="btn ghost" id="mpBack" data-w="mp.back">Back</button></div>
     </div>
     <div id="mpLobby" hidden>
@@ -405,8 +443,8 @@
           <div class="setting" id="mpMinesRow" hidden><label data-w="modes.mines">Mines</label><div class="seg wrap" id="mpMines"></div></div>
           <button class="pick" data-tab="play"></button>
           <div class="actions"><button class="btn" id="mpCreate">Create room</button></div>
-          <h3 style="margin-top:18px">Join by code</h3>
-          <div class="actions" style="margin-top:6px"><input class="field code" id="mpCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn ghost" id="mpJoin">Join</button><button class="btn ghost" id="mpWatch">Watch</button></div>
+          <h3 class="mp-join">Join by code</h3>
+          <div class="actions mp-code"><input class="field code" id="mpCode" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn ghost" id="mpJoin">Join</button><button class="btn ghost" id="mpWatch">Watch</button></div>
         </div>
         <div>
           <h3>Open rooms</h3>

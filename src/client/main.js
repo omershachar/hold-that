@@ -20,8 +20,8 @@ import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debu
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings } from './settings.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
-import { weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, modeFacts, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
+import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
+import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
@@ -41,6 +41,7 @@ import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSampl
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, keyCard, keyLabel, bladeWord, swordsWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
+import { creditLists } from './credits.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
 import { initCommand } from './commandview.js';
@@ -92,7 +93,7 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMi
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, SIZE } from './hudlayout.js';
+import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
@@ -1223,7 +1224,7 @@ async function talkTurnOn() {
   const tell = (l, ms) => { if (!wrist.held && !wrist.menu) { MW.show(); wrist.say(l, ms); } }, t = setInterval(() => tell([WORDS.watch.open, voiceText(VOICE) || ''], 4000), 400);
   const ok = await voiceOn(orderWords()); clearInterval(t); if (ok) spoken(); tell(ok ? WORDS.watch.ready : [WORDS.watch.deaf[0], voiceText(VOICE) || ''], 5000);
 }
-// the watch is worn only by who turned it on (Settings, Screen); the test room (menuFor) always has it
+// the watch is worn only by who turned it on (Settings, Display); the test room (menuFor) always has it
 // ?holo=1 asks for the hologram: read once, not every frame
 const HOLO_URL = new URLSearchParams(location.search).get('holo') === '1';
 const watchWorn = () => !!SET.watchOn || !!wristHook.menuFor, holoOn = () => !!SET.holo || HOLO_URL, worn = () => watchWorn() || holoOn(); // the hologram (holo.js) stands in for the watch in a battle: the same menu, the same keys; the watch on the arm and over the menus is still SET.watchOn
@@ -1262,12 +1263,12 @@ function friendsLook() {
   }, 2000);
 }
 // the screen under the one that is open: 'play', 'pause', 'mp' (the rooms online) or 'title' (the end of a battle too: going on from there leaves it)
-const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news'];
+const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits'];
 const menuBase = () => { const m = state.mode, b = m === 'settings' ? settingsReturn : m === 'help' ? helpReturn : m; return b === 'play' || b === 'pause' || b === 'mp' ? b : 'title'; };
 // a battle of yours is going on, or stands still under a menu
 const fighting = () => { const b = menuBase(); return b === 'play' || b === 'pause'; };
 // what is open is put away the way its own Back does it, down to the screen under it
-function leaveMenu(to) { const m = state.mode; if (m === 'settings') { bindingAction = null; closeSettings(); } else if (m === 'help') closeHelp(); else if (m === 'dress') closeDress(); else if (m === 'news') closeNews(); else if (m === 'modes') closeModes(); if (to === 'title' && state.mode !== 'title') toTitle(); }
+function leaveMenu(to) { const m = state.mode; if (m === 'settings') { bindingAction = null; closeSettings(); } else if (m === 'help') closeHelp(); else if (m === 'dress') closeDress(); else if (m === 'news') closeNews(); else if (m === 'credits') closeCredits(); else if (m === 'modes') closeModes(); if (to === 'title' && state.mode !== 'title') toTitle(); }
 // where a panel stands on the screen, as parts of it, for the watch's small picture of it: as it is now, or where it was made to be while it is put away
 const PLACES = { left: [0.02, 0.05, 0.16, 0.2], compass: [0.3, 0.02, 0.4, 0.06], gatehud: [0.4, 0.1, 0.2, 0.12], mapbox: [0.02, 0.62, 0.18, 0.34], killfeed: [0.8, 0.05, 0.18, 0.16], suit: [0.23, 0.74, 0.1, 0.22], rounds: [0.8, 0.8, 0.18, 0.16], orders: [0.78, 0.5, 0.2, 0.26], wstrip: [0.4, 0.88, 0.2, 0.08], feed: [0.36, 0.72, 0.28, 0.1] };
 const panelPlace = id => { const r = $(id) && $(id).getBoundingClientRect(); return r && r.width > 4 && r.height > 4 && state.mode === 'play' ? [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight].map(v => +Math.max(0, Math.min(0.97, v)).toFixed(3)) : PLACES[id]; };
@@ -1336,8 +1337,7 @@ const watchApps = (() => {
   return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
 })();
 // over the menus it stands at the pointer (menuwatch.js); not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
-// the hat on the title has the watch's corner: there the watch waits until the hat is gone
-MW = menuWatch({ can: () => watchWorn() && MENUS.includes(state.mode) && !bindingAction && !state.watching && !(state.mode === 'title' && teaserShown(SET)), rest: () => state.mode === 'title' && bootDrawn, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
+MW = menuWatch({ can: () => watchWorn() && MENUS.includes(state.mode) && !bindingAction && !state.watching, wrist, open: () => { Audio.init(); Audio.tick(0.5); watchApps.home(); },
   pick: () => { Audio.click(); watchPick(); }, hover: i => { if (wrist.at(i)) Audio.tick(0.2); }, turn: d => { wrist.turn(d); Audio.tick(0.3); } });
 window.addEventListener('wheel', e => { if (!MW.up) return; e.preventDefault(); e.stopPropagation(); MW.still(); watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false, capture: true });
 $('wristdial').append(wristWatch.canvas);
@@ -1391,6 +1391,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
+  if (e.code === 'Escape' && state.mode === 'credits') { closeCredits(); return; }
   if (e.code === 'Escape' && state.mode === 'board') { board.back(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
   if (e.code === 'Escape' && state.mode === 'modes') { closeModes(); return; }
@@ -1536,7 +1537,7 @@ const STICK_DEAD = 0.12;
   const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) free(); };
   st.addEventListener('touchend', end); st.addEventListener('touchcancel', end); touchResets.push(free);
 }
-/* ---------- the phone's battle screen, three ways (touchlook.js, Settings > Screen > Controls; ?touch=a or ?touch=b for one visit) ----------
+/* ---------- the phone's battle screen, three ways (touchlook.js, Settings > Controls; ?touch=a or ?touch=b for one visit) ----------
    Two thumbs ('a'): the stick, one button that is what matters now, and a More pill whose fan holds the rest. Gestures ('b'): the stick comes to the left thumb, the open screen reads taps,
    holds and double taps, the weapon strip a swipe, two fingers open the same fan. Both move the rarer buttons into the fan and give them back to their own places for classic, so every
    button keeps its own handlers. Out of your body (the ghost), in the lessons and watching, the screen is classic: their words name classic's buttons */
@@ -1642,7 +1643,7 @@ function turnTo(x, y) {
   ws.addEventListener('touchcancel', () => { w = null; });
   touchResets.push(() => { const g = TL.g; if (g) clearTimeout(g.timer); clearTimeout(TL.cutT); TL.g = TL.two = TL.tap = null; TL.held = null; TL.rope = false; fanOpen(false); });
 }
-// the picker in Settings > Screen: three cards, each a little picture of its screen. What the address chose for this visit is what it shows
+// the picker in Settings > Controls: three cards, each a little picture of its screen. What the address chose for this visit is what it shows
 const tlookShow = () => { for (const b of $('sTouchLook').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === TL.look)); };
 $('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || !isLook(b.dataset.v)) return; SET.touchLook = TL.look = b.dataset.v; saveSettings(); tlookShow(); Audio.click(); });
 tlookShow();
@@ -1739,17 +1740,24 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { hudedit: ['hudDone'], tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { hudedit: ['hudDone'], tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input')].filter(shown); }
 const MENU_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-// up and down on the title walk its menu in order, past the small line under Play (the pad's d-pad reaches that one, by place)
+// up and down on the title walk its menu in order
 function menuArrow(dx, dy) {
   const root = $(state.mode), items = padItems(root), cur = document.activeElement; if (!items.length) return;
   if (!items.includes(cur)) { (root.querySelector('[data-main]') || items[0]).focus(); return; }
-  const list = items.filter(e => e.classList.contains('menu-item')), at = list.indexOf(cur);
-  if (dy && at >= 0) list[Math.max(0, Math.min(list.length - 1, at + dy))].focus(); else padMove(cur, items, dx, dy);
+  if (!(state.mode === 'title' && titleStep(cur, items, dy))) padMove(cur, items, dx, dy);
+}
+// the title's walk, for the keys and the pad alike: the chooser is one row (Mode, with Map under it: left and right go to their arrows), and up from the strip is back into the menu at its last row, wherever the strip stands (bottom right on a short screen, under the icons in the corner)
+function titleStep(cur, items, dy) {
+  if (!dy) return false;
+  const row = cur.closest('.choice'), list = items.filter(e => e.classList.contains('menu-item') || e.id === 'modesBtn' || e.id === 'mapBtn'), at = list.indexOf(row ? row.querySelector('.nm') : cur);
+  if (dy < 0 && at < 0 && cur.closest('.title-strip') && list.length) { list[list.length - 1].focus(); return true; }
+  if (at < 0 || (dy > 0 && at === list.length - 1)) return false; // down from the last row goes on to the strip
+  list[Math.max(0, Math.min(list.length - 1, at + dy))].focus(); return true;
 }
 function padPress(id) { const e = $(id); if (e && shown(e)) e.click(); }
 function padMove(cur, items, dx, dy) {
@@ -1774,8 +1782,9 @@ function padMenu(b, hit, dt) {
   if (pad.ry) root.scrollBy(0, pad.ry * 24);
   const dy = (b(13) ? 1 : 0) - (b(12) ? 1 : 0) || (Math.abs(pad.ly) > 0.5 && Math.abs(pad.ly) >= Math.abs(pad.lx) ? Math.sign(pad.ly) : 0), dx = dy ? 0 : (b(15) ? 1 : 0) - (b(14) ? 1 : 0) || (Math.abs(pad.lx) > 0.5 ? Math.sign(pad.lx) : 0);
   const dir = dx || dy ? `${dx},${dy}` : '';
+  const padStep = () => { if (!(id === 'title' && titleStep(cur, items, dy))) padMove(cur, items, dx, dy); };
   // held, it repeats; counted in capped frame time, so a slow frame cannot turn one tap into two steps
-  if (dir !== padMenuAt.dir) { padMenuAt.dir = dir; padMenuAt.next = 0.38; if (dir) padMove(cur, items, dx, dy); } else if (dir && (padMenuAt.next -= dt) <= 0) { padMenuAt.next = 0.13; padMove(cur, items, dx, dy); }
+  if (dir !== padMenuAt.dir) { padMenuAt.dir = dir; padMenuAt.next = 0.38; if (dir) padStep(); } else if (dir && (padMenuAt.next -= dt) <= 0) { padMenuAt.next = 0.13; padStep(); }
   // the push button is mashed as a battle ends: the end screen does not answer it until it has been seen
   if (id === 'end' && t - padMenuAt.t < 600) return;
   if (id === 'pause' && state.watching && (hit(1) || hit(9))) { togglePause(false); return; } // no Resume on this menu
@@ -2481,15 +2490,15 @@ function reelShow(n, w) {
   const t1 = performance.now(), go = () => { if (REEL.hold !== cut) return; REEL.hold = null; cut.warmMs = +(performance.now() - t1).toFixed(1); last = performance.now(); };
   REEL.hold = cut; const p = warmScene(camera, !!w.flags); cut.warmSync = +(performance.now() - t1).toFixed(1); cut.programs[1] = (renderer.info.programs ? renderer.info.programs.length : 0); p.then(go, go); setTimeout(go, REEL_HOLD);
 }
-function reelEnd() { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; }
+function reelEnd() { startTitle(); }
 // the first title of a visit: the first clip at once when its start is near enough to step to, else the ordinary battle while the clip is made ready behind it
 function reelBegin() {
   // (the clip it opens on is one whose start is soon stepped to, so the first picture anybody sees is the reel's: the best clip may start 45 s into its battle, a second of black away)
   // (hold-that.reel stored as false: no reel on this browser. The browser checks open their pages so, and name the one page that is to play it)
-  const n = REEL.clips.length && !reelCalm() && !WATCH_LINK && store.get('reel', true) ? reelFirst(REEL.clips) : -1, c = REEL.clips[n]; if (!c) { startBattle(0, { attract: true }); return; }
+  const n = REEL.clips.length && !reelCalm() && !WATCH_LINK && store.get('reel', true) ? reelFirst(REEL.clips) : -1, c = reelFits() && REEL.clips[n]; if (!c) { startTitle(); return; }
   const B = REEL.times.boot, t0 = performance.now(), w = clipWorld(c), t1 = performance.now(); REEL.done = 0; B.clip = n; B.at = +t0.toFixed(0); B.worldMs = +(t1 - t0).toFixed(1);
   const there = catchUp(w, c.from, { ms: REEL_BOOT[isTouch ? 1 : 0], now: () => performance.now() }), t2 = performance.now(); B.stepMs = +(t2 - t1).toFixed(1); B.stepped = w.tick; B.there = there;
-  if (there) { startBattle(0, { attract: true, world: w, reel: n }); B.startMs = +(performance.now() - t2).toFixed(1); } else { startBattle(0, { attract: true }); REEL.next = { i: n, world: w, ready: false }; }
+  if (there) { startBattle(0, { attract: true, world: w, reel: n }); B.startMs = +(performance.now() - t2).toFixed(1); } else { startTitle(); REEL.next = { i: n, world: w, ready: false }; }
 }
 // a clip of its own, at once, for a tool that films each (the page stops while its world is stepped there)
 function reelJump(n) { const c = REEL.clips[n]; if (!c || !state.attract) return false; const w = clipWorld(c); catchUp(w, c.from); REEL.done = 0; reelShow(n, w); return true; }
@@ -2768,7 +2777,7 @@ function frameBody(now) {
   CMD.frame(dt);
   if (LK.due) lkDue(); if (LK.play) lkFrame(gap); // the last freeze again: begun here, between two frames' ticks, and moved on by the time that has really passed
   reelAhead(gap); // the title's showreel: the cut to its next clip, or back to the ordinary battle
-  if (state.attract && (world.result || world.time > 400)) { const m = state.mode; startBattle(0, { attract: true }); state.mode = m; } // it runs behind every menu: the screen stays what it was
+  if (state.attract && (world.result || world.time > 400)) startTitle(); // it runs behind every menu: the screen stays what it was
   const s = mySoldier();
   bind(world); // the hands find the surfaces they hold with the sim's own geometry queries
   // the hand and the guard by the crosshair (handcue.js): read here, before the view model takes its reach; drawn after the camera has moved
@@ -2947,7 +2956,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'board', 'hagay', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'hudedit'];
+const screens = ['title', 'board', 'hagay', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits', 'hudedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
@@ -2974,10 +2983,36 @@ function closeBattleMenus() { if (state.mode === 'hudedit') closeHudEdit(); if (
 function toggleMute() { const m = Audio.toggleMute(); $('mute').classList.toggle('muted', m); $('mute').textContent = $('pauseSound').textContent = m ? WORDS.sound.off : WORDS.sound.on; }
 $('mute').addEventListener('click', toggleMute);
 $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
-// the small line under the title's Play: what one press starts, which is the card last picked on Modes (the Hull until one is), with its sides where they are sized
+// the chooser under the title's Play: what one press starts, as the mode (its card's picture and name) and the map it is fought in (the room as drawn with this fight's stars).
+// A card that has its own room (the Hull) shows that one; a card that is fought in some rooms only shows the first it allows when the stored one is not among them, as Modes does
 function renderPlayLine() {
-  const F = modeFacts(MSEL.mode); $('playLine').textContent = WORDS.modes.play({ name: WORDS.modes.names[MSEL.mode] || F.def.name, ...(F.sized ? sizes(MSEL.mode, SET.teams) : {}) }); renderPicks();
+  const F = modeFacts(MSEL.mode), map = shownMap(), name = WORDS.modes.names[MSEL.mode] || F.def.name;
+  // a mode that is its own map (the Hull) is named by its kind of battle here, so Mode and Map never say the same thing
+  $('chooseMode').textContent = name === MAPS[map] ? F.def.name : name; $('chooseMap').textContent = MAPS[map] || '';
+  renderPicks(); titleSync();
 }
+// the map Play is fought in: the card's own room (the Hull), else the stored one, or the first a card fought in some rooms only allows, as Modes does
+function shownMap() { const F = modeFacts(MSEL.mode); return F.room || (F.rooms && !F.rooms.includes(chosenMap()) ? F.rooms[0] : chosenMap()); }
+/* ---- the battle behind the title is the one Play starts: the chosen mode on the chosen map, bots only. Change either and the room behind the menu changes with it ---- */
+const pickKey = () => JSON.stringify([MSEL.mode, shownMap(), SET.arms, SET.bodies, SET.nades, SET.mines]);
+const TITLE = { key: null, timer: 0 };
+function startTitle() { const m = state.mode, p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); TITLE.key = pickKey(); clearTimeout(TITLE.timer); startBattle(p.battle, { ...p.opts, attract: true }); state.mode = m; }
+// the showreel's clips are all fought in the Sphere: it opens the title only when that is the map chosen, so the room behind the menu is always the one the chooser names
+const reelFits = () => shownMap() === 'sphere';
+// after a change on a menu, the battle behind it follows, a moment later (a run of presses on an arrow builds one room, not one a press). Only behind a menu, never over a battle somebody plays
+function titleSync() { if (TITLE.key === null || pickKey() === TITLE.key) return; clearTimeout(TITLE.timer); TITLE.timer = setTimeout(() => { if (!state.attract || pickKey() === TITLE.key) return; startTitle(); }, 320); }
+// an arrow beside the mode or the map: the next one in place, its name shown big over the battle for a moment
+function stepPick(kind, d) {
+  Audio.init(); Audio.click();
+  if (kind === 'mode') { const i = MODE_IDS.indexOf(MSEL.mode); MSEL.mode = MODE_IDS[(i + d + MODE_IDS.length) % MODE_IDS.length]; }
+  else { const F = modeFacts(MSEL.mode), L = ROOM_IDS.filter(m => !F.rooms || F.rooms.includes(m)), i = L.indexOf(shownMap()), next = L[(i + d + L.length) % L.length]; SET.map = next; saveSettings(); if (F.room && F.room !== next) MSEL.mode = 'tdm'; } // the Hull's card is its room: another map is a team fight there
+  store.set('modesPick', MSEL); renderPlayLine(); roomCard(kind);
+}
+function roomCard(kind) {
+  const c = $('roomCard'); if (!c) return; $('roomCardK').textContent = kind === 'map' ? WORDS.title.map : WORDS.title.mode; $('roomCardName').textContent = kind === 'map' ? $('chooseMap').textContent : $('chooseMode').textContent;
+  c.hidden = false; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); clearTimeout(roomCard.t); roomCard.t = setTimeout(() => { c.hidden = true; c.classList.remove('show'); }, 1800);
+}
+for (const [id, k, d] of [['modePrev', 'mode', -1], ['modeNext', 'mode', 1], ['mapPrev', 'map', -1], ['mapNext', 'map', 1]]) $(id).addEventListener('click', () => stepPick(k, d));
 // a phone: full screen, and landscape where the browser lets a page ask for it (it needs the tap that started the battle)
 function goFullscreen() {
   const el = document.documentElement;
@@ -2987,7 +3022,7 @@ function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); ret
 function toTitle() {
   TP.close(); state.paused = false; if (state.online || net) leaveOnline();
   for (const id of ['hud', 'cross', 'strikecue', 'gatemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
-  renderPlayLine(); showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; Music.setMode('title');
+  renderPlayLine(); showOnly('title'); startTitle(); state.mode = 'title'; Music.setMode('title');
 }
 $('title').addEventListener('click', () => { $('titleNote').hidden = true; });
 // the mouse lights the menu item it is over, as the arrows and the pad do, so one item is lit at a time
@@ -2998,14 +3033,17 @@ function playChosen() { Audio.init(); Audio.click(); const p = startPlan(MSEL, S
 function playFirst() { Audio.init(); Audio.click(); startBattle('train', { first: true }); lockMouse(); }
 $('startBtn').addEventListener('click', () => { if (fmDue()) { Audio.init(); Audio.click(); firstMinuteBegin(); } else if (flownNow()) playChosen(); else playFirst(); }); $('firstBtn').addEventListener('click', playFirst);
 const DRESS = dressRoom({ root: $('dress'), wardrobe: () => WARD, base: () => SET.suit, colors: ARMY_OWN, motion: () => !!SET.motion, click: () => { Audio.init(); Audio.click(); }, save: () => { SET.wardrobe = WARD; saveSettings(); wardKeep(); },
-  done: () => { state.mode = 'title'; showOnly('title'); startBattle(0, { attract: true }); state.mode = 'title'; } });
+  // back where it was opened from: Settings (its Suit tab), or the title
+  done: () => { if (dressFrom === 'settings') { dressFrom = 'title'; startTitle(); openSettings('title', settingsTab); } else { state.mode = 'title'; showOnly('title'); startTitle(); state.mode = 'title'; } } });
 function openDress() { state.mode = 'dress'; showOnly('dress'); DRESS.open(); }
 function closeDress() { $('dressDone').click(); }
-$('dressBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openDress(); });
+// the Dressing room is Settings' Suit tab: a tab that opens the room, and the room comes back to Settings
+let dressFrom = 'title';
+$('setTab-suit').addEventListener('click', e => { e.stopPropagation(); Audio.init(); Audio.click(); dressFrom = 'settings'; openDress(); });
 function closeModes() { state.mode = 'title'; showOnly('title'); }
-$('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
+$('modesBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(); }); $('mapBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openModes(null, 'map'); }); $('modesBack').addEventListener('click', () => { Audio.click(); closeModes(); });
 // Training opens in place: the Tutorial and Practice under it
-$('trainMenu').addEventListener('click', () => { Audio.init(); Audio.click(); const open = $('trainSub').hidden; $('trainSub').hidden = !open; $('trainMenu').setAttribute('aria-expanded', open); if (open) $('firstBtn').focus(); });
+subMenu('trainMenu', 'trainSub', 'extrasMenu', 'extrasSub'); subMenu('extrasMenu', 'extrasSub', 'trainMenu', 'trainSub');
 $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train'); lockMouse(); });
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
 $('sandboxBtn').addEventListener('click', () => { Audio.click(); enterSandbox(); });
@@ -3021,6 +3059,9 @@ $('pauseHear').addEventListener('click', () => { Audio.click(); askToHear().then
 $('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
+$('creditsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openCredits(); }); $('creditsClose').addEventListener('click', () => { Audio.click(); closeCredits(); });
+// Extras opens under its row the way Training does; one group open at a time, so the column stays on the screen
+function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', () => { Audio.init(); Audio.click(); const open = $(sub).hidden; $(sub).hidden = !open; $(btn).setAttribute('aria-expanded', open); if (open) { $(otherSub).hidden = true; $(other).setAttribute('aria-expanded', 'false'); $(sub).querySelector('button').focus(); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
@@ -3100,7 +3141,7 @@ let settingsReturn = 'title', settingsTab = 'look';
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
 // It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Look.
 // The tuning (its cards and its sets) is the Tune panel's alone (F2 in a battle of your own); a tab named that is gone (feel, presets, hands) opens Look
-function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
+function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; $('setTab-suit').hidden = from !== 'title'; renderMatch(); state.mode = 'settings'; bindingAction = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
 function showTab(tab) {
   if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'keys' && isTouch) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'look'; settingsTab = tab;
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
@@ -3111,12 +3152,12 @@ $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-
 function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderPlayLine();
   const back = settingsReturn; state.mode = back; showOnly(back);
   if (back === 'giants') renderGiantsMenu(); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
-// the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The title's opens the Modes screen; the multiplayer lobby's (it names a tab) opens the lobby's room in Settings
+// the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The multiplayer lobby's (it names a tab) opens the lobby's room in Settings
 // The title's is about what Play starts: a card that fixes its room and arms (the Hull) shows those, and no room when the card is named for it
-function renderPicks() { const S = WORDS.set, F = modeFacts(MSEL.mode);
-  for (const b of document.querySelectorAll('.pick')) { const play = b.id === 'titlePick', arms = (play && F.arms) || SET.arms;
+function renderPicks() { const S = WORDS.set;
+  for (const b of document.querySelectorAll('.pick')) { const arms = SET.arms;
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>`
-    + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `${play && F.room ? '' : `<span>${esc(MAPS[chosenMap()] || '')}</span>`}<span>${esc(LOADOUTS[arms] ? LOADOUTS[arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); } }
+    + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `<span>${esc(MAPS[chosenMap()] || '')}</span><span>${esc(LOADOUTS[arms] ? LOADOUTS[arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); } }
 document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); if (b.dataset.tab) openSettings(from, b.dataset.tab); else openModes(); });
 function syncSettingsUI() {
   renderHudPick(); applyHud();
@@ -3129,7 +3170,12 @@ function syncSettingsUI() {
 /* the battle screen's layout (hudlayout.js): a ready one or the player's own, for a screen wide enough to have a choice. Arranged over the real screen, from Settings */
 const layoutOn = () => !isTouch && innerWidth > 640, applyHud = () => { if (!layoutOn() && state.mode === 'hudedit') closeHudEdit(); applyLayout(SET.hud, layoutOn()); };
 const HUDED = makeEditor({ get: () => SET.hud, set: v => { SET.hud = v; saveSettings(); }, names: WORDS.set.hud.panels, changed: renderHudEdit }); let hudWas = false;
-function renderHudPick() { const v = cleanLayout(SET.hud), S = WORDS.set.hud, html = PRESET_IDS.map(id => `<button data-v="${id}" aria-pressed="${!v.own && v.preset === id}">${esc(S.presets[id])}</button>`).join('') + (v.own ? `<button data-v="own" aria-pressed="true">${esc(S.own)}</button>` : '');
+// a ready layout as a small picture of the screen: each panel it shows, where it stands (PLACES, or the corner the preset hangs it from) and at its size; its name stays for a screen reader and the pointer's title
+function layoutPic(id) { const P = PRESETS[id] || {}, r = [];
+  for (const [k, [x, y, w, h]] of Object.entries(PLACES)) { const p = P[k] || {}; if (p.off) continue; const s = p.s || 1, W = w * s, H = h * s, X = p.ax != null ? p.ax * (1 - W) : x, Y = p.ay != null ? p.ay * (1 - H) : y;
+    r.push(`<rect x="${(2 + X * 36).toFixed(1)}" y="${(2 + Y * 20).toFixed(1)}" width="${Math.max(1.5, W * 36).toFixed(1)}" height="${Math.max(1.5, H * 20).toFixed(1)}"/>`); }
+  return `<svg class="lay" viewBox="0 0 40 24" aria-hidden="true"><rect class="fr" x=".75" y=".75" width="38.5" height="22.5" rx="2"/>${r.join('')}</svg>`; }
+function renderHudPick() { const v = cleanLayout(SET.hud), S = WORDS.set.hud, html = PRESET_IDS.map(id => `<button data-v="${id}" title="${esc(S.presets[id])}" aria-pressed="${!v.own && v.preset === id}">${layoutPic(id)}<span class="vh">${esc(S.presets[id])}</span></button>`).join('') + (v.own ? `<button data-v="own" aria-pressed="true">${esc(S.own)}</button>` : '');
   for (const id of ['sHud', 'hudPresets']) if ($(id).dataset.t !== html) { $(id).dataset.t = html; $(id).innerHTML = html; } }
 function renderHudEdit() { renderHudPick(); const id = HUDED.lit, S = WORDS.set.hud; $('hudLit').hidden = !id; if (!id) return; txt($('hudName'), S.panels[id]); txt($('hudSize'), `${Math.round(HUDED.sizeOf(id) * 100)}%`); txt($('hudHide'), HUDED.isOff(id) ? S.show : S.hide); }
 function pickHud(e) { const b = e.target.closest('button'); if (!b || b.dataset.v === 'own') return; Audio.click(); HUDED.preset(b.dataset.v); renderHudPick(); }
@@ -3198,7 +3244,7 @@ function resetToDefaults() {
   if (Audio.muted) toggleMute();
   Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
-  if (chosenMap() !== wasMap && settingsReturn === 'title') { startBattle(0, { attract: true }); state.mode = 'settings'; }
+  if (chosenMap() !== wasMap && settingsReturn === 'title') startTitle();
   renderKeymap(); renderOrderKeys(); renderMatch(); renderMpBodies(); renderPlayLine(); syncSettingsUI();
 }
 /* a teaser in the menu (teaser.js): the hat opens its film at once, with sound and full screen; closed, the hat goes until Settings brings it back.
@@ -3289,6 +3335,17 @@ function openNews() {
   state.mode = 'news'; showOnly('news'); $('news').scrollTop = 0;
 }
 function closeNews() { state.mode = 'title'; showOnly('title'); }
+// Credits: opened from the strip under the menu, closed the way What's new is; its lists come from credits.js
+function openCredits() {
+  const L = creditLists(WORDS), fill = (id, rows) => { const dl = $(id); dl.textContent = ''; for (const r of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = r.who; dd.textContent = r.what; if (r.href) { const a = document.createElement('a'); a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = WORDS.credits.licences; dd.append(' ', a); } dl.append(dt, dd); } };
+  // the contributors are rows, all alike: a picture (or the initial), the name (a link to their page where they have one) over what they gave; what the game is built with is a list of names, each with its licence
+  const ul = $('creditsPeople'); ul.textContent = ''; for (const r of L.people) { const li = document.createElement('li'), txt = document.createElement('div'), b = document.createElement('b'), sp = document.createElement('span');
+    let face; if (r.pic) { face = document.createElement('img'); face.src = r.pic; face.alt = ''; face.width = face.height = 44; } else { face = document.createElement('i'); face.textContent = r.initial; face.setAttribute('aria-hidden', 'true'); } face.className = 'face';
+    if (r.page) { const a = document.createElement('a'); a.href = r.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.who; b.append(a); } else b.textContent = r.who;
+    sp.textContent = r.what; txt.append(b, sp); li.append(face, txt); ul.append(li); }
+  fill('creditsBuilt', L.built); state.mode = 'credits'; showOnly('credits'); $('credits').scrollTop = 0;
+}
+function closeCredits() { state.mode = 'title'; showOnly('title'); $('creditsBtn').focus({ preventScroll: true }); }
 function closeHelp() { if (helpReturn === 'play') { $('help').hidden = true; helpReturn = 'title'; } else if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
@@ -3382,7 +3439,7 @@ if (location.protocol.startsWith('http')) probeServer(null).then(info => { MP.he
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
 // behind the Multiplayer screen only kept a slow phone from connecting)
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
-renderPlayLine(); showOnly('title'); const FM_BOOT = !LAB_ASKS && !LINK.code && !WATCH_LINK && (FM_URL || fmDue());
+TITLE.key = pickKey(); renderPlayLine(); showOnly('title'); const FM_BOOT = !LAB_ASKS && !LINK.code && !WATCH_LINK && (FM_URL || fmDue());
 if (LAB_ASKS) startBattle(0, { attract: true }); else if (!FM_BOOT) reelBegin(); state.mode = 'title'; bootPaint(); if (FM_BOOT) firstMinuteBegin();
 requestAnimationFrame(frame);
 // (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)

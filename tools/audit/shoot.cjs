@@ -90,7 +90,7 @@ async function walk(vp) {
 
   // Training opens in place on the title and stays as it was left: opened if it is shut, before one of its three is pressed
   const openTraining = async () => { if (await B(() => document.getElementById('trainSub').hidden)) await click('#trainMenu'); };
-  await step('title', async () => { await shotScroll('title', 'title'); await openTraining(); await shot('title-training'); await click('#trainMenu'); });
+  await step('title', async () => { await shotScroll('title', 'title'); await openTraining(); await shot('title-training'); await click('#trainMenu'); await click('#extrasMenu'); await shot('title-extras'); await click('#extrasMenu'); await click('#creditsBtn'); await shotScroll('credits', 'credits'); await click('#creditsClose'); });
   // Modes, the one screen a battle is set up on: with each card picked in turn (the Hull first, as it opens), Dead Orbit from the Drift's side too; then the team control, a side
   // one fewer by its minus, at its least (minus off) and at its most (plus off, set through the hook: fifteen clicks otherwise), and All weapons with its line of keys
   await step('modes', async () => {
@@ -112,7 +112,7 @@ async function walk(vp) {
   });
   await step('settings', async () => {
     await click('#settingsBtn'); await shotScroll('settings', 'settings');
-    for (const tab of ['look', 'screen', 'sound']) { await B(t => __holdthat.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
+    for (const tab of ['look', 'screen', 'sound', 'extra']) { await B(t => __holdthat.showTab(t), tab); await shotScroll(`settings-${tab}`, 'settings'); } // Settings is in tabs: each one's picture
     if (!touch) { await B(() => __holdthat.showTab('keys')); await shot('settings-keys'); await click('#keymap .keybtn'); await shot('settings-keys-listening'); await page.keyboard.press('Escape'); }
     await B(() => __holdthat.showTab('play'));
     await B(() => document.getElementById('resetSettings').scrollIntoView()); await click('#resetSettings'); await shot('settings-reset-armed'); await wait(4200); await click('#settingsClose');

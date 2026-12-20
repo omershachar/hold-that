@@ -62,7 +62,7 @@ const sun2 = new THREE.DirectionalLight(0xdfe8f2, 1.3); sun2.position.set(-50, -
 const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); hemi.position.set(0, 0, 1); scene.add(hemi);
 // bloom, tone mapping and the room's grade (the Steel Cube has one): post.js. `composer` is its name in the debug hook
 export const composer = makePost(renderer, scene, camera, QUALITY[GFX.level].msaa);
-const bloom = composer.bloom; composer.setComic(!!SET.comic || new URLSearchParams(location.search).get('look') === 'comic'); // (Settings, Screen, Comic; or ?look=comic for one visit)
+const bloom = composer.bloom; composer.setComic(!!SET.comic || new URLSearchParams(location.search).get('look') === 'comic'); // (Settings, Display, Comic; or ?look=comic for one visit)
 // res: the share of the level's own scale it is drawn at: 1, but for what auto quality took off (autoquality.js stepDown)
 export function applyQuality(level, why, res = 1) {
   level = clamp(level, 0, QUALITY.length - 1); const q = QUALITY[level], scale = q.scale * res; GFX.res = res; GFX.level = level; GFX.lastDraw = 0; // a new size clears the canvas: the calm title's next frame must draw
@@ -2132,13 +2132,26 @@ export function setFlags(world, colors) {
    flags: with the two flag lamps counted in or not (a flag room lights two lamps more, and the renderer builds every lit material again for a new number of lamps).
    They are built for the target the picture is really drawn into: with bloom on that is the composer's, whose colour space and tone mapping are part of a material's program, so
    materials built for the canvas (as warmFlags did) were built again at the cut all the same: 12 programs and 200 ms */
+/* The wait is ours, not three's compileAsync: its poll reads every material's program on a timer, and a battle rebuilt under it (the title's battle follows Mode and Map, the reel
+   cuts, Play) has disposed those materials, so the poll threw from inside a timer where nothing could catch it. Ours drops a material that was disposed or whose program was
+   let go, and stops when the scene is warmed again, so a rebuild at any moment only ends the wait early. Without KHR_parallel_shader_compile isReady blocks until the build is done,
+   so the first look waits a frame, as compileAsync did; it gives up after WARM_MAX all the same */
+const WARM_MAX = 10000; let warmGen = 0;
 export function warmScene(cam, flags = false) {
-  if (!renderer.compileAsync) return Promise.resolve(false);
-  const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let p = null;
+  const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let mats = null;
   for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
-  try { if (composer.comic || useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); p = renderer.compileAsync(scene, cam); } catch { p = null; }
+  try { if (composer.comic || useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); mats = renderer.compile(scene, cam); } catch { mats = null; }
   renderer.setRenderTarget(was); flagVis.forEach((v, n) => { v.g.visible = vis[n][0]; v.home.visible = vis[n][1]; });
-  return Promise.resolve(p).then(() => true, () => false);
+  if (!mats || !mats.forEach) return Promise.resolve(false);
+  const gen = ++warmGen, t0 = performance.now(), parallel = renderer.extensions.has('KHR_parallel_shader_compile');
+  return new Promise(resolve => {
+    const look = () => {
+      if (gen !== warmGen) { resolve(false); return; } // a newer warm of the scene owns the wait now
+      try { mats.forEach(m => { const prog = renderer.properties.get(m).currentProgram; if (!prog || !prog.program || prog.isReady()) mats.delete(m); }); } catch { mats.clear(); }
+      if (mats.size === 0) resolve(true); else if (performance.now() - t0 > WARM_MAX) resolve(false); else setTimeout(look, 10);
+    };
+    if (parallel) look(); else setTimeout(look, 10);
+  });
 }
 // own: the soldier whose eyes the camera is. The flag he carries is the one in his first-person hand; the one in the room, with its lamp, is not drawn for him: his own body is not
 // posed in his eyes, so it would sit on his eye, its cloth through the camera and its lamp lighting his own gloves and gun. Every other camera sees it on him

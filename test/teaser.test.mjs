@@ -17,11 +17,11 @@ test('watching the film hides the hat, and the switch turned back on shows it ag
   set.teaser = 1; assert.ok(teaserShown(set));
 });
 
-test('the main menu keeps every item it had, in order, and the hat is not one of them', () => {
+test('the main menu has its items in order, Mode and Map each with arrows either side, Sandbox under Training and the extras under Extras, and neither the gear (it is in the strip under the menu) nor the hat is one of them', () => {
   const nav = html.slice(html.indexOf('<nav class="menu" aria-label="Main menu">'), html.indexOf('</nav>'));
   const ids = [...nav.matchAll(/<button[^>]* id="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(ids, ['startBtn', 'titlePick', 'modesBtn', 'mpBtn', 'trainMenu', 'firstBtn', 'trainBtn', 'practiceBtn', 'swordBtn', 'sandboxBtn', 'dressBtn', 'settingsBtn', 'aboutBtn', 'boardBtn', 'giantsBtn']);
-  assert.ok(!nav.includes('teaser'));
+  assert.deepEqual(ids, ['startBtn', 'modePrev', 'modesBtn', 'modeNext', 'mapPrev', 'mapBtn', 'mapNext', 'mpBtn', 'trainMenu', 'firstBtn', 'trainBtn', 'practiceBtn', 'swordBtn', 'sandboxBtn', 'boardBtn', 'extrasMenu', 'aboutBtn', 'labBtn', 'hagayBtn', 'giantsBtn']);
+  assert.ok(!nav.includes('teaser')); assert.ok(!nav.includes('settingsBtn'));
 });
 
 test('the film screen has one line of words, and the film is not fetched until the hat is pressed', () => {

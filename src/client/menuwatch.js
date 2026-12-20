@@ -1,9 +1,9 @@
-// The watch where there is no arm to wear it: over the title and every menu. The same screen as the wrist's (wristdraw.js makeScreen) in a case of the page's own. Down, it is small in the title's corner and shows the time;
-// up, it stands at the pointer, so the row you want is under your hand. What is on it is wrist.js's menu, as in a battle: this file only shows it and says where it was pressed.
+// The watch where there is no arm to wear it: over the title and every menu. The same screen as the wrist's (wristdraw.js makeScreen) in a case of the page's own. It is only there when it is called up
+// (the owner, 2026-12-20: no watch parked in the corner of the menus): up, it stands at the pointer, so the row you want is under your hand. What is on it is wrist.js's menu, as in a battle: this file only shows it and says where it was pressed.
 import { makeScreen } from './wristdraw.js';
 
-// can(): a menu is up that the watch may stand over; rest(): it is shown small; open(): puts the first list on it; wrist: wrist.js's; pick(): takes the chosen row; hover(i): the pointer is on row i; turn(d): a row on or back
-export function menuWatch({ can, rest, open, wrist, pick, hover, turn, root = document.body }) {
+// can(): a menu is up that the watch may stand over; open(): puts the first list on it; wrist: wrist.js's; pick(): takes the chosen row; hover(i): the pointer is on row i; turn(d): a row on or back
+export function menuWatch({ can, open, wrist, pick, hover, turn, root = document.body }) {
   const el = document.createElement('div'), screen = makeScreen(); el.id = 'menuwatch'; el.hidden = true; el.innerHTML = '<i class="strap"></i><i class="crown"></i><div class="case"></div>'; el.lastChild.append(screen.canvas); root.append(el);
   const M = { up: false, x: innerWidth / 2, y: innerHeight / 2, moved: false, sx: 0, sy: 0 };
   const row = e => { const r = screen.canvas.getBoundingClientRect(); return screen.itemAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
@@ -35,7 +35,7 @@ export function menuWatch({ can, rest, open, wrist, pick, hover, turn, root = do
     still() { M.moved = false; M.sx = M.x; M.sy = M.y; },
     // once a frame
     draw(o, now) {
-      const on = can(); if (M.up && (!on || wrist.face === 'rest')) lower(); const show = M.up || (on && rest()); if (el.hidden === show) el.hidden = !show; if (!show) return;
+      const on = can(); if (M.up && (!on || wrist.face === 'rest')) lower(); const show = M.up; if (el.hidden === show) el.hidden = !show; if (!show) return;
       screen.draw(M.up && !(o.face === 'open' && wrist.held) ? o : { face: 'time', clock: o.clock }, now);
     } };
 }
