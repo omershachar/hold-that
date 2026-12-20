@@ -75,7 +75,7 @@ import { labAsks, makeJump } from './jumpin.js';
 import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
-import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns, warming } from './render.js';
+import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { holoShows, holoClosesOn, holoView, PER as HOLO_PER } from './holo.js'; import { makeHoloView } from './holoview.js'; // the hologram draft (holo.js, holoview.js)
 import { startExtras, extrasFrame, extrasStep, XAPPS } from './extras.js'; import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
@@ -3000,8 +3000,7 @@ function startTitle() { const m = state.mode, p = startPlan(MSEL, SET.bodies, SE
 // the showreel's clips are all fought in the Sphere: it opens the title only when that is the map chosen, so the room behind the menu is always the one the chooser names
 const reelFits = () => shownMap() === 'sphere';
 // after a change on a menu, the battle behind it follows, a moment later (a run of presses on an arrow builds one room, not one a press). Only behind a menu, never over a battle somebody plays
-// a restart waits for the materials still being built for the battle shown (warming in render.js): tearing that scene down under the build throws from three's poll
-function titleSync() { if (TITLE.key === null || pickKey() === TITLE.key) return; clearTimeout(TITLE.timer); const go = () => { TITLE.timer = setTimeout(() => { if (!state.attract || pickKey() === TITLE.key) return; if (warming()) go(); else startTitle(); }, 320); }; go(); }
+function titleSync() { if (TITLE.key === null || pickKey() === TITLE.key) return; clearTimeout(TITLE.timer); TITLE.timer = setTimeout(() => { if (!state.attract || pickKey() === TITLE.key) return; startTitle(); }, 320); }
 // an arrow beside the mode or the map: the next one in place, its name shown big over the battle for a moment
 function stepPick(kind, d) {
   Audio.init(); Audio.click();
