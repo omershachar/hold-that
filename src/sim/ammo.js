@@ -13,7 +13,6 @@ export const ammoOn = w => w.ammo != null;
 // the spares a suit is issued for a weapon, and the most magazines of it he ever carries (the one in the weapon too)
 export const sparesOf = (w, kind) => Math.min(w.ammo, AMMO[kind].spares ?? w.ammo);
 export const capOf = (w, kind) => 1 + sparesOf(w, kind);
-export const magOf = kind => AMMO[kind].mag;
 // full magazines for every firearm in `carries`, and nothing for a weapon he does not carry
 export function issueAmmo(s, carries, w = W) {
   if (!ammoOn(w)) return; s.am = {}; s.rl = 0; s.rlK = null; s.rlD = false; s.topT = 0; s.topping = false; s.relT = 0; s.wasReload = false;

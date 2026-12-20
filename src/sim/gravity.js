@@ -14,7 +14,7 @@ import { gridOf, near } from './grid.js';
 
 const _e = V3(), _t = V3(), _acc = V3(), _w = V3(), _d = V3(), _q = new THREE.Quaternion();
 // where the free part of a rope starts: the last thing it bends round, or what it is on
-const anchorOf = l => l.body ? l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at;
+export const anchorOf = l => l.body ? l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at;
 // every point of a rope from its owner's end to its anchor, for what must see the whole of it (a blade, the renderer)
 export const ropePoints = (o, l) => { const p = [o.pos]; if (l.wraps) for (let i = l.wraps.length - 1; i >= 0; i--) p.push(l.wraps[i].at); p.push(l.body ? l.body.pos : l.at); return p; };
 export const fixedRope = l => { const b = l.body; return !b || anchored(b) || !!b.block || !!b.heldBy || !!b.hold; };

@@ -8,8 +8,6 @@ import { eyeOf } from './combat.js';
 import { blast } from './grenade.js';
 
 const _n = V3(), _d = V3(), _e = V3();
-// how many mines this suit has laid that are still in the room
-export const laidBy = (w, s) => (w.mines || []).reduce((k, m) => k + (m.owner === s.id), 0);
 // a mine may be set off by its layer's signal: laid at least MINE.arm ago
 export const armed = (w, m) => w.time - m.t >= MINE.arm - 1e-9;
 

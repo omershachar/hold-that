@@ -49,14 +49,14 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // tapTicks: with two swords, a guard key down this many ticks or fewer is the left hand's swing, and longer is the guard.
-// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it. giantBack: no longer read (a giant cut down stays dead for the round, giants.js); kept while the tuning panel lists it
+// giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
 // sword: how long a sword is here, in metres from the rules' grip (0.25 m under the eye) to the point (swordOf). Three times BLADE.reach's 2.5 m (the owner's 7.5 m): what a strike does is still decided by how it comes in (STRIKE); weightless rooms keep BLADE.reach
 export const GRAV = { g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   air: 17, jump: 11, rope: 60,
   kick: 12, pull: 60, power: 2000, pullMost: 70, soft: 55, hard: 75, breakG: 600, refire: 0.2, miss: 0.3, gas: 11.5, refill: 7.5, perch: 22.5, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 25, hurtLegs: 36.5, hurtFull: 50, stagger: 30, jumpUp: 0.72,
   rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5,
-  reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 5.5, giantBack: 30, sword: 7.5 };
+  reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, tapTicks: 9, giantCut: 5.5, sword: 7.5 };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
 // its middle weakUp over the ground, as wide as the neck and as tall as the gap with a little of the torso's top and the head's bottom, so a blade that passes the back of the neck meets it. napeFrom: metres behind the middle of the body (along its look, scaled with the giant) the hand must be for a blade to cut the weak spot: a long sword swung from in front passes through the head and does not reach it. clear: no giant stands nearer a start than this.

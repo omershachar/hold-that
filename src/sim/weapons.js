@@ -130,8 +130,6 @@ export function botHand(s) {
   if (s.stowed) { s.handWas = to; return; }
   if (!to || !draw(s, to)) s.hand = null;
 }
-// a suit that still has all it was issued: its blade where its loadout has one, and every grenade
-export const asIssued = (s, w = W) => { const L = loadoutOf(w, s); return s.blade === L.carries.includes('blade') && s.grenades === (L.grenades || 0); };
 // the hand is empty when its weapon is gone: fall back to whatever is left
 // (stowed: the hand stays empty, and what comes back out is the first weapon still carried, where the one put away is the one that went)
 // frozen arms in a weightless room: every weapon he carries is gone, nothing is left in the hand, and he carries nothing (BARE) until he is issued again. What he was issued is kept (armsWas), for a bot's way back to its crate
