@@ -194,7 +194,7 @@ test('a fast swing between snapshots follows the arc: closer to the server than 
   for (const every of [SNAP_EVERY, SNAP_EVERY * 2, SNAP_EVERY * 3]) { // on time, and a snapshot that came late
     const { w, a, m } = lineRoom(); a.pos.set(0, 0, 0); a.vel.set(0, 0, -24); a.line = { side: 1, at: V3(12, 0, 0), body: null, r: 12, u: 0, t: 0, e: V3(-1, 0, 0) }; w.pilots[0].soldier.wasLine = 1;
     const ma = m.soldiers[a.id]; let bent = 0, straight = 0, n = 0, now = 0; wire(w, m, now); ma.pos.copy(a.pos);
-    for (let i = 0; i < 60; i++) { send(w, 1); step(w); now += STEP; if (i % every === 0) wire(w, m, now); advanceMirror(m, now, 0.35); bind(w);
+    for (let i = 0; i < 60; i++) { send(w, 1); step(w); now += STEP; if (i % every === 0) wire(w, m, now); advanceMirror(m, now, 1); bind(w); // (1: the prediction itself, not the easing onto it)
       if (i > 2 * every) { bent += ma.pos.distanceTo(a.pos); straight += ma.netPos.clone().addScaledVector(ma.netVel, now - ma.netT).distanceTo(a.pos); n++; } }
     bent /= n; straight /= n; console.log(`swing at ${a.vel.length().toFixed(1)} m/s, a snapshot every ${every * STEP * 1000 | 0} ms: mirror off by ${bent.toFixed(3)} m on the arc, ${straight.toFixed(3)} m straight`);
     assert.ok(a.line, 'still on it'); assert.ok(bent < straight, `${bent} against ${straight}`);

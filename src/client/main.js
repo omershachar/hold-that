@@ -60,7 +60,7 @@ import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withF
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
 import { probeServer } from './net.js';
-import { pressLine, letGoLine } from '../net/protocol.js';
+import { pressLine, letGoLine, ownMove } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
@@ -642,8 +642,8 @@ function answerLine(s, word) {
   const was = P.lineSide; if (word === was) return; P.lineSide = word; if (!state.online || !s) return;
   const t = performance.now() / 1000;
   for (const side of [-1, 1]) { const on = word === side || word === 2, had = was === side || was === 2; if (on === had) continue;
-    if (!on) { const there = ropeOn(s, side); letGoLine(s, side, t); if (there) { P.lineOffT = t; Audio.lineOff(0.8, side * 0.3); } continue; }
-    aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world) : null; if (a) { pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
+    if (!on) { const there = ropeOn(s, side); if (there && net) ownMove(s, net.seq + 1, t); /* off the rope along where it was drawn going, not back to the snapshots' path */ letGoLine(s, side, t); if (there) { P.lineOffT = t; Audio.lineOff(0.8, side * 0.3); } continue; }
+    aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world) : null; if (a) { if (net) ownMove(s, net.seq + 1, t); pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
 }
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
@@ -728,8 +728,7 @@ function pushUp() {
 // server will move us, so the push answers the key instead of a round trip later
 function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block) return;
-  s.netVel.copy(pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3()));
-  s.netPos.copy(s.pos); s.netT = performance.now() / 1000; s.vel.copy(s.netVel); s.contact = null; s.grab = false;
+  ownMove(s, net ? net.seq + 1 : null, performance.now() / 1000, pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3())); s.contact = null; s.grab = false; // (and the snapshots from before the server heard it do not pull you back: ownMove)
 }
 // online, a cut is the server's: its swipe, swish and shake came back with the 'slash' event a round trip after the click (300 ms and more on a slow
 // link). The plain cut is drawn on the click instead, once its cooldown is over, as the server would allow it; the server's own 'slash' then says
