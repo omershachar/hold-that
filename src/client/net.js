@@ -114,7 +114,7 @@ export class NetClient {
     if (!cmd && this.linesOff > 0 && this.lastCmd) { this.linesOff--; this.send({ t: 'cmd', c: { q: this.lastCmd.q, aim: this.lastCmd.aim, line: 0 } }); this.lastSend = t; }
     this.lastLine = cmd ? cmd.line || 0 : 0; if (cmd) this.lastCmd = cmd;
     if (cmd && (urgent || t - this.lastSend > 33)) { this.send({ t: 'cmd', c: cmd }); this.lastSend = t; }
-    if (t - (this.lastPing || 0) > 2000) { this.lastPing = t; this.send({ t: 'ping', t0: t }); }
+    if (t - (this.lastPing || 0) > 500) { this.lastPing = t; this.send({ t: 'ping', t0: t }); } // twice a second: one round trip every 2 s made the jitter a guess from two or three numbers
     noteFrame(this.stat); if (due(this.stat, t)) this.send(readStat(this.stat, t)); // what this page sees of the connection, for the server and for the readout (stat.last)
   }
   back() { if (!this.retrying) return; this.retrying = false; this.h.back && this.h.back(); }
