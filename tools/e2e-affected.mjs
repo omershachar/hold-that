@@ -26,7 +26,7 @@ const RULES = [
   [/^src\/client\/net\.js$/, ['watch', 'line', 'smoke']],
   [/^src\/client\/(render|sphere|giantfig|bladedraw|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
-  [/^src\/client\/(sbx\w+|keysetups)\.js$/, ['sandbox', 'flow']],
+  [/^src\/client\/sbx\w+\.js$/, ['sandbox', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
   [/^src\/client\/(main|words|settings|tune|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],

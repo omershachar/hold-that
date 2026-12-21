@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
-import { setupKeys } from '../src/client/keysetups.js';
 import { EXP_IDS, expOn, expSet } from '../src/client/experiments.js';
 import { inHands, shiftPress, ringStep, ringOf, toHands, triggerSilent, mouseRope, ropeKeyWorks, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
 import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sanitizeSbx, SCENE, playScene, sceneFeeder } from '../src/sim/index.js';
@@ -39,7 +38,7 @@ test('3. Ropes on the mouse: left button the left rope, right button the right o
 });
 
 test('4. The watch key: the first key of the left hand nothing has, and B where every one is taken', () => {
-  assert.equal(watchKeyIn(setupKeys('standard', DEFAULTS, {})), 'KeyB'); const taken = { ...DEFAULTS }; assert.equal(watchKeyIn(taken), 'KeyB', 'Today has every one taken: B, whose order a fight does not need');
+  const taken = { ...DEFAULTS }; assert.equal(watchKeyIn(taken), 'KeyB', 'the default keys take every one: B, whose order a fight does not need');
   assert.equal(watchKeyIn({ spread: 'KeyB' }), 'KeyV'); assert.equal(watchKeyIn({}), 'KeyB');
 });
 

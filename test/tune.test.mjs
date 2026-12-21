@@ -1,10 +1,10 @@
-// The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
+// The tuning numbers (tune.js), with no panel any more: what a set of numbers comes to, the presets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT, TUNE, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
-  applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
+  applyPreset, presetOf, readLine, knobLine, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
   DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate, TABLES, tuckSay, coneDeg, cardOn, inForce, knob, ownBattle } from '../src/client/tune.js';
 
 const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, TUCK, SHOT, TUNE }), now = (v = {}) => fullSet(v, DEF);
@@ -18,13 +18,8 @@ test('the presets: As built is the rules\' own, the others stay inside every ran
   assert.deepEqual(onlyChanged(now({ g: 18 }), DEF), { g: 18 });
 });
 
-test('My sets: saved by name (a name used again is replaced), read back from storage inside the ranges, deleted; the copied line and link read back', () => {
-  let list = saveSet([], ' Heavy ', { g: 14 }); list = saveSet(list, 'Fast', { pull: 60 }); list = saveSet(list, 'Heavy', { g: 16 });
-  assert.deepEqual(list.map(s => s.name), ['Heavy', 'Fast']); assert.equal(list[0].vals.g, 16);
-  assert.deepEqual(readSets(JSON.stringify([...list, { name: '', vals: {} }, { name: 'x', vals: { g: 99, nope: 1 } }])), [...list, { name: 'x', vals: { g: 20 } }]);
-  assert.deepEqual(readSets('not json'), []); assert.deepEqual(dropSet(list, 'Heavy').map(s => s.name), ['Fast']);
+test('a copied line of numbers reads back as the same set', () => {
   assert.deepEqual(readLine(knobLine({ g: 14, hurtLegs: 25 })), { g: 14, hurtLegs: 25 });
-  assert.equal(benchLink('http://x:5174/index.html#old', { g: 14 }), 'http://x:5174/index.html#sandbox=forest&g=14');
 });
 
 test('a bot number moves all three levels by the same step, inside its range, and is written where a number already is', () => {

@@ -1,6 +1,6 @@
 // Tuning a room with gravity: the numbers a battle of your own can change while it runs, in plain words, in cards, with what
-// each set of numbers comes to (a fall, a rope's pull, a tank). No DOM in here and nothing imported: the game's panel
-// (tunepanel.js), the replay (tools/bench-replay.mjs) and node --test all use it.
+// each set of numbers comes to (a fall, a rope's pull, a tank). No DOM in here and nothing imported: the test room's
+// replays (src/sandbox/replay.js, tools/bench-replay.mjs) and node --test use it; no panel draws it any more.
 //
 // A knob is { key, card, label, tip, min, max, step, at, show, more }.
 //   key: its name in a link and a copied line; a number of GRAV keeps GRAV's own name.
@@ -301,13 +301,3 @@ export function presetOf(vals, card = null) {
   const keys = KNOBS.filter(k => !card || k.card === card).map(k => k.key);
   const p = (card && CARD_PRESETS[card] || PRESETS).find(p => keys.every(key => (vals[key] ?? null) === (p.vals[key] ?? null))); return p ? p.id : null;
 }
-
-// --- My sets: saved under a name, as the panel keeps them (localStorage holds this list as JSON) ---
-// a list read back from storage: only well-formed entries, each set kept inside the ranges
-export function readSets(json) { let a; try { a = JSON.parse(json || '[]'); } catch { return []; } if (!Array.isArray(a)) return [];
-  return a.filter(s => s && typeof s.name === 'string' && s.name.trim() && s.vals && typeof s.vals === 'object').map(s => ({ name: s.name.trim().slice(0, 40), vals: readKnobs(k => s.vals[k] == null ? null : String(s.vals[k])) })); }
-// save under a name: a set of the same name is replaced, and the newest is first
-export function saveSet(list, name, vals) { name = String(name || '').trim().slice(0, 40); if (!name) return list; return [{ name, vals: { ...vals } }, ...list.filter(s => s.name !== name)]; }
-export const dropSet = (list, name) => list.filter(s => s.name !== name);
-// the link that opens the sandbox's forest with a set (main.js reads it as the page loads): base is the page's own address
-export const benchLink = (base, vals) => { const q = new URLSearchParams({ sandbox: 'forest' }); for (const k of KNOBS) if (vals[k.key] != null) q.set(k.key, vals[k.key]); return new URL('#' + q.toString(), base).href; };
