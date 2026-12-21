@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.72.0', date: '2026-12-21', items: [
+    'Press O on the title (or the ghost at its foot) and you are a ghost in the battle behind the menu. Fly to a soldier and press Space to be him; Restart plays that battle again from the start.',
+    'Fly out through the room\'s wall for the next battle, and press O or Esc to have the menu back.',
+    'In a room with friends, the dead talk: out of the fight, or watching, press Enter and say something everyone there sees.',
+    'Soldiers sign to each other: an arm points at an enemy or a star, and a light in its colour says what. Now and then one asks you for help, or warns you of an enemy behind you.',
+    'What\'s new has an Every version button: every version back to the first.',
+  ] },
   { v: '0.71.0', date: '2026-12-21', items: [
     'Online, a rope pull, a push and letting go feel as they do alone: your own body no longer jerks back and surges while the server catches up.',
     'Online, a sword cut shows the moment you click, and the other players are drawn where they really are, so cuts land even on a slow connection.',
