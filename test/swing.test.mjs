@@ -88,9 +88,10 @@ test('a guard raised just before the blade arrives parries the swing and stagger
   assert.ok(e && e.keen); assert.ok(!frozen(b)); assert.equal(b.guard, true); assert.ok(a.staggerT > w.time && a.slashCd >= GUARD.stagger - 1e-9);
 }));
 
+// (b goes the way the blade sweeps at about its point's speed, 20.5 m/s at BLADE.reach 1.95: it was 24 against the 2.5 m sword's 26)
 test('a touch too slow to bite only shoves, and does not trouble a guard', swinging(() => {
   for (const guard of [false, true]) {
-    const { w, a, b } = duel([1.5, 30, -2.8]); closer(a, b); b.vel.set(-24 * BLADE.reach / 2.5, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
+    const { w, a, b } = duel([1.5, 30, -2.8]); closer(a, b); b.vel.set(-21.6, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
     for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'glance') glance = e; if (e.type === 'cut' || e.type === 'guard') other = true; } }
     assert.ok(glance && glance.id === b.id && glance.speed < ARC.weak, `glance: ${glance && glance.speed}`); assert.equal(other, false); assert.ok(!frozen(b)); assert.equal(b.guard, guard); assert.equal(a.arc, null);
   }
