@@ -2,12 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EXPERIMENTS, EXP_IDS, expOn, expSet, expMigrate } from '../src/client/experiments.js';
-import { DRAFTS } from '../src/client/sbxdrafts.js';
 import { WORDS } from '../src/client/words.js';
 
-test('every experiment has a short name, every sandbox behaviour is one, and the hologram is not', () => {
+test('every experiment has a short name, every key behaviour is one, and the hologram is not', () => {
   for (const { id } of EXPERIMENTS) { const w = WORDS.exp.names[id]; assert.ok(w && w.length <= 14, id); }
-  for (const d of DRAFTS.filter(d => d.own)) assert.ok(EXP_IDS.includes(d.id), d.id);
+  for (const id of ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk']) assert.ok(EXP_IDS.includes(id), id);
   assert.ok(!EXP_IDS.includes('holo')); assert.ok(EXP_IDS.includes('gravity') && EXP_IDS.includes('firstMinute') && EXP_IDS.includes('brace'));
 });
 

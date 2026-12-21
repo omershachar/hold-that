@@ -1,9 +1,9 @@
 // The experiments: everything in the game that is not settled yet, one on/off each, all in one list and all off until a player turns one on (the watch's
 // Experiments app). The rest of the game is core: always on, no switch. A row is { id }; its word is WORDS.exp.names[id]. What is on is kept with the
 // settings (SET.exp, settings.js), as { id: true }, and nowhere else. No DOM here (test/experiments.test.mjs).
-//   grabuse .. capstalk: the sandbox's behaviour drafts (sbxdrafts.js, rules in sbxbehave.js), asked only inside the sandbox
-//   brace: Grab in free flight brings the other hand to the weapon (src/sim/brace.js), single player only; ?brace=1 also turns it on for one visit
-//   firstMinute: a new player's first minute (firstminute.js); ?first=1 also starts it for one visit
+//   grabuse .. capstalk: behaviours of the keys and the mouse (rules in sbxbehave.js, main.js behaveKey), in any battle of your own, never online
+//   brace: Grab in free flight brings the other hand to the weapon (src/sim/brace.js), single player only
+//   firstMinute: a new player's first minute (firstminute.js)
 //   gravity: the rooms with gravity (forest, wilds, deepwood) and the giants' game: offered by the watch and the title only when it is on
 export const EXPERIMENTS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk', 'firstMinute', 'gravity'].map(id => ({ id }));
 export const EXP_IDS = EXPERIMENTS.map(e => e.id);

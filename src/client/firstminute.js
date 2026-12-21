@@ -1,4 +1,4 @@
-// The first minute (a draft, off unless Settings or ?first=1 turns it on): a new player lands in the Launch Room alone and is taught one verb in three prompts,
+// The first minute (an experiment, off unless the watch's Experiments turns it on): a new player lands in the Launch Room alone and is taught one verb in three prompts,
 // then an easy bot match starts at once. No DOM here and no renderer (test/firstminute.test.mjs): main.js feeds the machine what the body did each tick and
 // acts on what it answers. The sim is not touched: a prompt advances only on what the sim's own counters and contacts say, and the way back to the start
 // wall is the room started again, which any player could ask for.

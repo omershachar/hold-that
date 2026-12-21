@@ -28,7 +28,7 @@ const RULES = [
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/(sbx\w+|keysetups)\.js$/, ['sandbox', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
-  [/^src\/client\/(main|words|settings|presets|tune|tunepanel|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/(main|words|settings|tune|juice|news|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };

@@ -7,7 +7,7 @@ import { createWorld } from '../src/sim/index.js';
 
 test('the first visit is the forest, alone, with every giant at Nightmare, and it builds a world with one suit and the giants', () => {
   const p = giantsPick(null); assert.deepEqual(p, GIANTS_FIRST); assert.equal(giantsFight(p), 'alone'); assert.equal(p.map, 'forest'); assert.equal(p.fury, 2);
-  const { battle, opts, tune } = giantsPlan(p); assert.equal(tune.fury, 2); assert.equal(opts.giantsGame, true);
+  const { battle, opts, fury } = giantsPlan(p); assert.equal(fury, 2); assert.equal(opts.giantsGame, true);
   const w = createWorld({ battle, seats: [0], arms: 'guns', lines: false, ...opts });
   assert.equal(w.soldiers.length, 1, 'nobody beside you'); assert.equal(opts.ambush, true); assert.equal(w.ambush, true, 'the giants start round you, hunting'); assert.ok(w.giants.length > 0 && w.gravity > 0 && w.map === 'forest'); assert.ok(w.lines);
 });

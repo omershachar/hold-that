@@ -25,7 +25,7 @@ export const giantsHasBots = p => giantsFight(p) !== 'alone';
 // and the mark that makes it this game's battle
 export function giantsPlan(pick) {
   const p = giantsPick(pick), plan = fieldPlan(p);
-  return { battle: plan.battle, opts: { ...plan.opts, diff: giantsLevel(p), ...(p.alone ? { team: 1, ambush: true } : {}), giantsGame: true }, tune: plan.tune };
+  return { battle: plan.battle, opts: { ...plan.opts, diff: giantsLevel(p), ...(p.alone ? { team: 1, ambush: true } : {}), giantsGame: true }, fury: plan.fury };
 }
 // the level a fight is played and scored at: the bots' own, and the middle one alone, where there are none (never the weightless game's Settings level)
 export const giantsLevel = p => giantsHasBots(p) ? p.bots : 1;

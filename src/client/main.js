@@ -18,7 +18,7 @@ import {
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
-import { SET, store, saveSettings, resetSettings, resetSome, on, setExp } from './settings.js'; import { EXPERIMENTS } from './experiments.js'; import { draftById } from './sbxdrafts.js';
+import { SET, store, saveSettings, resetSettings, resetSome, on, setExp } from './settings.js'; import { EXPERIMENTS } from './experiments.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
@@ -46,8 +46,6 @@ import { creditLists } from './credits.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
-import { makeTuner, PRESET } from './tunepanel.js';
-import { readKnobs, ownBattle } from './tune.js';
 import { ropesOf } from './hullplan.js';
 import { mountable, gunOf, gunState, gunMark, weaponStrip } from './mgview.js';
 import { makeGate } from './soundgate.js';
@@ -78,7 +76,6 @@ import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, tak
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
-import { holoShows, holoClosesOn, holoView, PER as HOLO_PER } from './holo.js'; import { makeHoloView } from './holoview.js'; // the hologram draft (holo.js, holoview.js)
 import { startExtras, extrasFrame, extrasStep, XAPPS } from './extras.js'; import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
 import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
@@ -86,11 +83,7 @@ import { TELL } from '../net/report.js';
 import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
-import { makeSandbox } from './sbxstate.js';
-import { makeCues } from './sbxcues.js';
-import { makeSbxUi } from './sbxui.js';
-import { upkeep, upkeepState, dummiesOf } from './sbxroom.js';
-import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
+import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMineKey, watchKeyIn, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -177,8 +170,9 @@ function startBattle(n, opts = {}) {
   lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (PAST.B) { world = PAST.real; PAST.B = PAST.real = PAST.how = null; } PAST.wait = false; PAST.cfg = null;
   if (world && (world.sandbox || world.own) && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
-  if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; syncSandbox(); } if (FR) FR.clear();
+  if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
+  OPS.length = 0; if (!opts.attract && !opts.online && on('crouch')) OPS.push({ op: 'crouch', on: true }); // the crouch experiment, in every battle of your own (an op of the rules', refused in any other)
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   if (!opts.giantsGame) giantsOver(); // any battle that is not the giants' game ends it (the title's room, a drill, a sandbox, a room online): the tuning it borrowed goes back first
   state.giantsGame = !!opts.giantsGame; GI.died = false; GI.over = false; // a fight of the giants' game (the title's Giants, its menu's Start, its Play again)
@@ -194,7 +188,6 @@ function startBattle(n, opts = {}) {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
     // opts.map names a development room (the dojo). No menu passes it: only the debug hook does, for the sandbox
     // opts.map names a development room; the Giants screen passes the rooms with gravity, with a side's size, the arms and the ropes (field.js fieldPlan)
-    TP.prepare(); // how many giants, when the tuning has changed it
     if (opts.world) { world = opts.world; state.field = null; } else {
     state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(Number.isInteger(opts.diff) ? { diff: opts.diff } : {}) } : null; // what Play again builds the same room with
     if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = makeOwn({ own: !state.attract, mind: GAME_MIND, battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
@@ -205,7 +198,6 @@ function startBattle(n, opts = {}) {
   // the title's showreel is on only for a battle reelShow started: any other battle, the title's own for another room too, ends it and drops the clip being made ready
   REEL.on = !!opts.attract && !!opts.world && Number.isInteger(opts.reel); REEL.next = null; REEL.shot = null; if (REEL.on) { REEL.i = opts.reel; REEL.start = world.tick; REEL.rig.fresh = true; } else reelLensOff();
   PAST.tale = PAST.cfg && !state.online && !state.attract && !state.training && !world.gravity ? makeTale(PAST.cfg) : null; PAST.cfg = null;
-  TP.battle(); // the tuning: this battle's numbers if it may be tuned, else the rules' own
   lkBegin(opts);
   if (!SBX.scene) dressAll(); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
@@ -254,7 +246,7 @@ const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 // one is chosen, and any other battle the rules' own (setupscreen.js fightTeams). The multiplayer lobby's room (no n) sends the stored sizes as they are, a side left on Auto getting the battle's own
 const MAGS = [0, 2, 3, 4], magsOf = (v, d = 3) => MAGS.includes(v) ? v : d;
 // (magazines: the spares a suit is issued, one less than the Magazines row says; Endless, the tutorial, the range and the room behind the menus ask for none)
-const braceOn = () => on('brace') || new URLSearchParams(location.search).get('brace') === '1'; // the brace draft (src/sim/brace.js): the watch's Experiments, or the address with brace on for one visit; a world of your own only, a room on a server never has it
+const braceOn = () => on('brace'); // the brace draft (src/sim/brace.js): the watch's Experiments; a world of your own only, a room on a server never has it
 const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
 // the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override. The style is yours to choose where the world has it: under the override the sandbox's page chooses
 const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
@@ -578,8 +570,8 @@ function firstDone(skipped) { store.set('flown', true); tutorial.ready = 0; tuto
 function tutorialSkip() { if (state.mode !== 'play' || !state.training || state.practice) return; Audio.click(); if (tutorial.first) { if (FM) FM.skip(); firstDone(true); return; } if (!tutorial.done) tutorialNext(); }
 function tutorialBack() { if (state.mode !== 'play' || !state.training || tutorial.first || tutorial.done || tutorial.step < 1) return; Audio.click(); tutorial.step -= 2; tutorialNext(); tutorial.held = true; }
 $('promptCtl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'promptSkip') tutorialSkip(); else if (b.id === 'promptBack') tutorialBack(); });
-// the first minute (firstminute.js): a draft, off unless Settings or ?first=1 turns it on. A new player (no saved play, or the switch just turned on) lands in the Launch Room with no menu in between
-let FM = null; const FM_URL = new URLSearchParams(location.search).get('first') === '1', _fmN = V3();
+// the first minute (firstminute.js): an experiment, off unless the watch's Experiments turns it on. A new player (no saved play, or the switch just turned on) lands in the Launch Room with no menu in between
+let FM = null; const _fmN = V3();
 const fmDue = () => on('firstMinute') && (!flownNow() || store.get('fmPending', false));
 function firstMinuteBegin() { FM = createFirstMinute(); store.set('fmPending', false); if (!store.get('netName', '')) store.set('netName', rookieName(Math.random)); startBattle('train', { first: true, fm: true, noIntro: true }); lockMouse(); }
 // each tick: what the body did, to the machine; what it answers, done here: the next prompt, the last (then the match), or the way back to the wall (the room started again, the prompt kept)
@@ -663,7 +655,7 @@ function buildCommand() {
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
     c.grab = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || P.pendingGrab || !!(P.charge && s && s.contact); P.pendingGrab = false; // (GU.used: the sandbox's Shift went to Use for this press)
-    sandboxTick();
+    behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
@@ -677,7 +669,7 @@ function buildCommand() {
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
     c.lay = P.pendingLay; c.detonate = P.pendingDet; P.pendingLay = P.pendingDet = false; // mines: each an edge
-    if (s && sandboxOn('hands') && inHands(s)) c.fire = c.slash = false; // the sandbox's free hands: the trigger and the blade button take no weapon out
+    if (s && behaveOn('hands') && inHands(s)) c.fire = c.slash = false; // the hands experiment's free hands: the trigger and the blade button take no weapon out
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && !c.fire && !c.slash && !c.throw && !c.swap && !c.last; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself; and a tap that goes back to the last weapon must not draw the blade again)
     if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
@@ -767,11 +759,11 @@ const WHEEL = { notch: 40, gap: 110, sum: 0, at: -1e9, to: null };
 function wheelWeapon(dy, now = performance.now()) {
   if (!canAct()) return; if (now - WHEEL.at > 300 || Math.sign(dy) !== Math.sign(WHEEL.sum)) WHEEL.sum = 0; WHEEL.sum += dy; if (Math.abs(WHEEL.sum) < WHEEL.notch || now - WHEEL.at < WHEEL.gap) return;
   const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world);
-  if (sandboxOn('hands')) { const to = ringStep(has, asked || (inHands(s) ? HANDS : s.hand), d, true); WHEEL.to = to; if (to === HANDS) handsNow(); else if (to) drawSlot(SLOTS.indexOf(to) + 1); return; } // the sandbox's hands are the ring's first place (sbxbehave.js)
+  if (behaveOn('hands')) { const to = ringStep(has, asked || (inHands(s) ? HANDS : s.hand), d, true); WHEEL.to = to; if (to === HANDS) handsNow(); else if (to) drawSlot(SLOTS.indexOf(to) + 1); return; } // the hands experiment: hands are the ring's first place (sbxbehave.js)
   const i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
   const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
 }
-window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || TP.open || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
+window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
 function drawLast() { if (canAct()) P.pendingLast = true; }
 // mines, in a battle with them: lay one on what you touch, or set off every one of yours (the rules say why not, as a deny)
 function layMine() { if (canAct() && world.minesOn) P.pendingLay = true; }
@@ -891,7 +883,6 @@ function handleEvents() {
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) { HUNT.mine++; giantsDied(); } } } // the last bite: a hunter eaten, for the hunt's objective and end
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e);
-    if (e.type === 'rearm' && SBXS.inside && mine !== NOBODY && e.id === mine.id) SBXU.gave(); // the crate handed the weapons back (the sandbox's Shift switch): the weapon keys light
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -1090,7 +1081,7 @@ function handleEvents() {
       }
       case 'thaw': if (world.soldiers[e.id] === mine) { log(e.part === 'arms' ? WORDS.crate.thawed : 'Legs thawed', 'ours'); Audio.chime(1); } break;
       // the weapons crate: a loadout out of it (cratepick.js). Yours: a chime, its name over the crosshair and a line; anyone's: the sound of the gun going on, at the crate
-      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); if (!SBXS.inside) { hitLabel(WORDS.crate.took, true, true, 900); log(WORDS.crate.took, 'ours'); } P.armsAt = null; /* (in the sandbox the weapon keys light instead of a word) */ } else sfx(Audio.bolt, s.pos, 0.5); break; }
+      case 'rearm': { const s = world.soldiers[e.id]; if (!s) break; if (live && s === mine) { Audio.chime(4); hitLabel(WORDS.crate.took, true, true, 900); log(WORDS.crate.took, 'ours'); P.armsAt = null; } else sfx(Audio.bolt, s.pos, 0.5); break; }
       case 'revive': {
         const s = world.soldiers[e.id], by = world.soldiers[e.by]; frostBurst(s.pos.clone(), 30); if (live && (s === mine || by === mine)) Audio.chime(3);
         if (s === mine) { log(`${label(by)} thawed you`, 'ours'); $('frozenbanner').hidden = true; } else if (by === mine) log(`You thawed ${label(s)}`, 'gold');
@@ -1241,9 +1232,7 @@ async function talkTurnOn() {
   const ok = await voiceOn(orderWords()); clearInterval(t); if (ok) spoken(); tell(ok ? WORDS.watch.ready : [WORDS.watch.deaf[0], voiceText(VOICE) || ''], 5000);
 }
 // the watch is worn only by who turned it on (Settings, Display); the test room (menuFor) always has it
-// ?holo=1 asks for the hologram: read once, not every frame
-const HOLO_URL = new URLSearchParams(location.search).get('holo') === '1';
-const watchWorn = () => !!SET.watchOn || !!wristHook.menuFor, holoOn = () => !!SET.holo || HOLO_URL, worn = () => watchWorn() || holoOn(); // the hologram (holo.js) stands in for the watch in a battle: the same menu, the same keys; the watch on the arm and over the menus is still SET.watchOn
+const watchWorn = () => !!SET.watchOn || !!wristHook.menuFor, worn = watchWorn;
 const wristHook = { was: 'rest', menuFor: null, open: m => wrist.open(m), close: () => wrist.close(), say: l => wrist.say(l), get menu() { return wrist.menu; }, get busy() { return wrist.busy; }, can: () => worn() && !state.watching && state.mode === 'play' && !state.paused, home: () => watchApps.home(), get face() { return wrist.face; }, get lost() { return wrist.lost.length; } }; // menuFor: what a short press opens instead of the four answers, for the test room
 /* the watch's apps (watchapps.js): a short press raises it with the map on its face, the wheel goes through the apps, a click takes. Every switch here is the Settings screen's own button, pressed for you, so the two never differ.
    The menu a press opens is handed back to wrist.js; one opened from inside another goes straight on the watch */
@@ -1371,7 +1360,6 @@ const WROW = { sum: 0, at: -1e9 };
 function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.sign(dy) !== Math.sign(WROW.sum)) WROW.sum = 0; WROW.at = t; WROW.sum += dy; if (Math.abs(WROW.sum) >= WHEEL.notch) { wrist.turn(Math.sign(WROW.sum)); WROW.sum = 0; Audio.tick(0.3); } }
 // the wheel: held, you talk to the watch. F5: held, a note to the developers (a server with no inbox takes none)
 const wristDown = (note = false) => { if (!wristHook.can()) return; Audio.init(); if (note && !tellOn()) return; wrist.press(!note); };
-const HV = makeHoloView({ still: () => matchMedia('(prefers-reduced-motion: reduce)').matches, hand: { hover: () => Audio.tick(0.2), pick: i => { wrist.at(i); Audio.click(); watchPick(); }, page: d => { const v = holoView(wrist.menu); if (v && v.page + d >= 0 && v.page + d < v.pages) { wrist.at((v.page + d) * HOLO_PER); Audio.tick(0.3); } }, close: () => { Audio.tick(0.2); wrist.close(); }, down: () => wristDown(), up: () => wrist.release() } });
 initTell({ version: __APP_VERSION__, toBoard: text => { boardFrom = tellFrom; Audio.init(); state.mode = 'board'; showOnly('board'); board.open(); board.compose(text); }, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; $('tellBtn').hidden = !tellOn(); if (tellOn()) wrist.resend(); addEventListener('online', () => wrist.resend()); }, closed: () => { if (state.mode === 'tell') { state.mode = tellFrom; showOnly(tellFrom); } } });
 // everyone stopped, or going on: the cold spreads over the picture, or goes back (post.js)
 const STOP = { k: 0 };
@@ -1397,13 +1385,9 @@ window.addEventListener('keydown', e => {
   // Tell us: F5 over a battle (instead of reloading it) is the watch, held to talk; with no watch worn, and from the pause, it opens the form, and again sends it. While that is open every other key is the form's
   if (e.code === 'F5' && tellOn() && !e.ctrlKey && (state.mode === 'play' || state.mode === 'pause' || state.mode === 'tell') && !state.watching) { e.preventDefault(); if (!e.repeat) { if (state.mode === 'tell') tellKey(); else if (state.mode === 'play' && worn()) wristDown(true); else tellUs(); } return; }
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
-  if (sandboxKey(e)) return;
-  if (holoClosesOn(e.code, HV.up)) { e.preventDefault(); if (!e.repeat) wrist.close(); return; }
   if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
   if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'board' && !e.repeat) { board.back(); return; } if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
-  if (e.code === KEY.tune && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { e.preventDefault(); toggleTune(); return; } // the tuning panel (F2 unless rebound)
-  if (e.code === 'Escape' && TP.open && !e.repeat) { TP.close(); return; }
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map || (e.code === KEY.last && state.mode === 'play')) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
@@ -1439,7 +1423,7 @@ window.addEventListener('keydown', e => {
   keys.add(e.code); const s = mySoldier();
   dlog('key', { code: e.code, contact: s && s.contact && s.contact.kind, grab: s && s.grab, legs: s && s.fr.legs });
   if (act) e.preventDefault();
-  if (sandboxBehave(e, act, s)) return; // the sandbox's behaviour drafts (sbxbehave.js): only inside the sandbox, only the ones switched on
+  if (behaveKey(e, act, s)) return; // the behaviour experiments (sbxbehave.js): only in a battle of your own, only the ones switched on
   if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
   if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; ghostAct(act); return; }
   if (act === 'push') pushDown();
@@ -1460,10 +1444,10 @@ window.addEventListener('keydown', e => {
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
   if (act === 'talk') { if (SET.voice) talkDown(); else voiceByKey(); }
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); sandboxKeyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+window.addEventListener('keyup', e => { keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 // (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
-window.addEventListener('blur', () => { sandboxLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
+window.addEventListener('blur', () => { behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -1472,20 +1456,20 @@ canvas.addEventListener('mousedown', e => {
   Audio.init();
   if (state.mode === 'intro') { skipIntro(); return; }
   if (state.watching) { if (state.mode === 'play' && performance.now() - V.touchT > 700) { mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; V.press = { x: e.clientX, y: e.clientY, far: false }; } return; } // a tap's made-up mouse events are not a second click
-  if (state.mode !== 'play' || state.paused || TP.open || SBXU.editing) return;
+  if (state.mode !== 'play' || state.paused) return;
   if (!document.pointerLockElement && !isTouch) { // (asked again on every press, also while dragging to look: a browser refuses the mouse for a moment after Esc, and one refusal used to leave the whole visit on drag to look)
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; }); } catch (err) { P.dragLook = true; }
   }
   if (wrist.free && e.button === 0) { wrist.press(); return; } // a note taken with both hands free: the click sends it
   if (wrist.menu && e.button !== 1 && (document.pointerLockElement || P.dragLook)) { if (e.button === 0) { Audio.click(); watchPick(); } else wrist.back(); return; } // raised with a menu on it, the buttons are the watch's: the right one goes back
   if (GH.on && e.button !== 1) { if (document.pointerLockElement || P.dragLook) { if (e.button === 0) ghostTakeHold(); else if (e.button === 2) ghostIce(); } mouseDown = true; lastMX = e.clientX; lastMY = e.clientY; return; }
-  const rope = (document.pointerLockElement || P.dragLook) && sandboxMouse(e.button); // the sandbox's ropes on the mouse and on the wheel press (a draft's): the press was theirs
+  const rope = (document.pointerLockElement || P.dragLook) && behaveMouse(e.button); // the ropes on the mouse and on the wheel press (an experiment's): the press was theirs
   if (e.button === 0 && !rope && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
   if (e.button === 2 && !rope && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
   if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) wristDown(); return; }
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
-window.addEventListener('mouseup', e => { mouseDown = false; sandboxMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
+window.addEventListener('mouseup', e => { mouseDown = false; behaveMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
 window.addEventListener('mousedown', () => setPadMode(false), true); window.addEventListener('touchstart', () => setPadMode(false), { capture: true, passive: true });
 window.addEventListener('mousemove', e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setPadMode(false); // a knocked desk is not a change of hands
@@ -1493,7 +1477,7 @@ window.addEventListener('mousemove', e => {
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !SBXU.editing && performance.now() - FLYING.at > 1000) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && performance.now() - FLYING.at > 1000) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -1729,7 +1713,7 @@ function pollGamepad(dt) {
   let any = !!(pad.lx || pad.ly || pad.rx || pad.ry); for (let i = 0; i < gp.buttons.length; i++) if (hit(i)) any = true;
   if (any) { input.ps = /054c|playstation|dualshock|dualsense/i.test(gp.id); setPadMode(true); }
   if (state.mode === 'intro') { if (hit(0) || hit(1) || hit(9)) skipIntro(); }
-  else if (state.mode === 'play' && !TP.open) padPlay(b, hit, rel, dt);
+  else if (state.mode === 'play') padPlay(b, hit, rel, dt);
   else if (input.pad) padMenu(b, hit, dt);
   for (let i = 0; i < gp.buttons.length; i++) padPrev[i] = b(i);
 }
@@ -1765,7 +1749,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { hudedit: ['hudDone'], tune: ['tuneClose'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { hudedit: ['hudDone'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input,.title-strip a[href]')].filter(shown); }
@@ -1799,7 +1783,7 @@ function padMove(cur, items, dx, dy) {
   if (best) best.focus(); else if (dy) cur.closest('.overlay,#tune').scrollBy(0, dy * 140);
 }
 function padMenu(b, hit, dt) {
-  const id = TP.open ? 'tune' : screens.find(n => !$(n).hidden), t = performance.now(); if (!id) return;
+  const id = screens.find(n => !$(n).hidden), t = performance.now(); if (!id) return;
   const view = id === 'mp' ? ['mpConnect', 'mpLobby', 'mpRoom'].find(n => !$(n).hidden) : id; // the lobby changes screens within one overlay
   if (view !== padMenuAt.screen) { padMenuAt.screen = view; padMenuAt.t = t; padMenuAt.i = -1; }
   const root = $(id), items = padItems(root); if (!items.length) return;
@@ -2018,7 +2002,7 @@ function updateHud(dt) {
   { const on = !!s.whip && state.mode === 'play', chip = $('whipchip'); chip.hidden = !on; if (on) txt(chip.lastChild, Math.max(0, s.whip.until - world.time).toFixed(1)); }
   updateLineMarks(s, dt);
   updateStrikeCue(s);
-  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s); if (SBXS.inside) { SBXU.frame(); SBXU.live({ hand: s.stowed || !s.hand ? null : s.hand, hands: inHands(s), bare: !s.fr.arms && !kitOf(s, world).length, fill: MK.progress(performance.now() / 1000) }); }
+  updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
   txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
   txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord('In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
@@ -2073,7 +2057,7 @@ function updateLineMarks(s, dt) {
   if (!isActive(s) || !canLine(s)) { P.lineAim = null; markLast.set = false; }
   else { P.markT -= dt; if (P.markT <= 0 || P.markS !== s || aimMoved(markLast, s.pos, s.aim)) { P.markT = 0.1; P.markS = s; bind(world); P.lineAim = pickAnchor(s, world); keepAim(markLast, s.pos, s.aim); } }
   if (P.lineAim && P.lineAim.body === s) P.lineAim = null; // (never on your own body)
-  $('cross').classList.toggle('line', !!P.lineAim && !!SET.lineHint);
+  $('cross').classList.toggle('line', !!P.lineAim && !!SET.preview);
 }
 /* in a room with gravity, whether a swing started now could decide (strikecue.js): the crosshair turns to a ringed X, with a word beside it, while a foe in reach is closed on
    fast enough (or a giant's nape is passed fast enough). Read every frame: a handful of bodies and giants, no geometry */
@@ -2269,7 +2253,7 @@ function handsView(s, dt, shv) {
   vmGun.position.z += (-0.55 + (SHIELD.fp.gun.z + 0.55) * shv - vmGun.position.z) * Math.min(1, dt * (s.hand === 'm24' ? 6 : 12));
   vmGun.position.x = 0.3 - 0.05 * braceK(world, s) + (SHIELD.fp.gun.x - 0.3) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  wristWatch.draw({ face: MW.up || (HV.up && wrist.face === 'menu') ? 'rest' : wrist.face, menu: HV.up ? null : wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: mapOnWatch() || !wrist.up ? mapC : null, fresh: !(SET.watchUsed >= 3) }, performance.now());
+  wristWatch.draw({ face: MW.up ? 'rest' : wrist.face, menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: mapOnWatch() || !wrist.up ? mapC : null, fresh: !(SET.watchUsed >= 3) }, performance.now());
   if (GH.on) { updateViewModel({ worn: watchWorn(), watch: armUp(), mounted: false, draw: null, hand: null, blade: false, carry: false, flagSwing: 0, flagColor: null, zombie: false, frozen: false, out: false, grab: false, crawl: false, hold: false, stowed: true, guard: false, reach: GH.hold ? 'on' : 'off', bolt: 0, grenades: 0, scoped: false, slashT: 0, throwT: 0, arc: null, me: s, shield: 0, aim: 0, move: null }, dt); return; }
   updateViewModel({ worn: watchWorn(), watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, carry: !!s.carry && !s.carry.ball, flagSwing: s.carry && !s.carry.ball ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     grab: !!(s.grab && s.contact), crawl: !!(s.crawl && s.contact), hold: !!s.hold, stowed: !!s.stowed, guard: !!s.guard, brace: braceK(world, s), reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: P.aimK || 0, move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
@@ -2734,14 +2718,13 @@ let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps =
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 function simStep() {
   const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
-  if (SBXS.inside && world.tick % 6 === 0 && world.sandbox) { const me0 = mySoldier(), ops = upkeep(world, SBXR, me0 && !me0.gone ? me0 : null); if (ops.length) OPS.push(...ops); } // the sandbox keeps its dummies standing and the bag full, by ops (sbxroom.js)
   if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
   let asked = null; if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(world); else if (PAST.tale) tell(PAST.tale, world);
   for (const m of world.soldiers) (m.ppos || (m.ppos = V3())).copy(m.pos);
   const tp = world.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
   if (SBX.rec && world.sandbox && tp && !tp.consumed) logCommand(SBX.rec, world.tick, seatWas ?? myPilot, tp.cmd, held, asked);
-  if (!state.online) extrasStep(world); if (tap) tap(world, 0); TP.before(world, tp); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) logHash(SBX.rec, world, stateHash); if (FR) FR.tick(); TP.after(world, tp); // (the tuning's jump and score after the tap: a replay writes its edit before the next tick)
+  if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) logHash(SBX.rec, world, stateHash); if (FR) FR.tick();
   handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
@@ -2780,7 +2763,6 @@ function frameBody(now) {
   if (wrist.held && !MW.up && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
   earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus()); hearFree();
-  HV.update(wrist.menu, holoShows({ on: holoOn(), mode: state.mode, paused: state.paused, menu: wrist.menu }) && !MW.up); HV.opener(isTouch && holoOn() && state.mode === 'play' && !state.paused && !state.watching && !HV.up);
   MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: ear ? ear.level() : Math.min(1, VOICE.level * 8), kept: tellKeeps(), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), fresh: !(SET.watchUsed >= 3), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); else if (wrist.face === 'done') Audio.chime(2); wristHook.was = wrist.face; }
@@ -2800,7 +2782,7 @@ function frameBody(now) {
   }
   netReadout();
   if (!state.online) {
-    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait && !(TP.open && TP.held) && !SBXU.editing) { acc += dt * simRate * (TP.open ? TP.rate : 1) * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
+    if (simulating && !state.paused && !manual && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait ) { acc += dt * simRate * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
@@ -2839,7 +2821,7 @@ function frameBody(now) {
   if (state.attract && !freecam) MB.titleCam(camera, dt); // (just through the back of the menu: from there into the title's camera)
   MB.show(state.late && GH.on && state.mode === 'play' && !state.online && !state.watching);
   ghostHud();
-  { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
+  { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.preview, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
   drawHandCue(HC, hcOn, camera, performance.now() / 1000);
   if (FR) FR.mark('hud');
@@ -2880,7 +2862,6 @@ function fitView() {
 }
 resize();
 
-/* ================= tuning (tunepanel.js) ================= */
 // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
 function spectateOwn(on) {
   on = !!on; if (!world || state.online || on === state.watching || (on && state.mode !== 'play')) return state.watching;
@@ -2889,100 +2870,65 @@ function spectateOwn(on) {
   state.watching = on; document.body.classList.toggle('watching', on); $('watchbar').hidden = !on; $('watchlist').hidden = true;
   if (on) beginWatch(); return on;
 }
-// a battle of your own in a room with gravity: weightless rooms, a room on a server and the title's battle are never tuned
-function tuneOk() { return !!world && world.gravity > 0 && !state.online && !state.attract; }
-// a battle of your own, with gravity or without: the tucked legs' shield is tuned in both (tune.js WEIGHTLESS_CARDS). A lesson is not one (tune.js ownBattle)
-function tuneOwn() { return !!world && !LAB_ASKS && ownBattle(state); } // (not in the lab's: its replay has the rules' own numbers)
 // (while the last freeze is shown again the battle's own world is put by: it is still the battle)
 const sbxWorld = () => LK.real || world, sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
-const TP = makeTuner({ world: () => world, gore: () => { setGore(SET.gore); syncSettingsUI(); }, ok: tuneOk, own: tuneOwn, panel: tuneOwn, watching: () => state.watching, watch: spectateOwn, next: d => cycleFollow(d), free: () => toggleFree(), freeOn: () => !!V.free,
-  sideName: side => { const a = world && world.armies.find(a => a.side === side); return a ? a.short : ['Kestrel', 'Condor'][side]; },
-  closed: () => { if (state.mode === 'play' && !state.paused && !state.watching) { $('lockhint').hidden = isTouch || input.pad || !!document.pointerLockElement || P.dragLook; focusGame(); } } });
-// the default preset (Settings → Presets, ★): what a battle of your own starts with, from the first one after a reload
-TP.set(PRESET.startVals());
-// F2: the Feel tab at the side, the battle beside it, held until you let it run. Elsewhere one line says where it works
-function toggleTune() {
-  if (TP.open) { TP.close(); return; }
-  if (state.mode !== 'play' && state.mode !== 'pause') return;
-  if (!tuneOwn()) { if (state.mode === 'play' && !state.watching) log(WORDS.tune.off, 'gold'); return; }
-  if (state.mode === 'pause') { state.paused = false; state.mode = 'play'; showOnly(null); }
-  TP.held = true; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); $('lockhint').hidden = true;
-  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
-  TP.openPanel(); Audio.click();
-}
 
 /* ================= staged battles (scenes.js, cases.js) ================= */
 // A staged battle is a scene and the commands your seat was given in it: it is built, restarted and replayed by the rules' own replay, and this page never edits the world
 function enterScene(scene, soon = true) {
   const w = playScene(scene, [], { old: sbxWorld() && sbxWorld().sandbox ? sbxWorld() : null }); drainEvents(w); // (what happened before you came in is over: not ten seconds of shots and sounds in your first frame)
  
-  startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); syncSandbox(); if (soon) skipIntro();
+  startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); if (soon) skipIntro();
   const s = mySoldier(); if (soon && s && s.pos.lengthSq() > 250 * 250) spectateOwn(true); // a scene that holds your seat out of the way is watched
 }
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
-/* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
-   the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET, save: saveSettings, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
-// where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
-function sbxAim(kind) {
-  const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
-  if (kind === 'dummy') { const d = dummiesOf(world)[0]; at = d ? d.pos : null; } else if (kind === 'crate') at = crateAt(world, mySide(), _sbxAt);
-  else if (kind === 'hold') { let best = 1e9; for (const st of world.stars) { const q = st.c.distanceTo(me0.pos); if (q < best) { best = q; at = st.c; } } }
-  if (!at) return null; const W = window.innerWidth, Hh = window.innerHeight, pr = _sbxPr.copy(at).project(camera); let x = (pr.x + 1) / 2 * W, y = (1 - pr.y) / 2 * Hh, edge = false;
-  if (pr.z > 1 || x < 40 || x > W - 40 || y < 40 || y > Hh - 40) { [x, y] = edgeClamp(pr, W, Hh, 50); edge = true; } return { x, y, edge };
-}
-const SBXU = makeSbxUi({ sbx: SBXS, store, cues: makeCues({ store }), aim: sbxAim, lock: () => lockMouse(), unlock: () => { keys.clear(); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (err) { } } }, leave: () => { if (SBXU.editing) SBXU.toggleEdit(); toTitle(); } });
-function syncSandbox() {
-  const on = !!SBX.scene && SBX.scene.id === 'sandbox' && !state.online;
-  if (on && !SBXS.inside) { SBXS.enter(); SBXR.homes.clear(); SBXR.since.clear(); SBXU.reset(); document.body.classList.add('sbx'); }
-  if (!on && SBXS.inside) { SBXU.hide(); SBXS.leave(); document.body.classList.remove('sbx'); }
-  if (on) SBXU.show();
-}
-function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
-/* the sandbox's behaviour drafts (sbxdrafts.js, rules in sbxbehave.js): each only inside the sandbox and only while its switch is on. They turn a key or a button into a command the rules already know, so nothing of them is in the
-   rules, the wire or a recording but that command. Off, or outside the sandbox, none of this runs */
-/* an experiment turned on or off (the watch's Experiments): a sandbox behaviour inside the sandbox goes through it, so its keys and its op follow at once */
-function expTurn(id, v) { const d = draftById(id); if (d && d.own && SBXS.inside) SBXS.setDraft(id, v); else setExp(id, v); if (id === 'firstMinute' && v) store.set('fmPending', true); if (id === 'gravity') gravityOffer(); }
+/* the Sandbox (the title's button, the watch's row): the duel in the Dojo, the white room, a battle of your own with nothing else on screen */
+function enterSandbox() { Audio.init(); loadScene('duel-swing'); lockMouse(); }
+/* the behaviour experiments (rules in sbxbehave.js): each in any battle of your own (never online, never the title's), and only while it is on in the watch's Experiments.
+   They turn a key or a button into a command the rules already know, so nothing of them is in the rules, the wire or a recording but that command. Off, none of this runs */
+const ownNow = () => !!world && !state.online && !state.attract && !(state.training && !state.practice);
+const behaveOn = id => ownNow() && on(id);
+// the ops an experiment asks of your own battle when it is turned on or off there
+function behaveOps(id, v) { if (!ownNow()) return; if (id === 'brace') OPS.push({ op: 'brace', on: v }); if (id === 'crouch') OPS.push({ op: 'crouch', on: v }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(v ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } }
+/* an experiment turned on or off (the watch's Experiments) */
+function expTurn(id, v) { setExp(id, v); behaveOps(id, !!v); if (id === 'firstMinute' && v) store.set('fmPending', true); if (id === 'gravity') gravityOffer(); }
 /* the rooms with gravity and the giants' game are an experiment: About us (the giants' game) is on the title only while it is on */
 function gravityOffer() { $('aboutBtn').hidden = !on('gravity'); }
-const sandboxOn = id => SBXS.inside && !state.online && !!world && !!world.sandbox && on(id);
 const usableHere = s => !!s && (canReclaim(world, s) || (!!world.guns && !!gunInReach(world, s)));
 // something the Use key would do: the crate with something missing, or a machine gun in reach
 const usefulHere = s => !!s && ((canReclaim(world, s) && missing(world, s)) || (!!world.guns && !!gunInReach(world, s)));
 function handsNow() { if (canAct() && toHands(mySoldier())) P.pendingStow = true; }
-// a key pressed in play, before the game's own handling: true when a draft took it
-function sandboxBehave(e, act, s) {
-  if (!SBXS.inside || state.online || !s || !isActive(s)) return false;
-  if (sandboxOn('hands') && (e.code === 'Digit0' || act === 'stow')) { handsNow(); return true; }
-  if ((act === 'lineL' || act === 'lineR') && sandboxOn('ropes') && !ropeKeyWorks(s)) { SBXU.nudge(e.code); return true; }
-  if (act === 'grab' && sandboxOn('grabuse')) { bind(world); if (shiftPress({ usable: usableHere(s), holding: !!s.hold || !!(s.grab && s.contact) }) === SHIFT.use) { GU.used = true; useAction(); return true; } return false; }
-  if (act === 'use' && sandboxOn('uprightuse') && !e.repeat) { bind(world); if (!usefulHere(s)) { setDown(); return true; } return false; } // nothing to use: the key turns you upright (the view only; no rule)
-  if (act === 'lay' && sandboxOn('mines')) { MK.press(performance.now() / 1000); return true; }
-  if (sandboxOn('wheel') && e.code === SBXS.watch) { wristDown(); return true; }
+// a key pressed in play, before the game's own handling: true when an experiment took it
+function behaveKey(e, act, s) {
+  if (!ownNow() || !s || !isActive(s)) return false;
+  if (behaveOn('hands') && (e.code === 'Digit0' || act === 'stow')) { handsNow(); return true; }
+  if ((act === 'lineL' || act === 'lineR') && behaveOn('ropes') && !ropeKeyWorks(s)) return true;
+  if (act === 'grab' && behaveOn('grabuse')) { bind(world); if (shiftPress({ usable: usableHere(s), holding: !!s.hold || !!(s.grab && s.contact) }) === SHIFT.use) { GU.used = true; useAction(); return true; } return false; }
+  if (act === 'use' && behaveOn('uprightuse') && !e.repeat) { bind(world); if (!usefulHere(s)) { setDown(); return true; } return false; } // nothing to use: the key turns you upright (the view only; no rule)
+  if (act === 'lay' && behaveOn('mines')) { MK.press(performance.now() / 1000); return true; }
+  if (behaveOn('wheel') && e.code === watchKeyIn(KEY)) { wristDown(); return true; }
+  if (behaveOn('capstalk') && e.code === 'CapsLock') { if (!e.repeat) talkDown(); return true; } // Caps speaks, beside the key of Talk
   return false;
 }
-function sandboxKeyUp(e) {
+function behaveKeyUp(e) {
   if (e.code === KEY.grab || (e.code === 'ShiftRight' && KEY.grab === 'ShiftLeft')) GU.used = false;
   if (e.code === KEY.lay && MK.down) { const s = mySoldier(), r = MK.release(performance.now() / 1000, !!s && !(s.mines > 0)); if (r === 'lay') layMine(); else if (r === 'detonate') setOffMines(); }
-  if (SBXS.inside && e.code === SBXS.watch && !MW.up) wrist.release();
+  if (behaveOn('wheel') && e.code === watchKeyIn(KEY) && !MW.up) wrist.release();
+  if (behaveOn('capstalk') && e.code === 'CapsLock') talkUp();
 }
-// a mouse button pressed in play: true when a draft made it a rope (the left button and the right one in free hands, the wheel press always)
-function sandboxMouse(button) {
-  if (!SBXS.inside || state.online || state.mode !== 'play' || state.paused) return false; const s = mySoldier(); if (!s || !isActive(s)) return false;
-  if (button === 1 && sandboxOn('wheel')) { lineDown(1); RM[1] = 1; return true; }
-  const side = (button === 0 || button === 2) && sandboxOn('ropes') ? mouseRope(button, s) : 0; if (!side) return false;
+// a mouse button pressed in play: true when an experiment made it a rope (the left button and the right one in free hands, the wheel press always)
+function behaveMouse(button) {
+  if (!ownNow() || state.mode !== 'play' || state.paused) return false; const s = mySoldier(); if (!s || !isActive(s)) return false;
+  if (button === 1 && behaveOn('wheel')) { lineDown(1); RM[1] = 1; return true; }
+  const side = (button === 0 || button === 2) && behaveOn('ropes') ? mouseRope(button, s) : 0; if (!side) return false;
   lineDown(side); RM[button] = side; return true;
 }
-function sandboxMouseUp(button) { if (RM[button]) { lineUp(RM[button]); RM[button] = 0; } }
+function behaveMouseUp(button) { if (RM[button]) { lineUp(RM[button]); RM[button] = 0; } }
 // every command: the mines key's hold is long enough
-function sandboxTick() { if (MK.down && MK.tick(performance.now() / 1000) === 'detonate') setOffMines(); }
-// the window went away: nothing a draft held stays held
-function sandboxLetGo() { GU.used = false; MK.cancel(); for (const b of [0, 1, 2]) if (RM[b]) sandboxMouseUp(b); }
-function sandboxKey(e) { // F4 the next setup, F2 edit Yours, F3 the cues; while editing the keys are the edit's own. True: the key was taken
-  if (!SBXS.inside || state.mode !== 'play' || state.paused && !SBXU.editing) return false;
-  if (SBXU.key(e)) { e.preventDefault(); return true; }
-  return false;
-}
+function behaveTick() { if (MK.down && MK.tick(performance.now() / 1000) === 'detonate') setOffMines(); }
+// the window went away: nothing an experiment held stays held
+function behaveLetGo() { GU.used = false; MK.cancel(); for (const b of [0, 1, 2]) if (RM[b]) behaveMouseUp(b); }
+
 // Restart on the spot: a staged battle from its scene; any other battle of your own built again with the same settings. Never online
 function restartOnSpot() {
   if (state.online || state.attract || !world) return; if (JUMP) { state.paused = false; state.mode = 'play'; showOnly(null); JUMP.again(world); return; } if (state.watching) spectateOwn(false);
@@ -3093,7 +3039,7 @@ function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); ret
 const BATTLE_SCREEN = ['hud', 'cross', 'strikecue', 'gatemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip'];
 function battleScreenOff() { for (const id of BATTLE_SCREEN) $(id).hidden = true; }
 function toTitle() {
-  TP.close(); state.paused = false; if (state.online || net) leaveOnline();
+  state.paused = false; if (state.online || net) leaveOnline();
   battleScreenOff();
   renderPlayLine(); showOnly('title'); startTitle(); state.mode = 'title'; Music.setMode('title');
 }
@@ -3187,7 +3133,7 @@ function renderGiantsMenu() {
   const best = store.get('giantsBest', {})[giantsBestKey(p)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
 }
 // the fury picked on this screen is written straight into the giants' rules (GIANT.fury), and the bots' level goes in as the world's own difficulty (giantsPlan's diff): nothing passes through the tuning panel
-function startGiants() { store.set(GIANTS_KEY, giantsSel); const plan = giantsPlan(giantsSel); if (GI.kept == null) GI.kept = GIANT.fury; GI.pick = { ...giantsSel }; GIANT.fury = plan.tune.fury; startBattle(plan.battle, { ...plan.opts, ...(plan.opts.ambush ? { noIntro: true } : {}) }); lockMouse(); } // (an ambush has no intro card: they are on you at once)
+function startGiants() { store.set(GIANTS_KEY, giantsSel); const plan = giantsPlan(giantsSel); if (GI.kept == null) GI.kept = GIANT.fury; GI.pick = { ...giantsSel }; GIANT.fury = plan.fury; startBattle(plan.battle, { ...plan.opts, ...(plan.opts.ambush ? { noIntro: true } : {}) }); lockMouse(); } // (an ambush has no intro card: they are on you at once)
 // the giants' game is over (startBattle, for any battle that is not one of its own): the tuning gets back what it held before. Restart and Play again are the same game and keep it
 function giantsOver() { if (GI.kept == null) return; GIANT.fury = GI.kept; GI.kept = null; GI.pick = null; }
 // the menu, over the giants' fight it was opened from: that fight stops under it (as under Pause). Start and Back drop it; over a fight still going
@@ -3274,7 +3220,7 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sBoldSigns', 'boldSigns'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sHolo', 'holo'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sBoldSigns', 'boldSigns'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
@@ -3282,7 +3228,7 @@ $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV')
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
 $('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
 const orderWords = () => settleWords(store.get('voiceWords', {}), WORDS.set.voice.orders);
@@ -3539,7 +3485,7 @@ if (location.protocol.startsWith('http')) probeServer(null).then(info => { MP.he
 // (the first title of a visit opens on the showreel; every later one on the ordinary battle. Not under a watch link: that visitor is on the way into somebody's room, and a clip stepped to its start
 // behind the Multiplayer screen only kept a slow phone from connecting)
 const WATCH_LINK = new URLSearchParams(location.search).get('watch');
-TITLE.key = pickKey(); renderPlayLine(); showOnly('title'); const FM_BOOT = !LAB_ASKS && !LINK.code && !WATCH_LINK && (FM_URL || fmDue());
+TITLE.key = pickKey(); renderPlayLine(); showOnly('title'); const FM_BOOT = !LAB_ASKS && !LINK.code && !WATCH_LINK && fmDue();
 if (LAB_ASKS) startBattle(0, { attract: true }); else if (!FM_BOOT) reelBegin(); state.mode = 'title'; bootPaint(); if (FM_BOOT) firstMinuteBegin();
 requestAnimationFrame(frame);
 // (a clip being filmed is given up when the page is hidden: no pictures are drawn there while the recorder runs on, and the file would hold one picture for as long as the player was away)
@@ -3574,10 +3520,10 @@ window.__holdthat = {
   // C is this page's copy of the rules' constants and sim the rules' own blade helpers, so a tool asks the rules and never copies them. A built page has no /src/ to import, so they are read here
   onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, unseen: UNSEEN, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },
   // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
-  spectate: spectateOwn, tune: TP, toggleTune, restart: restartOnSpot,
+  spectate: spectateOwn, restart: restartOnSpot,
   // the staged battles, for the tools: load(a scene's id, or a scene) straight into play, scenes (the rules' ids), scene (the one in play), recording() what was played in it
   wrist: wristHook, // the watch: face, menu, lost (notes not sent yet), busy, can() it be used now, open(a menu), close(), say(lines), menuFor (what a short press opens)
-  sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; }, get inside() { return SBXS.inside; }, get setup() { return SBXS.setup; }, get keys() { return { ...KEY }; } },
+  sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; } },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
   step(n = 1) { for (let i = 0; i < n; i++) simStep(); }, get jump() { return JUMP; }, get past() { return PAST; }, ghostTime, ops: (...l) => { OPS.push(...l); }, get ghostNow() { return GH; }, get menuBack() { return MB; },
   // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
@@ -3594,10 +3540,7 @@ window.__holdthat = {
   freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, fx, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
-// a link that names a scene opens it, with the tuning numbers it names: #sandbox=forest&g=14, as the tuning panel's Copy link gives it
-// (after the title's first frames: a room built before the first picture is drawn compiles its instanced materials wrong)
-{ const q = new URLSearchParams(location.hash.slice(1)), id = q.get('sandbox'); if (id && Object.hasOwn(SCENE, id)) requestAnimationFrame(() => requestAnimationFrame(() => { loadScene(id); const k = readKnobs(x => q.get(x)); if (Object.keys(k).length) TP.set({ ...TP.vals, ...k }); })); }
-// the Bot Lab's Jump in, once the first pictures are drawn (as above): the battle up to its second, you in the body, looking where he looked, and time standing still until you do something
+// the Bot Lab's Jump in, once the first pictures are drawn (a room built before the first picture is drawn compiles its instanced materials wrong): the battle up to its second, you in the body, looking where he looked, and time standing still until you do something
 if (LAB_ASKS) { JUMP = makeJump(LAB_ASKS, { words: WORDS.jump, device: () => isTouch ? 'touch' : input.pad ? 'pad' : 'key', playing: () => state.mode === 'play' && !state.paused, looking: () => !!document.pointerLockElement || P.dragLook,
   enter(w) { const s = w.pilots[0].soldier; startBattle(w.battle, { world: w, noIntro: true }); skipIntro(); onTakeover(s); if (isActive(s)) quatFromUpFwdCam(P.bodyQ, s.up, s.aim); if (w.pilots[0].ghost) { const v = LAB_ASKS.view; P.bodyQ.fromArray(v.q); ghostLeave(GH, v.p, [0, 0, 0], true); document.body.classList.add('ghost'); } lockMouse(); } });
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); }

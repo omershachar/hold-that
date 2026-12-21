@@ -28,7 +28,7 @@ test('a plan builds a world with gravity, one sword, the real swing and ropes on
 });
 
 test('a plan carries the fury and one bots\' level for both sides', () => {
-  assert.deepEqual(fieldPlan({ fury: 2, bots: 0 }).tune, { fury: 2, botsK: 0, botsC: 0 });
+  assert.equal(fieldPlan({ fury: 2, bots: 0 }).fury, 2); assert.equal(fieldPlan({ fury: 2, bots: 0 }).opts.diff, 0);
   assert.equal(fieldBestKey('duel', 'forest'), 'duel:forest'); assert.notEqual(fieldBestKey('duel', 'forest'), 'duel');
   assert.notEqual(fieldBestKey('duel', 'forest', false), fieldBestKey('duel', 'forest'), 'a duel with no giants keeps its own best');
   assert.equal(fieldBestKey('hunt', 'forest', false), fieldBestKey('hunt', 'forest'), 'a hunt always has its giants');
@@ -41,7 +41,7 @@ test('No giants builds a duel or a team fight with no giants in it, and a hunt a
     const w = createWorld({ battle, seats: [0], ...opts });
     assert.equal(w.giants.length > 0, hunt, `${map} ${mode}`); assert.equal(w.cfgGiants, hunt ? undefined : false, `${map} ${mode}`);
   }
-  assert.equal(fieldPlan({ mode: 'duel', giants: true }).opts.giants, undefined); assert.equal(fieldPlan({ mode: 'duel', fury: 2, giants: false }).tune.fury, 2);
+  assert.equal(fieldPlan({ mode: 'duel', giants: true }).opts.giants, undefined); assert.equal(fieldPlan({ mode: 'duel', fury: 2, giants: false }).fury, 2);
 });
 
 test('each room has its own picture, drawn with a giant in it', () => {
