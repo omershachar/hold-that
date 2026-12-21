@@ -377,6 +377,8 @@ export const WORDS = {
       btn: { take: 'Take', throw: 'Throw', enter: 'Enter', freeze: 'Freeze', thaw: 'Thaw', fast: 'Fast', stop: 'Stop time', go: 'Go', slower: ['Slower', 'time'], faster: ['Faster', 'time'], back: ['Back', 'time'], backFaster: ['Back', 'faster'], here: ['Stop', 'here'], ghost: 'Be a ghost', out: 'Leave this body' },
       online: 'You fly until your body comes back · Enter to say something',
       sayHint: 'Say something to everyone here',
+      // the back of the menu, in the room of a battle flown into from the title (menuback.js): the one word that reads the right way from behind it
+      menuBack: 'Menu',
       time: a => a.x === 0 ? 'Time stopped' : a.x === 1 ? '' : `Time × ${a.x}`,
       back: ({ s = 0, x = 1, end = false, busy = false } = {}) => busy ? 'One moment' : end ? `As far back as it goes: ${s.toFixed(0)} s` : `Time runs back${x > 1 ? ' fast' : ''}: ${s.toFixed(1)} s`,
       backKeys: { key: () => `${key('tuck')} go on from here · ${key('lineR')} stop here · ${key('lineL')} faster back`, pad: () => `${padName('tuck')} go on from here · D-pad → stop here · D-pad ← faster back`, touch: 'Go on from here, or stop here' },

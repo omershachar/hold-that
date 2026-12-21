@@ -441,6 +441,12 @@ async function flowChecks({ browser, check, watch }) {
     // O on the title: a ghost in the battle behind it, the same battle going on; Space makes you a soldier in it, a battle that keeps no record; Restart gives it fresh, and that one counts
     { const S = () => alone.evaluate(() => ({ mode: __holdthat.state.mode, late: __holdthat.state.late, ghost: __holdthat.ghostNow.on, tick: __holdthat.world.tick, own: !!__holdthat.world.own }));
       const t0 = await alone.evaluate(() => __holdthat.world.tick); await alone.keyboard.press('KeyO'); await alone.waitForTimeout(500); const flown = await S();
+      // the menu stays where it was, a pane in the room: flown through from the battle's side, it is the title again, the battle going on behind it and none of its screen left over the menu
+      const pane = await alone.evaluate(() => !!__holdthat.menuBack.pane);
+      const through = await until(alone, () => { const h = __holdthat, pn = h.menuBack.pane, G = h.ghostNow; if (h.state.mode === 'title') return true; if (pn) for (let i = 0; i < 3; i++) { G.p[i] = pn.c[i] + pn.f[i] * 0.05; G.v[i] = -pn.f[i] * 20; } return false; }, 20000);
+      const home = await alone.evaluate(() => ({ mode: __holdthat.state.mode, attract: !!__holdthat.state.attract, late: __holdthat.state.late, pane: !!__holdthat.menuBack.pane, hud: !document.getElementById('hud').hidden, title: !document.getElementById('title').hidden }));
+      check('flow: a ghost flown in from the title finds the menu where it was, and flying through it from the battle side is the title again, with no battle screen over it', pane && through && home.mode === 'title' && home.attract && !home.late && !home.pane && !home.hud && home.title, { pane, through, home });
+      await alone.keyboard.press('KeyO'); await alone.waitForTimeout(500);
       await alone.keyboard.press('Space'); await alone.waitForTimeout(500); const inBody = await S();
       await alone.keyboard.press('Backspace'); await alone.waitForTimeout(800); const fresh = await S();
       check('flow: O on the title flies into the battle behind it as a ghost, Space enters a soldier there (no record kept), and Restart gives that battle fresh (kept)', flown.mode === 'play' && flown.late && flown.ghost && flown.own && flown.tick >= t0 && inBody.late && !inBody.ghost && fresh.mode === 'play' && !fresh.late && fresh.tick < inBody.tick, { t0, flown, inBody, fresh }); }
