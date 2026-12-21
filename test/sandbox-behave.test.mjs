@@ -15,20 +15,20 @@ const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , cod
 const fakeStore = (init = {}) => { const m = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)])); return { get: (k, d) => m.has(k) ? JSON.parse(m.get(k)) : d, set: (k, v) => m.set(k, JSON.stringify(v)) }; };
 const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk'];
 
-test('the drafts table: the nine behaviours are rows of their own, off by default, one word and one picture each, kept by the sandbox and never in the settings', () => {
+test('the drafts table: the nine behaviours are rows of their own, off by default, one word and one picture each, each kept as the experiment of its id', () => {
   assert.deepEqual(DRAFTS.map(d => d.id), [...BEHAVIOURS, 'holo']); assert.ok(DRAFTS.length <= 10);
   for (const id of BEHAVIOURS) { const d = draftById(id); assert.equal(d.own, true); assert.equal(d.get({}), false, `${id} is off with nothing set`); assert.ok(drawable(PIC[d.icon]), id); assert.ok(/^\S+$/.test(WORDS.sbx.drafts[id]), id); assert.ok(d.binds && [d.binds.key, d.binds.mouse, d.binds.action].filter(Boolean).length === 1, id); }
-  const S = {}; draftById('hands').set(S, true); assert.equal(draftById('hands').get(S), true); assert.equal(draftById('ropes').get(S), false);
+  const S = {}; draftById('hands').set(S, true); assert.equal(draftById('hands').get(S), true); assert.equal(draftById('ropes').get(S), false); assert.deepEqual(S.exp, { hands: true });
 });
 
-test('a behaviour is on inside the sandbox and only there, the settings are never written, and leaving puts every switch back', () => {
-  const SET = { holo: 0 }, told = [], sbx = makeSandbox({ KEY: { ...DEFAULTS }, store: fakeStore(), SET, onDraft: (id, v) => told.push([id, v]) });
+test('a behaviour switched in the sandbox is its experiment in the settings, saved, and stays on after leaving; the hologram is put back', () => {
+  let saved = 0; const SET = { holo: 0 }, told = [], sbx = makeSandbox({ KEY: { ...DEFAULTS }, store: fakeStore(), SET, onDraft: (id, v) => told.push([id, v]), save: () => saved++ });
   assert.equal(sbx.setDraft('hands', true), false, 'asked outside the sandbox: nothing'); assert.equal(sbx.draft('hands'), false);
   sbx.enter(); assert.deepEqual(sbx.drafts, []);
   for (const id of BEHAVIOURS) assert.equal(sbx.setDraft(id, true), true);
-  assert.deepEqual(sbx.drafts, BEHAVIOURS); assert.deepEqual(SET, { holo: 0 }, 'not one of them is in the settings'); assert.deepEqual(told, BEHAVIOURS.map(id => [id, true]));
-  sbx.setDraft('holo', true); assert.equal(SET.holo, 1); sbx.leave(); assert.deepEqual(sbx.drafts, []); assert.equal(SET.holo, 0);
-  sbx.enter(); assert.deepEqual(sbx.drafts, [], 'a new visit starts with all of them off'); sbx.leave();
+  assert.deepEqual(sbx.drafts, BEHAVIOURS); assert.deepEqual(Object.keys(SET.exp), BEHAVIOURS, 'each is its experiment'); assert.equal(saved, BEHAVIOURS.length); assert.deepEqual(told, BEHAVIOURS.map(id => [id, true]));
+  sbx.setDraft('holo', true); assert.equal(SET.holo, 1); sbx.leave(); assert.deepEqual(sbx.drafts, BEHAVIOURS); assert.equal(SET.holo, 0);
+  sbx.enter(); assert.deepEqual(sbx.drafts, BEHAVIOURS, 'a new visit finds them as they were left'); sbx.setDraft('hands', false); assert.equal(SET.exp.hands, undefined); sbx.leave();
 });
 
 test('1. Shift: a fresh press at something usable uses it, anywhere else or already holding on it grabs', () => {

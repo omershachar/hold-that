@@ -20,7 +20,7 @@ export const giantsFight = p => p.mode === 'hunt' && p.alone ? 'alone' : p.mode;
 export const withFight = (p, fight) => giantsPick({ ...p, mode: fight === 'alone' ? 'hunt' : fight, alone: fight === 'alone' });
 // whether the bots' level means anything: alone there are none
 export const giantsHasBots = p => giantsFight(p) !== 'alone';
-// what a pick starts: field.js's plan (the room, two swords, the ropes, the fury and the bots' level into the tuning), a side of one when alone
+// what a pick starts: field.js's plan (the room, two swords, the ropes, the fury for GIANT.fury and the bots' level), a side of one when alone
 // and an ambush (the giants in a ring round you, hunting at once: what Alone is for; no other fight has it),
 // and the mark that makes it this game's battle
 export function giantsPlan(pick) {
@@ -32,10 +32,6 @@ export const giantsLevel = p => giantsHasBots(p) ? p.bots : 1;
 // whether your death opens the menu by itself, the first time in a visit: only in a hunt (Alone, Hunt the giants), where the giants are the whole
 // fight. In a duel or a team fight a down is one point of many and you are back in seconds: nothing opens over it
 export const menuOnDeath = arena => arena === 'hunt';
-// The tuning is shared with the weightless game, so what a giants' fight writes into it is lent, not given: `tuneKept` is what stood under the
-// keys a plan writes (undefined: nothing was set), taken before the first fight, and `tuneBack` is the tuning with those put back when the game ends
-export const tuneKept = (vals, tune) => Object.fromEntries(Object.keys(tune).map(k => [k, vals[k]]));
-export function tuneBack(vals, kept) { const o = { ...vals }; for (const k of Object.keys(kept)) { if (kept[k] === undefined) delete o[k]; else o[k] = kept[k]; } return o; }
 // bests saved before the giants' game kept its own (under `arenaStandings`, by field.js's fieldBestKey: 'duel:wilds', 'tdm:forest:nogiants'):
 // each copied under this game's key for the same fight, unless a better one is already there. The old ones are left where they are
 export function migrateBests(old, now) {

@@ -26,7 +26,7 @@ test('a level: a click takes hold, the wheel turns it (up is more), a click lets
 });
 test('an app is carried round the ring, and past the closed eye it is hidden, and back', () => {
   const r = rig(); r.apps.arrange(); r.menu.pick('tell'); r.menu.grab(1); assert.deepEqual(r.my.hide, ['tell']); r.apps.home(); assert.ok(!r.menu.items.some(i => i.id === 'tell'));
-  r.apps.arrange(); r.menu.pick('tell'); r.menu.grab(-1); assert.deepEqual(r.my.hide, []); r.menu.grab(-1); assert.equal(r.my.order.at(-1), 'sound'); r.menu.pick('tell'); assert.ok(!r.menu.grab);
+  r.apps.arrange(); r.menu.pick('tell'); r.menu.grab(-1); assert.deepEqual(r.my.hide, []); r.menu.grab(-1); assert.equal(r.my.order.at(-1), 'exp'); r.menu.pick('tell'); assert.ok(!r.menu.grab);
   let my = null; for (let i = 0; i < 30; i++) my = carry(my, 'orders', 1); assert.equal(trayOf(my).at(-1), 'orders', 'it stops at the end');
 });
 test('every app and row has a picture of its own, and every app a colour', () => {

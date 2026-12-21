@@ -1,7 +1,7 @@
 // The giants' game keeps its own choices: what the first visit starts, what a saved pick is read back as, and what a pick builds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GIANTS_FIRST, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, giantsLevel, menuOnDeath, tuneKept, tuneBack, migrateBests } from '../src/client/giantsgame.js';
+import { GIANTS_FIRST, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, giantsLevel, menuOnDeath, migrateBests } from '../src/client/giantsgame.js';
 import { fieldBestKey } from '../src/client/field.js';
 import { createWorld } from '../src/sim/index.js';
 
@@ -26,13 +26,6 @@ test('the bots play the level the menu shows, whatever the weightless game is se
   for (const bots of [0, 1, 2]) { const p = giantsPick({ ...GIANTS_FIRST, mode: 'duel', alone: false, bots }), { battle, opts } = giantsPlan(p); assert.equal(giantsLevel(p), bots);
     const w = createWorld({ battle, seats: [0], diff: 2 - bots, ...opts }); assert.equal(w.diffIdx, bots, 'the world is built at the pick\'s level, over any other'); }
   assert.equal(giantsLevel({ ...GIANTS_FIRST, bots: 2 }), 1); assert.equal(giantsPlan({ ...GIANTS_FIRST, bots: 2 }).opts.diff, 1);
-});
-
-test('what a giants\' fight writes into the tuning is put back as it was when the game ends', () => {
-  const tune = giantsPlan({ ...GIANTS_FIRST, mode: 'tdm', alone: false, fury: 2, bots: 2 }).tune;
-  for (const before of [{}, { fury: 0, g: 12 }, { botsC: 0, count: 2 }]) { const kept = tuneKept(before, tune), during = { ...before, ...tune, hurt: 20 };
-    assert.deepEqual(tuneBack(during, kept), { ...before, hurt: 20 }, 'the fury and the levels as before; a slider moved meanwhile stays'); }
-  assert.equal('fury' in tuneBack({ fury: 2 }, tuneKept({}, tune)), false, 'nothing was set: nothing is left set');
 });
 
 test('the menu comes up by itself on a death only in a hunt', () => {

@@ -1,6 +1,6 @@
 // The giants' screen (the title's Giants): which room with gravity, which fight, how mad the giants are and how good the bots, and what
 // a battle of those is built with. Single player only: no room server holds these maps. No DOM and no renderer here (test/field.test.mjs);
-// main.js draws the screen and starts the battle, the tuning panel (tunepanel.js) writes the giants' fury and the bots' levels.
+// main.js draws the screen, writes the giants' fury into GIANT.fury and starts the battle with the bots' level as its own difficulty.
 import { GRAVITY_ARMS, FOREST, WILDS, DEEPWOOD } from '../sim/index.js';
 
 // the rooms, in the order the screen shows them, and how many giants each holds (the rules' own counts)

@@ -261,8 +261,10 @@ export const WORDS = {
     roll: 'Roll for more', broken: 'Broken', unfair: 'Unfair', idea: 'Idea', love: 'Love it', hear: 'Let the watch hear you', notes: 'Your notes',
     apps: { freeze: 'Freeze everyone', thaw: 'Let them go', room: 'Room', sand: 'Sandbox', kit: 'Arms', with: 'With you', against: 'Against you', skill: 'Skill', gravity: 'Gravity', endless: 'No end', clear: 'Empty the room', mend: 'Mend me', giant: 'A giant', nades: 'Grenades', mines: 'Mines', sbx: 'Enter the sandbox', duel: 'The Dojo', free: 'Say "watch"', suit: 'Suits', ours: 'Your colour', theirs: 'Their colour', cloth: 'Cloth', accent: 'Visor', mix: 'Mix them all', plain: 'As they were', endlessMags: 'Endless', reach: 'Map reach', reaches: { near: 'Near', mid: 'Middle', room: 'All' }, friends: 'Friends', newroom: 'Open a room', begin: 'Start', copied: 'Copied', link: 'Copy link', out: 'Leave the room',
       screen: 'Screen', all: 'Everything', rings: 'Rings', map: 'Map', orders: 'Orders', play: 'Play', go: 'Go to', resume: 'Resume', look: 'Look', sound: 'Sound', tell: 'Tell us', arrange: 'Arrange', back: 'Back', up: 'Up', down: 'Down', hide: 'Hide', show: 'Show', on: 'On', off: 'Off',
-      again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute' },
+      again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute', exp: 'Experiments' },
   },
+  // the watch's Experiments app (experiments.js): one word or two for each, the drafts keep the names they had under their switches
+  exp: { names: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', crouch: 'Crouch', uprightuse: 'Upright', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
   tell: {
     open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
     record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',
@@ -544,8 +546,6 @@ export const WORDS = {
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
     holo: 'Hologram', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
-    brace: 'Brace', braceTip: 'In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.',
-    firstMinute: 'First minute', firstMinuteTip: 'A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)

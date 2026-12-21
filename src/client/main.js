@@ -13,12 +13,12 @@ import '@fontsource/ibm-plex-mono/600';
 import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
-  playScene, sceneFeeder, SCENES, SCENE, sandboxReset,
+  playScene, sceneFeeder, SCENES, SCENE, sandboxReset, GIANT,
   LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
-import { SET, store, saveSettings, resetSettings, resetSome } from './settings.js';
+import { SET, store, saveSettings, resetSettings, resetSome, on, setExp } from './settings.js'; import { EXPERIMENTS } from './experiments.js'; import { draftById } from './sbxdrafts.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
@@ -57,7 +57,7 @@ import { DRAW, drawIn } from './drawin.js';
 import { createFirstMinute, FM_STEPS, FM_MATCH, rookieName } from './firstminute.js';
 import { FIRST_STEPS, FIRST_BALLS, FIRST_SHOTS, FIRST_READY, FIRST_INTRO, FIRST_GATE_R, FIRST_MARK, hasFlown, guideStar, colourWord } from './firstflight.js';
 import { LOGO_MARK } from './logo.js';
-import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, tuneKept, tuneBack, migrateBests } from './giantsgame.js';
+import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withFight, giantsHasBots, giantsPlan, giantsBestKey, menuOnDeath, migrateBests } from './giantsgame.js';
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
 import { probeServer } from './net.js';
@@ -254,7 +254,7 @@ const chosenMap = () => Object.hasOwn(MAPS, SET.map) ? SET.map : DEFAULT_MAP;
 // one is chosen, and any other battle the rules' own (setupscreen.js fightTeams). The multiplayer lobby's room (no n) sends the stored sizes as they are, a side left on Auto getting the battle's own
 const MAGS = [0, 2, 3, 4], magsOf = (v, d = 3) => MAGS.includes(v) ? v : d;
 // (magazines: the spares a suit is issued, one less than the Magazines row says; Endless, the tutorial, the range and the room behind the menus ask for none)
-const braceOn = () => !!SET.brace || new URLSearchParams(location.search).get('brace') === '1'; // the brace draft (src/sim/brace.js): Settings, or the address with brace on for one visit; a world of your own only, a room on a server never has it
+const braceOn = () => on('brace') || new URLSearchParams(location.search).get('brace') === '1'; // the brace draft (src/sim/brace.js): the watch's Experiments, or the address with brace on for one visit; a world of your own only, a room on a server never has it
 const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
 // the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override. The style is yours to choose where the world has it: under the override the sandbox's page chooses
 const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
@@ -580,7 +580,7 @@ function tutorialBack() { if (state.mode !== 'play' || !state.training || tutori
 $('promptCtl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'promptSkip') tutorialSkip(); else if (b.id === 'promptBack') tutorialBack(); });
 // the first minute (firstminute.js): a draft, off unless Settings or ?first=1 turns it on. A new player (no saved play, or the switch just turned on) lands in the Launch Room with no menu in between
 let FM = null; const FM_URL = new URLSearchParams(location.search).get('first') === '1', _fmN = V3();
-const fmDue = () => SET.firstMinute && (!flownNow() || store.get('fmPending', false));
+const fmDue = () => on('firstMinute') && (!flownNow() || store.get('fmPending', false));
 function firstMinuteBegin() { FM = createFirstMinute(); store.set('fmPending', false); if (!store.get('netName', '')) store.set('netName', rookieName(Math.random)); startBattle('train', { first: true, fm: true, noIntro: true }); lockMouse(); }
 // each tick: what the body did, to the machine; what it answers, done here: the next prompt, the last (then the match), or the way back to the wall (the room started again, the prompt kept)
 function firstMinuteTick(dt) {
@@ -1317,7 +1317,7 @@ const watchApps = (() => {
     freeze: () => world && world.still ? [{ id: 'thaw', label: W.thaw, now: true, run: () => stand(false) }] : [{ id: 'freeze', label: W.freeze, now: false, run: () => stand(true) }],
     // a room is its own picture from above; the ones with weather are places to fly in, yours alone until you put men in them
     room: () => [...ROOM_IDS.map(id => ({ id: 'room-' + id, label: MAPS[id], plan: planOf(id), now: fighting() ? world.map === id : chosenMap() === id, run: () => { const F = modeFacts(MSEL.mode); if ((F.room && F.room !== id) || (F.rooms && !F.rooms.includes(id))) { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } SET.map = id; saveSettings(); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } })),
-      ...[['forest', DEV_MAPS.forest, 'forest'], ['wilds', DEV_MAPS.wilds, 'wilds'], ['deepwood', DEV_MAPS.deepwood, 'deepwood'], ['dojo', W.duel, 'duel-swing']].map(([id, label, sc]) => ({ id: 'room-' + id, label, now: fighting() && world.map === id, run: () => { Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(sc); lockMouse(); } }))],
+      ...[...(on('gravity') ? [['forest', DEV_MAPS.forest, 'forest'], ['wilds', DEV_MAPS.wilds, 'wilds'], ['deepwood', DEV_MAPS.deepwood, 'deepwood']] : []), ['dojo', W.duel, 'duel-swing']].map(([id, label, sc]) => ({ id: 'room-' + id, label, now: fighting() && world.map === id, run: () => { Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(sc); lockMouse(); } }))],
     sand: () => { const on = mine(), lv = v => { press('sDiff', v); SET.diff = v; saveSettings(); if (on) change({ op: 'rule', key: 'bots.0', value: v }, { op: 'rule', key: 'bots.1', value: v }); }, g = on ? world.gravity : 0, at = G.reduce((b, v, i) => Math.abs(v - g) < Math.abs(G[b] - g) ? i : b, 0), grav = i => change({ op: 'gravity', g: G[Math.max(0, Math.min(G.length - 1, i))] });
       const rows = [{ id: 'sbx', label: W.sbx, run: () => { if (state.mode !== 'play') leaveMenu('title'); enterSandbox(); } }, sideRow('against', W.against, 1, 16), sideRow('with', W.with, 0, 11), { id: 'skill', label: W.skill, mark: WORDS.set.levels[SET.diff], level: SET.diff / 2, stay: true, nudge: d => lv(Math.max(0, Math.min(2, SET.diff + d))), run: () => lv((SET.diff + 1) % 3) }]; if (bodiesRow(on ? world.battle : MSEL.mode) && !(on && world.gravity > 0)) rows.push(bodyRow(on)); if (!on) return rows;
       rows.push({ id: 'gravity', label: W.gravity, mark: g ? (g / 9.8).toFixed(1) + ' g' : '0', level: at / (G.length - 1), stay: true, nudge: d => grav(at + d), run: () => grav((at + 1) % G.length) });
@@ -1348,6 +1348,8 @@ const watchApps = (() => {
       { id: 'quality', label: WORDS.set.quality, mark: SET.quality < 0 ? 'Auto' : QUALITY[SET.quality].name, level: (SET.quality + 1) / 3, stay: true, nudge: d => press('sQuality', Math.max(-1, Math.min(2, SET.quality + d))), run: () => press('sQuality', SET.quality >= 2 ? -1 : SET.quality + 1) }, slide('sFov', 'fov', W.view, [60, 70, 80, 90, 100, 110]), slide('sSens', 'sens', W.aim, [0.4, 0.6, 0.8, 1, 1.2, 1.5, 2, 2.5])],
     sound: () => [{ id: 'free', label: W.free, mark: onOff(SET.voiceFree), on: !!SET.voiceFree, stay: !!SET.voiceFree || VOICE.state === 'ready', turn: v => { SET.voiceFree = v ? 1 : 0; saveSettings(); if (v && VOICE.state !== 'ready') talkTurnOn(); }, run() { this.turn(!SET.voiceFree); } }, flip('sMusicOn', 'musicOn', W.music), slide('sMusic', 'music', W.volume, [0, 20, 40, 60, 80, 100]), slide('sSfx', 'sfx', W.sfx, [0, 20, 40, 60, 80, 100])],
     tell: () => [{ id: 'note', label: W.tell, run: () => tellNow() }],
+    // the experiments (experiments.js): one switch each, the one place they are turned
+    exp: () => EXPERIMENTS.map(({ id }) => { const is = on(id); return { id: 'exp-' + id, label: WORDS.exp.names[id], mark: onOff(is), on: is, stay: true, turn: v => expTurn(id, v), run: () => expTurn(id, !is) }; }),
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
   return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open(MW && MW.up ? { ...m, ms: 60000 } : m); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || id === 'kit' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : true });
@@ -2920,7 +2922,7 @@ function enterScene(scene, soon = true) {
 function loadScene(id) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc); }
 /* the sandbox (sbxstate.js, sbxui.js, sbxroom.js): the scene 'sandbox' with the keys drawn on the screen, the setups and the hologram. You are in it while that scene is the battle; anything else, or the title, takes you out and puts back
    the keys and the hologram switch you came in with */
-const SBXS = makeSandbox({ KEY, store, SET, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
+const SBXS = makeSandbox({ KEY, store, SET, save: saveSettings, onDraft: (id, on) => { if (id === 'brace') OPS.push({ op: 'brace', on }); if (id === 'crouch') OPS.push({ op: 'crouch', on }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(on ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } } }), SBXR = upkeepState(), _sbxAt = V3(), _sbxPr = V3();
 // where on the screen the thing a "try this" cue is for stands: the first dummy, your crate, the handhold nearest you; at the edge of the screen when it is out of view
 function sbxAim(kind) {
   const me0 = mySoldier(); if (!me0 || !world.sandbox) return null; let at = null;
@@ -2939,7 +2941,11 @@ function syncSandbox() {
 function enterSandbox() { Audio.init(); loadScene('sandbox'); lockMouse(); }
 /* the sandbox's behaviour drafts (sbxdrafts.js, rules in sbxbehave.js): each only inside the sandbox and only while its switch is on. They turn a key or a button into a command the rules already know, so nothing of them is in the
    rules, the wire or a recording but that command. Off, or outside the sandbox, none of this runs */
-const sandboxOn = id => SBXS.inside && !state.online && !!world && !!world.sandbox && SBXS.draft(id);
+/* an experiment turned on or off (the watch's Experiments): a sandbox behaviour inside the sandbox goes through it, so its keys and its op follow at once */
+function expTurn(id, v) { const d = draftById(id); if (d && d.own && SBXS.inside) SBXS.setDraft(id, v); else setExp(id, v); if (id === 'firstMinute' && v) store.set('fmPending', true); if (id === 'gravity') gravityOffer(); }
+/* the rooms with gravity and the giants' game are an experiment: About us (the giants' game) is on the title only while it is on */
+function gravityOffer() { $('aboutBtn').hidden = !on('gravity'); }
+const sandboxOn = id => SBXS.inside && !state.online && !!world && !!world.sandbox && on(id);
 const usableHere = s => !!s && (canReclaim(world, s) || (!!world.guns && !!gunInReach(world, s)));
 // something the Use key would do: the crate with something missing, or a machine gun in reach
 const usefulHere = s => !!s && ((canReclaim(world, s) && missing(world, s)) || (!!world.guns && !!gunInReach(world, s)));
@@ -3167,7 +3173,7 @@ if (!store.get('botsMerged', false)) { SET.diff = mergeBots(SET.diff, store.get(
 // bests from before this game kept its own: copied in once from the weightless arena's (giantsgame.js migrateBests), the old ones left where they are
 if (!store.get('giantsBestMoved', false)) { store.set('giantsBest', migrateBests(store.get('arenaStandings', {}), store.get('giantsBest', {}))); store.set('giantsBestMoved', true); }
 // GI: shown (the menu has been seen this visit), died (in this fight), over (the menu is up over a fight still going), pick (what the fight being
-// played was started with), kept (what the tuning held before this game wrote its fury and levels into it: put back when the game ends)
+// played was started with), kept (the giants' fury before this game wrote its own: put back when the game ends)
 let giantsSel = giantsPick(store.get(GIANTS_KEY, null)); const GI = { shown: false, died: false, over: false, pick: null, kept: null };
 function renderGiantsMenu() {
   const G = WORDS.giants, p = giantsSel, root = $('giants'), seg = (list, cur, name) => list.map(v => `<button data-v="${v}" aria-pressed="${v === cur}">${esc(name(v))}</button>`).join('');
@@ -3180,9 +3186,10 @@ function renderGiantsMenu() {
   $('giantsBots').innerHTML = seg(LEVELS, p.bots, l => G.levels[l]); $('giantsBotsRow').hidden = !giantsHasBots(p);
   const best = store.get('giantsBest', {})[giantsBestKey(p)], b = root.querySelector('#giantsBest'); b.hidden = !best; if (best) b.textContent = G.best({ rank: best.rank, score: (+best.score).toLocaleString() });
 }
-function startGiants() { store.set(GIANTS_KEY, giantsSel); const plan = giantsPlan(giantsSel); if (!GI.kept) GI.kept = tuneKept(TP.vals, plan.tune); GI.pick = { ...giantsSel }; TP.set({ ...TP.vals, ...plan.tune }); startBattle(plan.battle, { ...plan.opts, ...(plan.opts.ambush ? { noIntro: true } : {}) }); lockMouse(); } // (an ambush has no intro card: they are on you at once)
+// the fury picked on this screen is written straight into the giants' rules (GIANT.fury), and the bots' level goes in as the world's own difficulty (giantsPlan's diff): nothing passes through the tuning panel
+function startGiants() { store.set(GIANTS_KEY, giantsSel); const plan = giantsPlan(giantsSel); if (GI.kept == null) GI.kept = GIANT.fury; GI.pick = { ...giantsSel }; GIANT.fury = plan.tune.fury; startBattle(plan.battle, { ...plan.opts, ...(plan.opts.ambush ? { noIntro: true } : {}) }); lockMouse(); } // (an ambush has no intro card: they are on you at once)
 // the giants' game is over (startBattle, for any battle that is not one of its own): the tuning gets back what it held before. Restart and Play again are the same game and keep it
-function giantsOver() { if (!GI.kept) return; const kept = GI.kept; GI.kept = null; GI.pick = null; TP.set(tuneBack(TP.vals, kept)); }
+function giantsOver() { if (GI.kept == null) return; GIANT.fury = GI.kept; GI.kept = null; GI.pick = null; }
 // the menu, over the giants' fight it was opened from: that fight stops under it (as under Pause). Start and Back drop it; over a fight still going
 // (not one that has ended) Keep fighting, or Esc, goes back into it where it stopped
 function openGiants() {
@@ -3201,7 +3208,7 @@ function giantsDied() {
 }
 $('giantsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startGiants(); });
 // About us: the giants' game as it first was, whatever was picked since: the small forest, alone, every giant in a ring round you at Nightmare
-$('aboutBtn').addEventListener('click', () => { Audio.init(); Audio.click(); giantsSel = giantsPick(GIANTS_FIRST); startGiants(); });
+gravityOffer(); $('aboutBtn').addEventListener('click', () => { Audio.init(); Audio.click(); giantsSel = giantsPick(GIANTS_FIRST); startGiants(); });
 $('pauseGiants').addEventListener('click', () => { Audio.click(); openGiants(); }); $('endGiants').addEventListener('click', () => { Audio.click(); openGiants(); });
 $('giants').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('giants').contains(b)) return;
   const card = b.closest('.field-card'), row = b.parentElement && b.parentElement.id;
@@ -3212,7 +3219,7 @@ $('giants').addEventListener('click', e => { const b = e.target.closest('button'
 const root_ = sel => $('giants').querySelector(sel);
 $('giantsBack').addEventListener('click', () => { Audio.click(); closeGiants(); });
 $('giantsKeep').addEventListener('click', () => { Audio.click(); keepFighting(); });
-// Start: the fury and the bots' level go into the tuning panel (F2 shows them, and can change them while it runs), then the battle is built as the workbench builds it
+// Start: the fury and the bots' level picked here, then the battle is built as the workbench builds it
 $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click(); startGiants(); });
 
 initModes({ state, getWorld: () => world, startBattle, chosenMap, showOnly, MAGS, magsOf, botsWord, lockMouse, renderPlayLine, renderMatch }); // the Modes screen (modesscreen.js)
@@ -3267,14 +3274,13 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sBoldSigns', 'boldSigns'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sHolo', 'holo'], ['sBrace', 'brace'], ['sJourney', 'journey'], ['sFirstMinute', 'firstMinute'], ['sTeaser', 'teaser']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sBoldSigns', 'boldSigns'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sHolo', 'holo'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
 $('sMusic').addEventListener('input', e => { SET.music = +e.target.value; $('sMusicV').textContent = SET.music; Audio.applyVolumes(); });
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
-$('sFirstMinute').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.v) store.set('fmPending', true); }); // (the switch just turned on: the next Play is the first minute)
 $('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
 for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'preview') SET.lineHint = SET.preview; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'gore') setGore(SET.gore); if (key === 'swing' || key === 'rollKeys') renderKeymap(); if (key === 'diff') renderPicks(); syncSettingsUI(); Audio.click(); });
 /* Settings > Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,

@@ -1,13 +1,14 @@
-// What the sandbox holds while you are in it, no DOM: the key setup in use, Yours so far and its one undo, the drafts switched on. Everything it changes of yours (the live key map, a draft's setting) is put back
+// What the sandbox holds while you are in it, no DOM: the key setup in use, Yours so far and its one undo. Everything it changes of yours (the live key map, the hologram's setting) is put back
 // on leaving, and nothing is saved: your own saved keys and settings are the ones you came in with. Yours so far is kept apart, under the sandbox's own storage key.
 import { SETUP_IDS, setupKeys, bindIn, makeKeyHolder, changed, NONE } from './keysetups.js';
 import { watchKeyOf } from './sbxbehave.js';
 import { DRAFTS, draftById } from './sbxdrafts.js';
 
-export function makeSandbox({ KEY, store, SET, onDraft = () => { } }) {
+export function makeSandbox({ KEY, store, SET, onDraft = () => { }, save = () => { } }) {
   const holder = makeKeyHolder(KEY, store);
-  let setup = 'today', mine = {}, undo = null, came = null, watchAt = null, mineOn = {};   // mineOn: the behaviour drafts that are on, the sandbox's own (never the player's settings)
-  const stateOf = d => d.own ? mineOn : SET;
+  let setup = 'today', mine = {}, undo = null, came = null, watchAt = null;
+  // every draft is read from the settings: a behaviour draft is an experiment (experiments.js), kept there and saved, never a copy of its own here
+  const stateOf = () => SET;
   // the keys of the setup in force, then what the drafts that are on do to them (a draft's `keys`)
   const base = () => setupKeys(setup, holder.today, mine);
   const apply = () => holder.use(DRAFTS.reduce((m, d) => d.keys && d.get(stateOf(d)) ? d.keys(m) : m, base()));
@@ -15,8 +16,8 @@ export function makeSandbox({ KEY, store, SET, onDraft = () => { } }) {
     get inside() { return holder.inside; }, get setup() { return setup; }, get today() { return holder.today; }, get mine() { return mine; }, get canUndo() { return !!undo; },
     get keys() { return { ...KEY }; },
     // coming in: the keys are kept as they are, the drafts as they stand, and the setup you left on last is put on again
-    enter() { if (holder.inside) return; holder.enter(); came = Object.fromEntries(DRAFTS.map(d => [d.id, d.get(stateOf(d))])); undo = null; mine = store.get('sbxMine', {}) || {}; const s = store.get('sbxSetup', 'today'); setup = SETUP_IDS.includes(s) ? s : 'today'; apply(); },
-    leave() { if (!holder.inside) return; holder.leave(); for (const d of DRAFTS) d.set(stateOf(d), came[d.id]); came = null; setup = 'today'; undo = null; watchAt = null; },
+    enter() { if (holder.inside) return; holder.enter(); came = Object.fromEntries(DRAFTS.filter(d => !d.own).map(d => [d.id, d.get(stateOf(d))])); undo = null; mine = store.get('sbxMine', {}) || {}; const s = store.get('sbxSetup', 'today'); setup = SETUP_IDS.includes(s) ? s : 'today'; apply(); },
+    leave() { if (!holder.inside) return; holder.leave(); for (const d of DRAFTS) if (!d.own) d.set(stateOf(d), came[d.id]); came = null; setup = 'today'; undo = null; watchAt = null; },
     use(id) { if (!holder.inside || !SETUP_IDS.includes(id)) return false; setup = id; store.set('sbxSetup', id); apply(); return true; },
     // the next setup in the row: what the one key does
     cycle() { return api.use(SETUP_IDS[(SETUP_IDS.indexOf(setup) + 1) % SETUP_IDS.length]); },
@@ -30,7 +31,7 @@ export function makeSandbox({ KEY, store, SET, onDraft = () => { } }) {
     draft(id) { const d = draftById(id); return !!d && !!d.get(stateOf(d)); },
     // the ids of the drafts that are on, in the table's order
     get drafts() { return DRAFTS.filter(d => d.get(stateOf(d))).map(d => d.id); },
-    setDraft(id, v) { const d = draftById(id); if (!d || !holder.inside) return false; d.set(stateOf(d), !!v); if (d.keys) apply(); if (d.own) onDraft(id, !!v); return true; },
+    setDraft(id, v) { const d = draftById(id); if (!d || !holder.inside) return false; d.set(stateOf(d), !!v); if (d.keys) apply(); if (d.own) { save(); onDraft(id, !!v); } return true; },
     // the key the watch is on while the wheel press is the rope: the one the player chose, or the default (sbxbehave.js) when none was chosen or a setup has since given it an action
     get watch() { return watchKeyOf(KEY, watchAt); },
     get watchChosen() { return watchAt != null && watchAt === api.watch; },

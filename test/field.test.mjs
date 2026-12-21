@@ -27,7 +27,7 @@ test('a plan builds a world with gravity, one sword, the real swing and ropes on
   }
 });
 
-test('the fury and the bots\' level go to the tuning panel as its own knobs, one level for both sides', () => {
+test('a plan carries the fury and one bots\' level for both sides', () => {
   assert.deepEqual(fieldPlan({ fury: 2, bots: 0 }).tune, { fury: 2, botsK: 0, botsC: 0 });
   assert.equal(fieldBestKey('duel', 'forest'), 'duel:forest'); assert.notEqual(fieldBestKey('duel', 'forest'), 'duel');
   assert.notEqual(fieldBestKey('duel', 'forest', false), fieldBestKey('duel', 'forest'), 'a duel with no giants keeps its own best');

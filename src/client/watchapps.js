@@ -1,6 +1,6 @@
 // What the watch can do, as a list of apps: the map first, then everything else, each app a ring of its own. main.js gives the doing. One list for the wheel, the pointer, the keys and the voice (watchvoice.js). No DOM here.
 // my: { order: [ids], hide: [ids] }, the player's own arrangement, kept with the settings
-export const HOME = ['map', 'freeze', 'orders', 'play', 'friends', 'room', 'sand', 'kit', 'suit', 'go', 'screen', 'look', 'sound', 'tell'];
+export const HOME = ['map', 'freeze', 'orders', 'play', 'friends', 'room', 'sand', 'kit', 'suit', 'go', 'screen', 'look', 'sound', 'exp', 'tell'];
 export const settleHome = my => { const ok = id => HOME.includes(id), hide = new Set(((my && my.hide) || []).filter(id => ok(id) && id !== 'map')), order = [...new Set([...((my && my.order) || []).filter(ok), ...HOME])]; return { order: ['map', ...order.filter(id => id !== 'map')], hide: [...hide] }; };
 // the apps as they are carried round: those on the ring, the closed eye ('|'), those behind it
 export const trayOf = my => { const { order, hide } = settleHome(my), ids = order.slice(1); return [...ids.filter(id => !hide.includes(id)), '|', ...ids.filter(id => hide.includes(id))]; };
