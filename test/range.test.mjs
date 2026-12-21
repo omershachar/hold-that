@@ -1,7 +1,7 @@
 // The range: the lab's room for trying weapons (battles.RANGE). Targets that never fight and stand again, any loadout, the sword's length.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, dropGiant, swordOf, bind, RANGE, GRAV, EYE, R, HY, V3 } from '../src/sim/index.js';
+import { createWorld, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, dropGiant, swordOf, bind, RANGE, GRAV, BLADE, EYE, R, HY, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const range = (o = {}) => createWorld({ battle: 'range', seats: [0], seed: 7, ...o });
@@ -35,12 +35,12 @@ test('a giant cut down in the range stands again where it stood RANGE.giantBack 
   play(w, RANGE.giantBack + 0.1); assert.ok(!g.down && !g.dead && g.still); assert.deepEqual(g.pos.toArray(), g.home.toArray());
 });
 
-test('a pilot in the range can switch to a gun and back to two swords by command, and a pilot in a duel cannot', () => {
-  const w = range(), s = w.pilots[0].soldier; assert.equal(s.hand, 'blade'); assert.ok(s.blade2);
-  play(w, 0.1, c => { c.arm = 'guns'; }); assert.equal(s.hand, 'gun'); assert.ok(!s.blade && !w.twin);
-  play(w, 0.1, c => { c.arm = 'twin'; }); assert.equal(s.hand, 'blade'); assert.ok(s.blade && s.blade2 && w.twin);
+test('a pilot in the range can switch to a gun and back to a sword by command, and a pilot in a duel cannot', () => {
+  const w = range(), s = w.pilots[0].soldier; assert.equal(s.hand, 'blade');
+  play(w, 0.1, c => { c.arm = 'guns'; }); assert.equal(s.hand, 'gun'); assert.ok(!s.blade);
+  play(w, 0.1, c => { c.arm = 'blades'; }); assert.equal(s.hand, 'blade'); assert.ok(s.blade);
   const d = createWorld({ map: 'lab', battle: 'duel', seats: [0], seed: 7 }), p = d.pilots[0].soldier;
-  play(d, 0.1, c => { c.arm = 'guns'; c.sword = 3; }); assert.equal(p.hand, 'blade'); assert.equal(d.arms, 'twin'); assert.equal(swordOf(d), GRAV.sword);
+  play(d, 0.1, c => { c.arm = 'guns'; }); assert.equal(p.hand, 'blade'); assert.equal(d.arms, 'blades'); assert.equal(swordOf(d), BLADE.reach);
   assert.ok(drainEvents(d).some(e => e.type === 'deny'));
 });
 
@@ -48,10 +48,9 @@ test('a gun fired in the range freezes a target 40 m off under gravity', () => {
   const w = range(), t = targets(w)[12], s = w.pilots[0].soldier; assert.equal(s.pos.z - t.pos.z, 40); s.pos.x = t.pos.x; shoot(w, t, 0); assert.ok(t.full); // (from in line with it: the nearer rows stand across the slant)
 });
 
-test('the range sword command sets the length of the room\'s swords within RANGE.sword, and a command with an unknown loadout asks for none', () => {
-  const w = range(); play(w, 0.1, c => { c.sword = 4; }); assert.equal(swordOf(w), 4);
-  play(w, 0.1, c => { c.sword = 99; }); assert.equal(swordOf(w), RANGE.sword[1]);
-  assert.equal(sanitizeCommand({ arm: 'cannon' }).arm, null); assert.equal(sanitizeCommand({ arm: 'blades' }).arm, 'blades');
+test('a command with an unknown loadout asks for none, and a command carries no sword length', () => {
+  assert.equal(sanitizeCommand({ arm: 'cannon' }).arm, null); assert.equal(sanitizeCommand({ arm: 'blades' }).arm, 'blades'); assert.equal(sanitizeCommand({ arm: 'twin' }).arm, null);
+  assert.ok(!('sword' in sanitizeCommand({ sword: 4 })));
 });
 
 test('a moving target\'s path, with a pilot shooting at it, replays to the same hash', () => {
