@@ -468,7 +468,7 @@ function applyCommand(s, c, dt, p) {
   if (c.guard && !s.zombie && s.blade && s.hand !== 'blade' && !s.stowed && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++;
   const up = !!c.guard && !s.zombie && s.blade && s.hand === 'blade' && !s.fr.arms && !s.carry && !s.arc && W.time >= s.guardCd;
   if (up && !s.guard) { s.guard = true; s.guardT = !s.wasGuard && W.time - s.guardDownT >= GUARD.drop ? W.time : -99; } else if (!up) lowerGuard(s);
-  s.wasGuard = gk;
+  s.wasGuard = !!c.guard;
   ammoStep(s, c.reload && !s.zombie, dt);
   if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
   if (s.carry && s.carry.ball && (c.slash || c.fire)) { c.slash = c.fire = false; c.throw = true; } // (Comet's ball has no strike and leaves no hand for a gun: a shot or a cut throws it)
