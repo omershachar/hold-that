@@ -2111,6 +2111,7 @@ body.still .overlay.open,body.still .overlay.open>.plate,body.still #help .card{
 #pause .pause-acts>#resumeBtn::after{width:80px;height:80px;background:linear-gradient(180deg,rgba(127,214,242,.32),rgba(79,159,216,.22));border-color:var(--lit-edge);box-shadow:0 0 24px rgba(127,214,242,.25)}
 #pause .pause-acts>#resumeBtn:hover::after,#pause .pause-acts>#resumeBtn:focus-visible::after,body.padmode #pause .pause-acts>#resumeBtn:focus::after{background:linear-gradient(180deg,rgba(127,214,242,.5),rgba(79,159,216,.36))}
 #pause .pause-acts>#quitBtn{grid-column:auto}
+#pause .pause-acts>.btn.sure{color:var(--warn);opacity:1} /* Restart or Main menu asking Sure? once in a real match */
 body.touch #pause .pause-acts>.btn{width:70px}
 @media (prefers-reduced-motion:reduce){#pause.overlay.open,#pause.overlay.open>.plate{animation:none}}
 /* a short screen (a phone on its side): the pause smaller still, Resume beside the icons rather than over them */

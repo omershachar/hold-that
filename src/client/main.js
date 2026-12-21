@@ -1422,7 +1422,12 @@ window.addEventListener('keydown', e => {
   // the tutorial's own keys, unless a key of the game's has been moved onto them: Enter skips (the first flight, or a step), the left arrow goes back a step
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'ArrowLeft') && state.mode === 'play' && state.training && !state.practice && !actionOf(e.code)) { e.preventDefault(); if (e.code === 'ArrowLeft') tutorialBack(); else tutorialSkip(); return; }
   if (e.code === 'Escape' && state.mode === 'play' && state.late && GH.on && !e.repeat) { flyBack(); return; } // a ghost who flew in from the title: Esc is the menu again, over the same battle
-  if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
+  if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && (state.watching || (!e.repeat && e.timeStamp - pausedAt > 100))) { if (state.watching) togglePause(false); else resumeGame(true); } return; }
+  if (state.mode === 'pause' && !state.watching && !e.ctrlKey && !e.altKey && !e.metaKey) { // the pause menu: Enter and Space press the lit button (Resume), the arrows walk the buttons
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { if (!e.target.closest || !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) resumeGame(false); } return; }
+    const d = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 0;
+    if (d) { e.preventDefault(); const bs = [...$('pause').querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent), at = bs.indexOf(document.activeElement); (bs[(at + d + bs.length) % bs.length] || bs[0]).focus(); return; }
+  }
   // the network readout: Shift+N in a battle on a server, watching too. Offline the key is what it always was
   if (e.code === 'KeyN' && e.shiftKey && state.online && (state.mode === 'play' || state.mode === 'pause')) { e.preventDefault(); NS.on = !NS.on; netReadout(); return; }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
@@ -1495,7 +1500,7 @@ window.addEventListener('mousemove', e => {
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
 document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !SBXU.editing && performance.now() - FLYING.at > 1000) togglePause(true); });
-document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
+document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); if (performance.now() < softLockUntil) { $('lockhint').hidden = state.mode !== 'play'; return; } P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // touch: drag on the canvas to look; a stick to crawl; buttons for actions
@@ -2998,11 +3003,14 @@ function showOnly(id) {
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
   if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; lkButtons(); }
   for (const s of screens) $(s).hidden = s !== id; if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
+let pausedAt = 0, sureT = 0, sureBtn = null, softLockUntil = 0; // when the menu came up (Esc twice at once is one press); the button that asks Sure?; Esc's resume whose mouse the browser may refuse
+function disarmPause() { clearTimeout(sureT); if (sureBtn) { sureBtn.classList.remove('sure'); sureBtn.textContent = sureBtn.dataset.was; sureBtn = null; } }
 function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   state.paused = force === undefined ? !state.paused : force; releaseTouch();
   state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = null; P.markS = null; // the rope's mark is looked up afresh on resume
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
+  disarmPause(); pausedAt = performance.now();
   pauseWatch(); $('pauseTell').hidden = !tellOn() || state.watching; $('restartBtn').textContent = JUMP ? WORDS.jump.again : WORDS.pause.restart; $('quitBtn').textContent = JUMP ? WORDS.jump.leave : state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
   $('pauseGiants').hidden = !(state.giantsGame && GI.shown); // the giants' menu, once it has been seen
   $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
@@ -3010,6 +3018,7 @@ function togglePause(force) {
   // a pause that did not come from Esc (gamepad Start, a lost tab) must still free the mouse, or Resume cannot be clicked
   if (state.paused && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { } }
   showOnly(state.paused ? 'pause' : null);
+  if (state.paused) $(state.watching ? 'quitBtn' : 'resumeBtn').focus({ preventScroll: true }); // Enter and Space press Resume
   if (isTouch) { if (state.paused) $('turnhint').hidden = true; else if (flipOnMenu) turnHint(); flipOnMenu = false; } // not under a menu; a flip made there is answered on the way back
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad && !state.watching) $('lockhint').hidden = false;
 }
@@ -3121,7 +3130,7 @@ $('swordBtn').addEventListener('click', () => { Audio.init(); Audio.click(); con
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
 $('tellBtn').addEventListener('click', () => { Audio.init(); Audio.click(); tellUs(); });
 $('labBtn').addEventListener('click', () => { location.href = 'lab.html'; }); // a page of its own (src/lab/); its Back to the game comes back here
-$('restartBtn').addEventListener('click', () => { Audio.click(); restartOnSpot(); });
+$('restartBtn').addEventListener('click', () => { Audio.click(); sure($('restartBtn'), restartOnSpot); });
 $('pauseHelp').addEventListener('click', () => { Audio.click(); openHelp('pause'); });
 // the microphone's question, for the watch: here and never in a fight. Shown while the browser has still to be asked
 function pauseWatch() { $('pauseNotes').hidden = !hasNotes(); $('pauseHear').hidden = true; if (worn() && tellOn() && !state.watching && canRecord()) hearing().then(may => { $('pauseHear').hidden = may !== 'prompt'; }); }
@@ -3153,8 +3162,17 @@ $('dlClose').addEventListener('click', () => { Audio.click(); closeDownloads(); 
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
 $('boardBtn').addEventListener('click', () => { Audio.init(); Audio.click(); state.mode = 'board'; showOnly('board'); board.open(); }); $('boardBack').addEventListener('click', () => { Audio.click(); board.back(); });
-$('resumeBtn').addEventListener('click', () => { togglePause(false); lockMouse(); });
-$('quitBtn').addEventListener('click', () => { Audio.click(); if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); });
+// Resume. From Esc the browser may refuse the mouse again until a press (soft: that is no reason to turn on drag-to-look, the hint says Click to play and the next press on the battle asks again)
+function resumeGame(soft) { if (state.mode !== 'pause') return; softLockUntil = soft ? performance.now() + 1500 : 0; togglePause(false); lockMouse(); }
+$('resumeBtn').addEventListener('click', () => resumeGame(false));
+// Restart and Main menu in a real match (solo or in a room, past 20 s) ask once, in place: the button turns into Sure? for 3 seconds and the next press does it
+const realMatch = () => !!world && !state.training && !state.watching && !state.attract && !JUMP && !sbxOn() && world.time > 20;
+function sure(btn, run) {
+  if (!realMatch()) { run(); return; }
+  if (sureBtn === btn) { disarmPause(); run(); return; }
+  disarmPause(); sureBtn = btn; btn.dataset.was = btn.textContent; btn.classList.add('sure'); btn.textContent = WORDS.pause.sure; sureT = setTimeout(disarmPause, 3000);
+}
+$('quitBtn').addEventListener('click', () => { Audio.click(); sure($('quitBtn'), () => { if (JUMP) { JUMP.leave(world); return; } if (state.watching) backToLobby(); else toTitle(); }); });
 $('pause').addEventListener('click', e => { if (state.watching && e.target === $('pause')) togglePause(false); });
 $('watchFree').addEventListener('click', e => { toggleFree(); e.target.blur(); });
 $('watchPlayers').addEventListener('click', e => { toggleWatchList(); e.target.blur(); });

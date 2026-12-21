@@ -243,7 +243,7 @@ export const WORDS = {
     watching: { key: `The battle goes on. ${FIXED.pause} to go back.`, pad: `The battle goes on. ${FIXED.pause} to go back.`, touch: 'The battle goes on. Tap outside to go back.' },
     online: 'The battle goes on. You hold still.',
     alone: 'The battle waits for you.',
-    restart: 'Restart',
+    restart: 'Restart', sure: 'Sure?', // Restart and Main menu in a real match ask once
   },
   // jumped in from the Bot Lab (jumpin.js). name: whose body, clock: the second of the battle
   jump: {
