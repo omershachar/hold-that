@@ -1177,11 +1177,9 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
 #tUse.armed{background:rgba(224,162,27,.3);color:#fff}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
-#tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
-#tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload,body.touch.orders-open #tStyle{display:none}
+body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
@@ -1448,7 +1446,7 @@ body.inspect > :not(#c):not(#inspect){visibility:hidden!important}
 #ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
 #ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
 #ghostbar button{pointer-events:auto;min-height:44px;padding:0 18px}#ghostbar button[hidden]{display:none}
-body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade,body.ghost #tStyle{display:none!important}
+body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade{display:none!important}
 #ghostbar i{font-style:normal;font-weight:700;background:var(--glass-80);padding:3px 10px}
 body.ghost canvas#c,body.ghost #game{filter:saturate(.72) contrast(1.04)}
 body.ghost #hint,body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}

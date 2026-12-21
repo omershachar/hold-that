@@ -34,7 +34,7 @@ export const sweepTicks = st => sweepOf(st).look;
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
-  const S = stylesOf(w), st = S[s.style] || S.medium,
+  const S = stylesOf(w), st = S[s.style] || S.fast, // the suit's own (fast, the one a player sends; a bot's may still differ until the rules keep only it)
     len = swordOf(w), tip = sweepSpeed(st, len), lead = sweepTicks(st) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const gu = EYE - ARC.drop, gx = s.pos.x + s.up.x * gu, gy = s.pos.y + s.up.y * gu, gz = s.pos.z + s.up.z * gu, /* the grip as blade.js poseAt puts it (no exported helper for a suit not swinging) */ ax = s.aim.x, ay = s.aim.y, az = s.aim.z;
   let best = null, bd = Infinity, bc = 0, braw = 0;
