@@ -34,8 +34,7 @@ function sweptBy(dx, dy) {
   for (const g of w.giants || []) g.down = true;
   s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.contact = null; s.blade = true; s.hand = 'blade'; s.guard = false; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1);
   const b = flickBuffer(); noteLook(b, dx, dy, 1000); noteLook(b, dx, dy, 1016); const pts = [];
-  for (let i = 0; i < ARC.wind + 8; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.style = 1; c.slash = i === 0; if (c.slash) c.move = swingMove(c.move, flickOf(b, 1016)); setCommand(w, 0, c); step(w); const p = s.arc && s.arc.out && bladePose(s, swordOf(w)); if (p) pts.push(p.tip.clone().sub(s.pos)); } // (from the body: under gravity it falls a little meanwhile)
-  // (the points are taken once the blade has left its wind-up)
+  for (let i = 0; i < ARC.wind + 8; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.slash = i === 0; if (c.slash) c.move = swingMove(c.move, flickOf(b, 1016)); setCommand(w, 0, c); step(w); const p = s.arc && bladePose(s, swordOf(w)); if (p) pts.push(p.tip.clone().sub(s.pos)); } // (from the body: under gravity it falls a little meanwhile)
   assert.ok(pts.length >= 2, 'the press started a swing'); const a = pts[0], z = pts[pts.length - 1]; return [z.x - a.x, z.y - a.y];
 }
 

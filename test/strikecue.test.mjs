@@ -16,9 +16,9 @@ function stage(vel = [0, 0, 0], d = 2.5) {
 
 test('the cue stays dark standing still in reach of a foe, and lights flying in on one at the whip\'s band (ARC.strong)', () => {
   const still = stage(); let c = strikeCue(still.w, still.s); assert.equal(c.kind, 'foe'); assert.equal(c.on, false, 'standing: no flight behind it');
-  const fast = stage([0, 0, -(ARC.strong + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
+  const fast = stage([0, 0, -(ARC.strong + 1)], 8); /* 8 m ahead: it closes through the wind-up and is in reach when the blade is out */ c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
   assert.ok(Math.abs(c.bite - (ARC.strong + 1)) < 1e-9, 'the two suits\' speed against each other'); assert.equal(c.need, ARC.strong);
-  const slow = stage([0, 0, -(ARC.strong - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under the whip\'s band');
+  const slow = stage([0, 0, -(ARC.strong - 1)], 8); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under the whip\'s band');
 });
 
 test('the cue reads the swing as the rules turn it: one even pace in every room, the look reached half the sweep after the press', () => {
@@ -56,12 +56,12 @@ function pressed(vel, [x, z], prep = () => {}) {
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.dormant = false; m.blade = true; m.hand = 'blade'; m.guard = false; }
   e.ai.think = 1e9; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(x, 40 + EYE - ARC.drop, z); s.vel.set(...vel); prep(s);
   const lit = strikeCue(w, s).on, ev = [];
-  for (let i = 0; i < 30; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.slash = i === 0; setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); }
+  for (let i = 0; i < ARC.wind + ARC.ticks + 6; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.slash = i === 0; setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); }
   return { lit, decided: ev.some(x => x.type === 'cut' && x.id === e.id && x.whip) };
 }
 
 test('the rules agree with the cue: lit flying past a foe, the swing pressed then decides; dark standing, or in the wait after a swing, it does not', () => {
-  const fly = pressed([-20, 0, 0], [-3, -2]); assert.deepEqual(fly, { lit: true, decided: true });
+  const fly = pressed([-20, 0, 0], [-8, -1]); /* 8 m off to the side: by the time the wind-up is over and the blade is out, it is in front */ assert.deepEqual(fly, { lit: true, decided: true });
   const still = pressed([0, 0, 0], [0, -1.8]); assert.deepEqual(still, { lit: false, decided: false });
   const wait = pressed([-20, 0, 0], [-3, -2], s => { s.slashCd = 1; }); assert.deepEqual(wait, { lit: false, decided: false }, 'a press in the wait starts nothing');
 });
