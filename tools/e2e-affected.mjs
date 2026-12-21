@@ -24,7 +24,7 @@ const RULES = [
   [/^src\/sim\//, ['smoke', 'desktop', 'flow', 'line']],
   [/^(src\/net\/|server\/)/, ['smoke', 'watch', 'line']],
   [/^src\/client\/net\.js$/, ['watch', 'line', 'smoke']],
-  [/^src\/client\/(render|sphere|giantfig|bladedraw|swordshape|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
+  [/^src\/client\/(render|sphere|giantfig|bladedraw|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/(sbx\w+|keysetups)\.js$/, ['sandbox', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
