@@ -7,6 +7,14 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.71.0', date: '2026-12-21', items: [
+    'Online, a rope pull, a push and letting go feel as they do alone: your own body no longer jerks back and surges while the server catches up.',
+    'Online, a sword cut shows the moment you click, and the other players are drawn where they really are, so cuts land even on a slow connection.',
+    'The Dojo is in multiplayer: pick Dojo in the lobby for a swords-only duel with a friend.',
+    'Command Mode is gone: the game is the battle in the floating room.',
+    'In a battle with friends, Shift and N show how your connection is doing.',
+    'For a host: the status page shows every player\'s connection, and the public link goes through the nearest city, which halved the delay from Israel.',
+  ] },
   { v: '0.70.0', date: '2026-12-20', items: [
     'The menus are lighter: see-through panels with fine lines, an icon beside every choice, and the strip at the foot of the title is the maker on the left and small icons on the right, each saying its word when you point at it.',
     'Training and Extras open right under their row, and the rows below move down to make room.',
