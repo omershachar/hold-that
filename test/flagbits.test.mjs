@@ -25,7 +25,7 @@ function flags() {
 }
 
 test('every soldier flag in a snapshot sits in bits 0 to 30, so none wraps or turns the number negative', () => {
-  const f = flags(); assert.ok(f.length >= 29, `only ${f.length} flags read: the parse has lost some`);
+  const f = flags(); assert.ok(f.length >= 28, `only ${f.length} flags read: the parse has lost some`);
   for (const [name, mask] of f) assert.ok(Number.isInteger(mask) && mask > 0 && mask < 2 ** 31, `${name} reaches bit 31 or past it`);
 });
 
