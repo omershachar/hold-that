@@ -27,7 +27,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const feed = () => B(() => document.getElementById('feed').textContent);
   const foe = (x, y, z) => B(([x, y, z]) => { const b = __holdthat, o = b.world.soldiers.find(s => s.army !== b.player.army); o.dormant = false; o.pos.set(x, y, z); o.vel.set(0, 0, 0); o.shieldT = -9; o.armor = 0; o.ai.think = 99; return o.id; }, [x, y, z]);
   await page.goto(url); await ready(page); await wait(400);
-  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = b.SET.lineHint = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
 
   /* ---------- the keys ---------- */
   await enter();
@@ -79,10 +79,10 @@ async function lineChecks({ browser, url, check, watch }) {
   check('roll: with the setting turned off, ] and R do nothing, and with it on ] rolls the view and fires no line', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && setDowns === 0 && apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && rLines === 0, { off: rOff1.up, setDowns, on: r1.up, rLines }); await B(() => { __holdthat.SET.rollKeys = 0; });
 
   /* ---------- the two options, by the real controls ---------- */
-  await B(() => { __holdthat.SET.lineHint = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
+  await B(() => { __holdthat.SET.preview = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
   const dark = await B(() => ({ aim: !!__holdthat.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
   await page.keyboard.down('KeyE'); await step(1); const darkOn = await line(); await page.keyboard.up('KeyE'); await step(1);
-  check('option: with the hint off the crosshair stays plain, and the line works just the same', dark.aim && !dark.lit && darkOn.on, { dark, darkOn }); await B(() => { __holdthat.SET.lineHint = 1; });
+  check('option: with Rings off the crosshair stays plain, and the line works just the same', dark.aim && !dark.lit && darkOn.on, { dark, darkOn }); await B(() => { __holdthat.SET.preview = 1; });
   await B(() => { __holdthat.SET.lines = 'off'; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await page.keyboard.down('KeyE'); await step(1); const noLine = await line(); await page.keyboard.up('KeyE'); await step(1);
   check('option: a battle with lines off: E fires nothing, and the world says so', !noLine.on && noLine.stats === 0 && await B(() => __holdthat.world.lines === false), noLine); await B(() => { __holdthat.SET.lines = 'on'; });
   /* ---------- what the crosshair says ---------- */
