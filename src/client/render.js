@@ -927,9 +927,11 @@ const _gE = V3(), _gM = V3(); function signFar(p) { camera.getWorldPosition(_gE)
 function signRing(c, r, col, a, w = 0.07, n = 10) { const f = signFar(c); w *= f; r = Math.max(r, 0.12 * f); for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
   _gA.copy(c).addScaledVector(_gR, Math.cos(t0) * r).addScaledVector(_gU, Math.sin(t0) * r); _gB.copy(c).addScaledVector(_gR, Math.cos(t1) * r).addScaledVector(_gU, Math.sin(t1) * r); fx.line(_gA, _gB, w, col, a); } }
 // a beam of the sign's colour with a white core; dash: drawn in moving pieces (the gate's arrow, the block's links)
+// the tutorial draws signs bold whatever Settings say (the owner, 2026-12-21: the thick beam is the one to teach with); main.js sets it for each battle
+let signsBold = false; export const setSignsBold = v => { signsBold = !!v; };
 function signLine(a, b, col, k, w = 1, dash = 0, u = 0) {
   // in pieces, each as thick as its own distance from the eye asks: a beam that leaves your own hand is thin there and still a line at its far end
-  const n = dash || (SET.boldSigns ? 1 : 8); // (Bold signs, in Settings: one thick piece)
+  const n = dash || (SET.boldSigns || signsBold ? 1 : 8); // (Bold signs, in Settings, and the tutorial: one thick piece)
   for (let i = 0; i < n; i++) { if (dash && ((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / n); _gB.lerpVectors(a, b, (i + 1) / n); const f = w * signFar(_gM.lerpVectors(_gA, _gB, 0.5));
     fx.line(_gA, _gB, (dash ? 0.11 : 0.1) * f * k + 0.02, col, (dash ? 0.85 : 0.8) * k); fx.line(_gA, _gB, (dash ? 0.03 : 0.025) * f, SIGN_CORE, k); } }
 function drawSigns(now) {
