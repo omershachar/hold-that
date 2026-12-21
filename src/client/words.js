@@ -430,7 +430,7 @@ export const WORDS = {
   },
   feed: { whip: a => a.swing ? 'Whip on · swing fast' : 'Whip on · next cut goes through' },
   // the callouts: one big word high over the crosshair for a great moment of yours in a room with gravity (juice.js decides which). Shown in capitals by style.css
-  callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', clean: 'Clean cut', kneel: 'Kneecapped', blind: 'Blinded' },
+  callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', kneel: 'Kneecapped', blind: 'Blinded' },
   // the word by the crosshair when your blade wounds a giant: a knee cut through, an eye put out, its last eye
   wound: { knee: 'Its knee gives', eye: 'An eye out', blind: 'It is blind' },
   // the kill feed's lines in a room with gravity. a: who (the one it happened to: 'you' or the HUD's label), by (the one who did it: 'you' or a label)

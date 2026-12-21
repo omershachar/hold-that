@@ -64,7 +64,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setSignsBold, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setSignsBold, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { makeMenuBack, menuShot } from './menuback.js';
 import { placeCrates } from './cratedraw.js';
@@ -914,7 +914,7 @@ function handleEvents() {
       case 'giantDown': { const at = V3().fromArray(e.at), by = world.soldiers[e.by]; gsfx('stomp', at, 1.3, e.size); if (live && by) killLog(WORDS.kill.giant({ who: by === mine ? 'you' : label(by) }), by.army.side === mySide() ? 'ours' : 'enemy'); sfx(Audio.cleave, at, by === mine ? 1.2 : 0.8); camera.getWorldPosition(_cp); const near = clamp(1 - _cp.distanceTo(at) / 80, 0, 1); if (live) FX.shake = Math.max(FX.shake, 0.9 * near);
         // the nape cut through, made to land: a spray off the nape the way the blade went, the biggest flash, and for the pilot who cut it the picture holds a moment (the drawing only: the sim runs on, and never on a room server) and the view kicks
         if (by) { _gd.copy(by.vel); if (by.arc) _gd.addScaledVector(V3().fromArray(by.arc.d), 14); if (_gd.lengthSq() < 1) _gd.set(0, 1, 0); _gd.setLength(9);
-          emit(at, _gd, WHITE_HOT, 0.5, 0.35, 24, 3); emit(at, _gd, SET.gore ? GIANT_BLOOD : GIANT_DUST, 0.8, 0.9, 50, 4.5); slashFlash(at, 0, true); }
+          emit(at, _gd, WHITE_HOT, 0.5, 0.35, 24, 3); emit(at, _gd, SET.gore ? GIANT_BLOOD : GIANT_DUST, 0.8, 0.9, 50, 4.5); slashFlash(at, 0); }
         if (live && by === mine) { if (SET.motion && !state.online) FX.holdUntil = performance.now() + GIANT_HOLD; FX.vmKickT = performance.now(); FX.shake = Math.max(FX.shake, SET.motion ? 1.2 : 0.4); FX.fovKick = Math.max(FX.fovKick, SET.motion ? 0.9 : 0.3); }
         break; }
       // your own beam leaves the muzzle of the gun you see, wherever the view model holds it: at the side, or in the middle between the knees of a frozen-leg shield
@@ -992,7 +992,7 @@ function handleEvents() {
       case 'ropecut': { const s = world.soldiers[e.id], by = world.soldiers[e.by], at = V3().fromArray(e.at); sfx(Audio.ropeCut, at, s === mine || by === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.3, 0.35, 12, 3.5); if (live) { if (by === mine) log(s === mine ? 'You cut your own rope.' : `You cut ${label(s)}'s rope.`, 'gold'); else if (s === mine) log(`${label(by)} cut your rope.`, 'enemy'); } break; }
       case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A blade caught on your rope', 'gold'); break; }
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
-      case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); emit(s.pos, V3(), WHIP_GLOW, 0.4, 0.5, 18, 3); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip, { swing: swingOn(), strong: ARC.strong }), 'gold'); } break; }
+      case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip, { swing: swingOn(), strong: ARC.strong }), 'gold'); } break; }
       case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
@@ -1021,11 +1021,11 @@ function handleEvents() {
       }
       case 'cut': {
         const at = V3().fromArray(e.at), by = world.soldiers[e.by], s = world.soldiers[e.id];
-        emit(at, V3(), e.claw ? new THREE.Color(0.9, 1.8, 0.4) : ICE, 0.45, 0.45, 22, 3.2); emit(at, V3(), WHITE_HOT, 0.3, 0.12, 6, 6); slashFlash(at, 0, e.whip); // and a short hot spark where it bit, and the flash that says it landed
+        emit(at, V3(), WHITE_HOT, 0.12, 0.1, 4, 2); slashFlash(at, 0); // a few short sparks where it bit, and the small mark that says it landed
         if (by === mine || s === mine || (state.watching && (e.by === V.id || e.id === V.id))) FX.pauseUntil = performance.now() + HITPAUSE; if (by === mine) FX.vmKickT = performance.now(); // the camera holds for a couple of frames (the sim does not)
-        if (e.whip) { sfx(Audio.whipLand, at, 1); emit(at, V3(), WHIP_GLOW, 0.5, 0.5, 26, 4); }
+        if (e.whip) sfx(Audio.whipLand, at, 1);
         if (e.act === 'flag') sfx(Audio.bump, at, 1.2); // (the pole: a knock, as heavy as it looks)
-        if (by === mine) { hitLabel(e.act === 'flag' ? (e.froze ? `Flag · ${e.part}` : 'Flag · absorbed') : e.whip ? 'Whip' : e.froze ? `Cut · ${e.part}` : 'Cut · absorbed', s.full && e.froze); if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
+        if (by === mine) { if (e.act === 'flag') hitLabel(e.froze ? `Flag · ${e.part}` : 'Flag · absorbed', s.full && e.froze); /* a sword's cut has no word over the fight: the mark and the sound say it */ if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
         // the real swing (an experiment): a cut that bit is felt more than one that glanced off, and one in the whip's band more again
         if (e.speed != null) { sfx(Audio.clink, at, e.whip ? 1.1 : 0.55); if (e.whip) addImpact(at); if (by === mine) { SWINGS.bites++; if (e.whip) SWINGS.strong++; FX.shake = Math.max(FX.shake, e.whip ? 0.4 : 0.16); if (e.whip) FX.fovKick = Math.max(FX.fovKick, 0.5); } }

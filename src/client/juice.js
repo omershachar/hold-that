@@ -5,13 +5,13 @@ import { GIANT, STYLES, clamp } from '../sim/index.js';
 // how long apart two of your giants may fall and still count as one run (DOUBLE, TRIPLE), and how soon after your dash a down is a DASH STRIKE (world seconds)
 export const CALLOUT = { chain: 6, dash: 1, ms: 1200 };
 // the callouts from the strongest down: when one tick earns several, the first of these is the one shown
-export const CALLOUT_ORDER = ['triple', 'double', 'dash', 'air', 'clean', 'giant', 'blind', 'kneel'];
+export const CALLOUT_ORDER = ['triple', 'double', 'dash', 'air', 'giant', 'blind', 'kneel'];
 
 /* createCallouts(): one a battle. take(events, ctx) reads one batch of events (one drain of the world) and returns the key of the callout it earns
    (a key of WORDS.callout), or null. ctx: { me (your soldier's id, -1 for none), time (world seconds), air (you are off the ground now), foe (id => a soldier on the other side),
    grav (a room with gravity: the callouts are the forest's, and nothing is called anywhere else) }.
    GIANT DOWN: a giant your cut dropped. DOUBLE, TRIPLE: the second, the third (or more) within CALLOUT.chain s of the one before. AIR KILL: a foe put Out by you while you are off the ground.
-   DASH STRIKE: a giant or a foe down by you within CALLOUT.dash s of your dash. CLEAN CUT: a cut of yours that decided (decisive: it froze the whole suit).
+   DASH STRIKE: a giant or a foe down by you within CALLOUT.dash s of your dash.
    KNEECAPPED: your cut lamed a giant's second knee and dropped it to its knees (giantKneel). BLINDED: your blade put out a giant's last eye (giantBlind with blind) */
 export function createCallouts() {
   let lastGiant = -1e9, run = 0, dashT = -1e9;
@@ -23,7 +23,6 @@ export function createCallouts() {
         if (e.type === 'roll' && e.kind === 'dash' && e.id === ctx.me) dashT = ctx.time;
         else if (e.type === 'giantDown' && e.by === ctx.me) { run = ctx.time - lastGiant <= CALLOUT.chain ? run + 1 : 1; lastGiant = ctx.time; pick(run >= 3 ? 'triple' : run === 2 ? 'double' : 'giant'); if (ctx.time - dashT <= CALLOUT.dash) pick('dash'); }
         else if (e.type === 'out' && e.by === ctx.me && e.id !== ctx.me && ctx.foe && ctx.foe(e.id)) { if (ctx.time - dashT <= CALLOUT.dash) pick('dash'); if (ctx.air) pick('air'); }
-        else if (e.type === 'cut' && e.by === ctx.me && e.speed != null && decisive(e)) pick('clean');
         else if (e.type === 'giantKneel' && e.by === ctx.me) pick('kneel');
         else if (e.type === 'giantBlind' && e.blind && e.by === ctx.me) pick('blind');
       }
@@ -33,8 +32,6 @@ export function createCallouts() {
   };
 }
 
-// a cut that decided: it froze, and froze the whole suit (the strong band, or the torso or the head). The cut's speed is the blade's, not the bite, so it says nothing here
-export const decisive = e => e.type === 'cut' && !!e.froze && (!!e.whip || e.part === 'torso' || e.part === 'head');
 
 /* why a suit went Out, for the kill feed's one line: createOutCauses() one a battle; take(events, time) reads one batch of events and keeps, for each Out in it, its cause, read back by causeOf(id).
    eaten: a giant's bite in the same tick (the bite froze it). crushed: a giant's fist closed on it (giantCrush). swatted: a giant's hand or foot sent it flying within OUT_SWAT s, and the landing put it down.

@@ -829,11 +829,6 @@ const ICED = new THREE.Color(0.62, 0.86, 0.95).addScalar(ICE_MARK);
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
 frostMesh.count = 0; frostMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); frostMesh.frustumCulled = false; scene.add(frostMesh);
 export const FROZEN_COLOR = new THREE.Color(0xd2f3fb);
-// the whip, as a foe sees it: a shell of heat round the body and the blade lit past its own colour
-export const WHIP_GLOW = new THREE.Color(2.4, 1.3, 0.45);
-const glowMat = () => new THREE.MeshBasicMaterial({ color: WHIP_GLOW, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false });
-const whipShell = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), glowMat(), 32), whipEdge = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), glowMat(), 32); whipEdge.material.opacity = 0.9;
-for (const m of [whipShell, whipEdge]) { m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; scene.add(m); }
 
 /* beams (bright core + coloured glow) and frost impacts */
 const MAX_BEAMS = 96;
@@ -1078,7 +1073,7 @@ export function dialOnGlass(el) {
 }
 export const watchUp = () => vmWatchK, vmLeftShown = () => vmLeft.visible && viewModel.visible;
 const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
-const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
+const VM_POINT = V3(0, 0, -1), _vmq = new THREE.Quaternion(); const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
 // the carried flag in your own hand: the pole leans out to the left and the cloth flies on its far side, so the flag stays in the corner of the view and the middle is clear
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
@@ -1163,8 +1158,10 @@ export function updateViewModel(o, dt) {
   vmLeftF.rotation.x += ((bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out;
   vmSignStep(o, bladeL, us, ut, dt);
-  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && !o.arc; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
+  vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, 0.86 * (1 + BRACE.reach / BLADE.reach * bk)); // one sword in every room, drawn as the dojo's
+  // a swing: the same sword turns along the rules' own pose, its point (local -z) where the blade in the room would be, so one white blade is seen from press to follow-through
+  if (o.arc && !o.frozen && vmBlade.visible && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { vmLeft.updateWorldMatrix(true, false); vmLeft.getWorldQuaternion(_qi).invert(); vmBlade.quaternion.copy(_qi.multiply(_vmq.setFromUnitVectors(VM_POINT, _ad))); }
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   if (opOn || bodyOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
@@ -1432,9 +1429,9 @@ function arcDraw(i, s, pos, sc, hilt = partMeshes.hilt, edge = partMeshes.edge) 
   edge.setMatrixAt(i, boneMatrix(ORIGIN, NO_TURN, _v3, _tip, 0.03 * sc, 0.1 * sc, 1)); partMeshes.sheath.setMatrixAt(i, HIDE);
   return true;
 }
-/* a swing made readable. From its first frame the whole path the blade's outer part will sweep, a faint strip in the swinger's colour, so a player sees where it will pass before it gets there;
-   behind the blade a solid trail over the last part of the sweep, bright at the blade and fading behind it; both fade out when the swing ends. Every point is the rules' own pose (bladePoseAt) at a
-   chosen angle, so the strip is where the rules will sweep, whatever the style's length or timing. The trail only lights once the blade turns the sweep's way. One mesh holds every strip, two a swing, built once; its vertices are written each frame */
+/* a swing made readable. From its first frame the whole path the blade's outer part will sweep, a faint strip in the swinger's colour, so a player sees where it will pass before it gets there; it fades out when the swing ends.
+   No trail behind the blade: the blade itself is the swing. Every point is the rules' own pose (bladePoseAt) at a chosen angle, so the strip is where the rules will sweep, whatever the style's
+   length or timing. One mesh holds every strip, one a swing, built once; its vertices are written each frame */
 const SW_SEG = 24, SW_MAX = 48, SW_VERT = (SW_SEG + 1) * 2, SW_IN = 0.45, SW_FADE = 300; // segments a strip, strips at most, vertices a strip, where the path starts along the blade (a fraction, grip to point), ms a strip fades over once the swing ends
 const swPos = new Float32Array(SW_MAX * SW_VERT * 3), swCol = new Float32Array(SW_MAX * SW_VERT * 4), swGeo = new THREE.BufferGeometry();
 swGeo.setAttribute('position', new THREE.BufferAttribute(swPos, 3).setUsage(THREE.DynamicDrawUsage)); swGeo.setAttribute('color', new THREE.BufferAttribute(swCol, 4).setUsage(THREE.DynamicDrawUsage));
@@ -1447,42 +1444,38 @@ function swingAt(s, th, off, j, inner) {
   const o = j * 6; _swp.copy(_pose.grip); if (inner < 1) _swp.lerp(_pose.tip, inner); else _swp.addScaledVector(_swd.subVectors(_pose.tip, _pose.grip).normalize(), inner);
   _swp.sub(s.pos).toArray(off, o); _swp.copy(_pose.tip).sub(s.pos).toArray(off, o + 3); return true;
 }
-// one strip out of the offsets kept for a soldier, at where it is drawn. trail 0: the path (faint, soft on its inner edge, thinner at its two ends); 1: the trail (bright at j = 0, the blade, gone at its far end)
-function swStrip(off, pos, col, trail, f) {
+// the path out of the offsets kept for a soldier, at where it is drawn: faint, soft on its inner edge, thinner at its two ends
+function swStrip(off, pos, col, f) {
   if (sn >= SW_MAX) return; const base = sn++ * SW_VERT;
   for (let v = 0; v < SW_VERT; v++) { const p = (base + v) * 3, o = v * 3; swPos[p] = off[o] + pos.x; swPos[p + 1] = off[o + 1] + pos.y; swPos[p + 2] = off[o + 2] + pos.z;
     const u = (v >> 1) / SW_SEG, out = v & 1;
-    const al = trail ? (ink ? 0.85 : 0.95) * (1 - u) ** 1.6 * (out ? 1 : 0.3) : (ink ? 0.24 : 0.2) * Math.min(1, 6 * u + 0.3, 6 * (1 - u) + 0.3) * (out ? 1 : 0);
+    const al = (ink ? 0.24 : 0.2) * Math.min(1, 6 * u + 0.3, 6 * (1 - u) + 0.3) * (out ? 1 : 0);
     const c = (base + v) * 4; swCol[c] = col.r; swCol[c + 1] = col.g; swCol[c + 2] = col.b; swCol[c + 3] = al * f; }
 }
-// a soldier's path and trail this frame; after the swing they stay where they last were, riding with the body, and fade
+// a soldier's path this frame; after the swing it stays where they last were, riding with the body, and fades
 function swingFx(s, pos, A, now) {
   const a = s.arc;
   if (a && s.blade && !s.zombie) {
-    const ang = a.ang ?? ARC_MED, lo = 0, th = clamp(drawAngle(a, drawTick, arcAlpha), lo, ang), from = Math.max(lo, th - ang * (a.st === 'strong' ? 0.45 : 0.34));
-    // live: the blade has turned the sweep's way from the lowest angle it reached this swing (read off the angles drawn, so a mirror, whose th0 is th between snapshots, reads it too)
-    if (A.swArc !== a) { A.swArc = a; A.swLow = th; } if (th < A.swLow) A.swLow = th; const live = th > A.swLow + 1e-4 || th > 0;
+    const ang = a.ang ?? ARC_MED, lo = 0;
     let ok = true; for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, lo + (ang - lo) * j / SW_SEG, A.path, j, SW_IN);
-    if (live) for (let j = 0; j <= SW_SEG && ok; j++) ok = swingAt(s, th + (Math.max(from, A.swLow) - th) * j / SW_SEG, A.trail, j, ARC_HAND + 0.06);
-    A.swOn = ok; A.trOn = live; A.swEnd = now; A.swCol.copy(colorOf(s.army)); if (!ok) return;
+    A.swOn = ok; A.swEnd = now; A.swCol.copy(colorOf(s.army)); if (!ok) return;
   } else if (!A.swOn || now - A.swEnd > SW_FADE) { A.swOn = false; return; }
   const f = a ? 1 : 1 - (now - A.swEnd) / SW_FADE;
-  if (ink) _swc.copy(A.swCol).multiplyScalar(0.55); else _swc.copy(A.swCol).lerp(WHITE, 0.3).multiplyScalar(1.1); swStrip(A.path, pos, _swc, 0, f);
-  if (A.trOn) { if (ink) _swc.copy(INK_TRAIL); else _swc.copy(ICE_EDGE).multiplyScalar(0.9); swStrip(A.trail, pos, _swc, 1, f); }
+  if (ink) _swc.copy(A.swCol).multiplyScalar(0.55); else _swc.copy(A.swCol).lerp(WHITE, 0.3).multiplyScalar(1.1); swStrip(A.path, pos, _swc, f);
 }
-/* where a swing lands: a flash at the point a cut, a glance or a clash met, held a quarter of a second, bigger and plainer than the sparks: a hot core and a ring that opens */
-const FLASH_N = 16, FLASH_MS = 250, flashes = Array.from({ length: FLASH_N }, () => ({ t: -1e9, p: V3(), k: 0, big: false })); let fHead = 0;
+/* where a swing lands: a small soft mark at the point a cut, a glance or a clash met, about the blade's width, hidden by what stands in front of it, gone in about five frames */
+const FLASH_N = 16, FLASH_MS = 90, flashes = Array.from({ length: FLASH_N }, () => ({ t: -1e9, p: V3(), k: 0 })); let fHead = 0;
 const flashTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  for (const [at, a] of [[0, 1], [0.14, 0.95], [0.3, 0.25], [0.62, 0.05], [0.74, 0.75], [0.82, 0.1], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
+  for (const [at, a] of [[0, 1], [0.25, 0.7], [0.6, 0.12], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
   g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
-const flashMesh = instanced(new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }), FLASH_N, new THREE.PlaneGeometry(1, 1));
-const FLASH_COL = [new THREE.Color(1.3, 2.1, 2.5), new THREE.Color(0.85, 0.85, 0.8), new THREE.Color(2.4, 2.1, 1.4)], FLASH_HURT = new THREE.Color(2.4, 1.7, 1.2), FLASH_SIZE = [1.3, 0.75, 1.5], _fq = new THREE.Quaternion();
-// kind: 0 a cut (big: one that landed hard), 1 a glance, 2 a clash
-export function slashFlash(at, kind, big = false) { const F = flashes[fHead]; fHead = (fHead + 1) % FLASH_N; F.t = performance.now(); F.p.copy(at); F.k = kind; F.big = !!big; fx.cut(at, kind === 0 && hurt ? FLASH_HURT : FLASH_COL[kind], big ? 1.4 : 1, kind); }
+const flashMesh = instanced(new THREE.MeshBasicMaterial({ map: flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), FLASH_N, new THREE.PlaneGeometry(1, 1));
+const FLASH_COL = [new THREE.Color(1.3, 2.1, 2.5), new THREE.Color(0.85, 0.85, 0.8), new THREE.Color(2.4, 2.1, 1.4)], FLASH_HURT = new THREE.Color(2.4, 1.7, 1.2), FLASH_SIZE = [0.28, 0.2, 0.32], _fq = new THREE.Quaternion();
+// kind: 0 a cut, 1 a glance, 2 a clash
+export function slashFlash(at, kind) { const F = flashes[fHead]; fHead = (fHead + 1) % FLASH_N; F.t = performance.now(); F.p.copy(at); F.k = kind; }
 function renderFlashes(now) {
   let n = 0; camera.getWorldQuaternion(_fq);
   for (const F of flashes) { const u = (now - F.t) / FLASH_MS; if (u < 0 || u >= 1) continue;
-    _s.setScalar(FLASH_SIZE[F.k] * (F.big ? 1.4 : 1) * (0.45 + 0.75 * (1 - (1 - u) ** 3))); flashMesh.setMatrixAt(n, _m4.compose(F.p, _fq, _s));
+    _s.setScalar(FLASH_SIZE[F.k] * (0.8 + 0.2 * u)); flashMesh.setMatrixAt(n, _m4.compose(F.p, _fq, _s));
     if (ink) flashMesh.setColorAt(n++, _c.copy(INK_TRAIL).lerp(DOJO_WALL, u)); else flashMesh.setColorAt(n++, _c.copy(F.k === 0 && hurt ? FLASH_HURT : FLASH_COL[F.k]).multiplyScalar((1 - u) ** 1.5)); }
   flashMesh.count = n; flashMesh.instanceMatrix.needsUpdate = true; if (flashMesh.instanceColor) flashMesh.instanceColor.needsUpdate = true;
 }
@@ -1495,7 +1488,7 @@ function heldTip() { _tip.copy(_v3).addScaledVector(_sh, REST_EDGE); }
 function keepFollow(A, arm, q) { A.ftDir.copy(_ad).applyQuaternion(_qi.copy(q).invert()); A.ftArm = arm; }
 /* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxRoll, s.fxStagger, s.fxClash, s.fxLine (main.js) */
-const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), trail: new Float32Array(SW_VERT * 3), swOn: false, trOn: false, swArc: null, swLow: 0, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1,
+const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, ftDir: V3(0, 1, 0), ftArm: -1, path: new Float32Array(SW_VERT * 3), swOn: false, swEnd: -1e9, swCol: new THREE.Color(), downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1,
   acc: V3(), fold: spring(), hw: [V3(), V3()], hv: [V3(), V3()], hOn: [false, false], look: [spring(), spring()], lookT: 0, foe: null, pq: s.q.clone() });
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
 const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
@@ -1536,7 +1529,7 @@ const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
-  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, wi = 0, we = 0, mi = 0; ai = 0; sn = 0;
+  const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0; sn = 0;
   bladeLen = swordOf(world); drawTick = world.tick;
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = 0;
@@ -1557,7 +1550,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     else A.downT = -1;
     const wasHid = (s === hide || s.dormant) && hidden(i); // (written hidden the frame before: nothing to write again)
     if (op && (s === hide || s.dormant || s.orb)) { if (!wasHid) kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
-    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); if (s === hide) { if (s.arc && s.blade) { arcDraw(i, s, pos, 1); HID[i] = 0; } swingFx(s, pos, A, now); } continue; } // (a swing drawn in the room writes the edge: once it ends, the next frame hides it again) // your own swing is drawn in the room, where it is: the hand on it is the view model's
+    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; } // your own swing: the view model's one sword turns along the rules' pose (updateViewModel), nothing is drawn for it in the room
     if (s.orb) { // a target: no body, one sphere that turns
       HID[i] = 0;
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -1681,10 +1674,10 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
           if (A.ftArm === 0 && ft > 0.001) _sh.lerp(A.ftDir, Math.min(ft, 1.2)).normalize(); // the follow-through
           _v3.copy(_v2).addScaledVector(_sh, 0.08); heldTip();
           partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, _v2, _v3, 0.05, 0.05, sc));
-          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, _v3, _tip, 0.09, 0.2, sc));
+          partMeshes.edge.setMatrixAt(i, boneMatrix(pos, q, _v3, _tip, 0.03, 0.1, sc)); partMeshes.sheath.setMatrixAt(i, HIDE);
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
           const B = op || bd ? BACK_OP : BACK_SUIT; partMeshes.hilt.setMatrixAt(i, boneMatrix(pos, q, B[0], B[1], 0.05, 0.05, sc));
-          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, B[1], B[2], 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE); if (s.whip && we < 32) whipEdge.setMatrixAt(we++, boneMatrix(pos, q, B[1], B[2], 0.1, 0.2, sc));
+          partMeshes.sheath.setMatrixAt(i, boneMatrix(pos, q, B[1], B[2], 0.05, 0.12, sc)); partMeshes.edge.setMatrixAt(i, HIDE);
         } else { partMeshes.hilt.setMatrixAt(i, HIDE); partMeshes.edge.setMatrixAt(i, HIDE); partMeshes.sheath.setMatrixAt(i, HIDE); }
       } else if (!s.zombie && farGuns[s.hand]) { // the model, its grip in the glove
         _v3.copy(FAR_AT).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); farGuns[s.hand].setMatrixAt(farN[s.hand]++, _m4.compose(_v3, q, _s.setScalar(FAR_SIZE * sc))); partMeshes.gun.setMatrixAt(i, HIDE);
@@ -1697,7 +1690,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       } else partMeshes.gun.setMatrixAt(i, HIDE);
       if (side === 1 && !s.zombie) magsOf(s, rig, pos, q, sc, A);
     }
-    swingFx(s, pos, A, now); // the swing's path and trail
+    swingFx(s, pos, A, now); // the swing's path
     if (pl && !s.full && dt > 0) { // flight: gas off the canister's nozzle while a rope pulls (a burst as one fires), and a streak behind a pilot going faster than 30 m/s
       const fired = s.fxLine ? Math.max(s.fxLine[0], s.fxLine[1]) : -1e9, burst = now - fired < 120 && A.puffT !== fired;
       if (burst || (s.pulling > 0 && Math.random() < dt * 22 * s.pulling)) { if (burst) A.puffT = fired; _v.copy(PILOT.nozzle).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.set(0, -2.2, -0.6).applyQuaternion(q).addScaledVector(s.vel, 0.35); emit(_v, _v2, PUFF, burst ? 0.3 : 0.22, burst ? 0.6 : 0.45, burst ? 7 : 1, burst ? 1.1 : 0.45); }
@@ -1706,10 +1699,6 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
     if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : op ? camoC : col);
     if (op) kitDraw(s, i, pos, sc, armyCol, fz, now / 1000);
-    if (s.whip) { // a tell at any range: the shell, and a short trail along the line it is on
-      if (wi < 32 && s !== starMark.s) { _v.copy(pos).addScaledVector(s.up, 0.25); _s.setScalar((0.95 + Math.sin(now / 45) * 0.07) * sc); _m4.compose(_v, q, _s); whipShell.setMatrixAt(wi++, _m4); }
-      if (Math.random() < dt * 70) emit(_v.copy(pos).addScaledVector(s.up, 0.25), V3(), WHIP_GLOW, 0.3, 0.4, 2, 0.4);
-    }
     if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
       _v.copy(pos).addScaledVector(s.up, _mk.lift); _s.setScalar(_mk.size); markFill.setMatrixAt(mi, _m4.compose(_v, _camQ, _s)); markFill.setColorAt(mi, _c.copy(armyCol).multiplyScalar(1.15));
       _s.multiplyScalar(1.5); markEdge.setMatrixAt(mi++, _m4.compose(_v, _camQ, _s)); }
@@ -1730,7 +1719,6 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   if (op) { KIT.lights.count = kl; KIT.band.count = kb; for (const m of KIT_ALL) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } opRim.needsUpdate = true; }
   swGeo.setDrawRange(0, sn * SW_SEG * 6); swMesh.visible = sn > 0; if (sn) { swGeo.attributes.position.needsUpdate = true; swGeo.attributes.color.needsUpdate = true; } renderFlashes(now);
   arcTrail.count = ai; arcTrail.instanceMatrix.needsUpdate = true; if (arcTrail.instanceColor) arcTrail.instanceColor.needsUpdate = true;
-  whipShell.count = wi; whipEdge.count = we; whipShell.instanceMatrix.needsUpdate = whipEdge.instanceMatrix.needsUpdate = true;
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   markFill.count = markEdge.count = mi; markFill.instanceMatrix.needsUpdate = markEdge.instanceMatrix.needsUpdate = true; if (markFill.instanceColor) markFill.instanceColor.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
@@ -2025,13 +2013,13 @@ export function renderAimMark(at, size) {
 let ink = false; const _inkC = new THREE.Color(), INK_EDGE = new THREE.Color(0x0e2f4c), INK_TRAIL = new THREE.Color(0x2a6f9e), INK_AIM = new THREE.Color(0.05, 0.3, 0.45), FROZEN_PALE = 0xd2f3fb, FROZEN_INK = 0x9fd3e6;
 function setInk(on) {
   ink = on; const blend = on ? THREE.NormalBlending : THREE.AdditiveBlending;
-  for (const m of [frostMesh, arcTrail, lineRibbons, whipShell, whipEdge, swMesh, flashMesh]) m.material.blending = blend;
+  for (const m of [frostMesh, arcTrail, lineRibbons, swMesh, flashMesh]) m.material.blending = blend;
   for (const m of [nadeLamp, burstShell, mineLamp]) { m.material.blending = blend; m.material.opacity = 1; }
   nadeLamp.material.color.copy(on ? NADE_LAMP_INK : NADE_LAMP_LIT); nadeLamp.material.opacity = on ? 0.9 : 0.85; nadeBody.material.color.setHex(on ? 0x3d4a52 : 0xb4c0c6);
   pMat.uniforms.uInk.value = on ? 1 : 0; fx.ink.on = on;
   edgeMat.color.copy(on ? INK_EDGE : ICE_EDGE); arcTrail.material.opacity = on ? 0.85 : 0.8;
-  if (on) { frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; whipShell.material.opacity = 0.2; }
-  else { frostMesh.material.color.setRGB(0.9, 1.5, 1.8); frostMesh.material.opacity = 0.35; whipShell.material.opacity = 0.09; }
+  if (on) { frostMesh.material.color.setRGB(0.2, 0.5, 0.66); frostMesh.material.opacity = 0.3; }
+  else { frostMesh.material.color.setRGB(0.9, 1.5, 1.8); frostMesh.material.opacity = 0.35; }
   FROZEN_COLOR.setHex(on ? FROZEN_INK : FROZEN_PALE);
 }
 /* hurt: in a room with gravity (the forest) a hit is not ice. A hurt limb is its suit's colour gone dull and dark (a bruise) under a faint pale shell, the burst off a hit (and every spray
@@ -2220,4 +2208,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (composer.comic || useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { SIGNS.length = 0; for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; flyEdge.count = flyHilt.count = 0; fx.clear(); bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { SIGNS.length = 0; for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; flyEdge.count = flyHilt.count = 0; fx.clear(); bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); }
