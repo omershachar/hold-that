@@ -3089,6 +3089,7 @@ function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', (
     for (const [e, t] of tops) { const d = t - e.getBoundingClientRect().top; if (d && !e.hidden) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: ease }); }
     if (open) [...$(sub).children].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 30 + i * 35, easing: ease, fill: 'backwards' })); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
+$('newsAll').addEventListener('click', () => { Audio.click(); openNews(true); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
@@ -3364,10 +3365,10 @@ function openHelp(from) {
   if (from === 'play') { if (state.mode !== 'play' || state.paused) return; helpReturn = from; helpDownT = performance.now(); renderHelp(); $('help').hidden = false; return; }
   helpReturn = from; renderHelp(); state.mode = 'help'; showOnly('help');
 }
-// What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is
-function openNews() {
-  const list = $('newsList'); list.textContent = '';
-  for (const n of NEWS.slice(0, 3)) {
+// What's new: the latest three versions of news.js, opened from the version on the title and closed the way Help is; Every version lists them all, back to the first
+function openNews(all = false) {
+  const list = $('newsList'); list.textContent = ''; $('newsAll').hidden = all; $('news').querySelector('.eyebrow').textContent = all ? WORDS.news.eyebrowAll : WORDS.news.eyebrow;
+  for (const n of all ? NEWS : NEWS.slice(0, 3)) {
     const h = document.createElement('h3'), ul = document.createElement('ul'); h.textContent = `v${n.v} · ${n.date}`; ul.className = 'flow';
     for (const t of n.items) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
     list.append(h, ul);
