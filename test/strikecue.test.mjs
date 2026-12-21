@@ -1,7 +1,7 @@
-// The strike cue (src/client/strikecue.js): the crosshair lights when a swing started now could decide, as the graded strike reads it (STRIKE), and for a giant's nape as napeNeed does.
+// The strike cue (src/client/strikecue.js): the crosshair lights when a swing started now could decide, as the rules read it (the whip's band, ARC.strong), and for a giant's nape as napeNeed does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, STRIKE, STYLES, stylesOf, GRAV, EYE, ARC, swordOf, arcAngle, STEP } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, STYLES, stylesOf, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 import { strikeCue, pointSpeed, sweepSpeed, sweepTicks } from '../src/client/strikecue.js';
 
@@ -14,24 +14,20 @@ function stage(vel = [0, 0, 0], d = 2.5, style = 'medium') {
   return { w, s, e };
 }
 
-test('the cue stays dark standing still in reach of a foe, and lights flying in on one fast enough, at the strike\'s own numbers, the light blade only where its bite reaches decide', () => {
+test('the cue stays dark standing still in reach of a foe, and lights flying in on one at the whip\'s band (ARC.strong), whatever the style', () => {
   const still = stage(); let c = strikeCue(still.w, still.s); assert.equal(c.kind, 'foe'); assert.equal(c.on, false, 'standing: no flight behind it');
-  const fast = stage([0, 0, -(STRIKE.fly + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
-  const med = stylesOf(fast.w).medium; assert.ok(Math.abs(c.bite - (sweepSpeed(med, swordOf(fast.w)) + STRIKE.fly + 1) * med.weight) < 1e-9, 'the swing at the point at its fastest plus the flight, times the style\'s weight (the room\'s own styles: stylesOf)');
-  const slow = stage([0, 0, -(STRIKE.fly - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under fly');
-  const leaving = stage([0, 0, 20]); assert.equal(strikeCue(leaving.w, leaving.s).on, false, 'flying away from it counts for nothing');
-  const fastStyle = stage([0, 0, -(STRIKE.fly + 1)], 2.5, 'fast'), lb = strikeCue(fastStyle.w, fastStyle.s); assert.equal(lb.on, lb.bite >= STRIKE.decide, `the light blade's bite ${lb.bite} against decide`);
+  const fast = stage([0, 0, -(ARC.strong + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
+  assert.ok(Math.abs(c.bite - (ARC.strong + 1)) < 1e-9, 'the two suits\' speed against each other'); assert.equal(c.need, ARC.strong);
+  const slow = stage([0, 0, -(ARC.strong - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under the whip\'s band');
+  for (const style of ['fast', 'strong']) { const o = stage([0, 0, -(ARC.strong + 1)], 2.5, style); assert.equal(strikeCue(o.w, o.s).on, true, style); }
 });
 
-test('the cue reads the snappy swing at its fastest tick, as the rules turn it: about twice its mean, at the wind-up and half the sweep after the press', () => {
-  const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w);
-  for (const st of Object.values(stylesOf(w))) {
-    const a = { ticks: st.ticks, ang: st.angle * Math.PI / 180, pk: st.peak, w: st.wind, bk: st.back * Math.PI / 180 }, e = st.wind + Math.round(st.ticks / 2); // the tick that ends at the look
-    const top = Math.max(arcAngle(a, e) - arcAngle(a, e - 1), arcAngle(a, e + 1) - arcAngle(a, e)) / STEP * len;
-    assert.ok(Math.abs(sweepSpeed(st, len) - top) < 1e-9, `${st.angle}: ${sweepSpeed(st, len)} against ${top}`);
-    assert.ok(sweepSpeed(st, len) > 1.8 * pointSpeed(st, len), 'well over the mean');
-    assert.ok(Math.abs(sweepTicks(st) - (st.wind + st.ticks / 2)) <= 0.5, `${sweepTicks(st)} ticks to the look`);
-  }
+test('the cue reads the swing as the rules turn it: one even pace in every room, the look reached half the sweep after the press', () => {
+  for (const map of ['forest', 'sphere']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w); assert.equal(stylesOf(w), STYLES, map);
+    for (const st of Object.values(stylesOf(w))) {
+      assert.ok(Math.abs(sweepSpeed(st, len) - pointSpeed(st, len)) < 1e-9, `${st.angle}: ${sweepSpeed(st, len)} against ${pointSpeed(st, len)}`);
+      assert.ok(Math.abs(sweepTicks(st) - st.ticks / 2) <= 0.5, `${sweepTicks(st)} ticks to the look`);
+    } }
 });
 
 test('the cue sees nothing behind the look, out of reach, or in a room with no gravity', () => {

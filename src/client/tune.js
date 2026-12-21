@@ -13,7 +13,7 @@
 //   the running world's giants' arms (g.L), as a share of what the rules built them with.
 //   more: a number rarely wanted, folded under "More" in its card. zero: the word said for 0 where 0 turns a rule off.
 // A knob a set does not name is at the rules' own value.
-export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'STRIKE', 'TUCK', 'SHOT', 'TUNE'];
+export const TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'TUCK', 'SHOT', 'TUNE'];
 export const CARDS = [
   { id: 'fall', title: 'Falling and jumping', what: 'How heavy the world is, and how you move on your feet and through the air.' },
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
@@ -63,16 +63,10 @@ export const KNOBS = [
   M('roll', 'rollSmall', 'The body stays that small for', 0, 30, 1, 's60'),
   M('roll', 'rollCd', 'Wait between two bursts', 0, 6, 0.25, 's'),
   M('roll', 'rollGround', 'A ground roll goes', 1, 10, 0.5, 'm'),
-  K('swords', 'sword', 'Sword length, grip to point', 2.5, 12, 0.25, 'm'),
-  K('swords', 'limb', 'A cut this fast hurts instead of glancing', 2, 30, 0.5, 'm/s', 'STRIKE.limb'),
-  K('swords', 'decide', 'A cut this fast puts a foe down', 15, 60, 1, 'm/s', 'STRIKE.decide'),
-  K('swords', 'fly', 'Coming in this fast lets a cut put a foe down', 4, 30, 0.5, 'm/s', 'STRIKE.fly'),
-  K('swords', 'reelFor', 'How long a hurt foe reels', 0, 1.5, 0.05, 's', 'STRIKE.stagger'),
   K('swords', 'giantCut', 'A cut this fast through a giant\'s neck drops it', 2, 30, 0.5, 'm/s'),
   // the two clash rules of the open decision (#108), off at 0 as the rules have them: here so the owner can switch each on and feel it in a duel
   { ...K('swords', 'clashWindow', 'Two cuts this close together clash', 0, 15, 1, 's60', 'TUNE.clashWindow'), zero: 'Off' },
   { ...K('swords', 'cutWindup', 'A cut lands this long after you swing', 0, 15, 1, 's60', 'TUNE.cutWindup'), zero: 'Off' },
-  M('swords', 'tapTicks', 'A shorter guard press cuts with the left sword', 3, 30, 1, 's60'),
   // the tuck (TUCK, combat.js): knees drawn up in front of the chest. The cover is a cosine in the rules, said here as its angle: further right is narrower
   K('tuck', 'tuckCone', 'Tucked legs shield (right: less)', 0.5, 0.99, 0.01, 'deg', 'TUCK.cone'),
   // every hit kicks (SHOT, combat.js): a body is pushed along the shot and turned by where it landed
@@ -119,9 +113,9 @@ export function knobValue(key, text) { const k = knob(key), v = Number(text); re
 export function readKnobs(get) { const out = {}; for (const k of KNOBS) { const v = knobValue(k.key, get(k.key)); if (v !== null) out[k.key] = v; } return out; }
 // the rules' own values, read off a constants module (C: GRAV, LINE, TRIM, PUSH_MAX); the bots' own level is the middle one
 // (and BOT_FOREST off C.BOT_FOREST: a knob of it is the middle level's number). A bot's level is the middle one
-// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; STRIKE off C.STRIKE, TUCK off C.TUCK, SHOT off C.SHOT, TUNE off C.TUNE, else off)
+// (and GIANT off C.GIANT: a knob spread over several of its numbers starts at the one it is said as; TUCK off C.TUCK, SHOT off C.SHOT, TUNE off C.TUNE, else off)
 export function knobDefaults(C) { const out = {}; for (const k of KNOBS) { const [t, f] = k.at.split('.'); out[k.key] = t === 'bots' ? 1 : t === 'world' ? C.GRAV.g : t === 'BOT_FOREST' ? (C.BOT_FOREST ? C.BOT_FOREST[f][1] : null)
-  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'STRIKE' ? (C.STRIKE ? C.STRIKE[f] : null) : t === 'TUCK' ? (C.TUCK ? C.TUCK[f] : null) : t === 'SHOT' ? (C.SHOT ? C.SHOT[f] : null) : t === 'TUNE' ? (C.TUNE ? C.TUNE[f] : 0) : C[t][f]; } return out; }
+  : t === 'giant' ? (f === 'run' ? (C.GIANT ? C.GIANT.mad.run[1][1] : null) : f === 'hold' ? (C.GIANT ? C.GIANT.mad.hold[1] : null) : 1) : t === 'GIANT' ? (C.GIANT ? C.GIANT[f] : null) : t === 'TUCK' ? (C.TUCK ? C.TUCK[f] : null) : t === 'SHOT' ? (C.SHOT ? C.SHOT[f] : null) : t === 'TUNE' ? (C.TUNE ? C.TUNE[f] : 0) : C[t][f]; } return out; }
 // the giants' own numbers the card starts from, copied before anything is written (G: GIANT; counts: how many giants each map has, { FOREST, WILDS, DEEPWOOD })
 export const giantBase = (G, counts) => ({ walk: G.walk[1], hold: G.hold, sight: G.sight, reach: G.reach, arm: G.vary.arm.slice(), run: G.mad.run.map(c => c && c.slice()), madHold: G.mad.hold.slice(), counts: { ...counts } });
 // one giant knob at v -> the table numbers it stands for, as [path, value]: the sprint scales every size's at hungry and nightmare (the 15 m giant's at hungry is v);
@@ -210,10 +204,11 @@ export function hurtSay(vals, terminal = 60) { const fs = hurtFalls(vals, termin
   return { falls: fs, text: `${fs.map(f => `${f.h} m: ${TIER_WORD[f.tier].toLowerCase()}`).join(' · ')}. A stagger lasts ${trim(vals.stagger / 60, 2)} s.` }; }
 export function rollSay(vals) { const win = (vals.rollBefore + vals.rollAfter) / 60, most = vals.rollMost * vals.rollMost / (2 * vals.g);
   return { win, text: `Tuck in a window of ${win.toFixed(2)} s round the landing; a roll keeps ${Math.round(vals.rollKeep * 100)}% of your speed and saves no landing from ${vals.rollMost} m/s up (a fall of ${most.toFixed(0)} m).` }; }
-// a soldier stands about 2.1 m tall (twice the rules' radius R, 1.05 m); the drawing puts the sword beside it to scale
+// a soldier stands about 2.1 m tall (twice the rules' radius R, 1.05 m): the fall card's meter puts a jump beside it
 export const BODY = 2.1;
-export function swordSay(vals) { const k = vals.sword / BODY;
-  return { k, text: `The sword is ${trim(vals.sword, 2)} m, ${k.toFixed(1)} times your height. A cut bites from ${trim(vals.limb, 1)} m/s and puts a foe down from ${trim(vals.decide, 1)} m/s, coming in at ${trim(vals.fly, 1)} m/s or more. A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.${clashSay(vals)}` }; }
+// the swords card: what a giant's neck needs, and the clash rules when one is on
+export function swordSay(vals) {
+  return { text: `A giant drops to a cut of ${trim(vals.giantCut, 1)} m/s through its neck.${clashSay(vals)}` }; }
 // the two clash rules (#108), said only when one is on
 const clashSay = v => [v.clashWindow > 0 ? ` Two cuts ${trim(v.clashWindow / 60, 2)} s apart clash.` : '', v.cutWindup > 0 ? ` A cut lands ${trim(v.cutWindup / 60, 2)} s after the swing.` : ''].join('');
 export function botSay(vals, names = ['Kestrel', 'Condor']) { const lv = [vals.botsK, vals.botsC];
@@ -249,10 +244,8 @@ export const DOES = {
   rollBefore: 'Tuck this soon before landing and you still roll.', rollAfter: 'Tuck this late after landing and you still roll.', rollKeep: 'The speed along the ground you keep out of a roll.',
   rollMost: 'From this speed a landing is too hard to roll out of.', rollLock: 'A Tuck that rolled nothing waits this long before the next.', rollTicks: 'How long a roll lasts.',
   rollBurst: 'The push a roll gives in the air or on the ground.', rollR: 'How small you curl in an air roll.', rollSmall: 'How long you stay curled up.', rollCd: 'The wait between two roll bursts.', rollGround: 'How far a roll carries you along the ground.',
-  sword: 'From grip to point. Longer reaches further.',
-  limb: 'Slower than this a blade glances off and only shoves.', decide: 'A cut this hard freezes the whole suit and goes through a guard.',
-  fly: 'A cut puts a foe down only when you close on them this fast.', reelFor: 'After a cut that bites but does not decide, the foe cannot cut back this long.', giantCut: 'A slower cut through the neck does not drop a giant.',
-  clashWindow: 'A cut that meets the other\'s cut made this soon before it clashes: blades part, nobody freezes.', cutWindup: 'Your cut is on its way this long before it lands, and two cuts on their way clash.', tapTicks: 'A tap of guard shorter than this cuts with the left sword.',
+  giantCut: 'A slower cut through the neck does not drop a giant.',
+  clashWindow: 'A cut that meets the other\'s cut made this soon before it clashes: blades part, nobody freezes.', cutWindup: 'Your cut is on its way this long before it lands, and two cuts on their way clash.',
   tuckCone: 'The angle round the tucked legs in which a hit is theirs. Wider covers more of you.', shotKick: 'The speed one hit gives you, along the shot.', shotMg: 'Each machine gun bullet; it fires 14 a second.', shotM24: 'The speed an M24 hit gives you.',
   shotSpin: 'Higher, and a hit off your middle turns you more.', shotMgSpin: 'How hard machine gun hits off your middle spin you.', tuckLift: 'The legs sit a little above your middle: higher covers the chest, lower the belly.',
   fury: 'Calm giants wander; hungry ones hunt; nightmares hunt hard.', sight: 'Further than this a giant does not notice you.', sprint: 'A 15 m giant at a run, when hungry.',
@@ -273,7 +266,7 @@ export function knobMarks(k, vals) {
 }
 // the numbered ticks of the scales that are a measure (the tank in seconds, a length in metres): a round step, a dozen at most
 const NICE = [0.5, 1, 2, 5, 10, 20, 25, 50, 100];
-export const TICKED = ['gas', 'rope', 'sight', 'cruise', 'sword'];
+export const TICKED = ['gas', 'rope', 'sight', 'cruise'];
 export function knobTicks(k) { if (!TICKED.includes(k.key)) return [];
   const step = NICE.find(s => (k.max - k.min) / s <= 12) || 100, out = []; for (let v = Math.ceil(k.min / step - 1e-9) * step; v <= k.max + 1e-9; v += step) out.push({ v: +v.toFixed(3), at: knobPct(k, v) }); return out; }
 // the drop that lands at a speed, from rest: v² / 2g (none lands faster than the terminal speed)
@@ -293,8 +286,8 @@ export const PRESETS = [
   { id: 'built', label: 'As built', note: 'The rules\' own numbers.', vals: {} },
   { id: 'floaty', label: 'Floaty', note: 'Half the gravity, softer ropes, a bigger tank, and you may land harder.',
     vals: { g: 7, air: 12, pull: 45, kick: 9, soft: 45, gas: 15, hurt: 32, hurtLegs: 46, hurtFull: 62, rollBefore: 18 } },
-  { id: 'classic', label: 'Classic', note: 'The rules before 2 December: Earth\'s gravity, a 4 m/s walk, gentler ropes that reach 45 m, a 2.5 m sword.',
-    vals: { g: 9.81, jump: 15, walk: 4, air: 6, pull: 40, kick: 8, soft: 45, rope: 45, refire: 0.35, power: 1200, pullMost: 50, hard: 60, gas: 10, refill: 3, hurt: 16, hurtLegs: 24, hurtFull: 32, sword: 2.5, giantCut: 12 } },
+  { id: 'classic', label: 'Classic', note: 'The rules before 2 December: Earth\'s gravity, a 4 m/s walk, gentler ropes that reach 45 m.',
+    vals: { g: 9.81, jump: 15, walk: 4, air: 6, pull: 40, kick: 8, soft: 45, rope: 45, refire: 0.35, power: 1200, pullMost: 50, hard: 60, gas: 10, refill: 3, hurt: 16, hurtLegs: 24, hurtFull: 32, giantCut: 12 } },
   { id: 'brutal', label: 'Brutal', note: 'Heavier gravity, landings hurt sooner and longer, a small tank, a tight roll and harder bots.',
     vals: { g: 18, hurt: 14, hurtLegs: 22, hurtFull: 32, stagger: 45, rollBefore: 8, rollKeep: 0.7, gas: 5, refill: 3, botsC: 2 } },
 ];

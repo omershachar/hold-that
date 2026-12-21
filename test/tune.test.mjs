@@ -1,13 +1,13 @@
 // The tuning panel's numbers without its page: what a set of numbers comes to, the presets, the saved sets and the score while watching.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE, createWorld } from '../src/sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT, TUNE, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
 import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
   applyPreset, presetOf, readSets, saveSet, dropSet, readLine, knobLine, benchLink, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
   DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate, TABLES, tuckSay, coneDeg, cardOn, inForce, knob, ownBattle } from '../src/client/tune.js';
 
-const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK, SHOT, TUNE }), now = (v = {}) => fullSet(v, DEF);
+const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, TUCK, SHOT, TUNE }), now = (v = {}) => fullSet(v, DEF);
 
 test('the presets: As built is the rules\' own, the others stay inside every range, and a card\'s preset changes that card only', () => {
   assert.deepEqual(applyPreset({ g: 18 }, 'built'), {}); assert.equal(presetOf({}), 'built');
@@ -43,11 +43,11 @@ test('a giant knob spreads over the numbers it stands for, and a world built wit
 });
 
 test('where the numbers are used: in a weightless battle of your own the shield\'s knobs change TUCK and a sword knob changes nothing; with gravity both apply; online neither', () => {
-  const vals = { shotKick: 5, tuckCone: 0.7, limb: 20, g: 9 };
+  const vals = { shotKick: 5, tuckCone: 0.7, giantCut: 20, g: 9 };
   // what the panel does with the set in force: every knob of a table written by its path
-  const write = where => { const t = { TUCK: { ...TUCK }, SHOT: { ...SHOT }, STRIKE: { ...STRIKE }, GRAV: { ...GRAV } }, v = inForce(vals, DEF, where); for (const key of ['shotKick', 'tuckCone', 'limb']) setTable(t, knob(key).at, v[key]); return { t, v }; };
-  const float = write({ own: true, gravity: false }); assert.equal(float.t.SHOT.kick, 5); assert.equal(float.t.TUCK.cone, 0.7); assert.equal(float.t.STRIKE.limb, STRIKE.limb); assert.equal(float.v.g, DEF.g);
-  const forest = write({ own: true, gravity: true }); assert.equal(forest.t.SHOT.kick, 5); assert.equal(forest.t.STRIKE.limb, 20); assert.equal(forest.v.g, 9); assert.deepEqual(forest.v, now(vals), 'with gravity it is the whole set, as before');
+  const write = where => { const t = { TUCK: { ...TUCK }, SHOT: { ...SHOT }, GRAV: { ...GRAV } }, v = inForce(vals, DEF, where); for (const key of ['shotKick', 'tuckCone', 'giantCut']) setTable(t, knob(key).at, v[key]); return { t, v }; };
+  const float = write({ own: true, gravity: false }); assert.equal(float.t.SHOT.kick, 5); assert.equal(float.t.TUCK.cone, 0.7); assert.equal(float.t.GRAV.giantCut, GRAV.giantCut); assert.equal(float.v.g, DEF.g);
+  const forest = write({ own: true, gravity: true }); assert.equal(forest.t.SHOT.kick, 5); assert.equal(forest.t.GRAV.giantCut, 20); assert.equal(forest.v.g, 9); assert.deepEqual(forest.v, now(vals), 'with gravity it is the whole set, as before');
   for (const gravity of [true, false]) { const online = write({ own: false, gravity }); assert.deepEqual(online.v, DEF); assert.equal(online.t.SHOT.kick, SHOT.kick); }
   assert.equal(cardOn('tuck', { own: true, gravity: false }), true); assert.equal(cardOn('swords', { own: true, gravity: false }), false); assert.equal(cardOn('tuck', { own: false, gravity: true }), false); assert.equal(cardOn('tuck', null), false);
   for (const c of CARDS) assert.equal(cardOn(c.id, { own: true, gravity: true }), true, c.id);

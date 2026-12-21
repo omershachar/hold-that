@@ -1,14 +1,13 @@
 // The strike cue: whether a swing started now could decide, in a room with gravity, so the crosshair can say so before you swing. No DOM and no renderer, so tests can run it.
-// It reads the world as blade.js would when the blade goes in (arcHit, arcLands), at the best the swing could do: the edge square on, the sweep the way you fly, the point the part that goes in.
-//   A foe: the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you) must be STRIKE.fly or more, and the best bite
-//   (the style's swing at the point at its fastest, plus that relative flight, times the style's weight) STRIKE.decide or more, and the two of you not both on your feet (blade.js: two on footing never decide).
+// It reads the world as blade.js would when the blade goes in (arcHit, arcLands), one rule in every room (the dojo's).
+//   A foe: what decides is the whip's band, the flight of the two suits against each other (ARC.strong or more): it freezes the whole suit and goes through a guard, and no swing made standing reaches it.
+//   close is the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you), as ARC.fly reads it.
 //   A giant's nape (only its weak spot: an arm or the body never drops one): the blade's best speed against it (the swing at the point plus your own flight, no weight) against napeNeed.
-// In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers until the sweep is at its fastest (the draw-back and about half the sweep), which is about when the point gets there.
+// In reach: the body (or the nape's box) within the blade's length of the grip now, or within what the closing speed covers until the sweep is at its fastest (about half the sweep), which is about when the point gets there.
 // In front: within half the style's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { STRIKE, GIANT, stylesOf, STEP, ARC, EYE, TUNE, GRAV, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks } from '../sim/index.js';
-const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing; // as blade.js reads it
+import { GIANT, stylesOf, STEP, ARC, EYE, TUNE, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks } from '../sim/index.js';
 
-// cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close, bite: m/s as above (for a nape, bite is the blade's speed); need: the bite it needs; d: metres to it
+// cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close: m/s as above; bite: for a foe the two suits' speed against each other, for a nape the blade's speed; need: what it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
 const off = () => { cue.on = false; cue.kind = null; cue.close = cue.bite = cue.need = cue.d = 0; cue.who = null; return cue; };
 // whether a press now would start a swing: a sword in hand, its arms free, nothing carried, the swing on in this world, and none of startArc's refusals (blade.js):
@@ -18,7 +17,7 @@ export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && (w.swing || TUN
 // the speed of the swing's point, m/s, for a style: its sweep over its ticks, at the blade's length (the mean: an even swing's only pace)
 export const pointSpeed = (st, len) => st.angle * Math.PI / 180 / (st.ticks * STEP) * len;
 // a fresh swing of style `st` as startArc builds one (no plane: the speeds and timings read only the arc's shape), so the sim's own arcAngle answers for it and a change to the curve reaches the cue
-const freshArc = st => ({ t0: 0, th: 0, th0: 0, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, ...(st.peak && { pk: st.peak, w: st.wind || 0, bk: (st.back || 0) * Math.PI / 180 }) });
+const freshArc = st => ({ t0: 0, th: 0, th0: 0, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight });
 const sweeps = new WeakMap(); // style row -> { top, look }, worked out once a row
 function sweepOf(st) {
   let r = sweeps.get(st); if (r) return r; const a = freshArc(st), n = arcTicks(a); let top = 0, look = n / 2;
@@ -27,15 +26,15 @@ function sweepOf(st) {
   let lo = 0, hi = 0; for (let e = 1; e <= n; e++) if (d[e] >= top - 1e-9) { if (!lo) lo = e; hi = e; } look = (lo + hi) / 2; // (an even swing ties every tick: its middle)
   sweeps.set(st, r = { top: top / STEP, look }); return r;
 }
-// the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best (a shaped swing peaks well over its mean; an even one is its mean)
+// the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best (an even swing: its mean)
 export const sweepSpeed = (st, len) => sweepOf(st).top * len;
-// ticks from a press until the sweep is at its fastest: about when the point reaches what is in front of the look (the draw-back first, under gravity)
+// ticks from a press until the sweep is at its fastest: about when the point reaches what is in front of the look
 export const sweepTicks = st => sweepOf(st).look;
 
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
-  const S = stylesOf(w), st = S[s.style] || S.medium, // (a room with gravity has its own long swings: GRAV_STYLES)
+  const S = stylesOf(w), st = S[s.style] || S.medium,
     len = swordOf(w), tip = sweepSpeed(st, len), lead = sweepTicks(st) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const gu = EYE - ARC.drop, gx = s.pos.x + s.up.x * gu, gy = s.pos.y + s.up.y * gu, gz = s.pos.z + s.up.z * gu, /* the grip as blade.js poseAt puts it (no exported helper for a suit not swinging) */ ax = s.aim.x, ay = s.aim.y, az = s.aim.z;
   let best = null, bd = Infinity, bc = 0, braw = 0;
@@ -50,7 +49,7 @@ export function strikeCue(w, s) {
     if (gap > len + Math.max(0, along) * lead || gap >= bd) continue;
     best = o; bd = gap; bc = close; braw = raw;
   }
-  if (best) { const bite = (tip + braw) * st.weight; cue.kind = 'foe'; cue.who = best; cue.close = bc; cue.bite = bite; cue.need = STRIKE.decide; cue.d = Math.max(0, bd); cue.on = bc >= STRIKE.fly && bite >= STRIKE.decide && !(onFeet(s) && onFeet(best)); return cue; }
+  if (best) { cue.kind = 'foe'; cue.who = best; cue.close = bc; cue.bite = braw; cue.need = ARC.strong; cue.d = Math.max(0, bd); cue.on = braw >= ARC.strong; return cue; }
   // no foe: a giant's nape. Its box's nearest point to the grip, and the flight towards it
   const sp = Math.hypot(s.vel.x, s.vel.y, s.vel.z);
   for (const g of w.giants || []) {

@@ -1,6 +1,6 @@
 // The fight's loud moments, decided with no DOM, no WebAudio and no renderer:
 // which callout a tick's events earn, the tone of a blade through the air, and how bright a giant's eyes burn with its rage.
-import { GIANT, GRAV_STYLES, clamp } from '../sim/index.js';
+import { GIANT, STYLES, clamp } from '../sim/index.js';
 
 // how long apart two of your giants may fall and still count as one run (DOUBLE, TRIPLE), and how soon after your dash a down is a DASH STRIKE (world seconds)
 export const CALLOUT = { chain: 6, dash: 1, ms: 1200 };
@@ -72,7 +72,7 @@ export function airTrack(A, arc, now) {
 /* the whoosh of a blade through the air, from how fast its point moves (speed, m/s) and how heavy the style is (weight: the room's style table's, read against its fast and strong: styles, GRAV_STYLES unless given),
    at how far through its sweep it is (p, 0..1). Written into out (no allocation: it is read every frame): f the band's centre (Hz), q its narrowness, g the noise's level,
    sub the level of a low tone under it and sf that tone's pitch. A heavy blade is a deep, wide, loud whoosh with a body under it; a light fast one a thin quick hiss */
-export function whooshTone(speed, weight, p, out, styles = GRAV_STYLES) {
+export function whooshTone(speed, weight, p, out, styles = STYLES) {
   const v = Math.max(0, speed || 0), heavy = clamp(((weight || 0) - styles.fast.weight) / (styles.strong.weight - styles.fast.weight), 0, 1), /* (where the weight sits between the room's lightest and heaviest style: the tables' own numbers change with tuning) */ swell = 0.55 + 0.45 * Math.sin(Math.PI * clamp(p || 0, 0, 1)), k = Math.min(1.3, v / 16);
   out.f = clamp(220 + v * 120 * (1.3 - 0.9 * heavy), 180, 4200); out.q = 0.7 + 2 * (1 - heavy);
   out.g = k * k * (0.1 + 0.09 * heavy) * swell; out.sub = heavy * Math.min(1, v / 14) ** 2 * 0.14 * swell; out.sf = 48 + v * 2.2;

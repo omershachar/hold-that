@@ -567,7 +567,7 @@ export const WORDS = {
       miss: 'Miss wait', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Max speed', breakG: 'Snap turn', near: 'Hold range', landFrom: 'Brake from', landSpeed: 'Brake to',
       gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
       rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Miss wait', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small time', rollCd: 'Cooldown', rollGround: 'Roll length',
-      sword: 'Length', limb: 'Hurt speed', decide: 'Down speed', fly: 'Charge speed', reelFor: 'Reel time', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
+      giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup',
       tuckCone: 'Cover', shotKick: 'Kick', shotMg: 'Gun kick', shotM24: 'M24 kick', shotSpin: 'Spin', shotMgSpin: 'Gun spin', tuckLift: 'Lift',
       fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree pull', count: 'Count',
       botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Mistakes', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
@@ -710,6 +710,4 @@ export const gravSay = (t, grav, names = []) => {
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
-// with two swords (a room with gravity), the line's first words: how many are still in hand
-export const swordsWord = n => n > 1 ? 'Two swords' : 'One sword';
 export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;

@@ -3,10 +3,10 @@
 // also hold the battle, slow it, and watch the bots with the game's watching camera. Settings has no tuning in it.
 // The sets fold at the panel's foot: the built-in sets and the saved ones as tiles (presets.js keeps them and the default).
 // What it writes: the running world's gravity and the bots' levels (edits of the world), and
-// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, STRIKE, TUCK, the two clash rules of TUNE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
+// numbers of the rules' data tables (GRAV, LINE, TRIM, BOT_FOREST, GIANT, TUCK, the two clash rules of TUNE, and the giants' counts in FOREST, WILDS, DEEPWOOD) in this page's copy of the rules,
 // and the running world's giants' arms (the reach). Every write is told to the
 // listeners (the workbench records them on their tick). A battle it may not tune (weightless, online, the title's) gets the rules' own numbers.
-import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE, BOT_FOREST } from '../sim/index.js';
+import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT, TUNE, BOT_FOREST } from '../sim/index.js';
 import { esc } from './util.js';
 import { store } from './settings.js';
 import { WORDS } from './words.js';
@@ -15,10 +15,10 @@ import { KNOBS, CARDS, PRESETS, CARD_PRESETS, benchLink, knob, knobDefaults, set
 import { makePresets, tileBars } from './presets.js';
 import { KEY } from './keys.js';
 
-const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT, TUNE };
+const TABLES = { GRAV, LINE, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT, TUNE };
 const GIANT_DEF = giantBase(GIANT, { FOREST: FOREST.giants, WILDS: WILDS.giants, DEEPWOOD: DEEPWOOD.giants }); // the rules' own, copied before any knob writes them
 const BOT_DEF = Object.fromEntries(Object.entries(BOT_FOREST).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, [...v]]));
-export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, STRIKE, TUCK, SHOT, TUNE });
+export const DEF = knobDefaults({ GRAV, LINE, TRIM, PUSH_MAX, BOT_FOREST, GIANT, TUCK, SHOT, TUNE });
 export const PRESET = makePresets(store);
 const W = WORDS.tune, F = WORDS.feel, PW = WORDS.presets, $ = id => document.getElementById(id);
 const SPEEDS = [1, 0.5, 0.25], trim2 = v => String(+v.toFixed(2));
@@ -41,9 +41,9 @@ const ICON = {
   percent: '<path d="M5 19L19 5"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
 };
 // which drawing a knob gets: its own where it has one, else its card's
-const KNOB_ICON = { jump: 'up', walk: 'walk', air: 'air', airmax: 'air', soft: 'speed', hard: 'speed', landSpeed: 'speed', rope: 'reach', near: 'reach', landFrom: 'reach', rollGround: 'reach', sword: 'reach', cruise: 'up',
-  refire: 'clock', miss: 'clock', stagger: 'clock', reelFor: 'clock', rollBefore: 'clock', rollAfter: 'clock', rollLock: 'clock', rollTicks: 'clock', rollSmall: 'clock', rollCd: 'clock', hold: 'hand', tapTicks: 'clock', clashWindow: 'clock', cutWindup: 'clock', early: 'clock',
-  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', limb: 'speed', decide: 'speed', fly: 'speed', giantCut: 'speed', rollMost: 'speed', shotKick: 'speed', shotMg: 'speed', shotM24: 'speed', shotMgSpin: 'percent', shotSpin: 'percent', tuckLift: 'up' };
+const KNOB_ICON = { jump: 'up', walk: 'walk', air: 'air', airmax: 'air', soft: 'speed', hard: 'speed', landSpeed: 'speed', rope: 'reach', near: 'reach', landFrom: 'reach', rollGround: 'reach', cruise: 'up',
+  refire: 'clock', miss: 'clock', stagger: 'clock', rollBefore: 'clock', rollAfter: 'clock', rollLock: 'clock', rollTicks: 'clock', rollSmall: 'clock', rollCd: 'clock', hold: 'hand', clashWindow: 'clock', cutWindup: 'clock', early: 'clock',
+  sight: 'eye', sprint: 'speed', reach2: 'reach', fell: 'tree', count: 'count', rollKeep: 'percent', commit: 'percent', feint: 'percent', giantCut: 'speed', rollMost: 'speed', shotKick: 'speed', shotMg: 'speed', shotM24: 'speed', shotMgSpin: 'percent', shotSpin: 'percent', tuckLift: 'up' };
 const icon = id => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[id] || ''}</svg>`;
 const knobIcon = k => icon(k.key === 'reach' ? 'reach' : KNOB_ICON[k.key] || k.card);
 
@@ -111,7 +111,6 @@ export function makeTuner(host) {
       ${['hurt', 'hurtLegs', 'hurtFull'].map((key, i) => `<input type="range" class="hm" data-k="${key}" data-z="${i + 1}" min="0" max="${HURT_TOP}" step="0.5" aria-label="${esc(knob(key).label)}" title="${esc(knob(key).label)}">`).join('')}</div>
       <div class="hscale"><span>0</span><span>${HURT_TOP / 2} m/s</span><span>${HURT_TOP}</span></div><div class="hlegend"><span data-z="0"><i></i>${esc(TIER_WORD[0])} <b data-v="safe"></b></span>${['hurt', 'hurtLegs', 'hurtFull'].map((key, i) => `<span data-z="${i + 1}"><i></i>${esc(TIER_WORD[i + 1])} <b data-v="${key}"></b></span>`).join('')}</div>`;
     if (c.id === 'giants') vis = furyHtml();
-    if (c.id === 'swords') vis = `<svg class="sword" id="tuneSword" viewBox="0 0 180 64" role="img" aria-label="The body and the sword to scale"></svg>`;
     if (c.id === 'ropes' || c.id === 'gas' || c.id === 'fall' || c.id === 'roll' || c.id === 'tuck') vis = `<div class="meters" id="tuneMeters-${c.id}"></div>`;
     // which side is stronger: three small buttons between the side columns, an arrow to the stronger (CARD_PRESETS.bots)
     if (c.id === 'bots') vis = `<div class="seg side-strong cp" role="group">${['kestrel', 'even', 'condor'].map(id => `<button type="button" data-p="${id}" title="${esc(CARD_PRESETS.bots.find(p => p.id === id).label)}" aria-label="${esc(CARD_PRESETS.bots.find(p => p.id === id).label)}">${F.strong[id]}</button>`).join('')}</div><div class="sides">${[0, 1].map(side => `<div class="side" data-side="${side}"><b class="sname"></b>${seg('lv', LEVEL_WORD.map((l, i) => ({ id: String(i), label: l })))}</div>`).join('')}</div>
@@ -158,11 +157,6 @@ export function makeTuner(host) {
   }
   function drawScore() { const el = $('tuneScore'); if (!el) return; el.hidden = !host.watching(); if (el.hidden) return;
     el.innerHTML = `<span class="tl">${W.score}</span><table><tr><th></th>${W.scoreRow.split('|').map(h => `<th>${h}</th>`).join('')}</tr>${[0, 1].map(s => `<tr data-side="${s}"><th>${esc(host.sideName(s))}</th><td>${T.score[s].hits}</td><td>${T.score[s].downs}</td><td>${T.score[s].fell}</td></tr>`).join('')}</table>`; }
-  // the swords card's drawing: a body 2.1 m tall standing on the ground, the sword held out level from the hand, and the rules' own length dashed
-  function drawSword(cur) { const px = 18, g = 58, x0 = 14, hand = g - 1.3 * px, s = $('tuneSword'); if (!s) return;
-    s.innerHTML = `<line x1="0" y1="${g}" x2="180" y2="${g}" class="gr"/><rect x="${x0 - 6}" y="${g - BODY * px}" width="12" height="${BODY * px}" rx="6" class="bd"/><circle cx="${x0}" cy="${g - BODY * px + 5}" r="5" class="hd"/>
-      <line x1="${x0 + 4}" y1="${hand}" x2="${x0 + 4 + DEF.sword * px}" y2="${hand}" class="was"/><line x1="${x0 + 4}" y1="${hand}" x2="${x0 + 4 + cur.sword * px}" y2="${hand}" class="sw"/>
-      <text x="${x0 + 8 + cur.sword * px}" y="${hand + 4}">${cur.sword} m</text><text x="${x0 + 10}" y="${g - 3}" class="sm">${BODY} m</text>`; }
   // bars on one scale: what the card's numbers come to side by side (seconds unless a unit is given); a bar with its own top is on its own scale
   function drawMeters(id, list, unit = 's') { const el = $('tuneMeters-' + id); if (!el) return; const top = Math.max(...list.map(m => m.v), 0.1) * 1.1;
     el.innerHTML = list.map(m => `<div class="meter"><span>${esc(m.label)}</span><i style="--w:${Math.min(100, m.v / (m.top || top) * 100).toFixed(1)}%" class="${m.cls || ''}"></i><b>${m.v.toFixed(m.unit === '%' ? 0 : 1)} ${m.unit || unit}</b></div>`).join(''); }
@@ -189,7 +183,7 @@ export function makeTuner(host) {
     for (const b of r.querySelectorAll('.hlegend b')) { const v = b.dataset.v === 'safe' ? null : cur[b.dataset.v]; b.textContent = v == null ? W.under({ v: cur.hurt, h: dropFor(cur.hurt, cur.g, GRAV.terminal).toFixed(1) }) : W.from({ v, h: dropFor(v, cur.g, GRAV.terminal).toFixed(1) }); }
     for (const b of r.querySelectorAll('.fury button')) { const f = +b.dataset.fury; b.setAttribute('aria-pressed', String(f === (cur.fury < 0.5 ? 0 : cur.fury < 1.5 ? 1 : 2))); }
     r.querySelector('#tuneHurt .hfalls').innerHTML = hurtFalls(cur, GRAV.terminal).map(f => `<span style="left:${pc(f.v)}" data-z="${f.tier}" title="${f.v.toFixed(0)} m/s: ${TIER_WORD[f.tier]}">${f.h} m</span>`).join('');
-    drawSword(cur); const M = F.meter;
+    const M = F.meter;
     drawMeters('fall', [{ label: M.jump, v: jumpRise(cur.jump, cur.g) }, { label: M.body, v: BODY, cls: 'gas' }], 'm'); // how high a full jump rises, beside a body
     const rr = ropeRun(cur); drawMeters('ropes', [{ label: M.pull, v: rr.reached ? rr.t : 20, cls: rr.reached ? '' : 'bad' }, { label: M.tank, v: cur.gas, cls: 'gas' }]);
     drawMeters('gas', [{ label: M.tank, v: cur.gas, cls: 'gas' }, { label: M.ground, v: cur.gas / cur.refill }, { label: M.perch, v: cur.gas / perchRate(cur, GRAV.perch), cls: 'perch' }]);
