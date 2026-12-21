@@ -199,6 +199,7 @@
       <!-- the giants' game is off the menu (the owner, 2026-12-10): its button stays, hidden, for the tools that start it -->
       <button class="menu-item apart" id="giantsBtn" data-w="giants.button" hidden>Giants</button>
     </nav>
+    <button class="dl-pill" id="dlBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-w="downloads.open">Download</span><span class="dl-pill-os" aria-hidden="true">Windows · Mac · Linux</span></button>
   </div>
   <!-- the strip: who made it on the left; on the right one icon each for Credits, Help, Tell us and Settings, then the version (What's new), their words a label that shows on hover or focus -->
   <div class="title-strip">
@@ -294,6 +295,14 @@
     <h3 data-w="credits.made">Built with</h3><dl class="cr-list" id="creditsBuilt"></dl>
     <p class="small-note"><span data-w="credits.licence"></span> <a href="licenses/hold-that.txt" target="_blank" rel="noopener" data-w="credits.licences">Licences</a></p>
     <div class="actions"><button class="btn" id="creditsClose" data-main data-w="credits.back">Back</button></div>
+  </div>
+</div>
+
+<div id="downloads" class="overlay" hidden>
+  <div class="plate">
+    <h2 data-w="downloads.heading">Download</h2>
+    <div id="dlBody"></div>
+    <div class="actions"><button class="btn" id="dlClose" data-w="downloads.back">Back</button></div>
   </div>
 </div>
 

@@ -99,6 +99,7 @@ import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { jumpIn, jumpOut, GHOST } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
+import { buildDownloads } from './downloads.js';
 import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
 import { teaserPlayer, teaserShown, teaserWatched } from './teaser.js';
 import { net, connecting, initLobby, MP, LINK, openMp, connectOnce, leaveOnline, backToLobby, showLobby, renderMpBodies, shareLink, joinCode, watchCode, enterByLink } from './lobby.js';
@@ -1410,6 +1411,7 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'credits') { closeCredits(); return; }
+  if (e.code === 'Escape' && state.mode === 'downloads') { closeDownloads(); return; }
   if (e.code === 'Escape' && state.mode === 'board') { board.back(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
   if (e.code === 'Escape' && state.mode === 'modes') { closeModes(); return; }
@@ -2989,7 +2991,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits', 'hudedit'];
+const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits', 'downloads', 'hudedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
@@ -3144,6 +3146,9 @@ function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', (
     if (open) [...$(sub).children].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 30 + i * 35, easing: ease, fill: 'backwards' })); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 $('newsAll').addEventListener('click', () => { Audio.click(); openNews(true); });
+$('dlBtn').hidden = !!window.holdthatDesktop; // the app is the thing being offered: inside it there is nothing to download
+$('dlBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openDownloads(); });
+$('dlClose').addEventListener('click', () => { Audio.click(); closeDownloads(); });
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
@@ -3441,6 +3446,9 @@ function openCredits() {
   fill('creditsBuilt', L.built); state.mode = 'credits'; showOnly('credits'); $('credits').scrollTop = 0;
 }
 function closeCredits() { state.mode = 'title'; showOnly('title'); $('creditsBtn').focus({ preventScroll: true }); }
+// Download: the desktop app for this system, the pictures to get it open, every version (downloads.js)
+function openDownloads() { buildDownloads($('dlBody'), { news: NEWS, ua: navigator.userAgent, touchPoints: navigator.maxTouchPoints }); state.mode = 'downloads'; showOnly('downloads'); $('downloads').scrollTop = 0; $('dlClose').focus({ preventScroll: true }); }
+function closeDownloads() { state.mode = 'title'; showOnly('title'); }
 function closeHelp() { if (helpReturn === 'play') { $('help').hidden = true; helpReturn = 'title'; } else if (helpReturn === 'title') { state.mode = 'title'; showOnly('title'); } else { state.mode = 'pause'; showOnly('pause'); } }
 
 // the words on the page that name a key: a phone reads its buttons, and a pad in a phone's hand its own
