@@ -205,6 +205,18 @@ async function touchChecks({ browser, url, check, watch }) {
   const fields = await B(() => { const box = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { id, size: parseFloat(getComputedStyle(e).fontSize), l: r.left, r: r.right, w: r.width }; }; document.getElementById('mpLobby').hidden = false; const out = ['mpName', 'mpServer', 'mpCode'].map(box); document.getElementById('mpLobby').hidden = true; return out; });
   check('touch: name, address and room code are 16px or more and fit at 390 wide', fields.every(f => f.size >= 16 && f.w > 50 && f.l >= 0 && f.r <= 390), fields);
   await tap('#mpBack'); await wait(100);
+  // the title on a phone, with everything a server can add (the Board, Tell us): it never scrolls, nothing in it is past the screen's edge, and the strip at its foot covers no menu item (0.73.1 scrolled and covered Extras)
+  const fit = []; await B(() => { for (const id of ['boardBtn', 'tellBtn']) document.getElementById(id).hidden = false; });
+  for (const [width, height] of [[360, 640], [390, 664], [667, 320], [750, 340]]) { await page.setViewportSize({ width, height }); await wait(1200);
+    fit.push(await B(() => { const t = document.getElementById('title'), r = e => e.getBoundingClientRect(), seen = e => r(e).width > 0 && r(e).height > 0;
+      t.scrollLeft = t.scrollTop = 50; const moved = t.scrollLeft + t.scrollTop; t.scrollLeft = t.scrollTop = 0;
+      const strip = [...t.querySelectorAll('.title-strip .by, .title-strip .tools > *')].filter(seen).map(r), items = [...t.querySelectorAll('.menu .menu-item')].filter(seen);
+      const past = strip.filter(q => q.right > innerWidth + 0.5 || q.bottom > innerHeight + 0.5 || q.left < -0.5).length;
+      const under = items.filter(e => strip.some(q => q.left < r(e).right && r(e).left < q.right && q.top < r(e).bottom && r(e).top < q.bottom)).map(e => e.id);
+      const out = [...t.querySelectorAll('*')].filter(seen).filter(e => r(e).right > innerWidth + 0.5 || r(e).bottom > innerHeight + 0.5).map(e => (e.id || String(e.className)).slice(0, 24) + '@' + Math.round(r(e).right) + ',' + Math.round(r(e).bottom)).slice(0, 4);
+      return { size: innerWidth + 'x' + innerHeight, moved, past, under, ...(moved ? { out } : {}) }; })); }
+  await B(() => { for (const id of ['boardBtn', 'tellBtn']) document.getElementById(id).hidden = true; });
+  check('touch: the title with the Board and Tell us at 360x640, 390x664, 667x320 and 750x340 does not scroll, its strip is on the screen and covers no menu item', fit.every(m => !m.moved && !m.past && !m.under.length), fit);
   await page.setViewportSize({ width: 844, height: 390 }); await wait(100);
   { const r = await afterwards(); check('touch: after the phone checks, fingers lifted leave nothing held in the next battle', r.ok, r); }
 
