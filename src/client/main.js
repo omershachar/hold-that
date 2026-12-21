@@ -36,6 +36,7 @@ import { makeHandCue, handTick, handEvent } from './handcue.js';
 import { drawHandCue } from './handhud.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
+import { flickBuffer, noteLook, flickOf, swingMove } from './swingdir.js';
 import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
@@ -114,6 +115,7 @@ let armSent = null; // the pick last put in a command in this battle (arms.js ar
 let world = null, myPilot = 0; // (net, the room server connection, is lobby.js's)
 const state = { mode: 'title', battle: 0, training: false, paused: false, online: false, side: 0, unlocked: Math.max(1, store.get('unlocked', 1)), attract: false, intro: null, outro: null, score: null, result: null };
 // the view and input side of the pilot. The body itself lives in the sim
+const FLICK_BUF = flickBuffer(); // the look's last movements: a flick as the blade is pressed is the swing's way
 const P = { dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
   lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, predCut: -1e9, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
@@ -599,6 +601,7 @@ const LOOK_RAD = 0.0022; // radians per count, at a sensitivity of 1
 function look(dx, dy, scale = SET.sens) {
   if (state.watching) { if (state.mode === 'play') watchLook(dx, dy, scale); return; }
   if (state.mode !== 'play' || state.paused) return;
+  noteLook(FLICK_BUF, dx, dy, performance.now()); // the hand's way, for a swing pressed in the next moment (swingdir.js)
   const sens = LOOK_RAD * scale * scopeLook(P.scopeK, P.aimK); if (SET.invert) dy = -dy;
   // during a set-down the turn is added on top of the roll animation instead of cancelling it
   // R held: the mouse's sideways move rolls you instead of turning you (a tap of R, with no roll, sets you down: keyup)
@@ -665,7 +668,7 @@ function buildCommand() {
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
     if ((c.fire || P.pendingSlash) && state.online) predictCut(s);
-    c.slash = P.pendingSlash; c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
+    c.slash = P.pendingSlash; if (c.slash) c.move = swingMove(c.move, flickOf(FLICK_BUF, performance.now())); c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
