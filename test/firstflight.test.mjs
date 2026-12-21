@@ -1,7 +1,7 @@
 // The first flight is offered once, to a player nothing says has flown; its words and the full tutorial's stay short on every device.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_STEPS, hasFlown, shownLength, guideStar, colourWord } from '../src/client/firstflight.js';
+import { FIRST_STEPS, hasFlown, shownLength, stripTags, guideStar, colourWord } from '../src/client/firstflight.js';
 import { WORDS, say } from '../src/client/words.js';
 import { input } from '../src/client/keys.js';
 
@@ -15,4 +15,10 @@ test('a new player has not flown, and anything the weightless game leaves behind
 
 test('the giants\' game does not cancel the first flight: its bests and a lesson learned in it are not flying', () => {
   for (const st of [{ giantsBest: { 'giants:alone:forest': { score: 9000 } } }, { learned: { hang: true } }, { giantsBest: { x: {} }, learned: { rope: true }, unlocked: 1 }]) assert.equal(hasFlown(st), false, JSON.stringify(st));
+});
+
+test('a line is measured without its markup, as the old regex measured it, odd brackets and all', () => {
+  const old = h => String(h).replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '.').length;
+  for (const h of ['Press <kbd>Space</kbd> to push', '<<script>alert(1)</script>>', 'a <> b', 'a < b', 'x &middot; y &amp', '&;', '<b>&lt;</b>', 'tail <kbd', '']) assert.equal(shownLength(h), old(h), h);
+  assert.equal(stripTags('<<x>>'), '>'); assert.equal(stripTags('<kbd>W</kbd>'), 'W');
 });

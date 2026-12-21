@@ -6,6 +6,7 @@ import { WORDS, say } from '../src/client/words.js';
 import { TEAM_MIN } from '../src/client/setupscreen.js';
 import { DIFF } from '../src/sim/battles.js';
 import { input } from '../src/client/keys.js';
+import { stripTags } from '../src/client/firstflight.js';
 
 const base = { dt: 0.1, pushes: 0, speed: 0, touching: true, held: false, gap: 0 };
 const run = (m, o, secs) => { const out = []; for (let t = 0; t < secs; t += o.dt ?? 0.1) out.push(...m.tick({ ...base, ...o })); return out; };
@@ -76,6 +77,6 @@ test('the made-up name matches the room link\'s', () => { assert.match(rookieNam
 
 test('every prompt has words on key, pad and touch, short, naming a control', () => {
   for (const form of ['key', 'pad', 'touch']) { input.pad = form === 'pad'; input.touch = form === 'touch';
-    for (const id of FM_STEPS) { const w = WORDS.firstMinute.steps[id], s = say(w.s, {}, form); assert.ok(w.t.split(' ').length <= 4, `${id} title`); assert.ok(s && s.replace(/<[^>]+>/g, '').length <= 60, `${id} ${form}: ${s}`); } }
+    for (const id of FM_STEPS) { const w = WORDS.firstMinute.steps[id], s = say(w.s, {}, form); assert.ok(w.t.split(' ').length <= 4, `${id} title`); assert.ok(s && stripTags(s).length <= 60, `${id} ${form}: ${s}`); } }
   input.pad = input.touch = false;
 });
