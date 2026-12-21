@@ -25,7 +25,8 @@ test('a pilot who holds a foe with Grab and cuts him freezes the part the cut la
 });
 
 test('a suit already reeling, cut by a pilot standing still, is only shoved', () => {
-  const { w, b } = duel([0, 30, -2.6]); b.staggerT = w.time + 1; const until = b.staggerT; cmd(w, { slash: true }); let ev = [];
+  // b off to the seat's sword side, as the swing's pivot is (the shoulder, ARC.side right of the body), so the blade meets it as squarely as it met a body ahead when the pivot was on the axis
+  const { w, b } = duel([2 * ARC.side, 30, -2.6]); b.staggerT = w.time + 1; const until = b.staggerT; cmd(w, { slash: true }); let ev = [];
   for (let i = 0; i < ARC.ticks + 2; i++) { step(w); ev.push(...drainEvents(w)); }
   assert.ok(ev.some(e => e.type === 'glance' && e.id === b.id && e.speed >= ARC.weak), 'the blade bit'); assert.ok(!ev.some(e => e.type === 'stagger' || e.type === 'cut'));
   assert.equal(b.staggerT, until, 'the reel is not made longer'); assert.ok(!frozen(b)); assert.ok(b.vel.z < -0.5, 'shoved');

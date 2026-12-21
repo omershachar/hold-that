@@ -111,7 +111,7 @@ function cutLands(s, o, aim, whip, stopped, met) {
 // and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn.
 // ticks, ang (the whole arc, radians) and wt (the weight): the one swing's, from ARC, kept on the arc so a mirror's blade reads the same. th moves at an even pace, ang / ticks a tick, with no ease at either end. n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
 // s.arcEnd = { t, a }: when the last swing landed with no press remembered, and that swing: for ARC.grace a press goes on from it (set by the first swing that lands: no suit starts with one)
-const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [], _next = [];
+const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _sh = V3(), _hits = [], _sw = [], _next = [];
 const angOf = a => a.ang ?? ARC.angle * Math.PI / 180, ticksOf = a => a.ticks ?? ARC.ticks;
 // how many ticks a swing is in the air: its sweep
 export const arcTicks = a => ticksOf(a);
@@ -121,8 +121,11 @@ export const lookTicks = () => ARC.ticks / 2;
 export function arcAngle(a, e) { return angOf(a) * clamp(e / ticksOf(a), 0, 1); }
 // the blade's turn rate (radians a second): the even pace's own
 const rateOf = (a, dt) => a.ang / (a.ticks * dt);
+// the arc's pivot is the sword-hand shoulder: ARC.drop below the eye and ARC.side to the right of the body's axis (right of the arc's look, in the body's up of now),
+// so an up or down swing passes beside the eye line and is seen edge-on from the eye, as in Mordhau, instead of pointing straight away from it
 function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
-  grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
+  _sh.set(a.a[1] * s.up.z - a.a[2] * s.up.y, a.a[2] * s.up.x - a.a[0] * s.up.z, a.a[0] * s.up.y - a.a[1] * s.up.x); if (_sh.lengthSq() < 1e-6) _sh.crossVectors(s.fwd, s.up); _sh.normalize();
+  grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop).addScaledVector(_sh, ARC.side); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
 // where a swinging blade is: the hand and the point, or null when `s` is not swinging. With a tick (it may be a fraction) the pose at that tick, else the one the rules last used. It reads the soldier and nothing else, so a renderer and the rules cannot disagree
 // len: the blade's length, swordOf(the soldier's world), required: a soldier does not know its world, and the world last bound may be another
 export function bladePose(s, len, tick = null, out = { grip: V3(), tip: V3() }) {
