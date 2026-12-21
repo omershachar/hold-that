@@ -15,6 +15,7 @@ export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './
 export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
+export { SIGN, SIGN_KINDS } from './signs.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind } from './ctx.js';
 export { TEAM } from './mind/commander.js';
