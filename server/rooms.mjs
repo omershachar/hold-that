@@ -15,7 +15,7 @@ const LOBBY_IDLE_MS = 20 * 60_000; // a lobby nobody has joined or started in th
 const CREATE_COOLDOWN_MS = 2000; // per connection
 const RATE = { burst: 240, perSec: 120 }; // messages per client: a token bucket
 // all a watcher can say. Anything else is dropped before a handler sees it, whatever seat the same connection once had
-const WATCHER_MAY = new Set(['hello', 'list', 'create', 'join', 'watch', 'leave', 'ping']);
+const WATCHER_MAY = new Set(['hello', 'list', 'create', 'join', 'watch', 'leave', 'ping', 'say']);
 
 // a client that has stopped reading must not grow the server: a snapshot it has not taken yet is out of date anyway, and past a limit it is cut off
 const BUFFER = { skip: 1 << 20, drop: 8 << 20 };
@@ -102,6 +102,7 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
     start(c) { const r = c.room; if (r && r.state === 'lobby' && r.host === c) room.start(io, r, c); },
     still: (c, m) => room.askStill(c, m),
     cmd: (c, m) => room.command(c, m),
+    say: (c, m) => room.say(c, m), // a line from the dead (room.mjs)
     netstat: (c, m) => room.netstat(c, m), // a page's own network numbers, for the status page (room.mjs); a server from before drops it
     x: (c, m) => { if (extras) extras.message(c, m, io); }, // a server operator's extras (server/extras.mjs); nothing without them
     leave(c) { leave(c); send(c.ws, { t: 'left' }); },

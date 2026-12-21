@@ -8,8 +8,8 @@
 //   io.hangup(client)       a connection that cannot be written to is closed
 // A client here is { id, name, token, ip, room, watching, ws }; `ws` is only a flag that the person is connected, and the room never reads or writes it.
 import crypto from 'node:crypto';
-import { createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, MODES, STEP, standStill } from '../src/sim/index.js';
-import { SNAP_EVERY, ROOM_WATCH_LIMIT, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
+import { isActive, createWorld, GAME_MIND, setCommand, step, drainEvents, setPilotConnected, addPilot, outcome, emptyCommand, MODES, STEP, standStill } from '../src/sim/index.js';
+import { SAY, SNAP_EVERY, ROOM_WATCH_LIMIT, encodeSnapshot, encodeOrders, worldConfig } from '../src/net/protocol.js';
 import { cleanRoomConfig, worldOptions, validBattle, twoSided, sideLimit } from '../src/net/config.js';
 
 export const IDLE_CMD_MS = 750;     // a seat that sends nothing this long stops moving (its last command is not repeated forever)
@@ -191,6 +191,15 @@ export function netstat(c, m) {
   const s = {}; let any = false;
   for (const k in NETSTAT) { const v = m[k]; if (typeof v === 'number' && Number.isFinite(v)) { s[k] = r1(Math.min(NETSTAT[k], Math.max(0, v))); any = true; } }
   if (any) { n.stat = s; n.statAt = now; }
+}
+// a line from the dead: a player out of the fight (his suit frozen whole) or a watcher may say one, at most SAY.max characters and one every SAY.everyMs;
+// everyone in the room and its watchers get it in their messages. The living say nothing: the fight is not a chat
+export function say(c, m) {
+  const r = c.room; if (!r || r.state !== 'live' || !m || typeof m.text !== 'string') return false;
+  const now = performance.now(); if (c.saidAt != null && now - c.saidAt < SAY.everyMs) return false;
+  if (!c.watching) { const p = r.players.find(x => x.client === c), pl = p && p.pilot != null ? r.world.pilots[p.pilot] : null, s = pl && pl.soldier; if (!s || isActive(s)) return false; }
+  const text = m.text.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, SAY.max); if (!text) return false; // (\s takes the line and paragraph separators too)
+  c.saidAt = now; r.pending.push({ type: 'log', t: r.world.time, text: `${c.name}${c.watching ? ' (watching)' : ' (out)'}: ${text}`, cls: 'dead', say: true }); return true;
 }
 // a seat's row for the status page and the log
 export function netRow(r, p, now = performance.now()) {

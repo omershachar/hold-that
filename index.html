@@ -43,6 +43,7 @@
 <div id="whipchip" hidden>Whip<b>0.0</b></div>
 <div id="armschip" hidden></div>
 <button id="turnhint" data-w="first.turn" hidden>Turn sideways for the whole room</button>
+<input id="sayBox" maxlength="120" autocomplete="off" spellcheck="false" enterkeyhint="send" hidden>
 <div id="ghostbar" hidden><b id="ghostWho"></b><span id="ghostKeys"></span><i id="ghostTime"></i><button id="ghostOut" data-w="hud.ghost.btn.out" hidden>Leave this body</button></div>
 <div id="lockhint" hidden>Click to play</div>
 <button id="mute" hidden data-w="sound.on">Sound: on</button>
@@ -203,6 +204,7 @@
   <div class="title-strip">
     <span class="by"><span data-w="title.by">Made by</span> <a class="me" href="https://github.com/omershachar" target="_blank" rel="noopener"><img src="people/omer.png" alt="" width="20" height="20"><b data-w="credits.owner">Omer Shachar</b></a></span>
     <span class="tools">
+    <button class="ico" id="flyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><circle cx="10" cy="10" r="1"/><circle cx="14" cy="10" r="1"/></svg><span class="lbl" data-w="title.flyIn">Fly in</span></button>
     <button class="ico" id="creditsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg><span class="lbl" data-w="title.credits">Credits</span></button>
     <button class="ico" id="helpBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8.6a3.6 3.6 0 1 1 5.3 3.2c-1.1.6-1.8 1.5-1.8 2.8v.6"/><path class="dotf" d="M12 19.2v.1"/></svg><span class="lbl" data-w="title.help">Help</span></button>
     <button class="ico" id="tellBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lbl" data-w="tell.open">Tell us</span></button>
@@ -278,7 +280,7 @@
     <div class="eyebrow" data-w="news.eyebrow">The latest versions</div>
     <h2 data-w="news.heading">What's new</h2>
     <div id="newsList"></div>
-    <div class="actions"><button class="btn" id="newsAll" data-w="news.all">Every version</button><button class="btn" id="newsClose" data-w="news.back">Back</button></div>
+    <div class="actions"><button class="btn" id="newsAll" data-w="news.all">Every version</button><button class="btn" id="newsClose" data-main data-w="news.back">Back</button></div>
   </div>
 </div>
 

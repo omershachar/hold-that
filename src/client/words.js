@@ -47,7 +47,7 @@ export const WORDS = {
     firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
     extras: 'Extras', about: 'About us', labLine: 'Watch the bots think, and jump into one',
     // the strip under the menu: whose game it is first, then the Credits page
-    by: 'Made by', credits: 'Credits' },
+    by: 'Made by', credits: 'Credits', flyIn: 'Fly in' },
   // the Credits page (credits.js): the contributors first, each a row with a picture (pic: a file in public/; none: the initial), the owner the first of them; then what the game is built with. Names are as their people write them
   credits: {
     eyebrow: 'Thank you', heading: 'Credits', owner: 'Omer Shachar', ownerRole: 'Designed and built the game',
@@ -375,7 +375,8 @@ export const WORDS = {
       leave: { key: () => `${key('ghost')} · leave your body and fly`, pad: 'L3 and R3 together · leave your body and fly', touch: '' },
       keys: { key: a => a.hold ? 'Let go to throw · wheel nearer or farther' : a.who ? `Hold click take · right click ${a.out ? 'thaw' : 'freeze'} · ${key('push')} enter` : `${key('grab')} fast · ${key('tuck')} stop time · ${key('lineL')} ${key('lineR')} slower and back, faster · ${key('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, pad: a => a.hold ? 'Let go to throw · D-pad ↑ ↓ farther or nearer' : a.who ? `Hold ${padName('fire')} take · ${padName('blade')} ${a.out ? 'thaw' : 'freeze'} · ${padName('push')} enter` : `${padName('grab')} fast · ${padName('tuck')} stop time · D-pad ← → slower and back, faster · ${padName('push')} ${a.back ? 'back to your body' : 'nearest teammate'}`, touch: a => a.hold ? 'Let go to throw' : a.who ? 'Hold Take to carry' : `Enter: ${a.back ? 'back to your body' : 'nearest teammate'}` },
       btn: { take: 'Take', throw: 'Throw', enter: 'Enter', freeze: 'Freeze', thaw: 'Thaw', fast: 'Fast', stop: 'Stop time', go: 'Go', slower: ['Slower', 'time'], faster: ['Faster', 'time'], back: ['Back', 'time'], backFaster: ['Back', 'faster'], here: ['Stop', 'here'], ghost: 'Be a ghost', out: 'Leave this body' },
-      online: 'You fly until your body comes back',
+      online: 'You fly until your body comes back · Enter to say something',
+      sayHint: 'Say something to everyone here',
       time: a => a.x === 0 ? 'Time stopped' : a.x === 1 ? '' : `Time × ${a.x}`,
       back: ({ s = 0, x = 1, end = false, busy = false } = {}) => busy ? 'One moment' : end ? `As far back as it goes: ${s.toFixed(0)} s` : `Time runs back${x > 1 ? ' fast' : ''}: ${s.toFixed(1)} s`,
       backKeys: { key: () => `${key('tuck')} go on from here · ${key('lineR')} stop here · ${key('lineL')} faster back`, pad: () => `${padName('tuck')} go on from here · D-pad → stop here · D-pad ← faster back`, touch: 'Go on from here, or stop here' },

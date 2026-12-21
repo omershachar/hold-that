@@ -833,6 +833,9 @@ body.touch .iconbtn{width:46px;height:46px}
 #feed div{font-size:var(--fs-small);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-left:2px solid var(--line);opacity:.95;transition:opacity .6s}
 #feed div.ours{border-color:var(--ours)}#feed div.enemy{border-color:var(--enemy)}#feed div.gate{border-color:var(--freeze)}#feed div.gold{border-color:var(--gold)}
 #feed div.fade{opacity:0}
+#feed div.dead{border-color:var(--dim);font-style:italic} /* a line from the dead (online, room.mjs say) */
+#sayBox{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:30;width:min(92vw,520px);box-sizing:border-box;font:inherit;font-size:var(--fs-small);color:var(--text);background:var(--glass-80);border:1px solid var(--edge);border-left:2px solid var(--dim);padding:6px 10px;outline:none}
+#sayBox[hidden]{display:none}
 /* the tutorial's prompt: one step, white on dark glass, fixed at the bottom centre of the view and so never over the crosshair (the middle of the screen).
    The key to press is drawn large. On a phone it sits between the thumbs; upright, above the buttons and under the crosshair */
 #prompt{position:fixed;left:50%;bottom:calc(var(--prompt-b,104px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 32px));background:var(--glass-80);border:1px solid var(--freeze);padding:var(--sp-2) var(--sp-4);text-align:center;color:#fff;text-shadow:0 1px 2px #000}
