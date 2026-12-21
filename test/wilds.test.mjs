@@ -5,7 +5,7 @@ import { createWorld, step, setCommand, emptyCommand, stateHash, bind, drainEven
   MAPS, DEV_MAPS, DEFAULT_MAP, WILDS, GRID, GRAV, GIANT, EYE, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
-const wilds = (o = {}) => createWorld({ map: 'wilds', battle: 'duel', seats: [0], seed: 7, ...o });
+const wilds = (o = {}) => createWorld({ giants: true, map: 'wilds', battle: 'duel', seats: [0], seed: 7, ...o });
 const boxes = w => w.stars.map(st => [st.min.toArray(), st.max.toArray(), st.part]);
 const flat = (st, x, z) => Math.hypot(Math.max(st.min.x - x, 0, x - st.max.x), Math.max(st.min.z - z, 0, z - st.max.z));
 // a pilot on a course of its own: ropes on and off, the look turning, walking, now and then a jump and a cut
@@ -21,7 +21,7 @@ const withGrid = (off, fn) => { GRID.off = off; try { return fn(); } finally { G
 test('the wilds are a dev room with gravity, 1000 m square and 160 m tall, that holds a duel and a team battle and nothing else', () => {
   assert.equal(Object.hasOwn(MAPS, 'wilds'), false); assert.ok(DEV_MAPS.wilds);
   for (const battle of ['duel', 'tdm']) { const w = wilds({ battle }); assert.equal(w.map, 'wilds'); assert.equal(w.gravity, GRAV.g); assert.deepEqual([HX * 2, HY * 2, H * 2], [1000, 160, 1000]); }
-  for (const battle of [0, 'ctf', 'survival']) assert.equal(createWorld({ map: 'wilds', battle, pilots: 0 }).map, DEFAULT_MAP);
+  for (const battle of [0, 'ctf', 'survival']) assert.equal(createWorld({ giants: true, map: 'wilds', battle, pilots: 0 }).map, DEFAULT_MAP);
 });
 
 test('the same seed makes the same wilds and another seed another', () => {
@@ -124,16 +124,16 @@ test('the forest replays to the hashes it had before the grid, with its giants s
   // the hashes at 7f643a7, main without the grid: one pilot on the course with the bot asleep, 40 s, then two forest bots for a minute (seed 7's pilot hash retaken when GRAV.breakG went from 120 to 600: its course broke a rope at 120;
   // all three retaken when the giants began to hunt, and the hash took in where they are, and again for the softer landings and the jump that rises; the bots' one for the graded strike and normal swords, and again when a bite short of deciding stopped freezing arms; the pilot's two when GRAV.miss went from 1 to 0.3: its course misses ropes and presses again sooner)
   const got = [], fury = GIANT.fury; GIANT.fury = 0; // (calm giants, GIANT.fury 0: a mad one's arms are longer and it is another world. test/giants.test.mjs holds fury 0 to the old hashes too)
-  try { for (const seed of [7, 11]) { const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; for (const g of w.giants) g.still = true; run(w, 40, course); got.push(stateHash(w)); }
+  try { for (const seed of [7, 11]) { const w = createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) if (s.pilot == null) s.dormant = true; for (const g of w.giants) g.still = true; run(w, 40, course); got.push(stateHash(w)); }
   // (a change to the bots' rules changes the last one, and so it should)
-  got.push(stateHash(run(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60))); } finally { GIANT.fury = fury; }
+  got.push(stateHash(run(createWorld({ giants: true, map: 'forest', battle: 'duel', pilots: 0, seed: 7 }), 60))); } finally { GIANT.fury = fury; }
   assert.deepEqual(got, ['49e12eac', '569bb7a0', 'd0aa3180']); // (all three retaken for one sword everywhere: the forest's own was two long swords with a shaped swing; the bots' one again when they began to reel, dash, shape their cuts to how they come in and chain them; again when a shaped swing began to cut ropes as it sweeps them; all three retaken when the swing under gravity became the snappy one: a wind-up, a sweep fastest across the look, forward a chop; all three retaken when the swing grew long under gravity; the bots' one retaken when they began to land on the brake and roll late, and again when the duel's bots began to refill on a perch and to steer their passes closer; all three when walking began to gather speed as a velocity and the move keys began to reel)
   const walking = off => withGrid(off, () => stateHash(run(createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed: 7 }), 30))); assert.equal(walking(false), walking(true));
 });
 
 test('a 4 v 4 of bots in the wilds flies on its ropes for a minute with every number finite and nobody inside a box, and replays to the same hash', () => {
   for (const seed of [1, 2, 3, 7]) {
-    const minute = () => { const w = createWorld({ map: 'wilds', battle: 'tdm', team: 4, pilots: 0, seed }), n = V3(); let ropes = 0, air = 0, closest = Infinity;
+    const minute = () => { const w = createWorld({ giants: true, map: 'wilds', battle: 'tdm', team: 4, pilots: 0, seed }), n = V3(); let ropes = 0, air = 0, closest = Infinity;
       run(w, 60, w => { bind(w); for (const e of drainEvents(w)) if (e.type === 'line') ropes++; for (const s of w.soldiers) { assert.ok([s.pos, s.vel].every(v => v.toArray().every(Number.isFinite)), `soldier ${s.id}`); closest = Math.min(closest, nearestSurface(s.pos, n, R).d); if (!s.contact) air++; } });
       return { w, ropes, air: air * STEP / w.soldiers.length, closest }; };
     const a = minute(), b = minute();

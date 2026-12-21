@@ -8,7 +8,7 @@ import { changeBox } from '../src/sim/grid.js';
 
 const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
 // a forest duel with the bots still, giant 0 awake (or standing still) and the others standing, and the pilot parked out of the way
-const world = (o = {}) => { const w = stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; for (const h of w.giants) h.still = h !== g || !!o.still;
+const world = (o = {}) => { const w = stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; for (const h of w.giants) h.still = h !== g || !!o.still;
   s.grab = false; s.contact = null; park(w, s); return { w, s, g }; };
 const park = (w, s, p) => { s.pos.copy(p || V3(w.giants[0].pos.x, FOREST.floor + 60, w.giants[0].pos.z + 60)); s.vel.set(0, 0, 0); s.contact = null; };
 const ticks = (w, n, each) => { const ev = []; for (let i = 0; i < n; i++) { if (each) each(i); setCommand(w, 0, emptyCommand()); step(w); ev.push(...drainEvents(w)); } return ev; };

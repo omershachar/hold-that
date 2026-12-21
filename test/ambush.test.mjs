@@ -57,7 +57,7 @@ test('a recording keeps the ambush: a world rebuilt from the config read back of
 
 test('an ambush in every room with giants, and with a pilot on each side, keeps every giant inside the room, out of the town and out of every trunk, at the start and after 600 ticks', () => {
   const rooms = [{ map: 'forest', battle: 'duel', seats: [0] }, { map: 'forest', battle: 'tdm', pilots: 0 }, { map: 'wilds', battle: 'hunt', seats: [0] }, { map: 'deepwood', battle: 'hunt', seats: [0] }, { map: 'lab', battle: 'duel', seats: [0] }, { map: 'forest', battle: 'duel', seats: [0, 1] }];
-  for (const o of rooms) { const w = createWorld({ ...o, seed: 9, ambush: true }), name = o.map + ' ' + o.battle; assert.equal(w.ambush, true, name);
+  for (const o of rooms) { const w = createWorld({ giants: true, ...o, seed: 9, ambush: true }), name = o.map + ' ' + o.battle; assert.equal(w.ambush, true, name);
     const ok = when => { for (const g of w.giants) { const at = `${name}, ${when}: giant ${g.i} at ${g.pos.x.toFixed(1)}, ${g.pos.z.toFixed(1)}`;
       assert.ok(Math.abs(g.pos.x) <= sim.HX && Math.abs(g.pos.z) <= sim.HX && Number.isFinite(g.pos.y), at + ' is out of the room');
       if (w.town) assert.ok(Math.hypot(g.pos.x - w.town.x, g.pos.z - w.town.z) > w.town.r, at + ' is in the town');

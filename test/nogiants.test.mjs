@@ -25,9 +25,23 @@ test('the hunt ignores giants: false, because a hunt is the giants', () => {
   assert.ok(createWorld({ map: 'forest', battle: 'hunt', pilots: 0, giants: false }).giants.length > 0);
 });
 
-test('a forest duel with no giants option hashes as one with giants: true, giants and all, after a minute', () => {
-  const a = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 11 }), b = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 11, giants: true });
-  assert.ok(a.giants.length > 0); run(a, 60); run(b, 60); assert.equal(stateHash(a), stateHash(b));
+test('a forest duel with no giants option has no giant after a minute, so only the two fighters decide a round', () => {
+  const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 11 });
+  assert.ok(![...run(w, 60)].some(t => t.startsWith('giant'))); assert.equal(w.giants.length, 0);
+});
+
+test('a team fight and a duel start without giants in the forest, the wilds, the deepwood and the lab', () => {
+  for (const [map, battle] of [['forest', 'tdm'], ['wilds', 'duel'], ['deepwood', 'tdm'], ['lab', 'duel']]) { const w = createWorld({ map, battle, pilots: 0, seed: 2 }); assert.equal(w.map, map); assert.equal(w.giants.length, 0, map + ' ' + battle); }
+});
+
+test('the hunt still has its giants after a minute, and the range keeps its one target giant', () => {
+  const h = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed: 11 }); run(h, 60); assert.ok(h.giants.length > 0);
+  assert.equal(createWorld({ battle: 'range', pilots: 0 }).giants.length, 1);
+});
+
+test('a duel made with giants: true has them, keeps w.cfgGiants true, and a world rebuilt from its config hashes the same after 600 ticks', () => {
+  const a = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 11, giants: true }), b = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 11, giants: a.cfgGiants });
+  assert.ok(a.giants.length > 0); assert.equal(a.cfgGiants, true); for (let i = 0; i < 600; i++) { step(a); step(b); } assert.equal(stateHash(a), stateHash(b));
 });
 
 test('a world made with giants: false keeps w.cfgGiants false, and one rebuilt from a config read back off it hashes the same after 600 ticks', () => {

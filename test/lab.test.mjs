@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, setCommand, emptyCommand, drainEvents, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, GIANT, LAB, PUSH_MAX, R, H, HX, HY, bind } from '../src/sim/index.js';
 import { run, stillBots } from './helpers.mjs';
 
-const lab = (o = {}) => createWorld({ map: 'lab', battle: 'duel', seats: [0], seed: 7, ...o });
+const lab = (o = {}) => createWorld({ giants: true, map: 'lab', battle: 'duel', seats: [0], seed: 7, ...o });
 // one pilot standing in the middle of the floor, the bot asleep and no giant
 const alone = () => { const w = stillBots(lab({ giants: false })), s = w.pilots[0].soldier; s.pos.set(0, -HY + R, 0); s.vel.set(0, 0, 0); return { w, s }; };
 const play = (w, seconds, cmd, each) => run(w, seconds, (w, i) => { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); if (each) each(i); });
@@ -14,7 +14,7 @@ test('the lab is a dev room 60 x 30 x 60 m with gravity, no boxes and no gates, 
   const w = lab({ giants: false }); bind(w); assert.equal(w.map, 'lab'); assert.equal(w.gravity, GRAV.g); assert.deepEqual([HX * 2, HY * 2, H * 2], [60, 30, 60]);
   assert.equal(w.stars.length, 0); assert.equal(w.noGates, true); assert.equal(w.arms, 'blades'); assert.equal(w.swing, true);
   for (const battle of ['tdm', 'hunt', 0, 'ctf']) assert.notEqual(createWorld({ map: 'lab', battle, pilots: 0 }).map, 'lab', String(battle));
-  assert.equal(createWorld({ map: 'lab', battle: 'tdm', pilots: 0 }).map, DEFAULT_MAP);
+  assert.equal(createWorld({ giants: true, map: 'lab', battle: 'tdm', pilots: 0 }).map, DEFAULT_MAP);
   assert.equal(typeof LAB.color, 'number');
 });
 
