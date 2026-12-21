@@ -8,13 +8,13 @@ import * as S from '../sim/index.js'; // every table the rules export, where the
 
 
 // Every table of the rules a recording can carry a change to: the tuning panel's own list (TABLES), so a table the panel learns to tune is replayed
-// without a word here, and STRIKE (the swords in a room with gravity), named too, though the panel's list has carried it since #219, so a recording made before that still replays
-export const REPLAY_TABLES = [...new Set([...TABLES, 'STRIKE'])];
+// without a word here. (STRIKE, the graded strike, went with the long gravity sword: a recording that changed it no longer replays to its hashes anyway)
+export const REPLAY_TABLES = [...TABLES];
 // each table by name: the copy of the rules handed in where it has one (the page's game), else the rules' constants (the same module where both are one copy)
 export function replayTables(sim = {}) {
   const t = {}; for (const n of REPLAY_TABLES) { t[n] = sim[n] || S[n]; if (!t[n] || typeof t[n] !== 'object') throw new Error(`the replay has no table ${n}`); } return t;
 }
-// a table's number by its path ('STRIKE.decide', 'BOT_FOREST.cruise.1'), only where a number already is: what was there, or undefined when nothing was written
+// a table's number by its path ('GRAV.giantCut', 'BOT_FOREST.cruise.1'), only where a number already is: what was there, or undefined when nothing was written
 export function writeTable(tables, path, v) { const p = String(path).split('.'); let o = REPLAY_TABLES.includes(p[0]) ? tables[p[0]] : null; for (let i = 1; o && i < p.length - 1; i++) o = o[p[i]]; const f = p[p.length - 1];
   if (!o || p.length < 2 || typeof o !== 'object' || typeof o[f] !== 'number' || typeof v !== 'number' || !Number.isFinite(v)) return undefined; const was = o[f]; o[f] = v; return was; }
 

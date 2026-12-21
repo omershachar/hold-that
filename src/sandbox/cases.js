@@ -31,6 +31,9 @@ export const CASES = [
   fight('army', '40 against 40', 'It runs smoothly, and the sound stays clear in the middle of the fight.', { battle: 0, map: 'sphere', diff: 1 }, 10 * S),
   fight('team', 'Team fight, 4 against 4', 'Both sides keep their fighters: a frozen bot is back after 20 seconds.', { battle: 'tdm', map: 'sphere', diff: 1, team: 4 }, 8 * S),
   fight('duel', 'Sword duel against a bot', 'Cuts land when you are close enough, and two cuts that meet clash.', { battle: 'duel', map: 'steel', arms: 'blades', diff: 1 }, S),
+  // one sword for everyone (2026-12-21): the same blade and swing in the forest as in the white room, landing from all eight ways
+  fight('forest-sword', 'Sword duel in the forest', 'The same sword as in the white room: one blade, its length and swing, and a cut lands from any of the eight ways.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1 }, S),
+  fight('dojo-sword', 'Sword duel in the white room', 'The sword you liked, unchanged: the one every room now has.', { battle: 'duel', map: 'dojo', arms: 'blades', diff: 1 }, S),
   fight('hull', 'The Hull', 'The gun on the tower throws men off the ship. So does the enemy\'s, with you.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
 ];
 export const caseById = id => CASES.find(c => c.id === id) || null;

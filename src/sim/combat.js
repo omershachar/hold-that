@@ -42,7 +42,7 @@ export function zoneAlong(s, at, d) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-const guardCone = o => o.blade2 ? dcos(dacos(GUARD.cone) * GUARD.twin) : W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : GUARD.cone; // (two swords cover a wider front, and so do two hands on one: the brace draft)
+const guardCone = o => W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : GUARD.cone; // (two hands on one sword cover a wider front: the brace draft)
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above

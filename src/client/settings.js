@@ -1,5 +1,6 @@
 // Per-viewer settings and standings, kept in this browser only.
 import { PREFIX, carrySaves } from './saves.js';
+import { expMigrate, expOn, expSet } from './experiments.js';
 // before the first read: what a player saved under the game's old name is copied to the new keys, once (saves.js)
 try { carrySaves(localStorage); } catch (e) { }
 export const store = {
@@ -7,16 +8,14 @@ export const store = {
   set(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch (e) { } },
 };
 
-// holo: the draft hologram that stands in for the watch in a battle (holo.js), off unless asked for (Settings, or ?holo=1 for one visit)
-// brace: the draft that lets Grab in free flight bring the other hand to a rifle or a blade (src/sim/brace.js), off unless asked for (Settings, or ?brace=1 for one visit), single player only
-// firstMinute: the draft of a new player's first minute (firstminute.js), off unless asked for (Settings, or ?first=1 for one visit)
+// exp: the experiments that are on, { id: true } (experiments.js, the watch's Experiments app); every one is off until turned on
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. rollKeys: Set down and the two keys that roll the view, off unless asked for. voice: Voice orders (voiceorders.js), off unless turned on; voiceBy: who hears it, 'vosk' (built in) or 'own' (the player's own dictation). voiceFree: the watch answers to its name with no button held, off unless turned on. swing: the real swing, an experiment, off unless asked for; style: the fighting style last chosen for it. No map here: with none chosen the room is DEFAULT_MAP
-const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', lineHint: 0, sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
+const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'endless', sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, rollKeys: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, style: 'medium', arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 1, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, holo: 0, brace: 0, boldSigns: 0, journey: 1, firstMinute: 0, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  watchOn: 0, exp: Object.freeze({}), boldSigns: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
   // boldSigns: every sign drawn thick, its lines and rings growing with their distance so they read across the room, and a beam from your own hand as one piece; off (the default), all signs are thin lines of one width
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
@@ -26,17 +25,25 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom;
+// Rings were two settings, preview (where you land) and lineHint (where a rope catches), always turned together until 2026-12-21: one now, preview. Moved in once (either on is on), and
+// the hologram (holo) is gone with its switch
+if (Object.hasOwn(SET, 'lineHint') || Object.hasOwn(SET, 'holo')) { if (SET.lineHint) SET.preview = 1; delete SET.lineHint; delete SET.holo; store.set('settings', SET); }
+// Brace and First minute were switches of their own in Settings until 2026-12-21; they are experiments now (experiments.js), moved in once
+if (Object.hasOwn(SET, 'brace') || Object.hasOwn(SET, 'firstMinute')) { expMigrate(SET); store.set('settings', SET); } else expMigrate(SET);
 // Set down (R) and the roll keys came back on for everyone, 2026-12-10: a held suit is turned in the air and has to choose where to face again. Once, over a stored off; turning them off after sticks
 if (!store.get('rollKeysOn', false)) { SET.rollKeys = 1; store.set('rollKeysOn', true); store.set('settings', SET); }
 // ropes that never run out are the default from 2026-12-13, the same way: once over a stored On, and a choice made after sticks. Off stays off
 if (!store.get('endlessOn', false)) { if (SET.lines === 'on') SET.lines = 'endless'; store.set('endlessOn', true); store.set('settings', SET); }
 // the rings that show where a rope catches and you land are off from 2026-12-16 (the owner: "It looks bad"), the same way: once over a stored On
-if (!store.get('ringsOff', false)) { SET.preview = SET.lineHint = 0; store.set('ringsOff', true); store.set('settings', SET); }
+if (!store.get('ringsOff', false)) { SET.preview = 0; store.set('ringsOff', true); store.set('settings', SET); }
 // Comic is the look from 2026-12-16 (the owner: "very pretty"), the same way: once over a stored off, and a choice made after sticks
 if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
 // the orders panel is open from 2026-12-21 (the owner: "i want the commands to always be shown", a switch kept), the same way: once over a stored off, and a choice made after sticks
 if (!store.get('ordersOn', false)) { SET.ordersOpen = 1; store.set('ordersOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
+// an experiment, on or off (experiments.js): the one place each is read and turned
+export const on = id => expOn(SET, id);
+export function setExp(id, v) { if (expSet(SET, id, v)) saveSettings(); }
 // the settings only: standings, unlocked drills, the name and the server address are kept under their own keys
 // Reset on one tab of Settings: only the settings it shows go back to what they were (journey: as a first visit picks it, off for a browser that asks not to be tracked)
 export function resetSome(keys) { const f = fresh(); for (const k of keys) SET[k] = Array.isArray(f[k]) ? [...f[k]] : f[k]; if (keys.includes('journey')) { store.set('journeyChosen', false); try { if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) SET.journey = 0; } catch (e) { } } saveSettings(); }

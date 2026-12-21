@@ -35,7 +35,7 @@ test('both knees cut: the giant falls to its knees, lower, and does not walk; af
 test('a kneeling giant\'s nape is lower, and a cut through it from behind still kills it', () => withG('fury', 0, () => {
   const { w, s, g } = world({ still: true }), up = g.weak.c.y; cutKnees(w, s, g); ticks(w, 30); assert.ok(g.weak.c.y < up - 3, `${up.toFixed(1)} then ${g.weak.c.y.toFixed(1)} m`);
   const [fx, fz] = g.face, far = GIANT.torso[2] / 2 + 2, aim = [fx, 0, fz], yaw = Math.atan2(-fx, -fz), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-  s.blade = s.blade2 = true; s.hand = 'blade'; s.slashCd = 0; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); let down = null;
+  s.blade = true; s.hand = 'blade'; s.slashCd = 0; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); let down = null;
   for (let i = 0; i < 20 && !down; i++) { const c = emptyCommand(); c.aim = aim; c.q = q; c.fire = i === 0; setCommand(w, 0, c); step(w); const ev = drainEvents(w); down = ev.find(e => e.type === 'giantDown'); }
   assert.ok(down && g.dead, 'the nape cut kills it on its knees');
 }));
@@ -60,7 +60,7 @@ test('a thrown sword that bites a giant stays at its spot as the giant walks, ca
   const { w, s, g } = world(), t = g.boxes[1], spot = t.c.clone().addScaledVector(fwd(g), GIANT.torso[2] / 2 * g.kw - 0.05), { b } = throwAt(w, s, spot.clone().addScaledVector(fwd(g), 3), spot);
   assert.equal(b.state, 'stuck'); assert.equal(b.giant, 0); const off = b.pos.distanceTo(t.c), at = g.pos.clone(), lure = g.pos.clone().addScaledVector(fwd(g), 45).setY(FOREST.floor + 8);
   ticks(w, 4 * 60, () => { park(w, s, lure); s.vel.set(5, 0, 0); }); assert.ok(g.pos.distanceTo(at) > 3, 'it walked'); assert.ok(w.blades.includes(b) && Math.abs(b.pos.distanceTo(t.c) - off) < 0.5, `${off.toFixed(2)} then ${b.pos.distanceTo(t.c).toFixed(2)} m off the torso's middle`);
-  bind(w); dropGiant(g, s, 10, g.pos); s.blade = s.blade2 = false; ticks(w, 10 * 60, () => park(w, s, b.pos.clone().add(V3(0, R, 0))));
+  bind(w); dropGiant(g, s, 10, g.pos); s.blade = false; ticks(w, 10 * 60, () => park(w, s, b.pos.clone().add(V3(0, R, 0))));
   assert.ok(w.blades.includes(b) && !s.blade, 'still in it, and nobody took it'); const lie = g.boxes[1];
   assert.ok(b.pos.x >= lie.min.x - 0.5 && b.pos.x <= lie.max.x + 0.5 && b.pos.y >= lie.min.y - 0.5 && b.pos.y <= lie.max.y + 0.5 && b.pos.z >= lie.min.z - 0.5 && b.pos.z <= lie.max.z + 0.5, 'in the body where it lies');
 });

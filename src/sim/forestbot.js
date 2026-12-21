@@ -29,12 +29,12 @@ import { anchorOf } from './gravity.js';
    most speed: fast, m/s past which it lets go of what pulls it on and ties a rope behind to brake; slow, what it brakes down to.
    The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; passAt: the share of its swing's time before the crossing that it presses, in a pass at a pilot (earlier is the better bot's: its blade is out first); at: the same against a giant's nape; early: ticks its timing is off by, at most;
    pick: the boxes looked along for a rope, at most; retry: ticks it waits after finding none; sense: ticks between looks along its flight for what it will meet.
-   legsUnder: m/s of closing under which a pass is too slow to decide (STRIKE) and goes for the legs, legsAt metres under their middle, since only the legs freeze short of deciding.
+   legsUnder: m/s of closing under which a pass is too slow to freeze the whole suit and goes for the legs, legsAt metres under their middle, since only the legs freeze short of deciding.
    commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere.
    Against mad giants (giantPlan; wary 0 is the careless bot, which flies as if they were trunks): mind, metres over the ground inside which a giant is minded; perch: metres over a giant's head it keeps near one;
    back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
    rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
-   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside a 7.5 m sword: its far half meets the nape); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
+   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside the 2.5 m sword, the one sword: its far half meets the nape); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
    The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept
    The perch (roost 1: it picks one; the hunt only, not in the big rooms): a trunk's side or a bough over a giant's reach (giantTop, `over` m higher), off the giant's way ahead: its path is `ahead` m along its body's heading,
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
@@ -51,7 +51,7 @@ import { anchorOf } from './gravity.js';
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: GRAV.rope - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
   fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0.1, 0.1, 0.1], wide: 6,
-  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 4.8, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 2.1, sag: 0.12, strikeFor: 2.5, inside: 0.1, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
   turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3,
   reel: [0.15, 0.3, 1], reelFar: 22, reelCone: 0.8, round: 6, reelGas: 3, dash: [0, 0.2, 1], dodge: [0, 0.5, 0.5], dashOver: 1, dashFrom: 0.3, dashKeep: 2.5, dashSafe: 1, shape: [0, 0.6, 1], chopOver: 1.5, shapeWith: 0.3, chain: [0, 0.5, 1], chainLead: 0.1 };
 
@@ -115,7 +115,7 @@ function pickRope(s, goal, wantY, k, foe, brake, out) {
 
 // a tick of a forest bot's mind
 export function forestThink(s, dt) {
-  const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, tap: 0, hand: 0, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3(), look: [s.aim.x, s.aim.y, s.aim.z], want: V3(), wantT: -1, wantB: false });
+  const c = s.ai.cmd, a = s.ai, B = (T = tuneOf(s)), k = swingLevel(s), F = a.f || (a.f = { keys: [false, false], at: [0, 0], brk: [false, false], tuckT: -1e9, rel: 0, lateT: -1, passT: 0, feintT: -1, slashT: -1, tryT: 0, meets: Infinity, senseT: -1e9, gN: 0, goal: V3(), look: [s.aim.x, s.aim.y, s.aim.z], want: V3(), wantT: -1, wantB: false });
   F.turn = B.turn[k] * dt * Math.PI / 180; F.cosTurn = dcos(F.turn); F.look[0] = s.aim.x; F.look[1] = s.aim.y; F.look[2] = s.aim.z; // (how far the look may turn this tick, from where the body looks now: a body put back in play looks where the rules put it)
   c.style = F.styleBack || 0; F.styleBack = 0; // (a nape dive is swung fast for one press, then the bot's own style is back: the swing in the air keeps the one it started with)
   a.keysOut = false; c.move[0] = c.move[1] = 0; c.grab = false; c.tuck = false; c.push = null; c.trim = false; c.autoCatch = false; c.guard = false; c.fire = false;
@@ -200,20 +200,16 @@ export function forestThink(s, dt) {
   // going up to a perch, within GRAV.near of the rope's anchor, where a rope only holds: the jets push it in to the trunk to hold on, or it would swing round it on the rope
   if (up && fly && !stunned && s.trim > 0 && !F.firedNow) { const l = s.line && s.line2 ? (anchorOf(s.line).distanceToSquared(s.pos) < anchorOf(s.line2).distanceToSquared(s.pos) ? s.line : s.line2) : s.line || s.line2;
     if (l) { _m.subVectors(anchorOf(l), s.pos); _m.y = 0; const r = _m.length(); if (r > 0.1 && anchorOf(l).distanceTo(s.pos) < GRAV.near + B.jetIn) { _m.divideScalar(r); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = true; c.move[0] = 0; c.move[1] = 1; c.grab = true; } } }
-  // the fight: the real swing's timing, guard and chain. The left hand's sword follows the right's: a tap of the guard key
-  _aim[0] = c.aim[0]; _aim[1] = c.aim[1]; _aim[2] = c.aim[2]; swingFight(s); if (s.arc) F.hand = s.arc.hand;
+  // the fight: the real swing's timing, guard and chain
+  _aim[0] = c.aim[0]; _aim[1] = c.aim[1]; _aim[2] = c.aim[2]; swingFight(s);
   // a swing that landed: on a roll of its own (`chain`), the next of the chain goes within ARC.grace if they are still in reach (with no keys it comes back the way that one went)
   if (t && !stunned && W.arena === 'duel' && chainOpen(s)) { const t0 = s.arcEnd.a.t0; if (F.chainT0 !== t0) { F.chainT0 = t0; F.chainGo = rand() < B.chain[k]; }
     if (F.chainGo && !c.slash && !c.guard) { _m.copy(t.pos).addScaledVector(t.vel, B.chainLead).addScaledVector(s.vel, -B.chainLead); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE - ARC.drop; _m.z -= s.pos.z; const d = _m.length();
       if (d > 1e-3 && d < swordOf(W) + R) { F.chainGo = false; _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = c.move[1] = 0; c.slash = true; } } }
-  if (c.slash && W.twin && s.blade2 && F.hand === 1 && !c.guard && !F.gN) { c.slash = false; if (!F.tap) F.tap = 3; }
-  if (F.tap > 0 && !c.guard) { c.guard = F.tap > 1; F.tap--; F.gN = 0; } // two ticks down, and one up before the next
-  // a guard once raised (a tap it meets included) stays up past what would be a tap: with two swords a shorter press is the left hand's swing (world.guardKey), and a parry must not turn into one
-  else { F.tap = 0; if (c.guard || (F.gN > 0 && F.gN <= GRAV.tapTicks)) { c.guard = true; c.slash = false; F.gN++; } else F.gN = 0; }
   if (F.firedNow) { F.firedNow = false; c.slash = false; c.aim[0] = _aim[0]; c.aim[1] = _aim[1]; c.aim[2] = _aim[2]; } // one look a tick: a rope going out has it, and the cut waits
   else if (striking && !stunned) strikeCut(s, P.g, k, F, dt);
   else if (nape && !stunned && s.slashCd <= 0 && !s.arc) { _m.copy(s.pos); _m.y += EYE; _m.subVectors(nape.weak.c, _m); const d = _m.length();
-    if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; } } // at the back of its neck: the cut
+    if (d < swordOf(W) + 1) { _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.fire = true; c.slash = false; c.guard = false; } } // at the back of its neck: the cut
   // the roll, pressed late: `tuck` ticks after it met something hard (inside GRAV.rollAfter, so it always counts, and after the swing's own Tuck is settled; a press before the contact that comes too early is wasted and locks the key)
   if (s.hit && s.hit.tier > 0 && W.tick - s.hit.tick >= B.tuck[k] && W.tick - F.tuckT > GRAV.rollLock) { c.tuck = true; F.tuckT = W.tick; }
   if (t && !stunned && W.arena === 'duel') { if (c.slash && fly && !s.arc && !t.arc && !chainOpen(s) && rand() < B.shape[k]) shapeKeys(s, t, k, c); dodge(s, t, k, F, B, fly); }
@@ -417,6 +413,6 @@ function pass(s, t, k, F, dt) {
   if (F.slashT !== F.passT) { F.slashT = F.passT; F.off = rand(-1, 1) * B.early[k] * STEP; }
   if (Math.abs(ts - at - F.off) > dt) return;
   _m.copy(t.pos).addScaledVector(_rv, at).sub(s.pos); _m.y -= EYE - ARC.drop; if (vv < B.legsUnder * B.legsUnder) _m.addScaledVector(t.up, -B.legsAt); _m.normalize(); // where they will be against the hand, mid-swing (too slow a pass to decide: their legs, which freeze)
-  // the edge leads the flight: the blade sweeps across the look the way it flies past them, so the two speeds add and the blade meets the body edge on (a graded strike, constants.STRIKE)
+  // the edge leads the flight: the blade sweeps across the look the way it flies past them, so the two speeds add and the blade meets the body edge on
   c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; _v.copy(_rv).negate(); _v.addScaledVector(_m, -_v.dot(_m)); c.move[0] = c.move[1] = 0; sweepKeys(s, _m, _v); c.slash = true;
 }

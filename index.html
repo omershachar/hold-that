@@ -18,6 +18,7 @@
 <body>
 
 <canvas id="c" tabindex="0"></canvas>
+<div id="inspect" hidden><b>You</b><i aria-label="Filming" hidden></i></div>
 <div id="wristdial" aria-hidden="true" hidden></div>
 <div id="vignette"></div>
 <div id="hitflash"></div>
@@ -347,7 +348,7 @@
       <div class="srow tile desk-only"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
       </div>
     </section>
-    <!-- Rings is both rings at once (SET.preview and SET.lineHint): where a push lands you and where a rope catches -->
+    <!-- Rings is both rings at once (SET.preview): where a push lands you and where a rope catches -->
     <section class="set-pane" data-tab="screen">
       <div class="srow" tabindex="0"><label><i class="si quality"></i><span data-w="set.quality">Quality</span></label><div class="seg pics" id="sQuality"><button data-v="-1" aria-pressed="true" title="Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class="on"/><path class="a" d="M17 3l1.2 2.6L21 7l-2.8 1.2L17 11l-1.2-2.8L13 7l2.8-1.4z"/></svg><span class="vh">Auto</span></button><button data-v="0" title="Low"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class=""/><rect x="17" y="6" width="4" height="15" class=""/></svg><span class="vh">Low</span></button><button data-v="1" title="Medium"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class=""/></svg><span class="vh">Medium</span></button><button data-v="2" title="High"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="16" width="4" height="5" class="on"/><rect x="10" y="11" width="4" height="10" class="on"/><rect x="17" y="6" width="4" height="15" class="on"/></svg><span class="vh">High</span></button></div><span class="tip" id="qualityNote"></span></div>
       <div class="srow"><label for="sFov"><i class="si eye"></i><span data-w="set.fov">View</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"><span class="val" id="sFovV">80</span></div>
@@ -362,14 +363,11 @@
       <div class="srow tile"><label><i class="si watch"></i><span data-w="set.watch">Watch</span></label><div class="seg sw" id="sWatch"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.watchTip">On your wrist. Press the mouse wheel.</span></div>
       </div>
     </section>
-    <!-- Extras: what is not about how the game looks or plays today: the hat (its picture only, no word), the anonymous play moments, and the drafts to try -->
+    <!-- Extras: what is not about how the game looks or plays today: the hat (its picture only, no word), and the anonymous play moments (the experiments are on the watch) -->
     <section class="set-pane" data-tab="extra">
       <div class="tiles">
       <div class="srow tile" id="teaserRow"><label><i class="si hat"></i><span class="vh" data-w="set.teaser">Teaser</span></label><div class="seg sw" id="sTeaser"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>
       <div class="srow tile"><label><i class="si journey"></i><span data-w="set.journey">Play moments</span></label><div class="seg sw" id="sJourney"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.journeyTip">Help improve the game: send anonymous play moments.</span></div>
-      <div class="srow tile draft"><label><i class="si holo"></i><span data-w="set.holo">Hologram</span></label><div class="seg sw" id="sHolo"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.holoTip">Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.</span></div>
-      <div class="srow tile draft"><label><i class="si stopwatch"></i><span data-w="set.firstMinute">First minute</span></label><div class="seg sw" id="sFirstMinute"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.firstMinuteTip">A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.</span></div>
-      <div class="srow tile draft"><label><i class="si brace"></i><span data-w="set.brace">Brace</span></label><div class="seg sw" id="sBrace"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.braceTip">In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.</span></div>
       </div>
     </section>
     <section class="set-pane" data-tab="sound">
@@ -422,8 +420,6 @@
     <div class="actions"><button class="btn" id="tellSend" data-main data-w="tell.send">Send</button><button class="btn ghost" id="tellGh" hidden></button><button class="btn ghost" id="tellClose" data-w="tell.close">Back</button><span class="small-note" id="tellNote" role="status"></span></div>
   </div>
 </div>
-<!-- the tuning panel (tunepanel.js builds what is inside): the right side of the screen, the battle beside it -->
-<aside id="tune" hidden aria-label="Tuning"></aside>
 
 <div id="mp" class="overlay open" hidden>
   <div class="plate wide">

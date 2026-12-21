@@ -27,7 +27,7 @@ async function lineChecks({ browser, url, check, watch }) {
   const feed = () => B(() => document.getElementById('feed').textContent);
   const foe = (x, y, z) => B(([x, y, z]) => { const b = __holdthat, o = b.world.soldiers.find(s => s.army !== b.player.army); o.dormant = false; o.pos.set(x, y, z); o.vel.set(0, 0, 0); o.shieldT = -9; o.armor = 0; o.ai.think = 99; return o.id; }, [x, y, z]);
   await page.goto(url); await ready(page); await wait(400);
-  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = b.SET.lineHint = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
+  await B(() => { const b = __holdthat; b.SET.hints = 1; b.SET.preview = 1; b.SET.lines = 'on'; /* (ropes that run out, which are counted here) */ b.QUALITY[0].scale = 0.3; b.applyQuality(0, 'line checks'); });
 
   /* ---------- the keys ---------- */
   await enter();
@@ -79,10 +79,10 @@ async function lineChecks({ browser, url, check, watch }) {
   check('roll: with the setting turned off, ] and R do nothing, and with it on ] rolls the view and fires no line', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6 && setDowns === 0 && apart(r0.up, r1.up) > 0.1 && apart(r0.fwd, r1.fwd) < 1e-3 && rLines === 0, { off: rOff1.up, setDowns, on: r1.up, rLines }); await B(() => { __holdthat.SET.rollKeys = 0; });
 
   /* ---------- the two options, by the real controls ---------- */
-  await B(() => { __holdthat.SET.lineHint = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
+  await B(() => { __holdthat.SET.preview = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
   const dark = await B(() => ({ aim: !!__holdthat.P.lineAim, lit: document.getElementById('cross').classList.contains('line') }));
   await page.keyboard.down('KeyE'); await step(1); const darkOn = await line(); await page.keyboard.up('KeyE'); await step(1);
-  check('option: with the hint off the crosshair stays plain, and the line works just the same', dark.aim && !dark.lit && darkOn.on, { dark, darkOn }); await B(() => { __holdthat.SET.lineHint = 1; });
+  check('option: with Rings off the crosshair stays plain, and the line works just the same', dark.aim && !dark.lit && darkOn.on, { dark, darkOn }); await B(() => { __holdthat.SET.preview = 1; });
   await B(() => { __holdthat.SET.lines = 'off'; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await page.keyboard.down('KeyE'); await step(1); const noLine = await line(); await page.keyboard.up('KeyE'); await step(1);
   check('option: a battle with lines off: E fires nothing, and the world says so', !noLine.on && noLine.stats === 0 && await B(() => __holdthat.world.lines === false), noLine); await B(() => { __holdthat.SET.lines = 'on'; });
   /* ---------- what the crosshair says ---------- */
@@ -142,7 +142,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await old.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
   // (F froze your own legs once; that action is gone from the saved map, and F is the action's now: Use)
   const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)), onF = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].filter(k => k.textContent === 'F').map(k => k.dataset.act).join()), onR = await old.evaluate(() => [...document.querySelectorAll('#settings #keymap .keybtn')].filter(k => k.textContent === 'R').map(k => k.dataset.act).join());
-  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, with Set down on ; and the roll listed (on unless turned off)', shown.length === 42 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && shown.includes(';'), { onF, onR, shown: shown.join(' ') });
+  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, with Set down on ; and the roll listed (on unless turned off)', shown.length === 43 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && shown.includes(';'), { onF, onR, shown: shown.join(' ') });
   // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
   const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
   const kLoaded = await keyState(); await old.evaluate(() => { __holdthat.showTab('keys'); }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();
@@ -159,7 +159,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await v1.evaluate(() => { const b = __holdthat; b.closeSettings(); b.startBattle('tdm', { side: 0, arms: 'all' }); b.skipIntro(); b.setManual(true); }); await v1.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(v1, 2);
   const tab0 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; }); await v1.keyboard.press('Tab'); const tab1 = await v1.evaluate(() => { __holdthat.step(2); return __holdthat.player.hand; });
   check('keys: a map saved before the weapons had the numbers migrates: the map leaves Tab for ~, Tab is the last weapon and draws one, the keys the player chose (F, 1, 5) stay his, the new actions they are in the way of take free keys, and no key has two actions',
-    moved.n === 42 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
+    moved.n === 43 && moved.twice.length === 0 && moved.map === '~' && moved.last === 'Tab' && moved.tuck === 'F' && moved.follow === '1' && moved.hold === '5' && !['F', '1', '5'].includes(moved.use) && !['F', '1', '5'].includes(moved.slot1) && !['F', '1', '5'].includes(moved.squad1) && tab0 === 'gun' && tab1 !== 'gun', { moved, tab0, tab1 });
   await v1.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await v1Ctx.close();
   }
 

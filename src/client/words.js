@@ -72,14 +72,6 @@ export const WORDS = {
   },
   // a teaser in the menu (teaser.js): its one line, and the close button's name for a screen reader
   teaser: { line: 'It has been spotted.', close: 'Close' },
-  // the sandbox (sbxroom.js, sbxui.js): all pictures. The only words: the one a key says while it is held (short), the three setups' names under their small keyboards, and a draft's one word under its switch (a draft's row in sbxdrafts.js)
-  sbx: {
-    short: { forward: 'Fwd', back: 'Back', left: 'Left', right: 'Right', push: 'Push', grab: 'Grab', tuck: 'Tuck', lineL: 'Rope L', lineR: 'Rope R', setdown: 'Level', rollL: 'Roll L', rollR: 'Roll R', stow: 'Hands', use: 'Use', slot1: 'Gun', slot2: 'Blade', slot3: 'M24', slot4: 'Nades',
-      reload: 'Reload', last: 'Last', nade: 'Nade', lay: 'Mine', detonate: 'Boom', throw: 'Throw', style: 'Style', follow: 'Follow', hold: 'Hold', gate: 'Rush', spread: 'Spread', lock: 'Lock', talk: 'Talk', squad1: 'Sq 1', squad2: 'Sq 2', squad3: 'Sq 3', squad4: 'Sq 4', squad5: 'Sq 5', squadAll: 'Sq all',
-      ghost: 'Ghost', help: 'Keys', map: 'Map', mapRange: 'Reach', mute: 'Mute', tune: 'Tune', restart: 'Again', orders: 'Orders', fire: 'Fire', blade: 'Blade', watch: 'Watch', holo: 'Holo', wheel: 'Weapon', hands: 'Hands', brace: 'Brace' },
-    setups: { today: 'Today', standard: 'Standard', mine: 'Yours' },
-    drafts: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', crouch: 'Crouch', uprightuse: 'Upright', capstalk: 'Caps', holo: 'Holo' },
-  },
   dress: { heading: 'Dressing room', ours: 'Yours', theirs: 'Theirs', army: 'Army', squad: 'Squad', man: 'Soldier', me: 'You', head: 'Head', torso: 'Body', pack: 'Pack', limbs: 'Limbs', color: 'Army colour', second: 'Suit', accent: 'Accent', bulk: 'Build', big: 'Head size', mix: 'Mix', reset: 'Reset', done: 'Done', prev: 'Before', next: 'Next', any: 'Any colour' },
   // Modes: the one screen a single-player battle is set up on: a card a mode, a card a room, and the few choices left, with Start always live.
   // A fight's name is the rules' own (MODES); the two cards the rules have no one name for are named here. Every number in a line comes from the rules' tables (setupscreen.js, chooser.js)
@@ -261,8 +253,10 @@ export const WORDS = {
     roll: 'Roll for more', broken: 'Broken', unfair: 'Unfair', idea: 'Idea', love: 'Love it', hear: 'Let the watch hear you', notes: 'Your notes',
     apps: { freeze: 'Freeze everyone', thaw: 'Let them go', room: 'Room', sand: 'Sandbox', kit: 'Arms', with: 'With you', against: 'Against you', skill: 'Skill', gravity: 'Gravity', endless: 'No end', clear: 'Empty the room', mend: 'Mend me', giant: 'A giant', nades: 'Grenades', mines: 'Mines', sbx: 'Enter the sandbox', duel: 'The Dojo', free: 'Say "watch"', suit: 'Suits', ours: 'Your colour', theirs: 'Their colour', cloth: 'Cloth', accent: 'Visor', mix: 'Mix them all', plain: 'As they were', endlessMags: 'Endless', reach: 'Map reach', reaches: { near: 'Near', mid: 'Middle', room: 'All' }, friends: 'Friends', newroom: 'Open a room', begin: 'Start', copied: 'Copied', link: 'Copy link', out: 'Leave the room',
       screen: 'Screen', all: 'Everything', rings: 'Rings', map: 'Map', orders: 'Orders', play: 'Play', go: 'Go to', resume: 'Resume', look: 'Look', sound: 'Sound', tell: 'Tell us', arrange: 'Arrange', back: 'Back', up: 'Up', down: 'Down', hide: 'Hide', show: 'Show', on: 'On', off: 'Off',
-      again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute' },
+      again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute', exp: 'Experiments' },
   },
+  // the watch's Experiments app (experiments.js): one word or two for each, the drafts keep the names they had under their switches
+  exp: { names: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', crouch: 'Crouch', uprightuse: 'Upright', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
   tell: {
     open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
     record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',
@@ -370,6 +364,8 @@ export const WORDS = {
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
+    // Inspect, inside the ghost: the shot's name (shots.js), and a browser that cannot film
+    inspect: { shots: { orbit: 'You', wide: 'Wide', chase: 'Chase', close: 'Close', fp: 'Eyes' }, cannot: 'This browser cannot film' },
     // the ghost (ghost.js): out of your body once you are out
     ghost: {
       leave: { key: () => `${key('ghost')} · leave your body and fly`, pad: 'L3 and R3 together · leave your body and fly', touch: '' },
@@ -528,7 +524,6 @@ export const WORDS = {
     handsFree: all(() => `Hands free · ${kbd('stow')} weapon back`),
     charge: all(() => `Hold ${kbd('push')} to charge · ${kbd('help')} keys`),
   },
-  // the tuning panel (tunepanel.js): a battle of your own in a room with gravity. The cards' and the numbers' own words are in tune.js
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
@@ -542,10 +537,7 @@ export const WORDS = {
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     teaser: 'Teaser',
     watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
-    holo: 'Hologram', holoTip: 'Light above your hand in place of the watch: the same wheel, the same keys. Esc puts it away.',
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
-    brace: 'Brace', braceTip: 'In free flight, hold Grab to bring your other hand to the weapon: a rifle is steadier, a blade is held in both hands. Single player only.',
-    firstMinute: 'First minute', firstMinuteTip: 'A new player lands in a quiet room, learns one move in three prompts, then plays an easy bot match.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
@@ -558,33 +550,6 @@ export const WORDS = {
       by: 'Listener', builtIn: 'Built-in', own: 'Your own',
       tipOwn: { key: () => `Press ${key('talk')}, then dictate an order.`, pad: 'Needs a keyboard: press a key, then dictate an order.', touch: 'Tap Say in Orders, then the keyboard\'s microphone.' },
       byTip: 'Your own: your dictation types it. Voice Access and Voice Control can also press the order keys.', say: 'Say' },
-  },
-  // Tune: a short name for each of tune.js's knobs (its longer name is the tooltip), and each card's
-  feel: {
-    cardOff: 'Not used without gravity.',
-    cards: { fall: 'Fall', ropes: 'Ropes', gas: 'Gas', hurt: 'Hurt', roll: 'Roll', swords: 'Swords', tuck: 'Shield', giants: 'Giants', bots: 'Bots' },
-    names: { g: 'Gravity', jump: 'Jump', walk: 'Walk', air: 'Air steer', airmax: 'Steer limit', pull: 'Pull', kick: 'Catch kick', soft: 'Top speed', rope: 'Reach', refire: 'Reload',
-      miss: 'Miss wait', power: 'Pull fade', pullMost: 'Two-rope pull', hard: 'Max speed', breakG: 'Snap turn', near: 'Hold range', landFrom: 'Brake from', landSpeed: 'Brake to',
-      gas: 'Tank', refill: 'Refill', hurt: 'Stagger', hurtLegs: 'Legs', hurtFull: 'Down', stagger: 'Stagger time',
-      rollBefore: 'Early tuck', rollAfter: 'Late tuck', rollKeep: 'Speed kept', rollMost: 'Too fast', rollLock: 'Miss wait', rollTicks: 'Roll time', rollBurst: 'Burst', rollR: 'Ball size', rollSmall: 'Small time', rollCd: 'Cooldown', rollGround: 'Roll length',
-      sword: 'Length', limb: 'Hurt speed', decide: 'Down speed', fly: 'Charge speed', reelFor: 'Reel time', giantCut: 'Neck cut', clashWindow: 'Clash time', cutWindup: 'Windup', tapTicks: 'Tap',
-      tuckCone: 'Cover', shotKick: 'Kick', shotMg: 'Gun kick', shotM24: 'M24 kick', shotSpin: 'Spin', shotMgSpin: 'Gun spin', tuckLift: 'Lift',
-      fury: 'Fury', sight: 'Sight', sprint: 'Sprint', reach: 'Arms', hold: 'Hold', fell: 'Tree pull', count: 'Count',
-      botsK: 'Level', botsC: 'Level', early: 'Timing', misjudge: 'Mistakes', commit: 'Commit', feint: 'Feint', cruise: 'Height', low: 'Gas kept' },
-    // the small pictures' bars
-    meter: { pull: 'Pull', tank: 'Tank', ground: 'Ground', perch: 'Perch', jump: 'Jump', body: 'Body', window: 'Tuck', cover: 'Cover', shove: 'Hit', mgShove: 'Gun / s' },
-    advanced: 'More', reset: 'Reset',
-    // which side's bots are stronger, as arrows to the side columns (left: the first side): the whole label is the tooltip
-    strong: { kestrel: '◀', even: '=', condor: '▶' }, link: '🔗',
-  },
-  // the sets, at the foot of the Tune panel: the tiles, the one made the default marked with a star
-  presets: { heading: 'Sets', save: 'Save', name: 'Name', makeDefault: '★ Default', rename: 'Rename', del: 'Delete', sure: 'Sure?', copy: 'Copy', copied: 'Copied' },
-  tune: {
-    heading: 'Tune', done: 'Done',
-    under: a => a && a.v != null ? `< ${a.v} m/s · ${a.h} m` : '<', from: a => a && a.v != null ? `${a.v} m/s · ${a.h} m` : '',
-    off: 'Tune works in your own battles.',
-    run: 'Running', held: 'Paused', speed: 'Full speed|Half|Quarter', watch: 'Watch the bots', watching: 'Watching', prev: 'Previous', next: 'Next', free: 'Free camera',
-    score: 'Score', scoreRow: 'Hits|Downs|Fell', copyLink: 'Copy link',
   },
 };
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.
@@ -638,7 +603,6 @@ export const KEYCARD = [
     { id: 'watch', does: 'talk to whoever makes this', if: 'tell' },
     { id: 'mute', name: 'Sound', does: 'sound on or off' },
     { id: 'restart', name: 'Restart', does: 'restart', if: 'own' },
-    { id: 'tune', name: 'Tuning', does: 'tuning panel', if: 'own' },
     { id: 'netstat', does: 'network readout', if: 'online' },
   ]],
 ];
@@ -710,6 +674,4 @@ export const gravSay = (t, grav, names = []) => {
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
 // the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
-// with two swords (a room with gravity), the line's first words: how many are still in hand
-export const swordsWord = n => n > 1 ? 'Two swords' : 'One sword';
 export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;

@@ -1279,152 +1279,6 @@ body.touch .field{min-height:44px}
 @media (max-height:375px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed div:nth-last-child(n+2){display:none}}
 @media (max-height:340px) and (orientation:landscape){body.touch #hint:not([hidden])~#feed{display:none}}
 
-/* ==================== THE TUNING PANEL (tunepanel.js) ====================
-   The right side of the screen, the battle in view beside it: the plates' steel, the HUD's type. One card at a time, chosen by the tabs.
-   The four tiers of a landing: safe the blue of ours, then yellow, orange and red, three colours that cannot be taken for each other */
-.tunebox{--t0:var(--ours);--t1:#f2dc3c;--t2:#ff8426;--t3:#ff4646}
-#tune{--t0:var(--ours);--t1:#f2dc3c/* off-token: a plain yellow, so a stagger is never taken for legs hurt */;--t2:#ff8426/* off-token: a plain orange */;--t3:#ff4646/* off-token: a bright red, apart from the orange */;position:fixed;top:0;right:0;bottom:0;z-index:25;width:min(440px,44vw);overflow-y:auto;overscroll-behavior:contain;
-  padding:calc(12px + env(safe-area-inset-top,0px)) var(--gutter-r) calc(20px + env(safe-area-inset-bottom,0px)) var(--sp-4);background:linear-gradient(180deg,rgba(38,45,52,.97),var(--plate-lo));border-left:1px solid var(--edge);box-shadow:-20px 0 60px rgba(0,0,0,.55);color:var(--text);font-family:var(--mono);font-size:var(--fs-body)}
-#tune[hidden]{display:none}
-.tunebox .tune-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
-.tunebox h2{font-family:var(--display);font-weight:700;font-size:34px/* off-scale: 34px */;line-height:1;margin:2px 0 0;text-transform:uppercase;letter-spacing:var(--ls-1)}
-.tunebox .btn{font-size:var(--fs-d2);padding:6px 16px}
-.tunebox .how{color:var(--dim);font-size:var(--fs-note);margin:var(--sp-2) 0}
-.tunebox .tl{display:block;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin:0 0 3px}
-.tunebox .seg button{color:var(--text);min-height:30px}
-.tunebox .seg button[aria-pressed="true"]{background:var(--sel-fill);box-shadow:var(--sel-ring)}
-.tunebox .ctl{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0}
-.tunebox .tbtn{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;padding:6px 10px;min-height:30px;color:var(--text);border:1px solid var(--edge);background:var(--panel)}
-.tunebox .tbtn:hover,.tunebox .seg button:hover{border-color:var(--dim)}
-.tunebox #tuneHold[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
-.tunebox .whole{margin:var(--sp-2) 0}
-.tunebox button:focus-visible,.tunebox input:focus-visible,.tunebox summary:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
-/* the tabs: a card each, and My sets; a dot on one whose numbers are changed */
-.tunebox .tune-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:var(--sp-3) 0 var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
-.tunebox .tune-tabs button{position:relative;font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase;padding:5px 10px;color:var(--dim);border:1px solid var(--line);background:var(--panel)}
-.tunebox .tune-tabs button[aria-selected="true"]{color:var(--text);border-color:var(--sel-line);box-shadow:var(--sel-ring)}
-.tunebox .dot{display:none;width:7px;height:7px;border-radius:var(--r-round);background:var(--gold);vertical-align:middle;margin-right:6px}
-.tunebox .tune-tabs button.set .dot{display:inline-block;margin:0 0 0 6px}
-/* a card */
-/* each card's colour, on its tab, its head, its icon and the fill of its scales: light, so it reads on the dark plate (off-token: these hues are the panel's own) */
-.tunebox [data-card="fall"]{--c:var(--ice)}.tunebox [data-card="ropes"]{--c:var(--horde)}.tunebox [data-card="gas"]{--c:var(--gold)}.tunebox [data-card="hurt"]{--c:#ff8426}.tunebox [data-card="roll"]{--c:#c49cff}
-.tunebox [data-card="swords"]{--c:#cfd8de}.tunebox [data-card="tuck"]{--c:#a9e08c}.tunebox [data-card="giants"]{--c:#f2a0a0}.tunebox [data-card="bots"]{--c:#5fd4c0}.tunebox [data-card="mine"]{--c:var(--dim)}
-.tunebox .tune-tabs button.off{text-decoration:line-through}.tunebox .tc-off{margin:0 0 var(--sp-2);font-size:var(--fs-note);color:var(--gold)}.tunebox .tc-off[hidden]{display:none}
-.tunebox svg.ico{width:18px;height:18px;flex:none;fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
-.tunebox .tune-tabs svg.ico{width:14px;height:14px;margin-right:5px;vertical-align:-2px}
-.tunebox .tune-card{border:1px solid var(--line);border-left:4px solid var(--c);background:var(--panel);margin:0 0 6px}
-.tunebox .tune-card.open{border-color:var(--edge);border-left-color:var(--c)}
-.tunebox .tune-card header{display:flex;align-items:center;gap:var(--sp-2);padding-right:var(--sp-2)}
-.tunebox .tc-h{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-2);padding:10px var(--sp-3);background:none;border:0;color:var(--text);cursor:pointer;text-align:left}
-.tunebox .tc-h:hover h3{color:var(--c)}
-.tunebox .tc-h .n{margin-left:auto}
-.tunebox .chev{flex:none;width:8px;height:8px;border-right:2px solid var(--dim);border-bottom:2px solid var(--dim);transform:rotate(-45deg);margin:0 4px}
-.tunebox .open .chev{transform:rotate(45deg);margin-top:-4px}
-.tunebox .tc-reset{min-height:26px;padding:3px 8px}
-.tunebox .tc-b{padding:0 var(--sp-3) var(--sp-3)}.tunebox .tc-b[hidden]{display:none}
-.tunebox h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d4);letter-spacing:var(--ls-3);text-transform:uppercase;margin:0;color:var(--text)}
-.tunebox .tune-card .n{font-size:var(--fs-small);color:var(--gold)}
-.tunebox .what{color:var(--dim);font-size:var(--fs-note);margin:var(--sp-1) 0 var(--sp-2)}
-/* what the numbers come to: the line to read first, big and bright */
-.tunebox .say{font-family:var(--display);font-weight:500;font-size:var(--fs-d3);line-height:1.25;letter-spacing:.02em/* off-scale: .02em */;color:var(--ice-hi);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--ice);background:rgba(127,214,242,.07)}
-.tunebox .say[data-tier="1"]{border-color:var(--t1)}.tunebox .say[data-tier="2"]{border-color:var(--t2)}.tunebox .say[data-tier="3"]{border-color:var(--t3)}
-/* a slider: its words and its value on one line, the slider under them; a changed one has the dot and what it was */
-.tunebox .tk{display:grid;grid-template-columns:1fr auto;gap:0 var(--sp-2);align-items:baseline;margin:var(--sp-2) 0 var(--sp-3)}
-.tunebox .tk-l{font-size:var(--fs-body);color:var(--text)}
-.tunebox .tk output{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);color:var(--text);white-space:nowrap}
-.tunebox .tk input{grid-column:1/-1;width:100%;min-height:26px;accent-color:var(--c,var(--ours));margin:0}
-.tunebox .tk .was{grid-column:1/-1;font-size:var(--fs-small);color:var(--gold)}
-.tunebox .tk .raw{font:var(--fs-small) var(--mono);color:var(--dim);white-space:nowrap}
-.tunebox .tk .does{grid-column:1/-1;font-size:var(--fs-small);color:var(--dim);line-height:1.35}
-/* the scale over a slider: inset half a thumb (8px) each side so a value's place on it is the thumb's */
-.tunebox .tk-sc{grid-column:1/-1;display:block;padding:0 8px;margin-top:6px}
-.tunebox .tk-sc .in{position:relative;display:block;height:8px;background:var(--well);border:1px solid var(--line)}
-.tunebox .tk-sc .fill{position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:var(--c);opacity:.8}
-.tunebox .tk-sc .def{position:absolute;top:-4px;bottom:-6px;width:2px;margin-left:-1px;background:var(--text);box-shadow:0 0 0 1px var(--hull)}
-.tunebox .tk-sc .tick,.tunebox .tk-sc .mark{position:absolute;top:0;bottom:0;width:1px;background:var(--edge)}
-.tunebox .tk-sc b{position:absolute;bottom:100%;transform:translateX(-50%);font:var(--fs-micro) var(--mono);color:var(--dim);white-space:nowrap;padding-bottom:1px}
-.tunebox .tk-sc.ticked{margin-top:16px}
-.tunebox .tk-sc .mark{top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--dim)}
-.tunebox .tk-sc .mark b{color:var(--text)}.tunebox .tk-sc .mark.r b{transform:translateX(-100%)}.tunebox .tk-sc .mark.l b{transform:none}
-.tunebox .tk-sc:has(.mark){margin-top:16px}
-/* the tank fills gold like the HUD's gas; a rope is a line from a pilot out to its reach */
-.tunebox .tk[data-k="rope"] .tk-sc .in{background:none;border:0;border-bottom:1px dashed var(--line)}
-.tunebox .tk[data-k="rope"] .tk-sc .fill{top:3px;bottom:auto;height:2px;opacity:1}
-.tunebox .tk[data-k="rope"] .tk-sc .fill::after{content:"";position:absolute;right:-4px;top:-3px;width:6px;height:6px;border:2px solid var(--c);border-radius:var(--r-round)}
-.tunebox .tk[data-k="rope"] .tk-sc .in::before{content:"";position:absolute;left:-7px;top:-6px;width:7px;height:14px;border-radius:4px;background:var(--ours)}
-.tunebox .tk.set .dot{display:inline-block}.tunebox .tk.set output{color:var(--gold)}
-.tunebox details.more{border-top:1px dashed var(--seam);margin-top:var(--sp-2);padding-top:var(--sp-2)}
-.tunebox details.more summary{cursor:pointer;font-size:var(--fs-small);letter-spacing:var(--ls-4);text-transform:uppercase;color:var(--dim);padding:4px 0}
-.tunebox .foot{border-top:1px solid var(--line);margin-top:var(--sp-3);padding-top:var(--sp-2)}
-/* the hurt bar: 0 to 50 m/s in four zones, three marks to drag, and where a fall of 10, 20 and 40 m lands */
-.tunebox .hbar{position:relative;height:56px;margin:22px 4px 0}
-.tunebox .hzones{position:absolute;left:0;right:0;top:18px;height:16px;background:var(--well);border:1px solid var(--edge)}
-.tunebox [data-z="0"]{--z:var(--t0)}.tunebox [data-z="1"]{--z:var(--t1)}.tunebox [data-z="2"]{--z:var(--t2)}.tunebox [data-z="3"]{--z:var(--t3)}
-.tunebox .hzones i{position:absolute;top:0;bottom:0;background:var(--z);opacity:.85}
-.tunebox .hfalls{position:absolute;left:0;right:0;top:-20px;height:16px}
-.tunebox .hfalls span{position:absolute;transform:translateX(-50%);font-size:var(--fs-small);color:var(--text);white-space:nowrap;padding:0 3px;background:var(--panel);border:1px solid var(--z)}
-.tunebox .hfalls span::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:22px;margin-left:-1px;background:var(--text)}
-.tunebox .hm{position:absolute;left:-8px;right:-8px;width:calc(100% + 16px);top:12px;height:30px;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
-.tunebox .hm::-webkit-slider-runnable-track{background:none;height:30px}
-.tunebox .hm::-moz-range-track{background:none}
-.tunebox .hm::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:16px;height:30px;background:var(--z);border:2px solid var(--text);cursor:ew-resize}
-.tunebox .hm::-moz-range-thumb{pointer-events:auto;width:12px;height:26px;border-radius:0;background:var(--z);border:2px solid var(--text);cursor:ew-resize}
-.tunebox .hscale{display:flex;justify-content:space-between;font-size:var(--fs-micro);color:var(--dim);margin:2px 0 var(--sp-2)}
-.tunebox .hlegend{display:grid;gap:3px;font-size:var(--fs-note);margin-bottom:var(--sp-2)}.tunebox .hlegend b{font-weight:400}
-.tunebox .hlegend i{display:inline-block;width:10px;height:10px;background:var(--z);margin-right:5px;vertical-align:middle}
-.tunebox .hlegend b{color:var(--text)}
-/* the meters (ropes, gas) and the sword drawn to scale */
-.tunebox .meter{display:grid;grid-template-columns:9.5em 1fr 4em;gap:var(--sp-2);align-items:center;font-size:var(--fs-note);color:var(--dim);margin:4px 0}
-.tunebox .meter i{display:block;height:10px;width:var(--w);background:var(--ice)}.tunebox .meter i.gas{background:var(--gold)}.tunebox .meter i.bad{background:var(--enemy)}.tunebox .meter i.perch{background:var(--horde)}
-/* the giants' fury: three cards, a face each, the one in force lit */
-.tunebox .fury{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 var(--sp-2)}
-.tunebox .fury button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;background:var(--well);border:1px solid var(--line);color:var(--dim);cursor:pointer;text-align:center}
-.tunebox .fury svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.tunebox .fury b{font-family:var(--display);font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-2);color:var(--text)}
-.tunebox .fury small{font-size:var(--fs-micro);line-height:1.3}
-.tunebox .fury button[aria-pressed="true"]{border-color:var(--c);color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
-.tunebox .fury button[data-fury="2"][aria-pressed="true"]{color:var(--t3);border-color:var(--t3);box-shadow:inset 0 0 0 1px var(--t3)}
-.tunebox .meter b{color:var(--text);text-align:right}
-.tunebox .meters{margin-bottom:var(--sp-2)}
-.tunebox svg.sword{display:block;width:100%;max-width:360px;height:auto;margin:0 0 var(--sp-2)}
-.tunebox svg .gr{stroke:var(--edge);stroke-width:1}.tunebox svg .bd,.tunebox svg .hd{fill:var(--ours)}
-.tunebox svg .sw{stroke:var(--ice-hi);stroke-width:3;stroke-linecap:round}.tunebox svg .was{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:3 3}
-.tunebox svg text{fill:var(--text);font:10px var(--mono)}.tunebox svg text.sm{fill:var(--dim);font-size:8px}
-/* the bots: a column a side, the watching switch, the score while you watch */
-.tunebox .sides{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-bottom:var(--sp-2)}
-.tunebox .side{border:1px solid var(--line);padding:var(--sp-2)}.tunebox .side.set{border-color:var(--gold)}
-.tunebox .side .sname{display:block;font-family:var(--display);font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-2);margin-bottom:4px}
-.tunebox .side[data-side="0"] .sname{color:var(--ours)}.tunebox .side[data-side="1"] .sname{color:var(--enemy)}
-.tunebox .watchbox{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0}
-.tunebox .watchbox .row{display:inline-flex;flex-wrap:wrap;gap:4px}.tunebox .watchbox .row[hidden]{display:none}
-.tunebox .watchbox .row button{font-family:var(--mono);font-size:var(--fs-small);padding:6px 8px;border:1px solid var(--edge);color:var(--text);background:var(--panel)}
-.tunebox .watchbox .row button[aria-pressed="true"]{box-shadow:var(--sel-ring);border-color:var(--sel-line)}
-.tunebox #tuneWatch[aria-pressed="true"]{border-color:var(--ice);color:var(--ice-hi)}
-.tunebox .note{font-size:var(--fs-small);color:var(--dim);margin:var(--sp-1) 0}
-.tunebox .score{margin:var(--sp-2) 0;padding:var(--sp-2);border:1px solid var(--ice);background:var(--well)}.tunebox .score[hidden]{display:none}
-.tunebox .score table{width:100%;border-collapse:collapse;font-size:var(--fs-body)}
-.tunebox .score th,.tunebox .score td{text-align:right;padding:2px 6px}.tunebox .score th:first-child{text-align:left}
-.tunebox .score td{font-family:var(--display);font-weight:700;font-size:var(--fs-d3)}
-.tunebox .score tr[data-side="0"] th{color:var(--ours)}.tunebox .score tr[data-side="1"] th{color:var(--enemy)}
-/* My sets */
-.tunebox .saveRow{display:flex;gap:var(--sp-2)}
-.tunebox .saveRow input{flex:1;min-width:0;padding:6px 8px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-body) var(--mono)}
-.tunebox .sets{list-style:none;margin:var(--sp-2) 0 var(--sp-3);padding:0}
-.tunebox .sets li{display:grid;grid-template-columns:1fr auto auto;gap:4px var(--sp-2);align-items:center;padding:6px 0;border-bottom:1px dashed var(--seam)}
-.tunebox .sets li b{font-family:var(--display);font-size:var(--fs-d2);text-transform:uppercase;letter-spacing:var(--ls-1)}
-.tunebox .sets li span{grid-column:1/-1;grid-row:2;font-size:var(--fs-small);color:var(--dim);overflow-wrap:anywhere}
-.tunebox .sets li.none{display:block;color:var(--dim)}
-.tunebox #tuneLine{display:block;padding:6px 8px;background:var(--well);border:1px solid var(--edge);font:var(--fs-note) var(--mono);color:var(--text);overflow-wrap:anywhere;user-select:all;margin-bottom:var(--sp-2)}
-.tunebox .row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-/* while the panel is open the watch bar keeps to the part of the screen the battle has: centred in it, never under the panel */
-body.tuning{--tune-w:min(440px,44vw)}
-body.tuning #watchbar{left:calc((100vw - var(--tune-w)) / 2);max-width:calc(100vw - var(--tune-w) - 24px)}
-@media (max-height:500px){body.tuning{--tune-w:min(400px,52vw)}}
-@media (max-width:640px) and (orientation:portrait){body.tuning{--tune-w:0px}body.tuning #watchbar{bottom:calc(62vh + 8px)}}
-/* a phone on its side keeps the left half for the battle; a phone upright gives the panel the lower part of the screen */
-@media (max-height:500px){#tune{width:min(400px,52vw);padding-top:calc(6px + env(safe-area-inset-top,0px))}#tune h2{font-size:24px/* off-scale: 24px */}#tune .ctl{margin:4px 0}#tune .tune-tabs{margin:6px 0 4px;padding-top:6px}#tune .seg button{min-height:26px;padding:3px 8px}#tune .say{font-size:var(--fs-d1)}#tune .tune-tabs button{font-size:var(--fs-note);padding:4px 7px}}
-@media (max-width:640px) and (orientation:portrait){#tune{top:auto;left:0;width:auto;height:62vh;border-left:0;border-top:1px solid var(--edge)}}
-body.touch .tunebox .tk input{min-height:40px}
 #dread{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;background:radial-gradient(ellipse at center,rgba(4,2,3,0) 35%,rgba(4,2,3,.6) 75%,rgba(4,2,3,.95) 100%)} /* a giant near: the edge of the screen darkens (main.js) */
 #goreveil{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,rgba(20,18,16,.25) 30%,rgba(20,18,16,.9) 100%)} /* held in a giant's fist (main.js goreVeil): the view closes in; with gore, red */
 #goreveil.gore{background:radial-gradient(ellipse at center,rgba(110,4,8,.3) 25%,rgba(70,0,4,.92) 100%)}
@@ -1482,39 +1336,11 @@ body.touch .tunebox .tk input{min-height:40px}
 #settings .si.trim{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M3 8h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h7'/%3E%3C/svg%3E")}
 #settings .si.roll{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M20 12a8 8 0 1 1-3-6.2'/%3E%3Cpath d='M17 2v4h-4'/%3E%3C/svg%3E")}
 /* a tooltip: what a row, a slider or a picture does, on hover or keyboard focus only */
-#settings .tip,.tunebox .tip{display:none;position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:2px;padding:6px 9px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-note)/1.4 var(--mono);text-transform:none;letter-spacing:0;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none}
-#settings .srow:hover>.tip,#settings .srow:focus-within>.tip,.tunebox .tk:hover>.tip,.tunebox .tk:focus-within>.tip,.tunebox .pic:hover>.tip,.tunebox .pic:focus>.tip,#settings .info:hover>.tip,#settings .info:focus>.tip{display:block}
+#settings .tip{display:none;position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:2px;padding:6px 9px;background:var(--well);border:1px solid var(--edge);color:var(--text);font:var(--fs-note)/1.4 var(--mono);text-transform:none;letter-spacing:0;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none}
+#settings .srow:hover>.tip,#settings .srow:focus-within>.tip,#settings .info:hover>.tip,#settings .info:focus>.tip{display:block}
 #settings .tip:empty{display:none!important}
 #settings .info{position:relative;display:inline-grid;place-items:center;width:26px;height:26px;margin-left:auto;border:1px solid var(--edge);border-radius:var(--r-round);color:var(--dim);font:var(--fs-note) var(--mono);cursor:help}
 #settings .info .tip{left:auto;right:0;top:auto;bottom:100%;width:min(320px,70vw);margin:0 0 4px}
-/* where the tuning is used: a room with gravity and you; crossed out in a battle that keeps the rules' own */
-/* the cards in Settings: no battle controls (those are the side panel's, F2) */
-#settings .watchbox{display:none}
-.tunebox .tk{position:relative}
-.tunebox .tk-l{display:flex;align-items:center;gap:6px}
-.tunebox .tk-l svg.ico{width:16px;height:16px}
-.tunebox .pic{position:relative;outline:none;margin:0 0 var(--sp-2)}
-.tunebox .pic[data-tier="1"]{border-left:3px solid var(--t1);padding-left:6px}.tunebox .pic[data-tier="2"]{border-left:3px solid var(--t2);padding-left:6px}.tunebox .pic[data-tier="3"]{border-left:3px solid var(--t3);padding-left:6px}
-.tunebox .say.tip{margin:2px 0 0;font-family:var(--mono);font-size:var(--fs-note);color:var(--text)}
-.tunebox .meter{grid-template-columns:6em 1fr 5em}
-.tunebox details.more summary small{color:var(--gold)}
-/* Presets: a tile a set, a name and a few bars of what it changes; the one in force lit, the default starred */
-.tunebox .ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;margin:0 0 var(--sp-3)}
-.tunebox .ptile{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:66px;padding:8px;background:var(--panel);border:1px solid var(--line);color:var(--text);cursor:pointer;text-align:left}
-.tunebox .ptile b{font-family:var(--display);font-size:var(--fs-d2);letter-spacing:var(--ls-2);text-transform:uppercase}
-.tunebox .ptile.own b{color:var(--ice-hi)}
-.tunebox .ptile .star{font-style:normal;color:var(--gold);margin-right:4px}
-.tunebox .ptile[data-now="1"]{border-color:var(--horde)}
-.tunebox .ptile[aria-checked="true"]{border-color:var(--sel-line);box-shadow:var(--sel-ring);background:var(--sel-fill)}
-.tunebox .ptile .bars{display:grid;gap:3px}
-.tunebox .ptile .bars i{position:relative;display:block;height:4px;background:var(--well)}
-.tunebox .ptile .bars i::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--a);background:var(--c,var(--ice))}
-.tunebox .ptile .bars i::after{content:"";position:absolute;left:var(--w);top:-2px;bottom:-2px;width:1px;background:var(--text)}
-.tunebox .prow{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:0 0 var(--sp-2)}
-.tunebox .prow [hidden]{display:none}
-.tunebox .prow button:disabled{opacity:.45;cursor:default}
-#presetDefault:not(:disabled){border-color:var(--gold);color:var(--gold)}
-.tunebox [data-card="fall"]{--c:var(--ice)}.tunebox [data-card="ropes"]{--c:var(--horde)}.tunebox [data-card="gas"]{--c:var(--gold)}.tunebox [data-card="hurt"]{--c:#ff8426}.tunebox [data-card="roll"]{--c:#c49cff}
 /* the pickers' pointer at Settings → Play: a gear and what a battle is set up with */
 .pick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:12px;padding:6px 10px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:var(--fs-small) var(--mono);letter-spacing:var(--ls-3);text-transform:uppercase;cursor:pointer}
 .pick svg{width:16px;height:16px;fill:none;stroke:var(--ice);stroke-width:2;stroke-linecap:round}
@@ -1523,7 +1349,6 @@ body.touch .tunebox .tk input{min-height:40px}
 @media (max-width:640px){#settings .set-tabs{flex-wrap:nowrap;gap:3px}#settings .set-tabs button{min-width:0;flex:1 1 0;padding-inline:2px;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
-#settings .tune-tabs{display:none} /* in Settings each card's own head opens it: the strip is the side panel's */
 #settings #keymap .srow{grid-template-columns:1fr auto}
 /* Settings > Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
 #settings .si.voice{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
@@ -1555,8 +1380,6 @@ body.touch .tunebox .tk input{min-height:40px}
 /* a phone has no hover: a tap on a row shows its tooltip (main.js .tipon); a pad's focus shows it as a keyboard's does */
 #settings .tipon>.tip,#settings .tipon>.say.tip{display:block}
 #settings .info{background:none;font:inherit}
-.tunebox .side-strong{display:flex;justify-content:center;margin:0 0 var(--sp-2)}
-#tune .tune-sets{margin-top:var(--sp-3)}
 
 /* Tell us: a bug or an idea from inside a battle (tellpanel.js) */
 .tell-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4)}
@@ -1617,6 +1440,10 @@ body.norings #handcue .ring,body.norings #handcue::before,body.norings #handcue:
 #wristdial canvas{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:50%;will-change:transform}
 
 /* the ghost: whom he has under his crosshair, what his keys do, how fast time runs */
+/* Inspect, inside the ghost: only the shot's name and a red dot while filming; everything else on the page is hidden while it is up */
+body.inspect > :not(#c):not(#inspect){visibility:hidden!important}
+#inspect{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:8px;pointer-events:none;color:#fff;font-size:var(--fs-small);font-weight:700;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:4px}
+#inspect[hidden]{display:none}#inspect i{width:10px;height:10px;border-radius:50%;background:#e33}#inspect i[hidden]{display:none}
 #ghostbar{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;pointer-events:none;color:var(--text)}
 #ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
 #ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
@@ -1716,139 +1543,7 @@ body.tl-b #hint{display:none}
 #boardForm .bd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) 10px}
 #boardForm #boardWhere{display:flex;flex-wrap:wrap;flex:1 1 auto;min-width:0;border:0;gap:var(--sp-1)}#boardForm #boardWhere button{height:var(--ctl);box-sizing:border-box;padding:0 12px;border:1px solid var(--line)}
 @media (max-width:700px){#boardForm{--ctl:44px}#boardForm .bd-bar{margin:0}#boardForm #boardWhere{flex-basis:100%}#boardForm .bd-say .field{flex-basis:100%}}
-/* the hologram (holo.js, holoview.js): light above the hand in place of the watch, a ring of pictures in perspective. Off the page when closed; the lean and the scan lines stand still for reduced motion */
-#holo{--hw:340px;--hh:262px;--hr:116px;--ac:#7fe9ff;--cy:#7fe9ff;position:fixed;z-index:30;left:calc(22px + env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:var(--hw);height:var(--hh);pointer-events:none;perspective:760px;user-select:none;-webkit-user-select:none;color:var(--cy);filter:drop-shadow(0 0 14px rgba(70,200,255,.35))}
-#holo[hidden]{display:none}
-#holo .hbase{pointer-events:auto;cursor:pointer;position:absolute;left:50%;bottom:24px;width:250px;height:68px;margin-left:-125px;border-radius:50%;border:1.5px solid rgba(127,233,255,.85);background:radial-gradient(ellipse at 50% 50%,rgba(127,233,255,.55) 0,rgba(40,150,200,.28) 34%,rgba(10,50,80,.1) 66%,transparent 72%),repeating-radial-gradient(ellipse at 50% 50%,transparent 0 9px,rgba(127,233,255,.28) 9px 10px);box-shadow:0 0 22px rgba(80,210,255,.55),inset 0 0 18px rgba(127,233,255,.45)}
-#holo .hbase::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,255,255,.55),rgba(127,233,255,0) 22%,rgba(127,233,255,0) 100%);animation:holosweep 3.2s linear infinite;mix-blend-mode:screen}
-#holo .hbase::after{content:"";position:absolute;inset:10px 34px;border-radius:50%;border:1px solid rgba(255,255,255,.55)}
-#holo .hbeam{position:absolute;left:50%;bottom:58px;width:220px;height:150px;margin-left:-110px;clip-path:polygon(24% 100%,76% 100%,100% 0,0 0);background:linear-gradient(0deg,rgba(127,233,255,.5),rgba(127,233,255,.16) 45%,rgba(127,233,255,0));transform-origin:50% 100%}
-#holo .hlean{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
-#holo .hscene{position:absolute;left:50%;top:104px;width:0;height:0;transform-style:preserve-3d}
-#holo .hring{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-20deg)}
-#holo .hring::before,#holo .hring::after{content:"";position:absolute;left:calc(var(--hr) * -1);top:calc(var(--hr) * -1);width:calc(var(--hr) * 2);height:calc(var(--hr) * 2);border-radius:50%;border:1.5px solid rgba(127,233,255,.7);box-shadow:0 0 14px rgba(80,210,255,.6),inset 0 0 18px rgba(80,210,255,.35);transform:rotateX(90deg);pointer-events:none}
-#holo .hring::after{transform:rotateX(90deg) scale(.82);border:1px dashed rgba(190,245,255,.5);box-shadow:none}
-#holo .htile{position:absolute;left:-36px;top:-44px;width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;margin:0;border:0;background:none;color:var(--cy);font:inherit;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .5s cubic-bezier(.2,.85,.2,1),opacity .35s;outline:0}
-#holo .hgem{position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;border:1.5px solid rgba(127,233,255,.7);background:radial-gradient(circle at 50% 38%,rgba(127,233,255,.34),rgba(8,40,62,.78) 70%);box-shadow:0 0 12px rgba(80,210,255,.45),inset 0 0 10px rgba(127,233,255,.3)}
-#holo .hgem svg{width:31px;height:31px;filter:drop-shadow(0 0 4px currentColor)}
-#holo .hgem .hlevel{position:absolute;inset:-5px;width:auto;height:auto;transform:rotate(-90deg);fill:none;stroke-width:2.2;filter:none}
-#holo .hlevel circle{stroke:rgba(127,233,255,.25)}#holo .hlevel .fill{stroke:var(--hue,var(--cy));stroke-linecap:round;filter:drop-shadow(0 0 3px var(--hue,var(--cy)))}
-#holo .htile span{font:700 12px/1 var(--font-ui,"Big Shoulders Display","Arial Narrow",sans-serif);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;text-shadow:0 0 6px rgba(80,210,255,.9),0 1px 2px #000;color:#cfeeff}
-#holo .htile.dim{filter:saturate(.4)}
-#holo .htile.off .hgem{opacity:.55}
-#holo .htile.on .hgem::after,#holo .htile.now .hgem::after{content:"";position:absolute;right:-1px;top:-1px;width:9px;height:9px;border-radius:50%;background:var(--hue,#9bffd0);box-shadow:0 0 8px var(--hue,#9bffd0)}
-#holo .htile.sel .hgem{border-color:var(--hue,#fff);background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.4),rgba(20,90,130,.85) 72%);box-shadow:0 0 22px var(--hue,var(--ac)),0 0 4px #fff,inset 0 0 14px rgba(255,255,255,.35);color:#fff}
-#holo .htile.hot .hgem{border-color:#fff;box-shadow:0 0 18px var(--hue,var(--ac)),inset 0 0 12px rgba(255,255,255,.3)}
-#holo .htile.hot:not(.sel):not(.front) span,#holo .htile.hot:not(.sel) span{opacity:1}
-#holo .htile.sel span{color:#fff;text-shadow:0 0 8px var(--hue,var(--ac)),0 1px 2px #000}
-#holo .htile:not(.front) span,#holo .htile.sel span{opacity:0}
-#holo .hscan{position:absolute;inset:-6px;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(150,240,255,.11) 0 1px,transparent 1px 3px);background-position:0 var(--scan,0);-webkit-mask:radial-gradient(ellipse at 50% 46%,#000 30%,transparent 72%);mask:radial-gradient(ellipse at 50% 46%,#000 30%,transparent 72%);mix-blend-mode:screen}
-#holo .hname{position:absolute;left:0;right:0;bottom:-2px;display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;pointer-events:none}
-#holo .hname b{font:800 22px/1 var(--font-ui,"Big Shoulders Display","Arial Narrow",sans-serif);letter-spacing:.2em;text-transform:uppercase;color:#fff;text-shadow:0 0 10px var(--ac),0 0 2px var(--ac),0 2px 3px #000}
-#holo .hname span{font:600 10px/1 var(--font-ui,"Arial Narrow",sans-serif);letter-spacing:.24em;text-transform:uppercase;color:rgba(190,240,255,.75);text-shadow:0 1px 2px #000}
-#holo .hpages{position:absolute;right:2px;bottom:34px;display:flex;align-items:center;gap:5px;pointer-events:none}
-#holo .hpages i{width:5px;height:5px;border-radius:50%;background:rgba(127,233,255,.35)}#holo .hpages i.on{background:#fff;box-shadow:0 0 6px var(--ac)}
-#holo .hmore{pointer-events:auto;width:26px;height:26px;border-radius:50%;border:1px solid rgba(127,233,255,.6);background:rgba(8,40,62,.7);color:#cfeeff;font:700 17px/1 sans-serif;padding:0;cursor:pointer;touch-action:manipulation}
-#holo.open .hbeam{animation:holobeam .34s cubic-bezier(.2,.9,.2,1)}
-#holo.open .hbase{animation:holobase .42s cubic-bezier(.2,.9,.2,1)}
-#holo.open .hring{animation:holoring .5s cubic-bezier(.2,.9,.2,1)}
-#holo.open .hname{animation:holoname .5s .12s both}
-#holo.swap .htile{animation:holotile .38s calc(var(--k) * 38ms) both}
-#holo.closing{animation:holoout .2s ease-in forwards}
-#holo.still *,#holo.still{animation:none!important;transition:none!important}
-@keyframes holosweep{to{transform:rotate(360deg)}}
-@keyframes holobeam{from{transform:scaleY(0);opacity:.2}}
-@keyframes holobase{from{transform:scale(.2);opacity:0;filter:brightness(3)}}
-@keyframes holoring{from{opacity:0;filter:brightness(3) blur(3px);margin-top:70px;scale:.35}}
-@keyframes holoname{from{opacity:0;letter-spacing:.7em}}
-@keyframes holotile{from{opacity:0;filter:blur(6px) brightness(2.4)}}
-@keyframes holoout{to{opacity:0;transform:translateY(14px) scale(.7);filter:brightness(2.5)}}
-@media (prefers-reduced-motion:reduce){#holo.open *,#holo.open,#holo.swap .htile,#holo.closing{animation:none!important}#holo .htile{transition:none}}
-#holoBtn{position:fixed;z-index:30;left:calc(14px + env(safe-area-inset-left,0px));top:calc(112px + env(safe-area-inset-top,0px));width:44px;height:44px;border-radius:50%;border:1.5px dashed rgba(127,233,255,.55);background:rgba(6,30,48,.35);padding:0;opacity:.55;touch-action:none}
-#holoBtn[hidden]{display:none}
-#holoBtn i{position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle,#fff,rgba(127,233,255,.8) 50%,transparent 72%);box-shadow:0 0 10px rgba(127,233,255,.9)}
-body.touch #holo{--hw:262px;--hh:200px;--hr:88px;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(126px + env(safe-area-inset-bottom,0px))}
-body.touch #holo .hbase{width:190px;height:50px;margin-left:-95px;bottom:16px}
-body.touch #holo .hbeam{width:170px;margin-left:-85px;height:110px;bottom:40px}
-body.touch #holo .hscene{top:78px}
-body.touch #holo .htile{left:-29px;top:-36px;width:58px}
-body.touch #holo .hgem{width:46px;height:46px}body.touch #holo .hgem svg{width:25px;height:25px}
-body.touch #holo .hname b{font-size:15px}
-
-/* ==================== the sandbox (sbxui.js) ==================== */
-/* The cube's HUD has no score, no clock and no gate rule: nothing is won or lost there */
-body.sbx #gatehud,body.sbx #objective,body.sbx #roster,body.sbx #ritual,body.sbx #compass,body.sbx #mapbox,body.sbx #feed,body.sbx #wstrip,body.sbx #target,body.sbx #hint,body.sbx #cratemark,body.sbx #armschip{display:none}
 #sandboxBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
-/* the sandbox is all pictures: the keys drawn with what each does, a strip of small keyboards and switches, the edit of Yours by dragging. Colour groups tint a key quietly: move, fight, tools, the rest. Not on a phone */
-.g-move{--gc:#5ab4e8}.g-fight{--gc:#f0735b}.g-tools{--gc:#7fd98f}.g-other{--gc:#b9a3f2}
-.sbx-key.g-other:not(.on),.sbx-btn.g-other:not(.on){opacity:.7}
-.sbx-ui[hidden]{display:none}
-.sbx-keys{position:fixed;z-index:11;left:14px;bottom:12px;transform-origin:50% 100%;display:flex;gap:16px;align-items:flex-end;padding:10px 14px 12px;border-radius:12px;background:rgba(9,13,17,.5);border:1px solid rgba(255,255,255,.12);pointer-events:none;user-select:none;transition:transform .28s,background .28s}
-.sbx-keys.edit{pointer-events:auto;left:50%;bottom:40px;transform:translateX(-50%) scale(1.4);background:rgba(9,13,17,.86)}
-.sbx-board{display:flex;flex-direction:column;gap:3px}.sbx-row{display:flex;gap:3px}
-.sbx-key{position:relative;box-sizing:border-box;width:40px;height:40px;flex:none;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);display:flex;align-items:center;justify-content:center;color:var(--gc,#fff);transition:transform .12s,background .12s}
-.sbx-key.wide{width:269px}
-.sbx-key i{position:absolute;top:2px;left:4px;font-style:normal;font-size:9px;line-height:1;color:rgba(255,255,255,.4)}
-.sbx-key .ic,.sbx-btn .ic{display:flex;opacity:0}.sbx-key.bound .ic,.sbx-btn.bound .ic{opacity:1}
-.sbx-key.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}.sbx-key.bound i{color:rgba(255,255,255,.6)}
-.sbx-key.fixed{opacity:.3}.sbx-key.arriving .ic{opacity:0}
-.sbx-key.on,.sbx-btn.on{background:var(--gc);color:#0a0f13;transform:scale(1.14);box-shadow:0 0 18px var(--gc);z-index:2}.sbx-key.on i{color:#0a0f13}
-.sbx-key.glow{animation:sbxglow .7s ease-out}.sbx-key.clash{animation:sbxclash .7s ease-out}
-.sbx-key.sel,.sbx-chipic.sel{outline:2px solid #fff;animation:sbxcue .9s infinite}.sbx-key.lifted{opacity:.3}
-.sbx-mouse{position:relative;width:96px;height:116px;flex:none}
-.sbx-body{position:absolute;inset:0;border:2px solid rgba(255,255,255,.28);border-radius:46px 46px 50px 50px;background:rgba(255,255,255,.03)}
-.sbx-btn{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:var(--gc,#fff);border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.035);transition:transform .12s}
-.sbx-btn.bound{background:color-mix(in srgb,var(--gc) 17%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 55%,transparent)}
-.sbx-btn.left{left:5px;top:5px;width:41px;height:56px;border-radius:42px 6px 6px 6px}.sbx-btn.right{right:5px;top:5px;width:41px;height:56px;border-radius:6px 42px 6px 6px}
-.sbx-pill{position:absolute;left:5px;right:5px;top:65px;height:38px;display:flex;gap:4px}.sbx-pill .sbx-btn{position:relative;flex:1;border-radius:6px 6px 18px 18px}.sbx-pill .sbx-btn.wheel{border-radius:6px 6px 6px 18px}.sbx-pill .sbx-btn.middle{border-radius:6px 6px 18px 6px}
-.cue,.sbx-key.pick{animation:sbxcue 1.7s ease-in-out infinite;z-index:4;border:2px solid #fff!important;background:color-mix(in srgb,var(--gc,#fff) 62%,rgba(9,13,17,.1))!important;opacity:1!important;box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 22px 4px var(--gc,#fff)}
-.cue .ic,.sbx-key.pick .ic{opacity:1!important}.cue i,.sbx-key.pick i{color:#fff}
-.cue::before,.sbx-key.pick::before{content:'';position:absolute;left:50%;top:-40px;margin-left:-15px;border:15px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 0 4px #000);animation:sbxbob .9s ease-in-out infinite;pointer-events:none}
-.hint{animation:sbxhint 3s ease-in-out;border-color:#fff!important;z-index:4;opacity:1!important}
-.blink{animation:sbxhint 1s ease-in-out;z-index:4}
-.sbx-key .bg{position:absolute;right:-3px;bottom:-3px;display:flex;pointer-events:none}.sbx-key .bg u{display:flex;text-decoration:none;color:#fff;background:#0a0f13;border:1px solid rgba(255,255,255,.7);border-radius:6px;padding:1px}
-.sbx-key.calm{background:none;border-color:rgba(255,255,255,.05)}.sbx-key.calm:not(.on){opacity:.17}.sbx-key.calm .ic{opacity:.45}.sbx-key.calm i,.sbx-key:not(.bound) i{opacity:0}.sbx-key.calm.on{opacity:1}.sbx-keys.edit .sbx-key.calm{opacity:1}.sbx-keys.edit .sbx-key.calm i,.sbx-keys.edit .sbx-key:not(.bound) i{opacity:1}
-.sbx-key:not(.bound):not(.fixed){background:none;border-color:rgba(255,255,255,.045)}.sbx-keys.edit .sbx-key:not(.bound):not(.fixed){border-color:rgba(255,255,255,.1)}
-.sbx-key.empty .ic{opacity:.22}.sbx-key.empty{border-style:dashed}
-.sbx-hint{position:fixed;z-index:14;left:0;top:0;width:144px;height:88px;box-sizing:content-box;padding:6px;border-radius:12px;background:rgba(9,13,17,.92);border:1px solid rgba(255,255,255,.22);box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none}.sbx-hint[hidden]{display:none}.sbx-hint svg{display:block}
-.sbx-key.bound:not(.calm):not(.fixed){background:color-mix(in srgb,var(--gc) 26%,rgba(9,13,17,.3));border-color:color-mix(in srgb,var(--gc) 80%,transparent)}
-.sbx-key .ic{position:relative;z-index:1}
-.sbx-key.filling::after{content:'';position:absolute;inset:2px;border-radius:50%;z-index:0;background:conic-gradient(#fff var(--fill,0deg),rgba(255,255,255,.14) 0);opacity:.85}.sbx-key.filling{color:#0a0f13}
-.sbx-key .nudge{position:absolute;left:50%;top:-46px;z-index:7;transform:translateX(-50%);display:flex;color:#7fd98f;background:#0a0f13;border:2px solid #7fd98f;border-radius:10px;padding:4px 6px;box-shadow:0 0 14px rgba(127,217,143,.6);pointer-events:none;animation:sbxnudge 2s ease-out forwards}
-.sbx-hand{align-self:flex-end;flex:none;width:46px;height:46px;box-sizing:border-box;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;border:2px solid rgba(255,255,255,.35);background:rgba(9,13,17,.6)}.sbx-hand.free{color:#7fd98f;border-color:#7fd98f;box-shadow:0 0 12px rgba(127,217,143,.4)}.sbx-hand[hidden]{display:none}
-.sbx-call{pointer-events:none;position:absolute;z-index:5;left:0;top:0;opacity:0;transform:translate(-50%,-100%);font:800 28px/1 var(--display,inherit);letter-spacing:.06em;text-transform:uppercase;color:#fff;text-shadow:0 2px 10px #000,0 0 3px #000;white-space:nowrap}
-.sbx-call.go{animation:sbxcall 1.2s ease-out forwards}
-.sbx-tick{position:absolute;z-index:6;left:0;top:0;opacity:0;color:#7fd98f;filter:drop-shadow(0 0 6px #000);pointer-events:none}.sbx-tick.go{animation:sbxtick .9s ease-out forwards}
-.sbx-tray{position:absolute;left:0;right:0;bottom:calc(100% + 8px);display:flex;flex-wrap:wrap;gap:5px;justify-content:center;padding:8px;border-radius:10px;background:rgba(9,13,17,.8);border:1px solid rgba(255,255,255,.14)}.sbx-tray[hidden]{display:none}
-.sbx-chipic{display:flex;align-items:center;justify-content:center;width:36px;height:34px;border-radius:7px;color:var(--gc);background:color-mix(in srgb,var(--gc) 16%,transparent);border:1px solid color-mix(in srgb,var(--gc) 50%,transparent);cursor:grab}
-.sbx-keys.edit .sbx-key.bound,.sbx-keys.edit .sbx-key{cursor:pointer}.sbx-keys.edit .sbx-key.bound{cursor:grab}
-.sbx-fly{position:fixed;z-index:30;left:0;top:0;transform:translate(-50%,-50%);display:flex;color:var(--gc);filter:drop-shadow(0 0 8px var(--gc));pointer-events:none}.sbx-fly.held{transform:translate(-50%,-50%) scale(1.3)}
-.sbx-dim{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .3s}.sbx-dim.on{opacity:1}
-.sbx-strip{position:fixed;z-index:12;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;padding:7px 12px;border-radius:12px;background:rgba(9,13,17,.55);border:1px solid rgba(255,255,255,.12);user-select:none;pointer-events:auto}
-.sbx-group{display:flex;gap:8px;align-items:center}.sbx-group+.sbx-group{padding-left:18px;border-left:1px solid rgba(255,255,255,.15)}
-.sbx-strip button{font:inherit;color:#e8eef2;background:none;border:0;padding:0;cursor:pointer}
-.sbx-tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 6px 3px;border-radius:8px;border:2px solid transparent;opacity:.6}.sbx-tile:hover{opacity:1}.sbx-tile.cur{opacity:1;border-color:#fff;background:rgba(255,255,255,.1);box-shadow:0 0 14px rgba(255,255,255,.25)}
-.sbx-tile b{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-.mini{width:84px;height:29px}.mini rect{fill:rgba(255,255,255,.12)}.mini .g-move{fill:#5ab4e8}.mini .g-fight{fill:#f0735b}.mini .g-tools{fill:#7fd98f}.mini .g-other{fill:#b9a3f2}
-.sbx-cap{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 6px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.07);color:#e8eef2}.sbx-cap i{font-style:normal;font-size:11px;font-weight:700}
-.sbx-draft{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 7px;border-radius:8px;border:2px solid rgba(255,255,255,.18);opacity:.62}.sbx-draft:hover{opacity:1}.sbx-draft b{position:absolute;left:50%;top:calc(100% + 3px);transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;padding:1px 5px;border-radius:4px;background:rgba(9,13,17,.9);color:#e8eef2;opacity:0;pointer-events:none}.sbx-draft:hover b,.sbx-draft.say b{opacity:1}
-.sbx-draft.on{opacity:1;color:#7fd98f;border-color:#7fd98f;background:rgba(127,217,143,.14);box-shadow:0 0 14px rgba(127,217,143,.35)}
-.sbx-tool{display:flex;align-items:center;gap:4px;padding:3px;border-radius:8px;opacity:.85}.sbx-tool:hover{opacity:1}.sbx-tool.on{outline:2px solid #fff}.sbx-tool:disabled{opacity:.3;cursor:default}
-.sbx-ghost{position:fixed;left:0;top:0;z-index:9;width:128px;height:128px;box-sizing:border-box;border-radius:50%;border:5px solid #fff;box-shadow:0 0 0 3px rgba(9,13,17,.85),0 0 30px 6px rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;color:#fff;pointer-events:none;background:rgba(255,255,255,.1);animation:sbxring 1.8s ease-in-out infinite}
-.sbx-ghost[hidden]{display:none}.sbx-ghost svg{opacity:.9;filter:drop-shadow(0 0 4px #000)}.sbx-ghost.edge{width:76px;height:76px}
-@keyframes sbxcue{0%,100%{transform:scale(1.18);box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 0 3px rgba(255,255,255,.9),0 0 16px 2px var(--gc,#fff)}50%{transform:scale(1.42);box-shadow:0 0 0 3px rgba(9,13,17,.9),0 0 0 12px rgba(255,255,255,.18),0 0 34px 10px var(--gc,#fff)}}
-@keyframes sbxbob{0%,100%{transform:translateY(-4px)}50%{transform:translateY(5px)}}
-@keyframes sbxhint{0%,100%{transform:scale(1)}12%,50%,88%{transform:scale(1.45);box-shadow:0 0 0 3px #0a0f13,0 0 0 6px #fff,0 0 30px 8px #7fd98f}31%,69%{transform:scale(1.2);box-shadow:0 0 0 3px #0a0f13,0 0 0 3px #fff,0 0 14px 2px #7fd98f}}
-@keyframes sbxnudge{0%{opacity:0;transform:translate(-50%,6px)}8%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
-@keyframes sbxring{0%,100%{opacity:.7;scale:.9}50%{opacity:1;scale:1.12}}
-@keyframes sbxglow{0%{box-shadow:0 0 0 0 #fff;background:var(--gc)}100%{box-shadow:0 0 0 14px transparent}}
-@keyframes sbxclash{0%,40%{box-shadow:0 0 0 3px #ff5a5a}100%{box-shadow:0 0 0 12px transparent}}
-@keyframes sbxcall{0%{opacity:0;transform:translate(-50%,-60%) scale(.7)}14%{opacity:1;transform:translate(-50%,-100%) scale(1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
-@keyframes sbxtick{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.5)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0}}
-body.sbx-edit #lockhint{display:none}
-@media (min-width:1700px){.sbx-keys{transform:scale(1.3);transform-origin:0 100%}.sbx-keys.edit{transform:translateX(-50%) scale(1.75);transform-origin:50% 100%}.sbx-strip{transform:translateX(-50%) scale(1.25);transform-origin:50% 0}}
-@media (pointer:coarse),(max-width:820px){.sbx-keys,.sbx-strip,.sbx-ghost,.sbx-dim{display:none}}
-@media (prefers-reduced-motion:reduce){.cue,.hint,.sbx-ghost,.sbx-key.sel{animation:none}.sbx-keys{transition:none}}
 
 #board .bd-top p .bd-undo{width:40px;height:36px;display:inline-grid;place-items:center;border:1px solid var(--freeze);border-radius:18px;color:var(--freeze);background:rgba(20,30,40,.55)}#board .bd-top p .bd-undo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#board .bd-top p .bd-undo:hover{background:var(--freeze);color:var(--ink)}
 #boardForm .bd-mic b{font-weight:inherit}
@@ -1884,7 +1579,6 @@ body:not(.touch) #pause .pause-acts>#pauseHelp{grid-column:1/-1}
 /* the settings as tiles: a switch is a square with its picture and one word, lit while it is on; the whole tile is the button that turns it the other way */
 #settings .si.comic{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2 4 4-2-1 4 4 2-4 2 1 4-4-2-2 4-2-4-4 2 1-4-4-2 4-2-1-4 4 2z'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E")}
 #settings .si.watch{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='7' width='10' height='10' rx='2'/%3E%3Cpath d='M9 7l1-4h4l1 4M9 17l1 4h4l1-4M12 10v2l1.5 1.5'/%3E%3C/svg%3E")}
-#settings .si.holo{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 21c0-3 1-4 3-5v-3a1.5 1.5 0 0 1 3 0v2-4a1.5 1.5 0 0 1 3 0v6c0 2.5-1 4-1 4'/%3E%3Cpath d='M8 5l1.5 2M12 3v2.5M16 5l-1.5 2'/%3E%3C/svg%3E")}
 #settings .si.journey{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l2-5 4 10 2-5h6'/%3E%3C/svg%3E")}
 #settings .si.stopwatch{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 9v4l2.5 2M10 2h4M18.5 5.5l1.5-1.5'/%3E%3C/svg%3E")}
 #settings .si.brace{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h20'/%3E%3Cpath d='M6 9v6M9 8v8M15 8v8M18 9v6'/%3E%3C/svg%3E")}
@@ -1903,7 +1597,6 @@ body:not(.touch) #pause .pause-acts>#pauseHelp{grid-column:1/-1}
 #settings .srow.tile:has(.sw button[data-v="1"][aria-pressed="true"])::after{background:var(--ice);border-color:var(--ice)}
 #settings .srow.tile:hover{border-color:var(--dim)}
 #settings .srow.tile:focus-within{outline:2px solid var(--ice);outline-offset:2px}
-#settings .srow.tile.draft::before{content:"";position:absolute;top:7px;left:8px;width:14px;height:14px;background:var(--warn);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3'/%3E%3Cpath d='M7.5 15h9'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3'/%3E%3Cpath d='M7.5 15h9'/%3E%3C/svg%3E") center/contain no-repeat}
 @media (max-width:640px){#settings .tiles{grid-template-columns:repeat(3,1fr)}#settings .srow.tile{min-height:84px;padding:var(--sp-2) 4px}#settings .srow.tile>label{font-size:var(--fs-small);letter-spacing:var(--ls-2)}#settings .srow.tile .si{width:28px;height:28px}}
 #settings .srow.tile>.tip{top:auto;bottom:calc(100% + 6px);left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:240px;z-index:3}
 /* a choice drawn as pictures (quality as bars, the map turning or fixed): the words stay for a screen reader and the pointer's title */

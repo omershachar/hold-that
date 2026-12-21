@@ -1,34 +1,19 @@
-// The sandbox's behaviour drafts (src/client/sbxbehave.js, the rows of sbxdrafts.js, the brace op of src/sim/sandbox.js): the rule of each, with the clock handed in. Each is on only in the sandbox and only while its switch is on.
+// The behaviour experiments (src/client/sbxbehave.js, their switches in experiments.js, the brace op of src/sim/sandbox.js): the rule of each, with the clock handed in. Each is on only in a battle of your own and only while its experiment is on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
-import { setupKeys } from '../src/client/keysetups.js';
-import { PIC, drawable } from '../src/client/sbxicons.js';
-import { DRAFTS, draftById } from '../src/client/sbxdrafts.js';
-import { makeSandbox } from '../src/client/sbxstate.js';
+import { EXP_IDS, expOn, expSet } from '../src/client/experiments.js';
 import { inHands, shiftPress, ringStep, ringOf, toHands, triggerSilent, mouseRope, ropeKeyWorks, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
 import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sanitizeSbx, SCENE, playScene, sceneFeeder } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , code]) => [id, code])));
-const fakeStore = (init = {}) => { const m = new Map(Object.entries(init).map(([k, v]) => [k, JSON.stringify(v)])); return { get: (k, d) => m.has(k) ? JSON.parse(m.get(k)) : d, set: (k, v) => m.set(k, JSON.stringify(v)) }; };
 const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk'];
 
-test('the drafts table: the nine behaviours are rows of their own, off by default, one word and one picture each, kept by the sandbox and never in the settings', () => {
-  assert.deepEqual(DRAFTS.map(d => d.id), [...BEHAVIOURS, 'holo']); assert.ok(DRAFTS.length <= 10);
-  for (const id of BEHAVIOURS) { const d = draftById(id); assert.equal(d.own, true); assert.equal(d.get({}), false, `${id} is off with nothing set`); assert.ok(drawable(PIC[d.icon]), id); assert.ok(/^\S+$/.test(WORDS.sbx.drafts[id]), id); assert.ok(d.binds && [d.binds.key, d.binds.mouse, d.binds.action].filter(Boolean).length === 1, id); }
-  const S = {}; draftById('hands').set(S, true); assert.equal(draftById('hands').get(S), true); assert.equal(draftById('ropes').get(S), false);
-});
-
-test('a behaviour is on inside the sandbox and only there, the settings are never written, and leaving puts every switch back', () => {
-  const SET = { holo: 0 }, told = [], sbx = makeSandbox({ KEY: { ...DEFAULTS }, store: fakeStore(), SET, onDraft: (id, v) => told.push([id, v]) });
-  assert.equal(sbx.setDraft('hands', true), false, 'asked outside the sandbox: nothing'); assert.equal(sbx.draft('hands'), false);
-  sbx.enter(); assert.deepEqual(sbx.drafts, []);
-  for (const id of BEHAVIOURS) assert.equal(sbx.setDraft(id, true), true);
-  assert.deepEqual(sbx.drafts, BEHAVIOURS); assert.deepEqual(SET, { holo: 0 }, 'not one of them is in the settings'); assert.deepEqual(told, BEHAVIOURS.map(id => [id, true]));
-  sbx.setDraft('holo', true); assert.equal(SET.holo, 1); sbx.leave(); assert.deepEqual(sbx.drafts, []); assert.equal(SET.holo, 0);
-  sbx.enter(); assert.deepEqual(sbx.drafts, [], 'a new visit starts with all of them off'); sbx.leave();
+test('the nine behaviours are experiments of their own, off by default, each with a short name, kept in the settings', () => {
+  for (const id of BEHAVIOURS) { assert.ok(EXP_IDS.includes(id), id); assert.equal(expOn({}, id), false, `${id} is off with nothing set`); assert.ok(WORDS.exp.names[id], id); }
+  const S = {}; expSet(S, 'hands', true); assert.equal(expOn(S, 'hands'), true); assert.equal(expOn(S, 'ropes'), false); assert.deepEqual(S.exp, { hands: true });
 });
 
 test('1. Shift: a fresh press at something usable uses it, anywhere else or already holding on it grabs', () => {
@@ -53,7 +38,7 @@ test('3. Ropes on the mouse: left button the left rope, right button the right o
 });
 
 test('4. The watch key: the first key of the left hand nothing has, and B where every one is taken', () => {
-  assert.equal(watchKeyIn(setupKeys('standard', DEFAULTS, {})), 'KeyB'); const taken = { ...DEFAULTS }; assert.equal(watchKeyIn(taken), 'KeyB', 'Today has every one taken: B, whose order a fight does not need');
+  const taken = { ...DEFAULTS }; assert.equal(watchKeyIn(taken), 'KeyB', 'the default keys take every one: B, whose order a fight does not need');
   assert.equal(watchKeyIn({ spread: 'KeyB' }), 'KeyV'); assert.equal(watchKeyIn({}), 'KeyB');
 });
 

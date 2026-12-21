@@ -65,9 +65,9 @@ const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, 
 // alone: the bot is parked out of the room; else it stands on the ground 20 m in front of you. No score and no clock ends it
 const forestInit = alone => (b, H) => { const w = b.world, s = b.player, e = w.soldiers.find(m => m.army.side !== s.army.side); H.bot = e.id; H.alone = alone;
   // no gun in the forest: a sword in each hand, as its room issues, and the real swing on for this world (a cut is the blade's arc, as hard as it is moving).
-  w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
+  w.arms = 'blades'; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity;
   const y = s.pos.y; // it starts standing on the ground at its own end: that height is the ground's
-  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = m.blade2 = true; m.stowed = false; m.hand = 'blade'; }
+  for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
   s.pos.set(2, y, 2); b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
   if (alone) H.park([s.id]); else { e.pos.set(2, y, -18); e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1]; }
   H.y0 = y; H.trunks = w.stars.filter(st => st.part === 'trunk').length; H.boughs = w.stars.filter(st => st.part === 'bough').length; };
@@ -91,7 +91,7 @@ const WILDS_HOW = HOW_MOVE + 'Reading the place: the ground is in blocks 4 m wid
 // You start standing in the town's square, where your side starts. alone: everyone else is parked out of the room; else it is a battle of four against four,
 // your side round you in the square and the other side outside the south gate. No score and no clock ends it
 const wildsInit = alone => (b, H) => { const w = b.world, s = b.player; H.alone = alone; H.y0 = w.town ? w.town.ground : s.pos.y;
-  if (alone) { w.arms = 'twin'; w.twin = true; w.swing = true; for (const m of [s]) { m.vel.set(0, 0, 0); m.blade = m.blade2 = true; m.stowed = false; m.hand = 'blade'; } H.park([s.id]); }
+  if (alone) { w.arms = 'blades'; w.swing = true; for (const m of [s]) { m.vel.set(0, 0, 0); m.blade = true; m.stowed = false; m.hand = 'blade'; } H.park([s.id]); }
   w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
   const t = w.town; H.houses = t ? t.houses : 0; H.roofs = w.stars.filter(st => st.part === 'roof').length; H.trunks = w.stars.filter(st => st.part === 'trunk').length; };
 const wildsTell = (b, H) => { const w = b.world, s = b.player, t = w.town, l = s && (s.line || s.line2), gy = s && w.groundAt ? w.groundAt(s.pos.x, s.pos.z) : H.y0, up = s ? s.pos.y - 0.5 - gy : 0;
@@ -114,7 +114,7 @@ const fieldTell = (b, H) => { const w = b.world, s = b.player, hunt = w.arena ==
       + (hunt ? `${giants.length} giants, ${dropped} of them down; ${near != null && isFinite(near) ? `the nearest ${near.toFixed(0)} m away` : 'none in sight'}. Fury ${fury == null ? '?' : fury}.` : `${standing} of the other side's ${foes.length} ${standing === 1 ? 'is' : 'are'} up.`) }; };
 // what the Giants screen sets for each fight; the text a hunt's description shares
 const FIELD = { duel: { mode: 'duel', team: 1 }, tdm: { mode: 'tdm', team: 4 }, hunt: { mode: 'hunt', team: 4 } };
-const field = (id, map, kind, rank, title, watch) => ({ id, group: map, rank, play: true, fp: true, map, fly: true, knobs: true, ...FIELD[kind], arms: 'twin', lines: true, ...(kind === 'hunt' ? { variants: 'fury' } : {}),
+const field = (id, map, kind, rank, title, watch) => ({ id, group: map, rank, play: true, fp: true, map, fly: true, knobs: true, ...FIELD[kind], arms: 'blades', lines: true, ...(kind === 'hunt' ? { variants: 'fury' } : {}),
   title, watch, tick: 60, seconds: 3, init: fieldInit, tell: fieldTell });
 const HUNT_IS = 'The hunt, as the Giants screen starts it: you and three bots against the room’s giants. Get behind one and cut the back of its neck, fast: it falls. Six down wins it; the clock running out loses it. The switch above sets how mad the giants are. ';
 
@@ -142,13 +142,13 @@ const STAGED = [
   { id: 'forest-watch', group: 'forest', rank: 4, play: true, fp: true, map: 'forest', knobs: true, watchOnly: true, title: 'The forest: watch four bots against four',
     watch: 'Four bots a side fight in the forest and you watch with the game\'s own camera (the arrow keys change whom). Open the tuning panel (F2) and change the bots and the rules while they fight: its Bots card has a level a side, and the score while you watch.',
     mode: 'tdm', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, keep = [0, 1].flatMap(side => w.soldiers.filter(m => m !== b.player && m.ai && m.army.side === side).slice(0, 4).map(m => m.id));
-      w.arms = 'twin'; w.twin = true; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; for (const id of keep) Object.assign(w.soldiers[id], { blade: true, blade2: true, stowed: false, hand: 'blade' }); H.park(keep); },
+      w.arms = 'blades'; w.swing = true; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; for (const id of keep) Object.assign(w.soldiers[id], { blade: true, blade2: true, stowed: false, hand: 'blade' }); H.park(keep); },
     tell: b => ({ ok: b.state.watching && b.world.soldiers.filter(m => m.ai && !m.dormant).length === 8, text: `Four bots a side, watched${b.tune ? `; score: ${b.tune.score.map((s, i) => `${['Kestrel', 'Condor'][i]} ${s.hits} hits, ${s.downs} downs, ${s.fell} fell`).join(' · ')}` : ''}.` }) },
   // --- played by you: the wilds, the forest made big, with the walled town Hollowgate ---
   { id: 'wilds', group: 'wilds', rank: 1, play: true, fp: true, map: 'wilds', fly: true, knobs: true, title: 'The wilds: Hollowgate and the forests, just fly',
     watch: 'You play this one, alone: click the room and fly. ' + WILDS_IS + 'You start standing in the town square with a sword in each hand and both ropes; nobody else is here. Fly up over the roofs to see the wall, go out through a gate and over the river to find the giants. ' + WILDS_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: wildsInit(true), tell: wildsTell },
-  { id: 'wilds-battle', group: 'wilds', rank: 3, play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'twin', title: 'The wilds: four against four, bots',
+  { id: 'wilds-battle', group: 'wilds', rank: 3, play: true, fp: true, map: 'wilds', fly: true, knobs: true, team: 4, arms: 'blades', title: 'The wilds: four against four, bots',
     watch: 'You play this one: click the room and fight. ' + WILDS_IS + 'Everyone carries a sword in each hand and no gun. You and three bots of your side start in the town square; the four of the other side start outside the south gate and come for you. A suit that is down gets back up where its side started. ' + WILDS_HOW,
     mode: 'tdm', tick: 60, seconds: 3, init: wildsInit(false), tell: wildsTell },
   // --- played by you: the deepwood, an old forest of giant trees two kilometres across ---

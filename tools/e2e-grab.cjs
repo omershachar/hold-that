@@ -8,6 +8,24 @@ const { wait, frames, openDuel } = require('./e2e-lib.cjs');
 const STOW_MS = 30000; // how long the online stow may take to come back from the server
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+// An experiment by real input: a middle click raises the watch, a short press opens its apps, the arrows walk its rows and Enter takes one. Crouch, turned on in
+// Experiments, makes Tuck held on the ground lower the body in the next battle of your own; turned off again, Tuck there does not. The hook only starts the battle and reads back
+async function experimentCheck(page, check) {
+  const B = (fn, arg) => page.evaluate(fn, arg), step = (n = 1) => B(n => __holdthat.step(n), n);
+  const start = async () => { await B(() => { const b = __holdthat; b.startBattle('duel', { side: 0, map: 'forest', giants: false }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 2);
+    await B(() => { const b = __holdthat; for (const s of b.world.soldiers) if (s !== b.player) s.dormant = true; b.step(60); }); };
+  // the rows' ids are read off the watch's own menu, to know how many arrows: the keys do the walking
+  const walk = async id => { const n = await B(id => { const m = __holdthat.wrist.menu, i = m ? m.items.findIndex(x => x.id === id) : -1; return i < 0 ? null : i - m.sel; }, id); if (n == null) return false; for (let i = 0; i < Math.abs(n); i++) await page.keyboard.press(n > 0 ? 'ArrowDown' : 'ArrowUp'); await page.keyboard.press('Enter'); return true; };
+  // (the watch stays up on the app last used, into the next battle: a middle click then puts it down, and the next raises it on its apps)
+  const click = async () => { await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'middle' }); await page.mouse.up({ button: 'middle' }); };
+  const turn = async () => { const was = await B(() => __holdthat.wrist.menu ? __holdthat.wrist.menu.app || 'apps' : null); if (was === 'exp') return walk('exp-crouch'); if (was) await click(); await click();
+    const up = await page.waitForFunction(() => !!__holdthat.wrist.menu, null, { polling: 50, timeout: 5000 }).then(() => true, () => false); return up && await walk('exp') && await walk('exp-crouch'); };
+  const tuck = async () => { await page.keyboard.down('KeyC'); await step(10); const r = await B(() => { const b = __holdthat, s = b.player; return { on: !!(b.SET.exp && b.SET.exp.crouch), world: !!b.world.crouch, contact: !!s.contact, crouched: !!s.crouched }; }); await page.keyboard.up('KeyC'); await step(2); return r; };
+  await start(); const before = await tuck(); const turnedOn = await turn(); await start(); const lit = await tuck(); const turnedOff = await turn(); await start(); const after = await tuck();
+  check('experiments: Crouch turned on in the watch\'s Experiments makes Tuck held on the ground lower the body in a battle of your own, and turned off again Tuck there does not', !before.crouched && turnedOn && lit.on && lit.world && lit.contact && lit.crouched && turnedOff && !after.on && !after.world && after.contact && !after.crouched, { before, turnedOn, lit, turnedOff, after });
+  await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
+}
+
 async function grabChecks({ browser, url, check, watch }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
   const B = (fn, arg) => page.evaluate(fn, arg), step = (n = 1) => B(n => __holdthat.step(n), n);
@@ -92,6 +110,7 @@ async function grabChecks({ browser, url, check, watch }) {
   await page.keyboard.press('KeyF'); await step(2); await frames(page, 3); const offIt = await B(() => { const b = __holdthat; return { mount: b.player.mount, by: b.world.guns[0].by, panel: !document.querySelector('#hud #gunhud').hidden }; });
   check('machine gun: within reach the prompt names F, a real F takes it and its panel replaces the prompt, the mouse button held fires it shot after shot and its heat rises, and F leaves it', beside.gun && offer.shown && offer.key === 'F' && /machine gun/i.test(offer.text) && onIt.mount === 0 && onIt.by && onIt.panel && !onIt.prompt && burst.shots >= 3 && burst.heat > onIt.heat && /Heat [1-9]/.test(bar) && offIt.mount == null && offIt.by == null && !offIt.panel, { beside, offer, onIt, burst, bar, offIt });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
+  await experimentCheck(page, check);
   await ctx.close();
 
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */
@@ -103,6 +122,6 @@ async function grabChecks({ browser, url, check, watch }) {
   await A.c.close(); await G.c.close();
 }
 
-module.exports = { grabChecks };
+module.exports = { grabChecks, experimentCheck };
 
 if (require.main === module) require('./e2e-lib.cjs').run('grab', grabChecks, { quality: 0 });

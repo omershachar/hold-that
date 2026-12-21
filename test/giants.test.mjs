@@ -1,7 +1,7 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, GRAV_STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
 import { cutArm, giantRage, moveGiant } from '../src/sim/giants.js';
 import { stillBots } from './helpers.mjs';
 
@@ -26,39 +26,6 @@ test('a rope pulled straight to its trunk from 40 m arrives too fast to live thr
 test('nearer its anchor than 5 m a rope holds and does not pull', () => {
   const { w, s } = pilotAt(0, 0, 0); s.line = { side: 1, at: V3(0, GRAV.near - 0.5, 0), body: null, r: GRAV.near - 0.5, u: 0, t: 0, v0: 0 }; s.wasLine = 1;
   ticks(w, 1, c => { c.line = 1; }); assert.equal(s.gas, GRAV.gas); assert.ok(Math.abs(s.vel.y) < 1e-9 && s.pulling === 0, 'held, not wound');
-});
-
-/* ---- two swords ---- */
-test('the forest issues everyone two swords and no gun, and fights with the real swing', () => {
-  const w = forest({ battle: 'tdm' }); assert.equal(w.arms, 'twin'); assert.ok(w.swing && w.twin);
-  for (const s of w.soldiers) assert.ok(s.blade && s.blade2 && s.hand === 'blade');
-  const z = createWorld({ battle: 'duel', seats: [0], arms: 'twin' }); assert.equal(z.arms, 'standard', 'and no other room does'); assert.ok(!z.twin && !z.soldiers[0].blade2);
-});
-
-test('fire swings the right-hand sword and a tap of the guard key the left, which sweeps the other way; the key held is the guard, and swings nothing', () => {
-  const { w, s } = pilotAt(0, 20, 0); let ev = slashes(ticks(w, 3, (c, i) => { c.fire = i === 0; }));
-  assert.equal(ev.length, 1); assert.equal(ev[0].hand, 1); assert.ok(ev[0].arc && s.arc.hand === 1); const right = ev[0].sweep;
-  ticks(w, 60); ev = slashes(ticks(w, 8, (c, i) => { c.guard = i < 4; })); assert.equal(ev.length, 1, 'a tap'); assert.equal(ev[0].hand, 0); assert.ok(!s.guard);
-  assert.ok(ev[0].sweep[0] * right[0] + ev[0].sweep[1] * right[1] + ev[0].sweep[2] * right[2] < -0.99, 'mirrored');
-  ticks(w, 60); let up = 0; ev = slashes(ticks(w, 30, c => { c.guard = true; }, () => { if (s.guard) up++; })); assert.equal(ev.length, 0); assert.equal(up, 30 - GRAV.tapTicks, 'the guard is up from the tenth tick');
-  assert.equal(slashes(ticks(w, 5)).length, 0, 'and letting go of a held guard swings nothing');
-  assert.equal(slashes(ticks(w, 3, (c, i) => { c.slash = i === 0; }))[0].hand, 1, 'slash is the right hand too');
-});
-
-test('a tap of the other hand late in a swing chains into it, as one hand chains', () => {
-  const { w, s } = pilotAt(0, 30, 0), T = GRAV_STYLES.medium.wind + GRAV_STYLES.medium.ticks, ev = slashes(ticks(w, T + 4, (c, i) => { c.fire = i === 0; c.guard = i >= T - 6 && i < T - 3; }));
-  assert.deepEqual(ev.map(e => [e.hand, e.chain]), [[1, 0], [0, 1]]); assert.ok(s.arc && s.arc.hand === 0 && s.arc.t0 === T + 1, 'with no wait');
-});
-
-test('two swords guard a wider front than one, and a thrown sword leaves one to fight on with until it is picked up again', () => {
-  const { w, s } = pilotAt(0, FLOOR, 0); ticks(w, 30); bind(w); s.guard = true;
-  const side = a => V3(Math.sin(a), 0, -Math.cos(a)).multiplyScalar(R).add(s.pos), deg = Math.PI / 180;
-  assert.ok(covers(s, side(60 * deg)) && !covers(s, side(70 * deg)), '50 degrees times 1.3'); s.guard = false;
-  let ev = ticks(w, 2, (c, i) => { c.aim = [0, -1, 0]; c.q = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]; c.throw = i === 0; }); assert.ok(ev.some(e => e.type === 'throw')); assert.ok(s.blade && !s.blade2 && s.hand === 'blade');
-  bind(w); s.guard = true; assert.ok(!covers(s, side(60 * deg)), 'one sword: the guard it always was'); s.guard = false;
-  ev = slashes(ticks(w, 20, (c, i) => { c.fire = i === 14; c.guard = i < 3; })); assert.deepEqual(ev.map(e => e.hand), [1], 'the tap has nothing to swing, fire has');
-  ev = ticks(w, 60); assert.ok(ev.some(e => e.type === 'pickup' && e.id === s.id), 'it stuck in the ground at their feet'); assert.ok(s.blade && s.blade2);
-  ticks(w, 40); assert.equal(slashes(ticks(w, 8, (c, i) => { c.guard = i < 4; }))[0].hand, 0);
 });
 
 /* ---- giants ---- */

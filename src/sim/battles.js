@@ -191,17 +191,17 @@ export const cubeLayout = () => CUBE_STARS.map(([x, y, z, s]) => [x, y, z, s, s,
    color: the room's surfaces, for the page to draw (the rules see no colour) */
 export const LAB = { battles: ['duel', 'range'], giant: [0, 0, 1, 1], color: 0xf2f2ee };
 
-/* The range: the lab's other battle (asked for anywhere, it is played in the lab), where weapons are tried. No score and no end: it runs until it is left. Any loadout in LOADOUTS or DEV_LOADOUTS, changed while it runs by the command's `arm`, and the sword's length by its `sword` (world.js).
+/* The range: the lab's other battle (asked for anywhere, it is played in the lab), where weapons are tried. No score and no end: it runs until it is left. Any loadout in LOADOUTS, changed while it runs by the command's `arm` (world.js).
    at: z of the pilots' line, standing on the floor and looking down the room toward -z. rows: metres from that line to each row of standing targets; per: targets a row; gap: metres between two of a row, row by row.
    movers: targets on a fixed path across the room (x), back and forth at a steady speed, each [z, height of its feet over the floor (0 walks), half the path's width, m/s, where on the path it starts (0..1)].
    back: seconds after a suit has a part frozen (a target, a mover or a pilot) that it stands again whole where it stood (a mover on its path, a pilot on its start); giantBack: seconds a giant cut down lies before it stands again.
    giant: [x, z, facing (quarter turns from +x), size], standing still at the far end facing the pilots (giants.js still: it senses nothing and does nothing, and can be cut).
-   sword: the least and most metres a sword may be made here. color: the targets' suits, for the page */
+   color: the targets' suits, for the page */
 export const RANGE = { name: 'The Range', eyebrow: 'Lab · every weapon, targets that stand again', intro: 'Try a weapon', arena: 'range', team: 1, stars: 'arena', seed: 89,
   text: 'A white room full of targets that never fight back. Rows of suits stand at five, ten, twenty and forty metres, four more walk and fly across the room, and a giant waits at the far end. Anything frozen stands again a moment later.',
-  tip: 'Pick a weapon from the rack: two swords, one, or a gun.',
+  tip: 'Pick a weapon from the rack: a sword or a gun.',
   at: 26, rows: [5, 10, 20, 40], per: 4, gap: [2.5, 3, 4, 6], movers: [[12, 0, 22, 3, 0], [2, 0, 24, 4, 0.5], [-6, 4, 20, 5, 0.25], [-11, 9, 26, 6, 0.75]],
-  back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], sword: [1, 15], color: 0xa8865a };
+  back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], color: 0xa8865a };
 export const TARGETS_ARMY = { name: 'Targets', short: 'Targets', color: RANGE.color };
 
 /* The Command Range (battle 'command'): the drill's own army, the player and forty under his orders, and no enemy but still target suits to send squads against. No win, no end, no clock.

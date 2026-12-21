@@ -8,7 +8,7 @@ import { arcAngle } from '../sim/index.js';
 // pace, inside the arc. A blade that did not move this tick (a mirror between snapshots: th0 = th) is drawn where it is.
 export function drawAngle(a, tick, alpha) {
   if (!(alpha > 0) || a.th === a.th0) return a.th;
-  const e = tick - a.t0, lo = -(a.bk || 0), hi = a.ang != null ? a.ang : Infinity;
+  const e = tick - a.t0, lo = 0, hi = a.ang != null ? a.ang : Infinity;
   if (Math.abs(arcAngle(a, e) - a.th) < 1e-9) return Math.min(hi, Math.max(lo, arcAngle(a, e + alpha)));
   return Math.min(hi, Math.max(lo, a.th + (a.th - a.th0) * alpha));
 }

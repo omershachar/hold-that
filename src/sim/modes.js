@@ -54,7 +54,7 @@ function setupRange(w, pilots) {
 // one more suit in the range: a pilot's (armed) or a target (empty-handed) standing at home, or a mover on its path (from where it is at the world's time: at the start, 0). The sandbox adds targets this way too
 export function rangeSuit(w, a, home, path, target) {
   const s = makeSoldier(w, a, 0, a.soldiers.length); issueLoadout(s, w); a.soldiers.push(s); a.toons[0].push(s); w.soldiers.push(s); s.home = home; s.path = path || null; s.backAt = null; s.ai.think = 1e9; s.vel.set(0, 0, 0);
-  if (target) { s.blade = s.blade2 = false; s.hand = null; } if (path) drive(s, w.time); else { s.pos.copy(home); s.grab = true; } return s;
+  if (target) { s.blade = false; s.hand = null; } if (path) drive(s, w.time); else { s.pos.copy(home); s.grab = true; } return s;
 }
 // a mover's place on its path at time t: back and forth across the room at a steady speed, a straight line each way (no trig: it replays to the bit)
 function drive(s, t) {
@@ -73,7 +73,7 @@ function rangeStep() {
 }
 function standAgain(s) {
   thaw(s); s.shieldT = -99; s.backAt = null; s.spiked = false; s.ai.think = s.sbxBot && !s.pin ? 0 : 1e9; s.crawl = null; s.tucked = false; s.vel.set(0, 0, 0); s.contact = null; if (s.hold) releaseBody(s); // (a bot the sandbox put here thinks again, unless it is held still)
-  if (s.army.side === 0 || s.sbxBot) issueLoadout(s); else { s.blade = s.blade2 = false; s.hand = null; }
+  if (s.army.side === 0 || s.sbxBot) issueLoadout(s); else { s.blade = false; s.hand = null; }
   if (s.path) drive(s, W.time); else { s.pos.copy(s.home); s.grab = true; }
   emit(s.army.side === 0 ? 'respawn' : 'targetBack', s.army.side === 0 ? { id: s.id, pilot: s.pilot } : { id: s.id });
 }
@@ -89,7 +89,7 @@ export function placeTargets(w, a, taken) {
 }
 // a target as it always is: on its star, empty-handed, arms and legs frozen, and never thawing (their clocks start at infinity: combat.thawArms, thawLegs), so it never moves or shoots
 function poseTarget(s) {
-  s.pos.copy(s.home); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = true; s.blade = s.blade2 = false; s.hand = null; s.ai.think = 1e9;
+  s.pos.copy(s.home); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); s.grab = true; s.blade = false; s.hand = null; s.ai.think = 1e9;
   s.fr.arms = s.fr.legs = true; s.armsT0 = s.hitT = Infinity;
 }
 // a target shot Out floats where it went for COMMAND_RANGE.back seconds, then stands again on its star as before, with a targetBack event

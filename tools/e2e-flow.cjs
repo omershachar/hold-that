@@ -22,7 +22,6 @@ async function flowChecks({ browser, check, watch }) {
   const { GRAV } = await import('../src/sim/index.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
   const { FIELD_MODES, fieldGiants } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
   const { MODE_IDS } = await import('../src/client/setupscreen.js'); // the cards of Modes, in the order shown
-  const BRUTAL =(await import('../src/client/tune.js')).PRESETS.find(p => p.id === 'brutal').vals; // the Brutal preset's own numbers
   const { createGameServer } = await import('../server/app.mjs');
   // a server closed here on purpose: a page that was in a room on it tries again for 15 s (net.js RETRY_MS, since #126), and the browser writes each refused try as a console error. Those, to a
   // server this file closed itself, are the retry working, not an error; any other console error still counts
@@ -247,8 +246,8 @@ async function flowChecks({ browser, check, watch }) {
     await page.click('#title #modesBtn'); await page.click(minus); await page.click(minus); const least = await size(0); for (let i = 0; i < 3; i++) await page.click(plus); const again = await size(0); await page.click('#modes #modesBack');
     check('flow: at one soldier a side\'s minus is off and its plus is not, and three presses of plus make it four again', least.n === 1 && least.minusOff && !least.plusOff && again.n === 4 && !again.minusOff, { least, again });
     // what is drawn in your hand is what you carry, in the intro (it used to be the flash gun, whatever you carried) and on the first picture of play.
-    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun, found by its name); a sword is a group with a sabre in it
-    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.getObjectByName('vmGun').children, blades = []; vm.traverse(o => { if (o.userData.sab) blades.push(o); });
+    // Read off the first-person model: the right glove's group holds the flash gun, the M24 and a grenade, in that order (render.js vmGun, found by its name); a sword is the ice blade's group (render.js vmSword)
+    const inHand = () => { const vm = __holdthat.viewModel, [flash, rifle, nade] = vm.getObjectByName('vmGun').children, blades = []; vm.traverse(o => { if (o.userData.ice) blades.push(o); });
       const seen = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }; return seen(flash) ? 'gun' : seen(rifle) ? 'm24' : seen(nade) ? 'grenade' : blades.some(seen) ? 'blade' : null; };
     const hands = {};
     for (const [arms, want] of [['guns', 'gun'], ['blades', 'blade'], ['sniper', 'm24']]) {
@@ -277,15 +276,15 @@ async function flowChecks({ browser, check, watch }) {
     const { app, url } = await serve(), page = await open(url);
     const intoPlay = async () => { await until(page, () => ['intro', 'play'].includes(__holdthat.state.mode), 60000); await page.evaluate(() => __holdthat.skipIntro()); return until(page, () => __holdthat.state.mode === 'play', 30000); };
     const read = () => page.evaluate(() => { const b = __holdthat, w = b.world, side = s => w.soldiers.filter(m => m.army.side === s && !m.dormant).length;
-      return { mode: b.state.mode, map: w.map, arena: w.arena || null, g: w.gravity, giants: (w.giants || []).length, arms: w.arms, lines: w.lines, swing: w.swing, sides: [side(0), side(1)], tune: b.tune.values(), grav: document.body.classList.contains('grav'), title: !document.getElementById('title').hidden }; });
-    const leave = async () => { await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); const tune = await page.evaluate(() => __holdthat.tune.ok()); await page.click('#pause #quitBtn'); await until(page, () => __holdthat.state.mode === 'title'); return tune; };
+      return { mode: b.state.mode, map: w.map, arena: w.arena || null, g: w.gravity, giants: (w.giants || []).length, arms: w.arms, lines: w.lines, swing: w.swing, sides: [side(0), side(1)], fury: b.C.GIANT.fury, level: w.diffIdx, grav: document.body.classList.contains('grav'), title: !document.getElementById('title').hidden }; });
+    const leave = async () => { await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #quitBtn'); return until(page, () => __holdthat.state.mode === 'title'); };
     const menuUp = () => until(page, () => __holdthat.state.mode === 'giants' && !document.getElementById('giants').hidden && document.getElementById('title').hidden, 20000);
     // the menu as a player reaches it after the first death: Giants starts the fight picked last, and its pause screen has Change the hunt
     // (a fight that is no ambush opens on its intro card, and any key there, Esc too, only skips the card: on a slow runner the card outlasted a wait for play, and Esc never paused)
     const toMenu = async () => { await page.evaluate(() => document.getElementById('giantsBtn').click()); await intoPlay(); await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #pauseGiants'); return menuUp(); };
     // the title's Giants is a fight at once: nothing is picked and no screen stands between. The menu comes after the pilot's first death (here the pilot is stood at the feet of the nearest giant until it has put him Out, the clock stepped by hand: tools/e2e-lib.cjs outByGiant)
     await page.evaluate(() => document.getElementById('giantsBtn').click()); const atOnce = await until(page, () => __holdthat.state.mode === 'play', 60000);
-    const first = await page.evaluate(() => { const b = __holdthat, w = b.world; b.setManual(true); return { map: w.map, arena: w.arena, ambush: w.ambush, g: w.gravity, giants: (w.giants || []).length, ours: w.soldiers.filter(m => m.army.side === 0 && !m.dormant).length, fury: b.tune.values().fury,
+    const first = await page.evaluate(() => { const b = __holdthat, w = b.world; b.setManual(true); return { map: w.map, arena: w.arena, ambush: w.ambush, g: w.gravity, giants: (w.giants || []).length, ours: w.soldiers.filter(m => m.army.side === 0 && !m.dormant).length, fury: b.C.GIANT.fury,
       up: ['title', 'modes', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'introcard'].filter(id => !document.getElementById(id).hidden) }; });
     const died = await page.evaluate(outByGiant); await page.evaluate(() => __holdthat.setManual(false));
     const shown = await menuUp();
@@ -295,16 +294,16 @@ async function flowChecks({ browser, check, watch }) {
     await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#pause #pauseGiants'); await menuUp(); await page.click('#giants #giantsBack'); const escBack = kept && await until(page, () => __holdthat.state.mode === 'title' && !document.getElementById('title').hidden);
     const reopened = await toMenu();
     check('giants: the menu has its three rooms, each with a picture, Esc keeps fighting, Back goes to the title, and from then on a fight\'s pause screen opens it with Change the hunt', cards.join() === 'forest:pic,wilds:pic,deepwood:pic' && escBack && reopened, { cards, escBack, reopened });
-    // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, two swords, the real swing, ropes) and the panel holds the choice
+    // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, one sword, the real swing, ropes) and the panel holds the choice
     await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giantsBots button[data-v="2"]');
-    await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const tuned = await leave(); const after = await read();
-    check('giants: a hunt in the forest started from the menus has gravity, giants, two swords, the real swing and ropes, the fury and the bots as picked, and the tuning used in it; Leave is the title again, weightless with no giant left and no hunt behind it', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'twin' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.tune.fury === 2 && hunt.tune.botsK === 2 && tuned && after.title && after.g === 0 && after.giants === 0 && !after.grav && after.arena !== 'hunt', { played, hunt, tuned, after });
+    await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const left = await leave(); const after = await read();
+    check('giants: a hunt in the forest started from the menus has gravity, giants, one sword, the real swing and ropes, the fury and the bots as picked; Leave is the title again, weightless with no giant left and no hunt behind it', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'blades' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.fury === 2 && hunt.level === 2 && left && after.title && after.g === 0 && after.giants === 0 && !after.grav && after.arena !== 'hunt', { played, hunt, left, after });
     // a duel in the deepwood: the clock runs out, Play again builds the same room, and Leave is the title again
     await toMenu(); await page.click('#giants .field-card[data-map="deepwood"]'); await page.click('#giantsMode button[data-v="duel"]');
     await page.click('#giants #giantsLaunch'); const played2 = await intoPlay(); const duel = await read();
     await page.evaluate(() => { const w = __holdthat.world; w.time = w.def.timeLimit + 1; }); const ended = await shows(page, 'end', 30000);
     await page.click('#end #retryBtn'); const again = await intoPlay() && await read(); await leave(); const after2 = await read();
-    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants === fieldGiants('deepwood') && duel.sides.join() === '1,1' && duel.arms === 'twin' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
+    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants === fieldGiants('deepwood') && duel.sides.join() === '1,1' && duel.arms === 'blades' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
     // No giants: disabled with the hunt picked; picked for a duel in the forest, the started world has no giants in it
     await toMenu(); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]');
     const huntNone = await page.evaluate(() => { const b = document.querySelector('#giants #giantsFury button[data-v="none"]'); return { there: !!b, disabled: !!(b && b.disabled), line: document.querySelector('#giants #giantsFuryLine').textContent }; });
@@ -314,64 +313,6 @@ async function flowChecks({ browser, check, watch }) {
     check('giants: with the hunt picked the menu says why No giants is disabled: a hunt needs giants', /hunt needs giants/.test(huntNone.line), huntNone.line);
     check('giants: No giants is disabled with the hunt picked; picked for a duel in the forest, the duel starts with no giants', huntNone.there && huntNone.disabled && pressed && played3 && bare.map === 'forest' && bare.arena === 'duel' && bare.g > 0 && bare.giants === 0 && bare.sides.join() === '1,1', { huntNone, pressed, bare });
     await page.context().close(); await app.close();
-  }
-
-  /* ---------- the tuning: a forest battle of your own is tuned from the F2 panel, its sets folded at the panel's foot; a weightless one opens the same panel, where only the Shield card is used ---------- */
-  {
-    const { app, url } = await serve(), page = await open(url), panel = () => page.evaluate(() => !document.getElementById('tune').hidden);
-    const forest = async () => { await page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0, map: 'forest' }); b.skipIntro(); b.setManual(true); }); await until(page, () => __holdthat.state.mode === 'play'); };
-    const sets = async () => { if (!(await page.evaluate(() => document.getElementById('tuneSets').open))) await page.click('#tune #tuneSets summary'); };
-    await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden && !!document.querySelector('#tune label[data-k="g"]'));
-    const offered = await page.evaluate(() => ({ on: __holdthat.tune.ok(), here: !!document.querySelector('#tune #tuneDock label[data-k="g"]'), settings: !document.querySelector('#settings label[data-k]') }));
-    // gravity's slider, moved as a hand moves it: the running world's number changes at once
-    await page.evaluate(() => { const i = document.querySelector('#tune label[data-k="g"] input'); i.value = 18; i.dispatchEvent(new Event('input', { bubbles: true })); });
-    const moved = await page.evaluate(() => ({ g: __holdthat.world.gravity, out: document.querySelector('#tune label[data-k="g"] output').textContent, set: document.querySelector('#tune label[data-k="g"]').classList.contains('set'), say: document.querySelector('#tune .tune-card[data-card="fall"] .say').textContent }));
-    check('tune: in a forest battle F2 opens the tuning (Settings has none); gravity\'s slider changes the running world at once and says it in words', offered.on && offered.here && offered.settings && moved.g === 18 && /x as built/.test(moved.out) && moved.set && /^A 20 m fall takes/.test(moved.say), { offered, moved });
-    await sets(); await page.click('#tune .ptile[data-id="b:brutal"]'); const brutal = await page.evaluate(() => ({ v: __holdthat.tune.values(), g: __holdthat.world.gravity }));
-    check('tune: the Brutal tile puts its own gravity, stagger speed, tank and bot level in force', brutal.g === BRUTAL.g && brutal.v.hurt === BRUTAL.hurt && brutal.v.gas === BRUTAL.gas && brutal.v.botsC === BRUTAL.botsC, { v: brutal.v, g: brutal.g, BRUTAL });
-    await page.fill('#tuneName', 'Heavy check'); await page.click('#tuneSave');
-    await page.reload(); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-    const fresh = await page.evaluate(() => __holdthat.tune.values().hurt);
-    // made the default, a saved set is what the next battle of your own starts with, and what a reload loads
-    await forest(); await page.keyboard.press('F2'); await until(page, () => !document.getElementById('tune').hidden); await sets(); const listed = await page.evaluate(() => document.getElementById('presetTiles').textContent);
-    await page.click('#tune .ptile[data-id="s:Heavy check"]'); await page.click('#presetDefault'); await page.keyboard.press('F2');
-    await page.reload(); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
-    await forest(); const back = await page.evaluate(() => ({ g: __holdthat.world.gravity, gas: __holdthat.tune.values().gas, star: null }));
-    await page.keyboard.press('F2'); const docked = await until(page, () => !document.getElementById('tune').hidden && !!document.querySelector('#tune label[data-k="g"]'));
-    check('tune: a reload puts the rules\' own numbers back; a saved set is a tile, and made the default (★) it is what a reload and the next forest battle start with; F2 opens the cards beside the battle', fresh === GRAV.hurt && /Heavy check/.test(listed) && back.g === BRUTAL.g && back.gas === BRUTAL.gas && docked, { fresh, listed: listed.slice(0, 80), back, docked });
-    // As built made the default again: the rules' own from the next reload
-    await sets(); await page.click('#tune .ptile[data-id="b:built"]'); await page.click('#presetDefault');
-    await page.keyboard.press('F2'); const shut = !(await panel());
-    // a weightless battle: F2 opens the panel on the Shield card, the one card used there. A slider is moved with its own arrow key, and the page's copy of the rules is read back
-    const { TUCK, SHOT, STRIKE } = await import('../src/sim/index.js'), { WORDS } = await import('../src/client/words.js'), near = (a, b) => Math.abs(a - b) < 1e-9;
-    const nudge = async k => { await page.focus(`#tune label[data-k="${k}"] input`); await page.keyboard.press('ArrowRight'); return page.evaluate(k => +document.querySelector(`#tune label[data-k="${k}"] input`).value, k); };
-    await page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); }); await until(page, () => __holdthat.state.mode === 'play');
-    await page.keyboard.press('F2'); const openW = await until(page, () => !!document.querySelector('#tune:not([hidden]) .tune-card.open[data-card="tuck"]'), 5000);
-    const shoveAt = openW ? await nudge('shotKick') : null;
-    const shield = await page.evaluate(() => { const c = document.querySelector('#tune .tune-card[data-card="tuck"]'); return { g: __holdthat.world.gravity, shove: __holdthat.C.SHOT.kick, off: !c || c.classList.contains('off'), struck: !!document.querySelector('#tune .tune-tabs button[data-c="tuck"].off') }; });
-    check('tune: in a weightless battle F2 opens the panel on the Shield card, which is on, and its Kick slider moved by its arrow key changes the rules\' own number at once', shut && openW && shield.g === 0 && !shield.off && !shield.struck && near(shoveAt, SHOT.kick + 0.1) && near(shield.shove, shoveAt), { shut, openW, shoveAt, shield, built: TUCK.shove });
-    // the other cards are struck through and say they are not used; their sliders still move and write nothing: a cut's number and the tank stay the rules' own
-    let limbAt = null, gasAt = null;
-    if (openW) { await page.click('#tune .tune-tabs button[data-c="swords"]'); limbAt = await nudge('limb'); await page.click('#tune .tune-tabs button[data-c="gas"]'); gasAt = await nudge('gas'); await page.click('#tune .tune-tabs button[data-c="swords"]'); }
-    const unused = await page.evaluate(() => { const b = __holdthat, c = document.querySelector('#tune .tune-card[data-card="swords"]'), n = c && c.querySelector('.tc-off'), v = b.tune.values();
-      return { off: !!c && c.classList.contains('off'), struck: !!document.querySelector('#tune .tune-tabs button[data-c="swords"].off'), note: n && !n.hidden && n.offsetHeight > 0 ? n.textContent : null, limb: b.C.STRIKE.limb, hurt: b.C.GRAV.hurt, gas: b.C.GRAV.gas, now: { hurt: v.hurt, gas: v.gas } }; });
-    check('tune: in a weightless battle the Swords card is struck through and says it is not used, sliders moved on it and on Gas write nothing, and the rules\' own stagger speed and tank stay in force', unused.off && unused.struck && unused.note === WORDS.feel.cardOff && near(limbAt, STRIKE.limb + 0.5) && unused.limb === STRIKE.limb && gasAt > GRAV.gas && unused.hurt === GRAV.hurt && unused.gas === GRAV.gas && unused.now.hurt === GRAV.hurt && unused.now.gas === GRAV.gas, { limbAt, gasAt, unused });
-    await page.context().close();
-    // a lesson is not a battle to tune: F2 there opens nothing, and the lesson's card is as it was. Practice is: the panel opens
-    const lesson = async (pg, btns) => { for (const b of btns) await pg.click(b);
-      await until(pg, () => ['intro', 'play'].includes(__holdthat.state.mode)); await pg.evaluate(() => { __holdthat.skipIntro(); __holdthat.setManual(true); }); await until(pg, () => __holdthat.state.mode === 'play' && (__holdthat.state.practice || !!document.getElementById('prompt').textContent));
-      const card = () => pg.evaluate(() => { const p = document.getElementById('prompt'), r = p.getBoundingClientRect(), at = document.elementFromPoint(r.right - 4, r.top + r.height / 2); return { text: p.hidden ? '' : p.textContent, right: Math.round(r.right), covered: !!at && !!at.closest('#tune') }; }), before = await card();
-      await pg.keyboard.press('F2'); await frames(pg, 3); await pg.keyboard.press('ArrowRight');
-      const after = await card(), st = await pg.evaluate(() => ({ training: __holdthat.state.training, practice: __holdthat.state.practice, panel: !document.getElementById('tune').hidden, mode: __holdthat.state.mode, paused: !!__holdthat.state.paused, shove: __holdthat.C.SHOT.kick }));
-      return { before, after, ...st }; };
-    const shutIn = l => l.training && !l.practice && !l.panel && l.mode === 'play' && !l.paused && !!l.before.text && l.after.text === l.before.text && l.after.right === l.before.right && !l.after.covered && l.shove === SHOT.kick;
-    const fresh1 = await open(url, { newPlayer: true }), first = await lesson(fresh1, ['#title #startBtn']); await fresh1.context().close();
-    let flown = await open(url); const full = await lesson(flown, ['#title #trainMenu', '#title #trainBtn']);
-    // (a page of its own: the lesson's real click holds the pointer, and the next click on that page's menu lands where it was held)
-    await flown.context().close(); flown = await open(url);
-    const prac =await lesson(flown, ['#title #trainMenu', '#title #practiceBtn']), pracShield = await flown.evaluate(() => !!document.querySelector('#tune:not([hidden]) .tune-card.open[data-card="tuck"]'));
-    check('tune: in the first flight and the full training F2 opens no panel, the lesson is not paused and its card reads as before, and an arrow key leaves the shield\'s shove the rules\' own; in practice F2 opens the panel on the Shield card', shutIn(first) && shutIn(full) && prac.practice && prac.panel && pracShield, { first, full, prac, pracShield });
-    await flown.context().close(); await app.close();
   }
 
   /* ---------- a staged battle (the test room's, the tools'): loaded straight into play, and Restart on the spot (the key) builds it again ---------- */
@@ -384,7 +325,6 @@ async function flowChecks({ browser, check, watch }) {
     check('a staged battle: loaded straight into play, Restart on the spot builds it again, and the released game has no test room in it', loaded && restarted && released, { loaded, restarted, released });
     await page.context().close(); await app.close();
   }
-  if (process.env.ONLY === 'tune') return;
   /* ---------- an online battle ends, whatever the player has open ---------- */
   {
     const { app, url } = await serve(), page = await open(url);
