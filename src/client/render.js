@@ -1075,7 +1075,7 @@ const vmEdge = (g, u) => { g.userData.tip.visible = vmLit > 0.12; knifeLength(g,
 /* first-person arms, as Mordhau's, Chivalry 2's and Mount & Blade's: shoulder, upper arm, elbow, forearm, glove, solved every frame by the bodies' own two-bone IK (rig.js solveArm) from a shoulder
    fixed just under and outside the bottom corner of the view to wherever the glove is, the elbow bent down and out. So an arm always comes in from the view's lower edge and no glove floats on its own.
    The gloves' own short sleeves are gone: the forearm is this. A pose that puts the glove past the arm's reach draws the arm longer rather than leave the glove off it (VM_ARM.stretch) */
-const VM_ARM = { upper: 0.34, fore: 0.33, wrist: 0.06, stretch: 2.2, shoulder: [V3(-0.25, -0.44, 0.1), V3(0.25, -0.44, 0.1)], pole: [V3(-0.55, -1, 0.3), V3(0.55, -1, 0.3)], up: [V3(-0.35, 1, 0.1), V3(0.35, 1, 0.1)] };
+const VM_ARM = { upper: 0.36, fore: 0.35, wrist: 0.06, stretch: 2.2, shoulder: [V3(-0.22, -0.36, 0.06), V3(0.22, -0.36, 0.06)], pole: [V3(-0.55, -1, 0.3), V3(0.55, -1, 0.3)], up: [V3(-0.35, 1, 0.1), V3(0.35, 1, 0.1)] };
 const vmArmGeo = r => new THREE.CylinderGeometry(r[0], r[1], 1, 14, 1).translate(0, 0.5, 0); // a bone of length 1 along +Y from its joint: scaled to the bone's length
 const vmArmMesh = r => { const m = vmReg(new THREE.Mesh(new THREE.BoxGeometry(r[0] * 1.8, 1, r[0] * 1.8).translate(0, 0.5, 0), vmSleeveMat), vmArmGeo(r), vmSuitMat); m.visible = false; vmRig.add(m); return m; };
 const vmJoint = r => { const g = new THREE.SphereGeometry(r, 14, 10), m = vmReg(new THREE.Mesh(g, vmSleeveMat), g, vmSuitMat); m.visible = false; vmRig.add(m); return m; };
