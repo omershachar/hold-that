@@ -173,7 +173,7 @@ function startBattle(n, opts = {}) {
   if (world && (world.sandbox || world.own) && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
   if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
-  OPS.length = 0; if (!opts.attract && !opts.online && on('crouch')) OPS.push({ op: 'crouch', on: true }); // the crouch experiment, in every battle of your own (an op of the rules', refused in any other)
+  OPS.length = 0;
   FX.speed = 0; FX.wind = FX.pull = 0; FX.pulled = false; // a battle never starts with the last one's speed in the view
   if (!opts.giantsGame) giantsOver(); // any battle that is not the giants' game ends it (the title's room, a drill, a sandbox, a room online): the tuning it borrowed goes back first
   state.giantsGame = !!opts.giantsGame; GI.died = false; GI.over = false; // a fight of the giants' game (the title's Giants, its menu's Start, its Play again)
@@ -183,7 +183,7 @@ function startBattle(n, opts = {}) {
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
-  armSent = null; OPS.length = 0; ghostOff(); state.late = false; MB.hide(); // (flyIn sets it again after: a battle flown into from the title)
+  armSent = null; OPS.length = 0; if (!opts.attract && !opts.online && on('crouch')) OPS.push({ op: 'crouch', on: true }); /* the crouch experiment, in every battle of your own (an op of the rules', refused in any other); after the clear just above, or it is wiped before the battle sees it */ ghostOff(); state.late = false; MB.hide(); // (flyIn sets it again after: a battle flown into from the title)
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
