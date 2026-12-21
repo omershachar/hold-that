@@ -146,16 +146,21 @@ export function startArc(s, aim, move, prev = null) {
   s.whip = null; // speed alone decides how hard it lands
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
   let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
-  _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
+  _t.multiplyScalar(mx).addScaledVector(_u, my).normalize(); const k = Math.hypot(mx, my) || 1; mx /= k; my /= k;
   const n = prev ? prev.n + 1 : 0; s.arcEnd = null;
   // the wind-up: the blade leaves ARC.wind ticks after the press (t0), held till then at the start of its arc, drawn back where the other side reads it (out: it has left)
   const wind = Math.max(0, Math.round((prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
-  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick };
+  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
   if (wind > 0) emit('strikeWindup', { id: s.id, act: 'swing', T: wind * STEP }); else releaseArc(s);
   return s.arc;
 }
 // the blade leaves the wind-up: the ropes it passes are cut and the swing is seen (slash)
-function releaseArc(s) { const a = s.arc; a.out = true; _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R);
+// After a wind-up the swing goes along the look of the release, the way the keys at the press said, in the soldier's own right and up of now: the press commits the timing and the side,
+// the look can still turn while the blade is drawn back (as Mordhau's and Chivalry 2's do), so a cut timed to a pass is aimed where the foe is when it leaves
+function releaseArc(s) { const a = s.arc; a.out = true;
+  if (W.tick > a.w0 && a.k) { const aim = s.aim; _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u).multiplyScalar(a.k[0]).addScaledVector(_u, a.k[1]).normalize();
+    a.a = [aim.x, aim.y, aim.z]; a.d = [_t.x, _t.y, _t.z]; }
+  _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R);
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: ARC.angle, chain: a.n }); }
 // whether an enemy's swing is winding up at `s`, pointed his way and within its reach: a swing pressed now is a counter (ARC.counterWind)
 // (his pressed on an earlier tick: two pressed together are two swings, not a counter)
