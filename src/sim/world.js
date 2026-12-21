@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { AMMO } from './constants.js';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, STYLE_NAMES, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH } from './constants.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
@@ -58,7 +58,6 @@ export const emptyCommand = () => ({
   stow: false,          // edge: put the weapon away, both hands free; again, take it back out
   line: 0,              // the ropes, while held: -1 left hand, 1 right hand, 2 both, 0 none
   guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
-  style: 0,             // the fighting style of the swing: 1 fast, 2 medium, 3 strong; 0 leaves the soldier's style as it is. The next swing to start takes it
   slot: 0,              // edge: put the weapon at this place in SLOTS in your hand (1 gun, 2 blade, 3 M24, 4 grenades), as the swap does and no faster; 0 none. One you do not carry is refused
   last: false,          // edge: put the weapon you held before this one back in your hand; with none before it, the next one, as swap
   reload: false,        // held, a world with magazines (ammo.js): pressed, the firearm in your hand is changed to your fullest spare magazine and the old one goes on the belt; pressed again before it is out, it is dropped, which is quicker; held on, rounds move from your emptiest magazine into your fullest
@@ -86,7 +85,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
-  c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
+  c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && Object.hasOwn(LOADOUTS, raw.arm)) c.arm = raw.arm;
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
@@ -104,7 +103,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, grenades: 0, mines: 0, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, style: 'medium', kickBuf: null, unlinkT: -99, gripT: -99, braceT: -1, clearOf: null, swingT: -99, tucked: false, crouched: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, kickBuf: null, unlinkT: -99, gripT: -99, braceT: -1, clearOf: null, swingT: -99, tucked: false, crouched: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     windup: null,
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
@@ -384,7 +383,6 @@ function applyCommand(s, c, dt, p) {
   if (s.hand === 'grenade' || s.handWas === 'grenade') botHand(s);
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
   if (c.arm) { if (W.arena === 'range') { if (!rearm(s, c.arm)) deny(p, 'That loadout cannot be picked'); } else if (!isMixed(W)) deny(p, 'Weapons are changed only in the range'); c.arm = null; }
-  if (c.style && (W.swing || TUNE.swing > 0)) s.style = STYLE_NAMES[c.style - 1]; // a swing in the air keeps the style it started with. With no swing a style is nothing: a world without it must not differ by who once chose one
   if (s.full) { s.crouched = false; c.slot = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.reel = 0; c.push = null; s.wasLine = 0; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
@@ -665,8 +663,8 @@ export function stateHash(w) {
   let h = 2166136261 >>> 0;
   const mix = x => { const v = Math.round(x * 1000) | 0; h = Math.imul(h ^ v, 16777619) >>> 0; };
   for (const s of w.soldiers) { mix(s.pos.x); mix(s.pos.y); mix(s.pos.z); mix(s.vel.x); mix(s.vel.y); mix(s.vel.z); mix((s.full ? 1 : 0) + (s.fr.legs ? 2 : 0) + (s.fr.arms ? 4 : 0)); mix(s.spin.x); mix(s.spin.y); mix(s.spin.z); mix(s.charge); if (w.gravity) { mix(s.gas); for (const l of [s.line, s.line2]) if (l && l.wraps) mix(l.wraps.length); mix(s.stunT); mix(s.handT[0]); mix(s.handT[1]); mix(s.smallT); mix(s.rollCd); mix(s.rollTry); mix(s.roll ? s.roll.end : -1); mix(s.hit ? s.hit.tick : -1); }
-    // the swing: folded in only where it is not as a world without it has it (the medium style, no blade in the air), so a hash recorded before the swing still holds
-    const a = s.arc; if (s.style !== 'medium' || a) { mix(1 + STYLE_NAMES.indexOf(s.style)); if (a) { mix(a.t0); mix(1 + STYLE_NAMES.indexOf(a.st)); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } } }
+    // the swing: folded in only while a blade is in the air, so a hash recorded before the swing still holds
+    const a = s.arc; if (a) { mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }

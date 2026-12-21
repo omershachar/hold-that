@@ -164,10 +164,8 @@ export function buildServer() {
     return { did: hand === 'grenade' ? `threw ${had - (me().grenades || 0)}: ${me().grenades || 0} left` : hand === 'blade' ? `cut ${shots}` : `fired ${shots}` };
   });
 
-  tool('slash', 'Cut with the ice blade where you look (the Drift: claw). In most battles the cut is instant: it lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart; 0.55 s between cuts. In a room with the real swing on (observe: you.blade says "sweeps") the blade sweeps through an arc that takes time, and cuts what it meets on the way if it is moving fast enough against it: style picks the swing, 1 fast, 2 medium, 3 strong, and stays until you pick another.', {
-    style: z.number().int().min(1).max(3).optional().describe('the real swing only: 1 fast, 2 medium, 3 strong; left out, your style stays as it is. With an instant cut it does nothing'),
-  }, async ({ style }) => {
-    need(); S.view.edges.slash = true; S.view.edges.style = style || 0; await S.act(); return { did: 'cut' };
+  tool('slash', 'Cut with the ice blade where you look (the Drift: claw). In most battles the cut is instant: it lands on whoever is within 2.5 m in front of you, freezes the part it hits, and shoves you both apart; 0.55 s between cuts. In a room with the real swing on (observe: you.blade says "sweeps") the blade sweeps through an arc that takes time, and cuts what it meets on the way if it is moving fast enough against it.', {}, async () => {
+    need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
   });
   tool('guard', 'Hold the ice blade up in front of you (on), or lower it (off). It draws the blade if it is on your back. While it is up it stops shots, cuts and thrown blades that come from within about 50 degrees of where you look, and nothing from behind; you cannot cut, shoot or throw (slash, fire and throw_blade lower it for themselves). Timing is the skill: in the first 0.2 s after it goes up, a shot is sent back along your look (so look at the shooter) and a cutter is staggered for 0.75 s. That first moment only opens if the guard was down for 0.6 s before. A block after it knocks the blade down for 0.6 s.', { on: z.boolean().default(true) }, async ({ on }) => {
     need(); S.view.guard = on; await S.act(); const s = me(); return { did: !on ? 'guard lowered' : s.guard ? 'guard up' : `no guard: ${s.fr.arms ? 'arms frozen' : s.carry ? 'both hands on the flag' : !s.blade ? 'no blade' : 'the blade is not up yet, or was just knocked down'}` };
