@@ -1072,6 +1072,27 @@ const vmEdge = (g, u) => { g.userData.tip.visible = vmLit > 0.12; knifeLength(g,
   vmSleeves[0] = vmSleeve(vmLeft, 0.11, 0.3, 0, 0, 0.2);
   vmLeft.add(vmGlove(0.11, 0.12, 0.13));
 }
+/* first-person arms, as Mordhau's, Chivalry 2's and Mount & Blade's: shoulder, upper arm, elbow, forearm, glove, solved every frame by the bodies' own two-bone IK (rig.js solveArm) from a shoulder
+   fixed just under and outside the bottom corner of the view to wherever the glove is, the elbow bent down and out. So an arm always comes in from the view's lower edge and no glove floats on its own.
+   The gloves' own short sleeves are gone: the forearm is this. A pose that puts the glove past the arm's reach draws the arm longer rather than leave the glove off it (VM_ARM.stretch) */
+const VM_ARM = { upper: 0.34, fore: 0.33, wrist: 0.06, stretch: 2.2, shoulder: [V3(-0.25, -0.44, 0.1), V3(0.25, -0.44, 0.1)], pole: [V3(-0.55, -1, 0.3), V3(0.55, -1, 0.3)], up: [V3(-0.35, 1, 0.1), V3(0.35, 1, 0.1)] };
+const vmArmGeo = r => new THREE.CylinderGeometry(r[0], r[1], 1, 14, 1).translate(0, 0.5, 0); // a bone of length 1 along +Y from its joint: scaled to the bone's length
+const vmArmMesh = r => { const m = vmReg(new THREE.Mesh(new THREE.BoxGeometry(r[0] * 1.8, 1, r[0] * 1.8).translate(0, 0.5, 0), vmSleeveMat), vmArmGeo(r), vmSuitMat); m.visible = false; vmRig.add(m); return m; };
+const vmJoint = r => { const g = new THREE.SphereGeometry(r, 14, 10), m = vmReg(new THREE.Mesh(g, vmSleeveMat), g, vmSuitMat); m.visible = false; vmRig.add(m); return m; };
+const vmArmSet = () => ({ up: vmArmMesh([0.062, 0.066]), fore: vmArmMesh([0.046, 0.058]), el: vmJoint(0.058) });
+const vmArmsOf = [vmArmSet(), vmArmSet()], _vAe = V3(), _vAh = V3(), _vAw = V3(), _vAp = V3(), _vAy = V3(), _vAx = V3(), _vAm = new THREE.Matrix4(), VM_Y = V3(0, 1, 0);
+for (const sl of vmSleeves) if (sl) sl.visible = false;
+// one bone from a to b in the rig's frame
+function vmBone(m, a, b) { _vAp.subVectors(b, a); const len = _vAp.length(); m.position.copy(a); m.quaternion.setFromUnitVectors(VM_Y, _vAp.divideScalar(Math.max(len, 1e-4))); m.scale.y = len; m.visible = true; }
+// the arm of glove g (vmLeft or vmRight) from shoulder 'side' (0 the view's left, 1 its right). turn: the glove is laid along its forearm, the blade in the fist leaving it along the forearm's line
+function vmArm(set, g, side, show, turn) {
+  if (!show) { set.up.visible = set.fore.visible = set.el.visible = false; return; }
+  const S = VM_ARM.shoulder[side]; _vAh.copy(g.position); const d = _vAh.distanceTo(S), st = Math.min(VM_ARM.stretch, Math.max(1, d / (VM_ARM.upper + VM_ARM.fore - 0.004)));
+  solveArm(S, _vAh, VM_ARM.pole[side], VM_ARM.upper * st, VM_ARM.fore * st, _vAe, _vAw);
+  if (turn) { const z = _vAp.subVectors(_vAe, _vAh).normalize(); _vAy.copy(VM_ARM.up[side]).addScaledVector(z, -VM_ARM.up[side].dot(z)).normalize(); _vAx.crossVectors(_vAy, z); g.quaternion.setFromRotationMatrix(_vAm.makeBasis(_vAx, _vAy, z)); }
+  g.updateMatrix(); _vAw.set(0, 0, VM_ARM.wrist / g.scale.z).applyMatrix4(g.matrix); // the wrist, at the glove's back edge, wherever the glove is turned
+  vmBone(set.up, S, _vAe); vmBone(set.fore, _vAe, _vAw); set.el.position.copy(_vAe); set.el.visible = true;
+}
 /* the watch, on the left wrist. Raised (updateViewModel's o.watch) the forearm comes up and lies across the lower left of the view, the screen to your eye, and what the hand holds dips out of the way.
    vmWatchK: how far up it is, 0 to 1. A cut, a throw or a swing has the arm first: it goes at once (in about 50 ms, a fifth of the cut), and the watch comes back after it. The arm's own place is kept aside (vmWatchWas) and given back
    before the next frame's easing, so the raise is laid over every pose and changes none */
@@ -1230,6 +1251,11 @@ export function updateViewModel(o, dt) {
     vmBlade.rotation.set(vmBlade.rotation.x * (1 - e), vmBlade.rotation.y * (1 - e) + WATCH_UP.dip * e, vmBlade.rotation.z * (1 - e)); if (e > 0.5) vmFlag.visible = false;
   } else if (o.mounted) vmLeft.visible = false;
   if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 + (SHIELD.fp.gun.y + 0.27) * (o.shield || 0) - vmGun.position.y) * k;
+  // the arms last, once every pose has put the gloves where they go: the sword hand from the right shoulder (the body holds its sword in its own right hand), the free hand from the left
+  const swordTurn = vmSw.on && !o.frozen && vmBlade.visible && vmWatchK <= 0, show = viewModel.visible && !o.out;
+  vmArm(vmArmsOf[0], vmLeft, bladeL ? 1 : 0, show && vmLeft.visible, swordTurn);
+  vmArm(vmArmsOf[1], vmRight, 1, show && vmRight.visible && !bladeL, false);
+  if (swordTurn) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(_vmq.setFromUnitVectors(VM_POINT, vmSw.d))); // the wrist bends: the blade keeps the rules' way, the fist turns with the forearm
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 /* your own change of magazine (magpose.js has when, the rules' stages): the weapon comes up and turns its underside to you, the left hand takes the old magazine to the belt or the wrist throws it out,
