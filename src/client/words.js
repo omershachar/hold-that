@@ -364,6 +364,8 @@ export const WORDS = {
     holdFort: { key: () => `Hold the fort · ${key('grab')} thaws a friend`, pad: () => `Hold the fort · ${padName('grab')} thaws a friend`, touch: () => `Hold the fort · ${touchName('grab')} thaws a friend` },
     // the keyboard's is in small letters, whatever the key
     catchHint: { key: () => ` · ${key('grab').toLowerCase()} catch`, pad: () => ` · ${padName('grab')} catch`, touch: () => ` · ${touchName('grab')} catch` },
+    // Inspect, inside the ghost: the shot's name (shots.js), and a browser that cannot film
+    inspect: { shots: { orbit: 'You', wide: 'Wide', chase: 'Chase', close: 'Close', fp: 'Eyes' }, cannot: 'This browser cannot film' },
     // the ghost (ghost.js): out of your body once you are out
     ghost: {
       leave: { key: () => `${key('ghost')} · leave your body and fly`, pad: 'L3 and R3 together · leave your body and fly', touch: '' },

@@ -72,6 +72,7 @@ import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
 import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
+import { shotCam, subjectOf, middle, SHOTS, SHOT } from './shots.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND, FLY } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
@@ -763,7 +764,7 @@ function wheelWeapon(dy, now = performance.now()) {
   const i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
   const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
 }
-window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
+window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (INS.on) inspectZoom(e.deltaY); else if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });
 function drawLast() { if (canAct()) P.pendingLast = true; }
 // mines, in a battle with them: lay one on what you touch, or set off every one of yours (the rules say why not, as a deny)
 function layMine() { if (canAct() && world.minesOn) P.pendingLay = true; }
@@ -1424,6 +1425,7 @@ window.addEventListener('keydown', e => {
   dlog('key', { code: e.code, contact: s && s.contact && s.contact.kind, grab: s && s.grab, legs: s && s.fr.legs });
   if (act) e.preventDefault();
   if (behaveKey(e, act, s)) return; // the behaviour experiments (sbxbehave.js): only in a battle of your own, only the ones switched on
+  if (inspectKey(e, act)) return; // Inspect, inside the ghost: its key, the shots on the numbers, filming
   if (act === 'ghost' && !e.repeat) { ghostOut(); return; }
   if (GH.on && GHOST_KEYS.includes(act)) { if (e.repeat) return; ghostAct(act); return; }
   if (act === 'push') pushDown();
@@ -2566,7 +2568,33 @@ function ghostOut() {
   ghostLeave(GH, _gp.toArray(), _gu.toArray(), power); if (power) OPS.push({ op: 'ghost', into: null }); document.body.classList.add('ghost');
   P.charge = null; P.bladeHold = null; P.scope = false; P.tucked = false; lineKeys = 0; P.pendingLine = 0; $('frozenbanner').hidden = true; if (!SET.rollKeys) setDown(); Audio.whoosh(0.7);
 }
-function ghostOff() { GH.on = false; GH.hold = null; GH.time = GH.was = NORMAL; document.body.classList.remove('ghost'); $('ghostbar').hidden = true; }
+// Inspect: inside the ghost, a camera of the shots (shots.js) on your own body, the same path the filming tools take (__holdthat.shot). It only looks and films: it sends nothing, online too
+const HOOKSHOT = { prev: null, was: null }, INS = { on: false, shot: 'orbit', dist: SHOT.orbit.dist, prev: null, was: null, hide: null, rec: null };
+function inspectKey(e, act) {
+  if (!GH.on || state.mode !== 'play' || state.paused) return false;
+  if (act === 'inspect') { if (!e.repeat) { if (INS.on) inspectOff(); else { INS.on = true; INS.prev = INS.was = null; inspectHud(); } } return true; }
+  if (!INS.on) return false; const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0;
+  if (n && n <= SHOTS.length) { e.preventDefault(); if (!e.repeat) { INS.shot = SHOTS[n - 1]; inspectHud(); } return true; }
+  if (act === 'film') { if (!e.repeat) inspectFilm(); return true; }
+  return false;
+}
+function inspectOff() { if (INS.rec) INS.rec.stop(); INS.on = false; INS.hide = null; document.body.classList.remove('inspect'); $('inspect').hidden = true; }
+const inspectZoom = dy => { INS.dist = clamp(INS.dist * Math.pow(1.15, Math.sign(dy)), SHOT.orbit.near, SHOT.orbit.far); };
+function inspectHud() { const el = $('inspect'); el.hidden = !INS.on; txt(el.firstChild, WORDS.hud.inspect.shots[INS.shot]); el.lastChild.hidden = !INS.rec; }
+function inspectCamera() {
+  const s = homeBody() || mySoldier(); if (!s) { inspectOff(); return; } const shown = state.mode === 'play' && !state.paused; if (document.body.classList.contains('inspect') !== shown) document.body.classList.toggle('inspect', shown);
+  const c = shotCam(INS.shot, subjectOf(s), { t: performance.now() / 1000, center: middle(world.soldiers.filter(m => !m.gone && !m.dormant).map(m => (m.rpos || m.pos).toArray())), look: ghostLook().f, dist: INS.dist, prev: INS.prev, was: INS.was });
+  INS.prev = c.p; INS.was = INS.shot; INS.hide = c.hide ? s : null; camera.position.fromArray(c.p); if (c.up) camera.up.fromArray(c.up); camera.lookAt(c.t[0], c.t[1], c.t[2]); camera.up.set(0, 1, 0); viewModel.visible = false;
+}
+// filming: what the canvas shows, to a .webm this browser downloads. Nothing is uploaded
+function inspectFilm() {
+  if (INS.rec) { INS.rec.stop(); return; } const cv = $('c'); if (!cv.captureStream || typeof MediaRecorder === 'undefined') { flashStatus(WORDS.hud.inspect.cannot); return; }
+  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)), parts = [], r = new MediaRecorder(cv.captureStream(60), type ? { mimeType: type, videoBitsPerSecond: 8e6 } : {});
+  r.ondataavailable = ev => { if (ev.data && ev.data.size) parts.push(ev.data); };
+  r.onstop = () => { INS.rec = null; inspectHud(); if (!parts.length) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'video/webm' })); a.download = `hold-that-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
+  r.start(1000); INS.rec = r; inspectHud();
+}
+function ghostOff() { if (INS.on) inspectOff(); GH.on = false; GH.hold = null; GH.time = GH.was = NORMAL; document.body.classList.remove('ghost'); $('ghostbar').hidden = true; }
 const ghostBodies = () => world.soldiers.filter(m => !m.gone && !m.dormant && !m.orb && m.pilot == null).map(m => ({ id: m.id, at: (m.rpos || m.pos).toArray() }));
 const ghostSees = () => { const b = ghostPick(GH.p, ghostLook().f, ghostBodies()); return b ? { ...b, s: world.soldiers[b.id] } : null; };
 const homeBody = () => { const p = me(); return p && p.home != null ? world.soldiers[p.home] : null; };
@@ -2604,7 +2632,7 @@ function backFrame(dt) {
 function ghostCommand() { if (!GH.power || !GH.hold) return; const s = world.soldiers[GH.hold.id]; if (!s || s.gone || s.pilot != null) { GH.hold = null; return; } if (GH.hold.at && OPS.length < 7) OPS.push({ op: 'hand', id: s.id, to: GH.hold.at }); }
 function ghostEvents(events) {
   for (const e of events) if (e.type === 'sbx' && e.op === 'ghost' && e.pilot === myPilot) { if (!e.ok) { if (GH.on) ghostOff(); flashStatus(e.why); continue; }
-    if (e.into != null) { const t = GH.time, home = e.home == null; GH.on = false; GH.hold = null; document.body.classList.remove('ghost'); if (home) { if (t === 0) OPS.push({ op: 'still', on: false }); GH.time = NORMAL; } onTakeover(world.soldiers[e.into]); } }
+    if (e.into != null) { const t = GH.time, home = e.home == null; GH.on = false; GH.hold = null; if (INS.on) inspectOff(); document.body.classList.remove('ghost'); if (home) { if (t === 0) OPS.push({ op: 'still', on: false }); GH.time = NORMAL; } onTakeover(world.soldiers[e.into]); } }
 }
 function ghostCamera(dt) {
   const L = ghostLook(), up = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); let x = stickDir.x + pad.lx, f = -stickDir.y - pad.ly; if (held(keys, 'forward')) f++; if (held(keys, 'back')) f--; if (held(keys, 'right')) x++; if (held(keys, 'left')) x--;
@@ -2800,14 +2828,14 @@ function frameBody(now) {
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
   UNSEEN.on = !GH.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
-  extrasFrame(dt); renderSoldiers(world, state.mode === 'intro' || (ownEyes() && !freecam) ? s : null, state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
+  extrasFrame(dt); renderSoldiers(world, (freecam && freecam.hide) || (INS.on ? INS.hide : state.mode === 'intro' || (ownEyes() && !freecam) ? s : null), state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
   renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world, s && !freecam && !state.watching && ownEyes() ? s : null); renderComet(world, s && !freecam && !state.watching && ownEyes() ? s : null); renderGuns(scene, world, camera, s && !freecam && !state.watching && ownEyes() ? s : null, armUp() || watchUp() > 0); if (world.vents) pulseVents();
   renderBlood(world, dt); goreVeil(s, dt);
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
-  viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !armUp()); speedFx(null); FX.wind = FX.pull = 0; // updateCamera sets them again for your own view
+  viewModel.visible = !freecam && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !armUp()); speedFx(null); FX.wind = FX.pull = 0; if (INS.on && !GH.on) inspectOff(); // updateCamera sets them again for your own view
   if (freecam) { reelLensOff(); camera.position.copy(freecam.p); if (freecam.u) camera.up.copy(freecam.u); camera.lookAt(freecam.t); camera.up.set(0, 1, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
   else if (LK.play) lkCamera(dt);
@@ -2815,7 +2843,7 @@ function frameBody(now) {
   else if (state.watching) { watchCamera(dt); if (state.mode === 'play') watchHud(dt); }
   else if (state.attract && REEL.on) reelCamera(dt);
   else if (state.attract || !s) attractCamera(now);
-  else if (GH.on) { ghostCamera(dt); if (state.mode === 'play') updateHud(dt); }
+  else if (GH.on) { ghostCamera(dt); if (INS.on) inspectCamera(); if (state.mode === 'play') updateHud(dt); }
   else { animT = performance.now(); updateCamera(dt); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
   if (state.attract && !freecam) MB.titleCam(camera, dt); // (just through the back of the menu: from there into the title's camera)
@@ -3538,6 +3566,11 @@ window.__holdthat = {
   subTick(u) { acc = clamp(+u || 0, 0, 0.999) * STEP; }, // with the clock held: draw the next frames `u` of a tick past the last one, as a real frame between two ticks is drawn (the sword lab measures there)
   forceFps(v) { fpsForced = v; }, // the frame rate auto quality judges, for a check on a machine that can't reach it
   freecam(p, t, u) { freecam = p ? { p: V3(...p), t: V3(...t), u: u ? V3(...u) : null } : null; },
+  // the filming tools' camera: a shot of shots.js on soldier `id` at `t` seconds, the same path Inspect takes. No kind: the player's own eyes again
+  shot(kind, id, t = 0) { if (!kind) { freecam = null; HOOKSHOT.prev = HOOKSHOT.was = null; return null; } const s = world.soldiers[id]; if (!s) return null;
+    const c = shotCam(kind, subjectOf(s), { t, center: middle(world.soldiers.filter(m => !m.gone && !m.dormant).map(m => (m.rpos || m.pos).toArray())), look: s.fwd.toArray(), prev: HOOKSHOT.prev, was: HOOKSHOT.was });
+    HOOKSHOT.prev = c.p; HOOKSHOT.was = kind; freecam = { p: V3(...c.p), t: V3(...c.t), u: c.up ? V3(...c.up) : null, hide: c.hide ? s : null }; return c; },
+  get inspect() { return { on: INS.on, shot: INS.shot, dist: INS.dist, filming: !!INS.rec }; },
   get wakeLock() { return wakeLock; }, camera, renderer, composer, beams, fx, Music, Audio, stateHash: () => stateHash(world), get lastShot() { return lastShot; },
 };
 // the Bot Lab's Jump in, once the first pictures are drawn (a room built before the first picture is drawn compiles its instanced materials wrong): the battle up to its second, you in the body, looking where he looked, and time standing still until you do something
