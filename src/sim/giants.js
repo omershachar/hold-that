@@ -103,7 +103,7 @@ export function placeGiants(w, spots) { w.giantRng = mulberry(Math.imul((w.seed 
 // From then on W.ambush is what the senses, free() and the leap read: a giant knows where every pilot is at any distance (knows), seen or not, and never gives them up.
 // A big room's hunt (bigmaps.js) keeps its waves: the ring is the first wave only, and each later wave knows the pilots, and so comes hunting, from the moment its time comes
 export function ambushGiants(w) {
-  bind(w); const A = GIANT.ambush, r = w.giantRng, up = (w.giants || []).filter(g => !g.down && !(g.wave > 0)), prey = w.soldiers.filter(live); let own = prey.filter(s => s.pilot != null); if (!own.length) own = prey; if (!up.length || !own.length) return;
+  bind(w); const A = GIANT.ambush, r = w.giantRng, up = (w.giants || []).filter(g => !g.down && !(g.wave > 0)), prey = w.soldiers.filter(s => live(s) && !s.shy); let own = prey.filter(s => s.pilot != null); if (!own.length) own = prey; if (!up.length || !own.length) return;
   w.ambush = true; let cx = 0, cz = 0; for (const s of own) { cx += s.pos.x / own.length; cz += s.pos.z / own.length; }
   const a0 = r() * 2 * Math.PI, slot = 2 * Math.PI / up.length, turn = 2 * Math.PI / A.tries;
   up.forEach((g, n) => { const a = a0 + n * slot + (r() * 2 - 1) * A.jitter * slot, y0 = g.pos.y;
@@ -220,10 +220,13 @@ export function fistSwing(g, s) { if (!mad()) cutArm(g, s.inHand.arm, s, 0, 'han
 function sight(g, best) { if (g.target !== best.id && !(W.time - (g.saw[best.id] ?? -1e9) < 20)) { emit('giantSee', { giant: g.i, id: best.id }); scream(g, 'see'); } g.saw[best.id] = W.time; g.target = best.id; g.seenT = W.time; g.lastAt.copy(best.pos); g.hunt = 2; }
 // in an ambush, does this giant know where the pilots are? All of them, but a big hunt's wave that has not come yet
 const knows = g => !!W.ambush && !(W.bh && g.wave > W.bh.wave);
-const nearestLive = g => { let best = null, bd = Infinity; for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd) { bd = d; best = s; } } return best; };
+const nearestLive = g => { let best = null, bd = Infinity; for (const s of W.soldiers) { if (!live(s) || s.inHand || s.shy) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd) { bd = d; best = s; } } return best; };
+// a soldier giants keep away from (sim/extras.js shy) is never one they hunt: one hunted already is given up
+function unshy(g) { const t = soldier(g.target); if (t && t.shy && g.held !== t.id) { g.target = -1; g.hunt = 0; g.meal = false; g.waitT = W.time + 2; } }
 function senses(g) {
+  if (g.order) return; if (W.shy) unshy(g); // (an order from outside chooses instead: obey)
   let best = null, bd = Infinity;
-  for (const s of W.soldiers) { if (!live(s)) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd && giantSees(g, s)) { best = s; bd = d; } }
+  for (const s of W.soldiers) { if (!live(s) || s.shy) continue; const d = s.pos.distanceToSquared(g.pos); if (d < bd && giantSees(g, s)) { best = s; bd = d; } }
   if (best) sight(g, best);
   else if (knows(g) && (best = nearestLive(g))) { g.target = best.id; g.lastAt.copy(best.pos); g.hunt = 2; g.noteT = W.time; } // (an ambush: it knows where the nearest one is, seen or not, and never gives them up)
   else if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > GIANT.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } // (blind: it hunts what it last heard)
@@ -236,14 +239,15 @@ const loud = s => s.vel.length() > GIANT.quiet || ropeFresh(s) || !!s.arc;
 // With nobody seen or loud, a body near is eaten; a pilot seen or loud draws it off one
 function sensesMad(g) {
   const G = GIANT; if (g.held >= 0 && !g.meal) return; // (one in its fist has all of it)
+  if (g.order) return; if (W.shy) unshy(g); // (an order from outside chooses instead: obey)
   const R2 = fz(g, 'smell'); let best = null, bs = Infinity, bSeen = false;
-  for (const s of W.soldiers) { if (!live(s) || s.inHand) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); const kn = knows(g); if (d > R2 && !kn) continue; // (an ambush: however far, and the still and the hidden too)
+  for (const s of W.soldiers) { if (!live(s) || s.inHand || s.shy) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); const kn = knows(g); if (d > R2 && !kn) continue; // (an ambush: however far, and the still and the hidden too)
     const seen = giantSees(g, s); if (!seen && !loud(s) && !kn) continue;
     let sc = d - noise(s) - (seen ? G.draw[3] : 0); for (const h of W.giants) if (h !== g && !h.down && h.target === s.id && !h.meal) sc -= G.gang;
     if (sc < bs) { bs = sc; best = s; bSeen = seen; } }
   const hooked = best && (bSeen || loud(best) || knows(g));
   if (g.meal && hooked) { const was = g.target; if (g.held >= 0) letGo(g, 'drop', null); else if (g.act && g.act.kind === 'grab') { g.act = null; g.cd = fz(g, 'cd'); } g.meal = false; g.mealAt = W.time + G.mealWait; emit('giantDrop', { giant: g.i, victim: was, id: best.id }); }
-  if (!hooked && !g.meal && W.time >= g.mealAt) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s)) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
+  if (!hooked && !g.meal && W.time >= g.mealAt) { let food = null, fd = Infinity; for (const s of W.soldiers) { if (!body(s) || s.shy) continue; const d = Math.hypot(s.pos.x - g.pos.x, s.pos.z - g.pos.z); if (d < R2 && d < fd) { fd = d; food = s; } }
     if (food) { g.meal = true; g.target = food.id; g.hunt = 2; } }
   if (g.meal) { const t = soldier(g.target); if (g.held < 0 && !(t && body(t)) && !(g.act && g.act.kind === 'grab')) { g.meal = false; g.target = -1; } else if (t) g.lastAt.copy(t.pos); return; }
   if (!best) { if (g.hunt === 2 && W.time - (g.blind ? Math.max(g.seenT, g.noteT) : g.seenT) > G.forget) { g.hunt = 0; g.target = -1; g.waitT = W.time + 2; } return; }
@@ -283,13 +287,37 @@ function twitch(g, dt) {
   const G = GIANT, f = G.twitchFade * dt; g.twitch = g.twitch > 0 ? Math.max(0, g.twitch - f) : Math.min(0, g.twitch + f);
   if (g.rng() < fz(g, 'twitch') * dt) { const k = g.rng() * 2 - 1; g.twitch = k; g.look = wrap(g.yaw + Math.max(-G.neck, Math.min(G.neck, wrap(g.look + k * G.snap - g.yaw)))); }
 }
+// an order from outside (the sandbox's set on a giant) in place of the senses' choice: [x, z, pace] to walk to, or null to stand where it is.
+// go: to a point, and stands there; strike: hunts that soldier and counts him as seen; follow: keeps d m from that soldier; stop: stands. A soldier gone, Down or kept away from: it stands
+function obey(g) {
+  const o = g.order; if (g.odd) endOdd(g); if (g.held < 0) g.meal = false;
+  if (o.stop) { g.hunt = 0; g.target = -1; return null; }
+  if (o.go) { const [x, z] = o.go; g.hunt = 1; g.target = -1; g.march = false; g.goal.set(x, 0, z); return Math.hypot(x - g.pos.x, z - g.pos.z) < 2 ? null : [x, z, 1]; }
+  const f = o.follow, t = soldier(f ? f.id : o.strike); if (!live(t) || t.shy) { g.hunt = 0; g.target = -1; return null; }
+  const dx = g.pos.x - t.pos.x, dz = g.pos.z - t.pos.z, d = Math.hypot(dx, dz);
+  if (f) { g.hunt = 1; g.target = -1; g.march = false; if (Math.abs(d - f.d) < 1) return [t.pos.x, t.pos.z, 0]; // (at its distance: it stands and faces him)
+    const x = d > 1e-6 ? t.pos.x + dx / d * f.d : t.pos.x + f.d, z = d > 1e-6 ? t.pos.z + dz / d * f.d : t.pos.z; g.goal.set(x, 0, z); return [x, z, 1]; }
+  g.hunt = 2; g.target = t.id; g.lastAt.copy(t.pos); g.seenT = g.noteT = W.time; return [t.pos.x, t.pos.z, d > g.L * 0.55 ? 1 : 0];
+}
+// soldiers giants keep away from (W.shy: sim/extras.js shy, r m): a goal inside one's ring is moved out to its edge, and a giant inside it walks out
+const _off = [0, 0];
+function keepOff(g, gx, gz, pace) {
+  for (const s of W.soldiers) { if (!s.shy || s.gone) continue; const r = s.shy, px = s.pos.x, pz = s.pos.z; let dx = g.pos.x - px, dz = g.pos.z - pz, d = Math.hypot(dx, dz);
+    if (d < r) { if (d < 1e-6) { dx = 1; dz = 0; d = 1; } gx = px + dx / d * (r + g.L); gz = pz + dz / d * (r + g.L); pace = Math.max(pace, 1); break; }
+    dx = gx - px; dz = gz - pz; const e = Math.hypot(dx, dz); if (e < r) { if (e < 1e-6) { dx = g.pos.x - px; dz = g.pos.z - pz; } const k = r / Math.hypot(dx, dz); gx = px + dx * k; gz = pz + dz * k; } }
+  _off[0] = gx; _off[1] = gz; return pace;
+}
+// a step to x, z that would take the giant inside such a ring, or deeper into it, is not taken
+const shyOk = (g, x, z) => { for (const s of W.soldiers) { if (!s.shy || s.gone) continue; const d = Math.hypot(x - s.pos.x, z - s.pos.z); if (d < s.shy && d < Math.hypot(g.pos.x - s.pos.x, g.pos.z - s.pos.z)) return false; } return true; };
 function walk(g, dt) {
   const G = GIANT, m = mad(), t = soldier(g.target), busy = !!g.act; let gx = g.pos.x, gz = g.pos.z, pace = 0;
   if (m && W.time < g.spinT) { g.spin = G.spinRate * g.spinDir; g.yaw = wrap(g.yaw + g.spin * dt); g.look = g.yaw; return; } g.spin = 0;
   if (g.climb) { climbStep(g, dt); return; }
+  const ord = g.order ? obey(g) : undefined; if (ord === null) return; // (an order: where to go, or stand)
   if (m && g.odd) { oddStep(g, dt); return; }
-  if (m && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && !g.march && !g.kneel && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
-  if (g.hunt === 2) { const at = t && live(t) && W.time - g.seenT < 1 ? t.pos : g.lastAt; gx = at.x; gz = at.z; if (Math.hypot(gx - g.pos.x, gz - g.pos.z) > g.L * 0.55) pace = 1; }
+  if (m && !g.order && g.hunt !== 2 && !busy && !g.meal && g.held < 0 && !g.march && !g.kneel && W.time >= g.oddAt) { startOdd(g); if (g.odd) { oddStep(g, dt); return; } }
+  if (ord) { gx = ord[0]; gz = ord[1]; pace = ord[2]; }
+  else if (g.hunt === 2) { const at = t && live(t) && W.time - g.seenT < 1 ? t.pos : g.lastAt; gx = at.x; gz = at.z; if (Math.hypot(gx - g.pos.x, gz - g.pos.z) > g.L * 0.55) pace = 1; }
   else if (W.time >= g.waitT) {
     if (g.hunt !== 1 || Math.hypot(g.goal.x - g.pos.x, g.goal.z - g.pos.z) < 4) {
       if (g.march && g.hunt === 1 && Math.hypot(g.home.x - g.pos.x, g.home.z - g.pos.z) > G.roam) g.goal.copy(g.home); // (sent somewhere (bigStep), past a turn off its way: on to where it was sent)
@@ -297,6 +325,7 @@ function walk(g, dt) {
         if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 2 + r() * 5; } else { g.hunt = 1; g.goal.set(g.home.x + dcos(a) * d, 0, g.home.z + dsin(a) * d); } } }
     gx = g.goal.x; gz = g.goal.z; pace = g.hunt === 1 ? (g.march ? BIG.pace : G.wander) : 0;
   }
+  if (W.shy) { pace = keepOff(g, gx, gz, pace); gx = _off[0]; gz = _off[1]; }
   if (g.kneel) pace = 0; // (on its knees: it turns, it does not walk)
   // the body turns toward where it goes (or what it hunts), the head toward what it hunts, as far as the neck lets it
   const want = Math.atan2(gz - g.pos.z, gx - g.pos.x), dist = Math.hypot(gx - g.pos.x, gz - g.pos.z), turn = (m ? fz(g, 'turn') : G.turn[g.size]) * dt * (g.kneel ? G.knee.turn : 1);
@@ -314,6 +343,7 @@ function walk(g, dt) {
     if (m && g.hunt === 2 && W.time >= g.fellAt && startFell(g, blk, g.target)) return; // (mad: a trunk in the way of the hunt is torn down)
     if (g.march && g.hunt === 1) { if (!(m && W.time >= g.fellAt && startFell(g, blk, -1))) { const o = g.steps % 2 ? 1 : -1; g.goal.set(g.pos.x - s * o * 25 + c * 8, 0, g.pos.z + c * o * 25 + s * 8); } return; } // (sent somewhere: round what is in its way, or (mad) through it)
     if (g.hunt === 1) { g.hunt = 0; g.waitT = W.time + 1; } return; } }
+  if (W.shy && !shyOk(g, nx, nz)) { if (shyOk(g, nx, g.pos.z) && free(g, nx, g.pos.z)) nz = g.pos.z; else if (shyOk(g, g.pos.x, nz) && free(g, g.pos.x, nz)) nx = g.pos.x; else return; }
   g.pos.set(nx, groundY(nx, nz), nz);
   // heavy steps: one each stride, an event (the sound, the dust, the shake) under the foot that lands
   const was = Math.floor(g.phase); g.phase += stepLen / (G.stride * g.h);
@@ -322,7 +352,7 @@ function walk(g, dt) {
 
 /* ---- the arms ---- */
 function attack(g) {
-  if (g.act || g.cd > 0 || g.hunt !== 2) return; const t = soldier(g.target); if (!live(t) || t.inHand || W.time - g.seenT > 0.6) return;
+  if (g.act || g.cd > 0 || g.hunt !== 2) return; const t = soldier(g.target); if (!live(t) || t.inHand || W.time - g.seenT > 0.6 || t.shy) return;
   const G = GIANT, r = W.giantRng, c = dcos(g.yaw), s = dsin(g.yaw), dx = t.pos.x - g.pos.x, dz = t.pos.z - g.pos.z, hz = Math.hypot(dx, dz), low = t.pos.y - groundY(t.pos.x, t.pos.z) < 2.5;
   if (dx * c + dz * s < -0.2 * hz) return; // not in front yet: it turns first
   let j = -dx * s + dz * c >= 0 ? 1 : 0; if (g.arms[j].off > W.time) j = 1 - j; const arm = g.arms[j].off > W.time ? -1 : j;
@@ -380,7 +410,7 @@ function attackMad(g) {
   if (g.meal) { if (!body(t)) return; let arm = -1; for (let j = 0; j < 2; j++) if (g.arms[j].off <= W.time && shoulder(g, j, _sh).distanceTo(t.pos) < g.L * 0.95) { arm = j; break; } if (arm < 0) return;
     const w = windup(g, 'grab', arm, t.id); g.act = { kind: 'grab', arm, w0: W.time, t0: W.time + w, T: fz(g, 'grab'), from: g.arms[arm].hand.clone(), to: t.pos.clone(), id: t.id, meal: true }; return; }
   // a blow, a stomp, a leap want it seen this moment; a climb or a shake only that it knows where they are (heard)
-  const seen = W.time - g.seenT <= 0.6; if (!open(t) || !(seen || W.time - g.noteT <= 1)) return;
+  const seen = W.time - g.seenT <= 0.6; if (!open(t) || !(seen || W.time - g.noteT <= 1) || t.shy) return;
   const c = dcos(g.yaw), s = dsin(g.yaw), dx = t.pos.x - g.pos.x, dz = t.pos.z - g.pos.z, hz = Math.hypot(dx, dz), up = t.pos.y - groundY(t.pos.x, t.pos.z);
   if (dx * c + dz * s < -0.2 * hz) return;
   let j = -dx * s + dz * c >= 0 ? 1 : 0; if (g.arms[j].off > W.time) j = 1 - j; const arm = g.arms[j].off > W.time ? -1 : j;
@@ -406,7 +436,7 @@ export const giantTop = g => g.pos.y + GIANT.shoulder * g.h + g.L + GIANT.leapOv
 // a leap at t: from here to a little short of under them, as high as puts its shoulders near their height (to leapUp of its height), if it can land there
 function leap(g, t, arm, ux, uz, hz) {
   const G = GIANT; let to = null;
-  for (const k of [1, 0.75, 0.5]) { const d = Math.max(0, hz - 0.2 * g.L) * k, x = g.pos.x + ux * d, z = g.pos.z + uz * d; if (free(g, x, z) && free(g, g.pos.x + ux * d / 2, g.pos.z + uz * d / 2)) { to = V3(x, groundY(x, z), z); break; } }
+  for (const k of [1, 0.75, 0.5]) { const d = Math.max(0, hz - 0.2 * g.L) * k, x = g.pos.x + ux * d, z = g.pos.z + uz * d; if (free(g, x, z) && free(g, g.pos.x + ux * d / 2, g.pos.z + uz * d / 2) && (!W.shy || shyOk(g, x, z))) { to = V3(x, groundY(x, z), z); break; } }
   if (!to) { g.leapAt = W.time + 1; return false; }
   unclimb(g); // (off the trunk: the leap holds it there through the wind-up)
   const top = Math.max(0.1 * g.h, Math.min(G.leapUp * g.h, G.leapOver, t.pos.y - g.pos.y - G.shoulder * g.h + 0.3 * g.L)), w = windup(g, 'leap', arm, t.id);
@@ -641,7 +671,7 @@ function kneesStep(g, dt, ease) {
 
 /* ---- felling (mad) ---- */
 // a trunk that can be torn down: standing, not one already falling or fallen
-const fellable = st => !!st && st.part === 'trunk' && !st.felled;
+export const fellable = st => !!st && st.part === 'trunk' && !st.felled;
 // the trunk a pilot hides behind: within fellNear of them, nearer the giant than they are (so it stands between), the nearest to them
 function cover(g, t) {
   const R0 = GIANT.fellNear, list = near(gridOf(W), t.pos.x - R0, t.pos.z - R0, t.pos.x + R0, t.pos.z + R0, _near), dt = Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z); let best = null, bd = Infinity;
@@ -658,16 +688,17 @@ function startFell(g, st, id) {
   g.act = { kind: 'fell', arm, w0: W.time, t0: W.time + w, T: 0.5, st, dir, done: false }; g.fellAt = W.time + w + G.fellCd; return true;
 }
 // the boxes that go with a trunk: its boughs (touching it)
-function boughsOf(st) { const out = [], list = near(gridOf(W), st.min.x - 1, st.min.z - 1, st.max.x + 1, st.max.z + 1, _near);
+export function boughsOf(st) { const out = [], list = near(gridOf(W), st.min.x - 1, st.min.z - 1, st.max.x + 1, st.max.z + 1, _near);
   for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b.part === 'bough' && b.min.x <= st.max.x + 0.5 && b.max.x >= st.min.x - 0.5 && b.min.z <= st.max.z + 0.5 && b.max.z >= st.min.z - 0.5) out.push(b); } return out; }
 // every rope on box b, or bent round it, breaks; whoever stands on it or holds it lets go
-function letFall(b) {
+export function letFall(b) {
   for (const o of W.soldiers) { for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
     if (o.contact && o.contact.star === b) { o.contact = null; o.grab = false; o.crawl = null; o.absorb = null; o.swing = null; } }
 }
-// the trunk breaks: a stump where it stood, its boughs gone, and the rest falling (it lands as a log: landTree). W.felled: every tree felled this round, in order
+// the trunk breaks: a stump where it stood, its boughs gone, and the rest falling (it lands as a log: landTree). W.felled: every tree felled this round, in order.
+// g: the giant that tore it down, or null for a sandbox op (sandbox.js fell): by -1, and the sound of a middle-sized giant's
 const NOT_IN_WAY = { ground: 1, bed: 1, giant: 1, gone: 1, bough: 1 };
-function fellTree(g, st, dir) {
+export function fellTree(g, st, dir) {
   const G = GIANT, y0 = st.min.y, tall = st.max.y - y0, th = Math.max(st.max.x - st.min.x, st.max.z - st.min.z), ax = dir[0] ? 'x' : 'z', o = ax === 'x' ? 'z' : 'x', sg = dir[0] || dir[1], c = st.c[ax];
   letFall(st); const gone = boughsOf(st); for (const b of gone) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, DEEP, b.c.z, 0.05, 0.05, 0.05); }
   // as long as the trunk was, short of the room's wall and of the first thing in its way (another trunk, a wall, a house: it lies against it)
@@ -676,10 +707,10 @@ function fellTree(g, st, dir) {
   for (let j = 0; j < list.length; j++) { const b = W.stars[list[j]]; if (b === st || NOT_IN_WAY[b.part] || b.max.y <= y0 + 0.5 || b.min.y >= y0 + th) continue;
     if (b.max[o] <= st.min[o] || b.min[o] >= st.max[o]) continue; const face = sg > 0 ? b.min[ax] - c : c - b.max[ax]; if (face > th / 2 && face < len) len = face; }
   len = Math.max(th, len); const T = G.fallK * Math.sqrt(tall / GRAV.g);
-  const rec = { star: st.i, dir: dir.slice(), by: g.i, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
-  st.felled = rec; (W.felled || (W.felled = [])).push(rec); for (const h of W.giants) if (h.climb && (h.climb.st === st || gone.includes(h.climb.st))) unclimb(h); // (a giant on it lets go this tick)
+  const rec = { star: st.i, dir: dir.slice(), by: g ? g.i : -1, t0: W.time, T, h: tall, th, len, x: st.c.x, z: st.c.z, y0, boughs: gone.map(b => b.i), landed: false };
+  st.felled = rec; (W.felled || (W.felled = [])).push(rec); for (const h of W.giants || []) if (h.climb && (h.climb.st === st || gone.includes(h.climb.st))) unclimb(h); // (a giant on it lets go this tick)
   changeBox(W.stars, st, st.c.x, y0 + G.stump / 2, st.c.z, st.h.x, G.stump / 2, st.h.z); // the stump
-  emit('treeFall', { star: st.i, dir: dir.slice(), by: g.i, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g.size });
+  emit('treeFall', { star: st.i, dir: dir.slice(), by: g ? g.i : -1, at: [st.c.x, y0, st.c.z], h: tall, len, T, size: g ? g.size : 1 });
 }
 // it lands: the stump is a log along the ground the way it fell, solid and anchorable. Whoever is under it takes an impact at the speed of the log there, and is put on top of it
 const _up = V3(0, 1, 0);
@@ -711,7 +742,8 @@ function putOut(g, s) { const p = s.pos;
     if (!done) p.y = b.max.y + R + 0.01; s.vel.set(0, s.vel.y, 0); s.contact = null; } }
 // is a body at p clear of every box (none within R)?
 function clear(p) { const list = near(gridOf(W), p.x - R, p.z - R, p.x + R, p.z + R, _near); for (let j = 0; j < list.length; j++) if (inside(W.stars[list[j]], p, R)) return false; return true; }
-function treesStep() { for (const rec of W.felled) if (!rec.landed && W.time >= rec.t0 + rec.T) landTree(rec); }
+// ops: only the trees a sandbox op felled (by -1), which fall in a calm room too and in one where no giant steps (world.step's fallStep); a giant's fall only while the room is mad, as always
+function treesStep(ops = false) { for (const rec of W.felled) if (!rec.landed && (!ops || rec.by < 0) && W.time >= rec.t0 + rec.T) landTree(rec); }
 
 /* ---- the scent, and the odd things a mad giant does when it hunts nobody ---- */
 // a pilot touching anything leaves a drop of scent every trailGap s; a drop lasts `trail` s. W.scent: the drops, oldest first
@@ -750,7 +782,7 @@ function oddStep(g, dt) {
       if (dist < 1.5 + 0.1 * g.h) { const nx = scentAt(o.gx, o.gz, G.trailStep, o.trail, o.gt); if (nx) { o.gx = nx.x; o.gz = nx.z; o.gt = nx.t; } else { snapTo(g, o.trail); endOdd(g); return; } }
       else { const want = Math.atan2(dz, dx), turn = fz(g, 'turn') * 0.5 * dt; g.yaw = wrap(g.yaw + Math.max(-turn, Math.min(turn, wrap(want - g.yaw)))); g.look = g.yaw;
         const step = Math.min(dist, G.trailSpeed * g.kind.pace * dt) * Math.max(0, dcos(wrap(want - g.yaw))); if (step > 1e-6) { const nx = g.pos.x + dcos(g.yaw) * step, nz = g.pos.z + dsin(g.yaw) * step;
-          if (free(g, nx, nz)) { g.pos.set(nx, groundY(nx, nz), nz); g.phase += step / (G.stride * g.h); } else { snapTo(g, o.trail); endOdd(g); return; } } }
+          if (free(g, nx, nz) && (!W.shy || shyOk(g, nx, nz))) { g.pos.set(nx, groundY(nx, nz), nz); g.phase += step / (G.stride * g.h); } else { snapTo(g, o.trail); endOdd(g); return; } } }
       if (el >= o.T) { snapTo(g, o.trail); endOdd(g); } return; }
     g.look = g.yaw; if (el >= o.T) { snapTo(g, -1); endOdd(g); } return;
   }
@@ -821,11 +853,12 @@ function settle(g, dt) {
   const t = g.hunt === 2 ? soldier(g.target) : null, stoop = t && g.held < 0 && !g.climb && (g.meal || t.pos.y - g.pos.y < g.h / 3) && Math.hypot(t.pos.x - g.pos.x, t.pos.z - g.pos.z) < g.L * 1.2; // (down to a body, or one low near it)
   const want = Math.min(g.kneel ? G.knee.low : 1, g.held >= 0 ? 1 : g.odd ? g.odd.low : g.crawl || stoop ? G.crawlLow : 1), k = 3 * dt; if (g.low !== want) g.low = g.low < want ? Math.min(want, g.low + k) : Math.max(want, g.low - k);
 }
+export function fallStep() { if (W.felled) treesStep(true); }
 export function giantsStep(dt = STEP) {
   const m = mad();
   // (a pilot Down has the grace while Down and for `grace` s after; one back up whole again, every limb working, has its limbs back: a pilot dropped after a bite stays torn until then)
   if (m) for (const s of W.soldiers) { if (s.full || s.dormant) s.gGrace = W.time + GIANT.grace; if (s.torn === undefined) s.torn = 0; if (!s.full && !s.inHand && !s.fr.arms && !s.fr.legs && (s.torn || s.eaten)) { s.torn = 0; s.eaten = false; } }
-  if (m) { scentStep(); if (W.felled) treesStep(); }
+  if (m) { scentStep(); if (W.felled) treesStep(); } else if (W.felled) treesStep(true);
   if (W.bh) bigStep();
   for (const g of W.giants) {
     if (g.down) continue; // (dead: a body until the round ends)
