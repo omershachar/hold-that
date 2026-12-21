@@ -74,8 +74,9 @@ test('a blade in both hands reaches BRACE.reach farther, and not before it has s
   const { w, a, b } = pair({ arms: 'blades', apart: edge }); tick(w, { grab: true, slash: true }); assert.equal(braceK(w, a) < 0.2, true); assert.equal(drainEvents(w).some(e => (e.type === 'cut' || e.type === 'glance') && e.id === b.id), false, 'a hurried brace reaches nothing more'); assert.ok(b);
 });
 
+// (the foe a quarter metre inside the blade's reach, as 3 m was inside the 2.5 m sword's, and out of the hand's grip)
 test('a cut from a standing start only shoves; in both hands, at the same slow pass, it freezes', () => {
-  const cut = (braced, pass) => { const { w, a, b } = pair({ arms: 'blades', apart: 3 }); b.vel.set(0, 0, pass); if (braced) settled(w); b.pos.set(0, 0, 2.5 - BLADE.reach - 3); b.vel.set(0, 0, pass); a.slashCd = 0; tick(w, { grab: braced, slash: true }, 2); const ev = drainEvents(w);
+  const cut = (braced, pass) => { const { w, a, b } = pair({ arms: 'blades', apart: 3 }); b.vel.set(0, 0, pass); if (braced) settled(w); b.pos.set(0, 0, -(R + BLADE.reach - 0.25)); b.vel.set(0, 0, pass); a.slashCd = 0; tick(w, { grab: braced, slash: true }, 2); const ev = drainEvents(w);
     return { cut: ev.some(e => e.type === 'cut' && e.id === b.id), glance: ev.some(e => e.type === 'glance' && e.id === b.id), frozen: b.full || b.fr.torso || b.fr.head || b.fr.arms || b.fr.legs }; };
   const pass = ARC.fly * 0.5; // slower than ARC.fly, faster than BRACE.fly of it
   assert.deepEqual(cut(false, pass), { cut: false, glance: true, frozen: false }); const held = cut(true, pass); assert.equal(held.cut, true); assert.equal(held.frozen, true);
