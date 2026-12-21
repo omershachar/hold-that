@@ -1,7 +1,7 @@
 // The strike cue (src/client/strikecue.js): the crosshair lights when a swing started now could decide, as the rules read it (the whip's band, ARC.strong), and for a giant's nape as napeNeed does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, GRAV, EYE, ARC, STEP, swordOf, arcAngle } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 import { strikeCue, pointSpeed, sweepSpeed, sweepTicks } from '../src/client/strikecue.js';
 
@@ -21,12 +21,11 @@ test('the cue stays dark standing still in reach of a foe, and lights flying in 
   const slow = stage([0, 0, -(ARC.strong - 1)], 8); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under the whip\'s band');
 });
 
-test('the cue reads the swing as the rules turn it: one even pace in every room, the look reached half the sweep after the press', () => {
-  for (const map of ['forest', 'sphere']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w);
-    for (const st of [ARC]) {
-      assert.ok(Math.abs(sweepSpeed(st, len) - pointSpeed(st, len)) < 1e-9, `${st.angle}: ${sweepSpeed(st, len)} against ${pointSpeed(st, len)}`);
-      assert.ok(Math.abs(sweepTicks(st) - st.ticks / 2) <= 0.5, `${sweepTicks(st)} ticks to the look`);
-    } }
+test('the cue reads the swing as the rules turn it: the release eases in, so its top speed is the last tick of the release, faster than the mean pace', () => {
+  for (const map of ['forest', 'sphere']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w), a = { t0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180 }, T = ARC.ticks;
+    const last = (arcAngle(a, T) - arcAngle(a, T - 1)) / STEP * len;
+    assert.ok(Math.abs(sweepSpeed(ARC, len) - last) < 1e-9, `${sweepSpeed(ARC, len)} against ${last}`); assert.ok(sweepSpeed(ARC, len) > pointSpeed(ARC, len)); assert.equal(sweepTicks(ARC), T);
+  }
 });
 
 test('the cue sees nothing behind the look, out of reach, or in a room with no gravity', () => {

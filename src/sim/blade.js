@@ -115,15 +115,26 @@ const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c =
 const angOf = a => a.ang ?? ARC.angle * Math.PI / 180, ticksOf = a => a.ticks ?? ARC.ticks;
 // how many ticks a swing is in the air: its sweep
 export const arcTicks = a => ticksOf(a);
-// ticks from a press until the blade lies along the look: half the sweep (arcAngle crosses the arc's middle there)
-export const lookTicks = () => ARC.ticks / 2;
-// the arc's angle (radians from where it started) `e` ticks after the press (a fraction is fine): one swing in every room, at an even pace from end to end
-export function arcAngle(a, e) { return angOf(a) * clamp(e / ticksOf(a), 0, 1); }
+// ticks from the blade leaving until it lies along the look (the arc's middle), on the release's ease-in
+export const lookTicks = () => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * Math.pow((ang / 2 + b) / (ang + b), 1 / ARC.ease); };
+// The swing's whole motion as one curve, the way animated melee swings are made (anticipation, slow-in and slow-out, follow-through): the angle in the arc's plane (radians from the arc's start, the arc's middle
+// lying along the look) `e` ticks after the blade leaves (t0; a fraction is fine, negative in the wind-up), with its phase:
+//   wind-up (e < 0): from the rest pose (the arc's middle) it eases out and in to ARC.back degrees behind the arc's start, the blade drawn back past the shoulder on the side the swing comes from, and holds there the last ARC.hold ticks;
+//   release (0 to ARC.ticks): from there to the arc's end, easing in (power ARC.ease), so most of the angle goes in the last part: the only phase that hits, and only once past the arc's start (arcAngle);
+//   follow (ARC.followTicks): on past the end by ARC.follow degrees, slowing to a stop; recover (ARC.recover): eased back to the rest pose; rest after that
+export function swingAngle(a, e, out = null) { const ang = angOf(a), T = ticksOf(a), b = ARC.back * Math.PI / 180, rest = ang / 2, sm = p => p * p * (3 - 2 * p);
+  let th, ph; if (e < 0) { const wind = a.w0 != null ? a.t0 - a.w0 : ARC.wind, go = Math.max(1, wind - ARC.hold), p = clamp((e + wind) / go, 0, 1); th = rest + (-b - rest) * sm(p); ph = 'windup'; }
+  else if (e <= T) { th = -b + (ang + b) * Math.pow(e / T, ARC.ease); ph = 'release'; }
+  else if (e <= T + ARC.followTicks) { const v = (e - T) / ARC.followTicks; th = ang + ARC.follow * Math.PI / 180 * (1 - (1 - v) * (1 - v)); ph = 'follow'; }
+  else { const v = clamp((e - T - ARC.followTicks) / ARC.recover, 0, 1), top = ang + ARC.follow * Math.PI / 180; th = top + (rest - top) * sm(v); ph = v < 1 ? 'recover' : 'rest'; }
+  if (out) out.phase = ph; return th; }
+// the arc's angle the rules cut with `e` ticks after the blade leaves: the release's, from ARC.back behind the arc's start to its end (held there before, the end after): the only part of the curve that cuts
+export function arcAngle(a, e) { return swingAngle(a, clamp(e, 0, ticksOf(a))); }
 // the blade's turn rate (radians a second): the even pace's own
-const rateOf = (a, dt) => a.ang / (a.ticks * dt);
+const rateOf = (a, dt) => Math.max(0, a.th - a.th0) / dt;
 // the arc's pivot is the sword-hand shoulder: ARC.drop below the eye and ARC.side to the right of the body's axis (right of the arc's look, in the body's up of now),
 // so an up or down swing passes beside the eye line and is seen edge-on from the eye, as in Mordhau, instead of pointing straight away from it
-function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
+function poseAt(s, th, grip, dir, a = s.arc) { const ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
   _sh.set(a.a[1] * s.up.z - a.a[2] * s.up.y, a.a[2] * s.up.x - a.a[0] * s.up.z, a.a[0] * s.up.y - a.a[1] * s.up.x); if (_sh.lengthSq() < 1e-6) _sh.crossVectors(s.fwd, s.up); _sh.normalize();
   grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop).addScaledVector(_sh, ARC.side); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
 // a look `m` (from the eye-line hand, EYE - ARC.drop up the body) made to start at the sword shoulder instead: moved ARC.side to the left of itself, so a swing along it passes where `m` pointed (a bot asks before it presses)
@@ -133,7 +144,13 @@ export function fromShoulder(s, m) { _sh.crossVectors(m, s.up); const l = _sh.le
 export function bladePose(s, len, tick = null, out = { grip: V3(), tip: V3() }) {
   if (!(len > 0)) throw new Error('bladePose: the blade\'s length (swordOf(world)) is required');
   const a = s.arc; if (!a) return null;
-  poseAt(s, tick == null ? a.th : arcAngle(a, tick - a.t0), out.grip, _w); out.tip.copy(out.grip).addScaledVector(_w, len); return out;
+  poseAt(s, tick == null ? a.th : swingAngle(a, tick - a.t0), out.grip, _w); out.tip.copy(out.grip).addScaledVector(_w, len); return out;
+}
+// the blade at any tick of a swing, `a` given (the soldier's arc, or the last one he swung, which a page keeps once the rules have ended it): the hand, the point and the phase
+// (windup, release, follow, recover, rest), all from swingAngle, so what is drawn before, during and after the cut is the curve the rules cut with
+export function swingPose(s, a, len, tick, out = { grip: V3(), tip: V3(), phase: 'rest' }) {
+  if (!(len > 0)) throw new Error('swingPose: the blade\'s length (swordOf(world)) is required');
+  if (!a) return null; const th = swingAngle(a, tick - a.t0, out); poseAt(s, th, out.grip, _w, a); out.tip.copy(out.grip).addScaledVector(_w, len); return out;
 }
 // the same at an angle of the arc (radians from where it started, as arc.th), not a tick: what a renderer interpolating between two ticks' angles, or drawing the planned path, asks
 export function bladePoseAt(s, len, th, out = { grip: V3(), tip: V3() }) {
@@ -155,7 +172,7 @@ export function startArc(s, aim, move, prev = null) {
   const n = prev ? prev.n + 1 : 0; s.arcEnd = null;
   // the wind-up: the blade leaves ARC.wind ticks after the press (t0), held till then at the start of its arc, drawn back where the other side reads it (out: it has left)
   const wind = Math.max(0, Math.round((prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
-  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
+  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: -ARC.back * Math.PI / 180, th0: -ARC.back * Math.PI / 180, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
   if (wind > 0) emit('strikeWindup', { id: s.id, act: 'swing', T: wind * STEP }); else releaseArc(s);
   return s.arc;
 }

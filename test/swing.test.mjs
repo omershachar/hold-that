@@ -46,8 +46,8 @@ test('the blade sweeps from the right of the look to the left with no keys, and 
   for (const [move, from] of [[[0, 0], 1], [[1, 0], -1]]) {
     const { w, a } = duel([0, 30, 40]); cmd(w, { slash: true, move }); step(w); const L = swordOf(w), p = bladePose(a, L), x0 = p.tip.x;
     assert.ok(Math.abs(p.grip.distanceTo(p.tip) - BLADE.reach) < 1e-9); assert.ok(x0 * from > 1, `starts at x ${x0}`);
-    assert.ok(bladePose(a, L, w.tick).tip.distanceTo(p.tip) < 1e-9, 'the pose at a tick is the pose the rules had'); assert.ok(bladePose(a, L, w.tick + 0.5).tip.distanceTo(p.tip) > 0.1, 'and half a tick on it has moved');
-    for (let i = 0; i < ARC.ticks - 1; i++) step(w); assert.ok(bladePose(a, L).tip.x * from < -1, 'and ends on the other side'); step(w); assert.equal(bladePose(a, L), null);
+    assert.ok(bladePose(a, L, w.tick).tip.distanceTo(p.tip) < 1e-9, 'the pose at a tick is the pose the rules had'); assert.ok(bladePose(a, L, w.tick + 2).tip.distanceTo(p.tip) > 0.1, 'and two ticks on it has moved (the release eases in from the drawn-back pose)');
+    for (let i = 0; i < ARC.ticks - 1; i++) step(w); assert.ok(bladePose(a, L, a.arc.t0 + ARC.ticks).tip.x * from < -1, 'and ends on the other side'); step(w); assert.equal(bladePose(a, L), null);
     assert.throws(() => bladePose(a), /required/, 'with no length it says so, and does not borrow another world\'s');
   }
 }));
@@ -175,7 +175,7 @@ const bot = (s, q, aim, extra) => Object.assign(s.ai.cmd, { q, aim }, extra);
 
 test('a blade that meets two others on the same tick ends once and nothing breaks', swinging(() => {
   // the seat and b face each other and c hangs over the middle looking down: b's blade meets the seat's and c's at once, both even (b 2 * ARC.side to the side, so the two shoulders face each other)
-  const { w, a, b, c } = trio([0, 30, 0], [2 * ARC.side, 30, -2.6], [0, 31, -1.3]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
+  const { w, a, b, c } = trio([0, 30, 0], [2 * ARC.side, 30, -2.6], [2 * ARC.side, 31.5, -1.3]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
   let both = null; for (let i = 0; i < 20 && !both; i++) { step(w); const ev = drainEvents(w).filter(e => e.type === 'clash'); if (ev.length >= 2) both = ev; }
   assert.ok(both && both.every(e => e.won === -1 && (e.a === b.id || e.b === b.id)), 'b met two blades in one tick'); assert.equal(b.arc, null); assert.ok(b.slashCd > 0); assert.ok(!frozen(a) && !frozen(b) && !frozen(c));
 }));
