@@ -7,7 +7,7 @@ import { strikeCue, pointSpeed, sweepSpeed, sweepTicks } from '../src/client/str
 
 // the pilot hangs at height looking down -Z; the foe hangs `d` metres ahead. Both still unless given a velocity; the giants are laid down out of the way
 function stage(vel = [0, 0, 0], d = 2.5, style = 'medium') {
-  const w = stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
+  const w = stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
   for (const g of w.giants || []) g.down = true;
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.blade = true; m.hand = 'blade'; m.dormant = false; m.contact = null; } // (hanging: nothing underfoot, or the spawn's footing would read as both on their feet)
   s.style = style; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(0, 40, -d); s.vel.set(...vel);
@@ -52,7 +52,7 @@ test('in front of a giant the cue never lights for its nape, since the rules onl
 // against the rules themselves: the pilot hangs at 40 m looking down -Z, flying at `vel`; the foe hangs still at [x, z] at the grip's height (as test/strike.test.mjs stages it).
 // The cue is read, then one swing is pressed through a command and the world stepped: what it did is the rules' answer
 function pressed(vel, [x, z], prep = () => {}) {
-  const w = stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
+  const w = stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
   for (const g of w.giants || []) g.down = true;
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.dormant = false; m.blade = true; m.hand = 'blade'; m.guard = false; }
   e.ai.think = 1e9; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(x, 40 + EYE - ARC.drop, z); s.vel.set(...vel); prep(s);

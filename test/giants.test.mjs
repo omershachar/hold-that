@@ -5,7 +5,7 @@ import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, co
 import { cutArm, giantRage, moveGiant } from '../src/sim/giants.js';
 import { stillBots } from './helpers.mjs';
 
-const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
+const forest = (o = {}) => stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
 const FLOOR = FOREST.floor + R, G = GRAV.g;
 const pilotAt = (x, y, z, o) => { const w = forest(o), s = w.pilots[0].soldier; s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; return { w, s }; };
 const ticks = (w, n, cmd, each) => { const ev = []; for (let i = 0; i < n; i++) { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); if (each && each(i, ev)) break; } return ev; };
@@ -173,7 +173,7 @@ test('at fury 0 the giants are as they always were: a forest and a wilds hunt ha
 }));
 
 test('a mad giant hears a pilot on the move 200 m away and out of its sight, and goes there', () => {
-  const w = stillBots(createWorld({ map: 'wilds', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; g.still = false; s.grab = false;
+  const w = stillBots(createWorld({ giants: true, map: 'wilds', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; g.still = false; s.grab = false;
   const p = V3(g.pos.x - g.face[0] * 200, g.pos.y + 30, g.pos.z - g.face[1] * 200); bind(w); s.pos.copy(p); assert.ok(!giantSees(g, s), 'behind it, far off');
   const from = Math.hypot(p.x - g.pos.x, p.z - g.pos.z); ticks(w, 8 * 60, null, () => { s.pos.copy(p); s.vel.set(6, 0, 0); s.contact = null; return false; });
   assert.ok(Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < from - 20, `${from.toFixed(0)} m, then ${Math.hypot(p.x - g.pos.x, p.z - g.pos.z).toFixed(0)} m`);
@@ -343,7 +343,7 @@ test('a giant drawn off a body by a pilot hidden behind a trunk and loud now and
 });
 
 test('a pilot in a giant\'s hand moves no faster than GRAV.hard, however far the hand jumps in a tick: in a level-1 forest duel a hand that moves at 178 m/s with a pilot in it flings them at 75 at most', () => {
-  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 6 }); /* (seed 6 since the snappy swing: seed 3's duel no longer puts anyone in a hand) */ w.soldiers.forEach(s => { s.ai.level = 1; }); let top = 0, held = false, hand = 0;
+  const w = createWorld({ giants: true, map: 'forest', battle: 'duel', pilots: 0, seed: 6 }); /* (seed 6 since the snappy swing: seed 3's duel no longer puts anyone in a hand) */ w.soldiers.forEach(s => { s.ai.level = 1; }); let top = 0, held = false, hand = 0;
   for (let i = 0; i < 600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) { top = Math.max(top, s.vel.length()); held ||= !!s.inHand; } for (const g of w.giants) if (g.held >= 0) for (const a of g.arms) hand = Math.max(hand, a.vel.length()); }
   assert.ok(held, 'someone was in a giant\'s hand'); assert.ok(hand > 150, `the hand moved at ${hand} m/s`); assert.ok(top <= GRAV.hard + 1e-6, `${top} m/s`);
 });

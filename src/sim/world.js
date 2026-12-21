@@ -168,7 +168,8 @@ function deploy(w, a, ai, n, training) {
 // battle: 0..2, 'train', 'versus', or an arena mode ('duel', 'tdm', 'ctf', 'survival'). seats: one entry per
 // human pilot, the side it plays (0 or 1). `pilots: n` is shorthand for n seats on side 0; 0 pilots is an all-AI
 // battle (attract mode, balance runs). team: arena modes only, the size of each side (default: the mode's).
-// giants: false empties a gravity room of giants (w.giants is []); the hunt ignores it, since a hunt is the giants.
+// giants: whether a gravity room has its giants. Unset, the battle's data says (battles.js: only a battle with giants: true, the hunt and the range, has them; a duel or a team fight has none);
+// true asks for them in any battle, false empties the room (w.giants is []); the hunt ignores false, since a hunt is the giants. cfgGiants keeps an answer that differs from the data's, so a recording can rebuild the world.
 // ambush: true (an arena mode in a room with giants; nothing anywhere else) starts with the giants in a ring round the pilots, facing in and hunting them, and from then on they know where every pilot is
 // (giants.js ambushGiants; w.ambush is true where it took effect, and absent everywhere else).
 // botRespawn: seconds a frozen bot stays out in a duel, tdm or ctf (battles.BOT_RESPAWN, BOT_RESPAWN.out when unset); a pilot keeps the mode's respawn.
@@ -182,7 +183,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants = true, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -218,7 +219,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
   if (map === 'hull' && HULL.guns.length) w.guns = makeGuns(HULL.guns); // the machine guns (mg.js): only a map that places some has the list
   else if (w.sandbox && Array.isArray(guns)) { const l = guns.slice(0, 4).filter(g => g && [g.pos, g.up].every(a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) && Math.hypot(...g.up) > 0.1); if (l.length) w.guns = makeGuns(l); } // (a staged battle puts its own where it likes)
-  const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; if (giants === false && arena !== 'hunt' && (map === 'forest' || map === 'lab' || wl)) { w.giants = []; w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (map === 'lab') { const [x, z, k, size] = arena === 'range' ? RANGE.giant : LAB.giant; placeGiants(w, [[x, -HY, z, k, size]]); } else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
+  const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; const gOn = arena === 'hunt' || giants === true || giants !== false && def.giants === true; if (gOn && giants === true && def.giants !== true && (map === 'forest' || map === 'lab' || wl)) w.cfgGiants = true; if (!gOn && (map === 'forest' || map === 'lab' || wl)) { w.giants = []; if (giants === false) w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (map === 'lab') { const [x, z, k, size] = arena === 'range' ? RANGE.giant : LAB.giant; placeGiants(w, [[x, -HY, z, k, size]]); } else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
   if (hs) startHunt(w, hs); else if (wl && arena) nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
     // (only a world it took effect in has botRespawn, as it was set; botOut is what modes.arenaOut keeps a bot out for, BOT_RESPAWN.out when the battle does not say and the room is weightless)

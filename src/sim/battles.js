@@ -63,10 +63,12 @@ export const MODES = {
     tip: 'A head or torso hit shatters a Drifter. Brutes take two. Hold Shift next to a frozen teammate for a second and a half to thaw them; everyone thaws between waves.' },
 };
 export const ARENA_SIDES = { survival: ['Survivors', 'The Drift'], hunt: ['Hunters', 'The Giants'] };
+// giants: true on a battle's data (the hunt, the range's one still target) is what puts giants in a room with gravity; every other battle (a duel, a team fight, a flag) is played there with none,
+// so nothing but the fighters decides it. createWorld's giants: true asks for them anyway (tools, tests), giants: false takes them away (never from a hunt)
 // modes only a room with gravity holds (the forest, the wilds), kept out of MODES so no weightless menu, room server or agent offers them. hunt: one side's pilots and their bots
 // against the giants (giants.js). A giant dropped is a point (score[0]); a pilot a giant puts Down is out for `respawn` seconds and a point to the giants (score[1]). scoreTo giants wins it; the clock running out loses it
 export const GRAVITY_MODES = {
-  hunt: { name: 'Hunt', eyebrow: 'Gravity · the pilots against the giants', intro: 'Something is walking in the trees', arena: 'hunt', team: 4, scoreTo: 6, respawn: 5, timeLimit: 480, stars: 'arena', seed: 83,
+  hunt: { name: 'Hunt', eyebrow: 'Gravity · the pilots against the giants', intro: 'Something is walking in the trees', arena: 'hunt', team: 4, scoreTo: 6, respawn: 5, timeLimit: 480, stars: 'arena', seed: 83, giants: true,
     text: 'The giants are awake. They see you from far off, they walk to you, they swat you out of the air and close their hands on you. Get behind one and cut the back of its neck, fast: it falls, and stays down half a minute. Six down wins it.',
     tip: 'A giant turns to keep its neck from you, and its head turns faster than its body: come in from behind and above, on a rope, at speed. Caught in a hand? Swing your sword.' },
 };
@@ -201,7 +203,7 @@ export const RANGE = { name: 'The Range', eyebrow: 'Lab · every weapon, targets
   text: 'A white room full of targets that never fight back. Rows of suits stand at five, ten, twenty and forty metres, four more walk and fly across the room, and a giant waits at the far end. Anything frozen stands again a moment later.',
   tip: 'Pick a weapon from the rack: a sword or a gun.',
   at: 26, rows: [5, 10, 20, 40], per: 4, gap: [2.5, 3, 4, 6], movers: [[12, 0, 22, 3, 0], [2, 0, 24, 4, 0.5], [-6, 4, 20, 5, 0.25], [-11, 9, 26, 6, 0.75]],
-  back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], color: 0xa8865a };
+  back: 1.5, giantBack: 5, giant: [0, -22, 1, 1], color: 0xa8865a, giants: true };
 export const TARGETS_ARMY = { name: 'Targets', short: 'Targets', color: RANGE.color };
 
 /* The Command Range (battle 'command'): the drill's own army, the player and forty under his orders, and no enemy but still target suits to send squads against. No win, no end, no clock.

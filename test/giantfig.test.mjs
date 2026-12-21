@@ -60,7 +60,7 @@ test('the skinned normals use the inverse transpose of the bone, so a squashed p
 import { createWorld } from '../src/sim/index.js';
 import { poseFigures, FINE } from '../src/client/giantfig.js';
 const posed = (camAt) => {
-  const w = createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7 }), figs = makeFigures(w.giants, new THREE.Group()), F = figs[0], g = F.g;
+  const w = createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7 }), figs = makeFigures(w.giants, new THREE.Group()), F = figs[0], g = F.g;
   const cam = new THREE.PerspectiveCamera(); cam.position.set(g.pos.x + camAt, g.pos.y + 10, g.pos.z); cam.updateMatrixWorld();
   const pose = () => poseFigures(figs, w, cam, null, 1 / 60); pose(); return { w, F, g, pose };
 };
