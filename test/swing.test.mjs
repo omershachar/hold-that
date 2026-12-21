@@ -1,17 +1,21 @@
 // The real swing, an experiment behind TUNE.swing: a cut is a blade that sweeps an arc over time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC, BLADE, GUARD } from '../src/sim/index.js';
-import { run } from './helpers.mjs';
+import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC, BLADE, GUARD } from '../src/sim/index.js';
+// the sweep is timed from the blade leaving: a press steps on through its wind-up
+const step = pastWindup(step1);
+import { run, pastWindup } from './helpers.mjs';
 
 const face = { aim: [0, 0, -1], q: [0, 1, 0, 0] };
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, face, extra); setCommand(w, 0, c); };
 const frozen = s => Object.values(s.fr).some(Boolean);
 // two suits with blades out in the middle of the cube, facing each other: `a` is the seat, looking down -z at `b`, still or flying at it at `fly` m/s
+// the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (BLADE.reach) as it was inside that one, along the line from the cutter
+const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.reach; if (l > k) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 function duel(at = [0, 30, -2.6], fly = 0) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0] }); bind(w);
   const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);
-  a.pos.set(0, 30, 0); b.pos.set(...at); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
+  a.pos.set(0, 30, 0); b.pos.set(...at); closer(a, b); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
   b.ai.think = 1e9; b.ai.cmd.q = [0, 0, 0, 1]; b.ai.cmd.aim = [0, 0, 1]; if (fly) a.vel.subVectors(b.pos, a.pos).setLength(fly); return { w, a, b };
 }
 // weightless, a bite freezes a part only with a flight behind it (ARC.fly): a slow pass, twice that

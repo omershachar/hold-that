@@ -1,8 +1,10 @@
 // One sword for everyone: every room has the dojo's blade, its length and its swing, and a cut from any of the eight ways lands the same.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stillBots } from './helpers.mjs';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, swordOf, BLADE, ARC } from '../src/sim/index.js';
+import { stillBots, pastWindup } from './helpers.mjs';
+import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, bind, swordOf, BLADE, ARC } from '../src/sim/index.js';
+// the sweep is timed from the blade leaving: a press steps on through its wind-up
+const step = pastWindup(step1);
 
 const ROOMS = ['sphere', 'forest', 'dojo'];
 const WAYS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];

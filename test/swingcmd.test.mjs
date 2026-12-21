@@ -1,7 +1,10 @@
 // The swing as a citizen of the rules and the wire: on for one world (createWorld's `swing`), the one swing, and a blade in the air carried in the snapshot.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, sanitizeCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC } from '../src/sim/index.js';
+import { createWorld, step as step1, setCommand, sanitizeCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC } from '../src/sim/index.js';
+import { pastWindup } from './helpers.mjs';
+// the sweep is timed from the blade leaving: a press steps on through its wind-up
+const step = pastWindup(step1);
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig, STRIDE } from '../src/net/protocol.js';
 
 // two suits with blades out in the middle of the cube: `a` is the seat, looking down -z at `b`, who has no mind of its own

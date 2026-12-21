@@ -2,7 +2,10 @@
 // farther, freezes at a slower pass, guards wider and swings slower. Only in a world made with `brace`, only the pilot's own suit, and a world made without it is exactly as it was.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, m24Spread, pilotSpread, braceK, BRACE, BLADE, ARC, GUARD, M24, STEP, R, V3, stateHash } from '../src/sim/index.js';
+import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, bind, freezePart, m24Spread, pilotSpread, braceK, BRACE, BLADE, ARC, GUARD, M24, STEP, R, V3, stateHash } from '../src/sim/index.js';
+import { pastWindup } from './helpers.mjs';
+// the sweep is timed from the blade leaving: a press steps on through its wind-up
+const step = pastWindup(step1);
 import { guards } from '../src/sim/combat.js';
 import { worldOptions, worldConfig } from '../src/net/config.js';
 
@@ -72,7 +75,7 @@ test('a blade in both hands reaches BRACE.reach farther, and not before it has s
 });
 
 test('a cut from a standing start only shoves; in both hands, at the same slow pass, it freezes', () => {
-  const cut = (braced, pass) => { const { w, a, b } = pair({ arms: 'blades', apart: 3 }); b.vel.set(0, 0, pass); if (braced) settled(w); b.pos.set(0, 0, -3); b.vel.set(0, 0, pass); a.slashCd = 0; tick(w, { grab: braced, slash: true }, 2); const ev = drainEvents(w);
+  const cut = (braced, pass) => { const { w, a, b } = pair({ arms: 'blades', apart: 3 }); b.vel.set(0, 0, pass); if (braced) settled(w); b.pos.set(0, 0, 2.5 - BLADE.reach - 3); b.vel.set(0, 0, pass); a.slashCd = 0; tick(w, { grab: braced, slash: true }, 2); const ev = drainEvents(w);
     return { cut: ev.some(e => e.type === 'cut' && e.id === b.id), glance: ev.some(e => e.type === 'glance' && e.id === b.id), frozen: b.full || b.fr.torso || b.fr.head || b.fr.arms || b.fr.legs }; };
   const pass = ARC.fly * 0.5; // slower than ARC.fly, faster than BRACE.fly of it
   assert.deepEqual(cut(false, pass), { cut: false, glance: true, frozen: false }); const held = cut(true, pass); assert.equal(held.cut, true); assert.equal(held.frozen, true);

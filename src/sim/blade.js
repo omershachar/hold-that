@@ -150,7 +150,7 @@ export function startArc(s, aim, move, prev = null) {
   const n = prev ? prev.n + 1 : 0; s.arcEnd = null;
   // the wind-up: the blade leaves ARC.wind ticks after the press (t0), held till then at the start of its arc, drawn back where the other side reads it (out: it has left)
   const wind = Math.max(0, Math.round((prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
-  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false };
+  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick };
   if (wind > 0) emit('strikeWindup', { id: s.id, act: 'swing', T: wind * STEP }); else releaseArc(s);
   return s.arc;
 }
@@ -158,7 +158,8 @@ export function startArc(s, aim, move, prev = null) {
 function releaseArc(s) { const a = s.arc; a.out = true; _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R);
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: ARC.angle, chain: a.n }); }
 // whether an enemy's swing is winding up at `s`, pointed his way and within its reach: a swing pressed now is a counter (ARC.counterWind)
-function countering(s) { for (const o of W.soldiers) { const a = o.arc; if (!a || a.out || o === s || o.army.side === s.army.side) continue; _c.subVectors(s.pos, o.pos); const d = _c.length();
+// (his pressed on an earlier tick: two pressed together are two swings, not a counter)
+function countering(s) { for (const o of W.soldiers) { const a = o.arc; if (!a || a.out || !(a.w0 < W.tick) || o === s || o.army.side === s.army.side) continue; _c.subVectors(s.pos, o.pos); const d = _c.length();
   if (d <= R + swordOf(W) + ARC.counterPad && _c.x * a.a[0] + _c.y * a.a[1] + _c.z * a.a[2] >= ARC.counterCone * d) return true; } return false; }
 // metres from the rules' grip (the shoulder) to the hand, where the blade starts: the arm
 const handOf = () => Math.max(0, swordOf(W) - BLADE.len);

@@ -1,15 +1,20 @@
 // Weightless, a cut freezes a part only with a flight behind it (ARC.fly), or with a hand on the foe, which braces it as a flight does. One with neither, standing still in the air, only reels it: with the real swing and with the cut that lands at once (the default).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, ARC } from '../src/sim/index.js';
+import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, bind, ARC, BLADE } from '../src/sim/index.js';
+import { pastWindup } from './helpers.mjs';
+// the sweep is timed from the blade leaving: a press steps on through its wind-up
+const step = pastWindup(step1);
 
 const frozen = s => Object.values(s.fr).some(Boolean);
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, { aim: [0, 0, -1], q: [0, 1, 0, 0] }, extra); setCommand(w, 0, c); };
 // two suits with blades out in the middle of the steel cube, `a` the seat looking down -z at `b`, which does nothing
+// the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (BLADE.reach) as it was inside that one, along the line from the cutter
+const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.reach; if (l > k) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 function duel(at, swing = true) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0], swing }); bind(w);
   const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);
-  a.pos.set(0, 30, 0); b.pos.set(...at); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
+  a.pos.set(0, 30, 0); b.pos.set(...at); closer(a, b); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
   b.ai.think = 1e9; b.ai.cmd.q = [0, 0, 0, 1]; b.ai.cmd.aim = [0, 0, 1]; return { w, a, b };
 }
 
