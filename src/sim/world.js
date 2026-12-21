@@ -20,6 +20,7 @@ import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThro
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
+import { signStep, signOrder } from './signs.js';
 import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { layMine, detonate } from './mine.js';
@@ -374,7 +375,7 @@ function applyPilot(p) {
   const c = p.cmd; p.consumed = true;
   if (c.sbx) { if (W.sandbox || W.own) applySandbox(p, c.sbx); else deny(p, 'Only in a sandbox battle'); c.sbx = null; } // (first: what it makes is in the world for this tick's commands)
   if (W.arena) { c.order = null; c.takeover = false; } // no toons to order, and you respawn instead of jumping bodies
-  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); c.order = null; }
+  if (c.order) { const o = c.order; giveOrder(p.army, o.which, o.kind, o.star >= 0 ? W.stars[o.star] : null, p); p.stats.orders++; emit('order', { pilot: p.id, side: p.side, which: o.which, kind: o.kind }); signOrder(p, o.kind, o.star >= 0 ? W.stars[o.star] : null, o.which); c.order = null; }
   if (c.takeover) { c.takeover = false; tryTakeover(p); }
 }
 const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
@@ -635,6 +636,7 @@ export function step(w, dt = STEP) {
   if (w.giants && w.giants.length && !w.still) giantsStep(dt); // (none: a room emptied of them, createWorld's giants: false)
   for (const s of w.soldiers) if (!s.held) soldierThink(s, dt);
   if (!w.still) for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);
+  if (!w.still) signStep(); // (what the bots show each other: signs.js. It emits and changes nothing)
   if (w.result) return w;
   if (!w.gravity) for (const s of w.soldiers) if (!s.held) thawArms(s, ARMS.thaw); // (weightless: frozen arms take the weapons, and come back; under gravity they are an Out, combat.freezePart)
   if (w.arena) arenaStep(dt);

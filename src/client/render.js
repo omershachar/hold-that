@@ -30,6 +30,7 @@ import { poolAt, lampOf, POOLS, STENCILS, wallAxes } from './steellook.js';
 import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 import { makeFx } from './fx.js';
+import { SIGN_LOOK, signAlpha, signHand } from './signfx.js';
 import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
@@ -904,10 +905,51 @@ let hurt = false; // a room with gravity: no ice (setHurtLook)
 export function frostBurst(p, n = 18) { if (!hurt) { fx.ice(p, ICE, clamp(n / 22, 0.5, 1.7)); return; } emit(p, V3(), ICE, 0.35, hurt ? 0.3 : 0.6, n, hurt ? 3 : 2.2); } // under gravity a short spray of dust, flung wider
 export function addImpact(p) { frostBurst(p, 16); }
 
+/* signs (sim/signs.js, signfx.js): the arm shows it (poseHands), and a light in the sign's colour says it literally: a line to the enemy pointed at, a ring closing round the star to hold,
+   ribbons to the teammates an order marks, a pulse round a soldier who wants you to look. Drawn as lines of the one fx mesh, this frame only, like the beams */
+const SIGNS = [], MAX_SIGNS = 14, _gA = V3(), _gB = V3(), _gP = V3(), _gR = V3(), _gU = V3(), _gF = V3(), _gW = V3(), SIGN_CORE = new THREE.Color(2.4, 2.4, 2.4);
+// s: the soldier who signs; o: { to, at (soldiers), star, gate (a point), marks (soldiers), mine (it is for you), own (you sign it), tint (the side's colour) }
+export function addSign(s, kind, o = {}) {
+  const L = SIGN_LOOK[kind]; if (!L || !s) return; const now = performance.now();
+  s.fxSign = { kind, t: now, aim: o.at || (kind === 'follow' || kind === 'lock' ? null : o.to) || o.star || (o.gate ? { pos: o.gate } : null) };
+  const col = L.rgb ? new THREE.Color(...L.rgb) : (o.tint ? o.tint.clone().multiplyScalar(2.4) : new THREE.Color(1.2, 1.8, 2.6));
+  if (SIGNS.length >= MAX_SIGNS) SIGNS.shift(); SIGNS.push({ s, kind, t: now, to: o.to, at: o.at, star: o.star, gate: o.gate ? o.gate.clone() : null, marks: o.marks || [], mine: !!o.mine, own: !!o.own, col });
+}
+export const clearSigns = () => { SIGNS.length = 0; };
+// where the signing hand is in the room: the rig's hand as last drawn, or for your own body (not drawn) a little below and right of the eye
+function signHandAt(g, out) { const s = g.s, pos = s.rpos || s.pos;
+  if (g.own) { camera.getWorldPosition(out); return out.addScaledVector(_gU, -0.25).addScaledVector(_gR, 0.25).addScaledVector(_gF.set(0, 0, -1).transformDirection(camera.matrixWorld), 0.6); }
+  if (s.rig && s.rig.init) return out.copy(s.rig.R).applyQuaternion(s.rq || s.q).add(pos); return out.copy(pos).y += 0.4, out; }
+// a ring facing the eye: n segments
+function signRing(c, r, col, a, w = 0.07, n = 10) { for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
+  _gA.copy(c).addScaledVector(_gR, Math.cos(t0) * r).addScaledVector(_gU, Math.sin(t0) * r); _gB.copy(c).addScaledVector(_gR, Math.cos(t1) * r).addScaledVector(_gU, Math.sin(t1) * r); fx.line(_gA, _gB, w, col, a); } }
+// a beam of the sign's colour with a white core; dash: drawn in moving pieces (the gate's arrow, the block's links)
+function signLine(a, b, col, k, w = 1, dash = 0, u = 0) {
+  if (!dash) { fx.line(a, b, 0.1 * w * k + 0.02, col, 0.8 * k); fx.line(a, b, 0.025 * w, SIGN_CORE, k); return; }
+  for (let i = 0; i < dash; i++) { if (((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / dash); _gB.lerpVectors(a, b, (i + 1) / dash); fx.line(_gA, _gB, 0.11 * w * k + 0.02, col, 0.85 * k); fx.line(_gA, _gB, 0.03 * w, SIGN_CORE, k); } }
+function drawSigns(now) {
+  if (!SIGNS.length) return; camera.updateMatrixWorld(); _gR.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); _gU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  for (let i = SIGNS.length - 1; i >= 0; i--) { const g = SIGNS[i], u = (now - g.t) / 1000, k = signAlpha(g.kind, u); if (k <= 0 || g.s.full) { SIGNS.splice(i, 1); continue; }
+    const hand = signHandAt(g, _gP), col = g.col, grow = Math.min(1, u / 0.45), big = g.mine ? 1.6 : 1;
+    for (const m of g.marks) if (!m.full) { const mp = m.rpos || m.pos; signRing(mp, 0.75 + 0.25 * (1 - grow), col, 0.7 * k, 0.05, 8); if (g.kind === 'follow' || g.kind === 'lock') signLine(mp, hand, col, 0.45 * k, 0.5, g.kind === 'lock' ? 8 : 0, u); }
+    switch (g.kind) {
+      case 'that': case 'look': { const t = g.at; if (!t || t.full) break; const tp = t.rpos || t.pos; signLine(hand, tp, col, k, big); signRing(tp, 1.5 - 0.6 * grow, col, k, 0.08 * big);
+        if (g.kind === 'look') signRing(g.s.rpos || g.s.pos, 1.0 + 0.3 * Math.abs(Math.sin(u * 10)), col, k, 0.07 * big); break; }
+      case 'hold': { const st = g.star; if (!st) break; const r = (st.s || st.h && Math.max(st.h.x, st.h.y, st.h.z) || 2.5) * (2.4 - 0.9 * grow); if (u < 0.8) signLine(hand, st.c, col, k * (1 - u / 0.8)); signRing(st.c, r, col, k, 0.1); signRing(st.c, r * 0.72, col, 0.5 * k, 0.05); break; }
+      case 'gate': if (g.gate) signLine(hand, g.gate, col, k, 1, 14, u); break;
+      case 'spread': { _gF.set(0, 0, 1).applyQuaternion(g.s.rq || g.s.q); _gW.crossVectors(_gF, _gU); if (_gW.lengthSq() < 1e-4) _gW.copy(_gR); _gW.normalize(); const len = 6 * grow;
+        for (let j = 0; j < 7; j++) { const a = (j / 6 - 0.5) * 2.2; _gB.copy(hand).addScaledVector(_gF, Math.cos(a) * len).addScaledVector(_gW, Math.sin(a) * len); signLine(hand, _gB, col, k * 0.8, 0.6); } break; }
+      case 'lock': signRing(g.s.rpos || g.s.pos, 1.2, col, k, 0.07); break;
+      case 'follow': signRing(g.s.rpos || g.s.pos, 1.1 + 0.2 * Math.sin(u * 8), col, k, 0.06); break;
+      case 'help': { const sp = g.s.rpos || g.s.pos; signRing(sp, 0.9 + 0.45 * Math.abs(Math.sin(u * 7)), col, k, 0.09 * big); signRing(sp, 1.6, col, 0.4 * k, 0.04); if (g.to && !g.to.full && !g.mine) signLine(sp, g.to.rpos || g.to.pos, col, 0.35 * k, 0.5); break; }
+    }
+  }
+}
 export function updateFx(dt) {
   for (let i = beams.length - 1; i >= 0; i--) { const b = beams[i]; b.t += dt; if (b.t > b.life) beams.splice(i, 1); }
   // a beam: a white core in a coloured glow, quick to thin
   fx.begin(); for (const b of beams) { if (b.own && vmGun.visible && b.t < 0.09) { camera.updateMatrixWorld(); vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(b.a); } const f = 1 - b.t / b.life, w = b.w; fx.line(b.a, b.b, (0.5 * f + 0.1) * w, b.color, 0.75 * f); fx.line(b.a, b.b, (0.13 * f + 0.03) * w, BEAM_CORE, f); }
+  drawSigns(performance.now());
   fx.end(dt); fadeFlare(dt);
   // gate rims breathe
   const pulse = 1.9 + Math.sin(performance.now() / 600) * 0.4;
@@ -1358,6 +1400,10 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
     if (pilotOn) { const out = fired < 250 ? 1 - fired / 500 : 0.5; _p0.copy(T); T.copy(SHOULDER[arm]).addScaledVector(_ln, 0.55 * out + 0.12).add(_v.set(0, -0.12, 0.12)); T.lerp(_p0, 0.5 * (1 - out)); } // a pilot's rope leaves from the hip: the arm points the shot out and then eases back to a held pose, bent, leaning the rope's way
     else T.copy(SHOULDER[arm]).addScaledVector(_ln, reach); if (arm) gR = 1; else gL = 1; }
   if (s.guard && !s.zombie) { if (sw.s1) { _tl.copy(TWIN.guard[0]); _tr.copy(TWIN.guard[1]); } else { _tl.copy(GUARD_HAND); gL = 1; } } r.gk = (r.gk || 0) + ((s.guard ? 1 : 0) - (r.gk || 0)) * k; // the hilt low in front of the chest, the blade standing up from it
+  // a sign: the free arm (the one not on the blade) points, beckons, waves; nothing a swing, a grip or a hold needs is taken from them
+  const sg = s.fxSign; if (sg && !s.zombie && !s.hold && !s.heldBy && !s.arc && !s.fr.arms) { const u = (now - sg.t) / 1000, L = SIGN_LOOK[sg.kind];
+    if (!L || u > L.life * 0.85) s.fxSign = null; else { const P = sg.aim && (sg.aim.c || sg.aim.rpos || sg.aim.pos); if (P) _ln.subVectors(P, s.rpos || s.pos).applyQuaternion(_qi.copy(qd).invert()).normalize(); else _ln.set(0, 0.3, 1).normalize();
+      gR = signHand(L.arm, SHOULDER[1], _ln, u, _tr); if (L.arm === 'sweep') { signHand('sweep', SHOULDER[0], _ln, u + 0.3, _tl); gL = 0; } } }
   poseChange(s, r); if (r.mag && r.mag.hand > 0.4 && !s.hold && !s.carry) { gL = 1; r.on = false; }
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
@@ -2256,4 +2302,4 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (composer.comic || useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
-export function clearFx() { for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; flyEdge.count = flyHilt.count = 0; fx.clear(); bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }
+export function clearFx() { SIGNS.length = 0; for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; flyEdge.count = flyHilt.count = 0; fx.clear(); bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); whipShell.count = whipEdge.count = 0; }

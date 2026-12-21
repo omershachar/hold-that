@@ -25,6 +25,7 @@ import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fi
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
+import { marked } from './signfx.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { makeTally, tally, forget, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordEvents, recordEnd, recordClose, recordBack, replayWorld, replayPlan, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits } from './lastkill.js';
@@ -65,7 +66,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
@@ -1003,6 +1004,9 @@ function handleEvents() {
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
       case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(e.pilot === myPilot); } break;
+      // a sign (sim/signs.js): the body shows it and a light in its colour says what (render.js addSign). For you only by what you see: no words, no sound
+      case 'sign': { const s = world.soldiers[e.id]; if (!s) break; const at = id => id >= 0 ? world.soldiers[id] : null;
+        addSign(s, e.kind, { to: at(e.to), at: at(e.at), star: e.star >= 0 ? world.stars[e.star] : null, gate: e.kind === 'gate' ? V3(0, 0, enemyGateZ(e.side)) : null, marks: marked(s.army, e.which, s), mine: !!mine && e.to === mine.id, own: s === mine && !state.watching, tint: colorOfArmy(world.armies.indexOf(s.army)) }); break; }
       case 'brace': if (e.on && world.soldiers[e.id] === mine) sfx(Audio.handCatch, mine.pos, 0.35); break; // the brace draft: the second hand closes on the weapon, softly
       case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
       case 'arms': if (live && e.pilot === myPilot) log(say(WORDS.arm.now, { carry: LOADOUTS[e.arms].name }), 'gold'); break;

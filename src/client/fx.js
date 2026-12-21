@@ -35,7 +35,7 @@ export function makeFx(scene) {
     clear() { n = 0; geo.instanceCount = 0; },
     begin() { m = 0; },
     // a line drawn this frame only (a beam that lives in somebody's list)
-    line(a, b, w, c, alpha, frame = F.beam) { if (m >= 200) return; _d.subVectors(b, a); const len = _d.length(); if (len < 1e-4) return; _d.divideScalar(len); _m.addVectors(a, b).multiplyScalar(0.5); const i = ink.on; write(m++, _m.x, _m.y, _m.z, w, len, 0, frame, _d.x, _d.y, _d.z, LINE + (i ? 0.97 : 0), i ? c.r * 0.25 : c.r, i ? c.g * 0.25 : c.g, i ? c.b * 0.25 : c.b, alpha); },
+    line(a, b, w, c, alpha, frame = F.beam) { if (m >= 400) return; _d.subVectors(b, a); const len = _d.length(); if (len < 1e-4) return; _d.divideScalar(len); _m.addVectors(a, b).multiplyScalar(0.5); const i = ink.on; write(m++, _m.x, _m.y, _m.z, w, len, 0, frame, _d.x, _d.y, _d.z, LINE + (i ? 0.97 : 0), i ? c.r * 0.25 : c.r, i ? c.g * 0.25 : c.g, i ? c.b * 0.25 : c.b, alpha); },
     end(dt) {
       for (let i = 0; i < n; i++) { const k = i * K; P[k + 20] += dt; const life = P[k + 21]; if (P[k + 20] >= life) { n--; if (i < n) { P.copyWithin(k, n * K, n * K + K); al[i] = al[n]; dr[i] = dr[n]; i--; } continue; }
         const u = P[k + 20] / life, e = 1 - (1 - u) * (1 - u), d = dr[i] ? Math.exp(-dr[i] * dt) : 1; let vx = P[k + 3] *= d, vy = P[k + 4] *= d, vz = P[k + 5] *= d; P[k] += vx * dt; P[k + 1] += vy * dt; P[k + 2] += vz * dt;
