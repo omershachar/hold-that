@@ -60,7 +60,7 @@ import { GIANTS_FIRST, GIANTS_KEY, GIANTS_FIGHTS, giantsPick, giantsFight, withF
 import { dlog, enableDiagnostics } from './diag.js';
 import { judgeFps, drawAttract, stepDown, displayHz } from './autoquality.js';
 import { probeServer } from './net.js';
-import { pressLine, letGoLine, ownMove } from '../net/protocol.js';
+import { pressLine, letGoLine, ownMove, SAY } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
@@ -72,7 +72,7 @@ import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
 import { labAsks, makeJump } from './jumpin.js';
 import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './timeback.js';
-import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND } from './ghost.js';
+import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND, FLY } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
 import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
@@ -95,6 +95,7 @@ import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
 import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
+import { jumpIn, jumpOut, GHOST } from '../sim/index.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
 import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
 import { teaserPlayer, teaserShown, teaserWatched } from './teaser.js';
@@ -184,7 +185,7 @@ function startBattle(n, opts = {}) {
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
-  armSent = null; OPS.length = 0; ghostOff();
+  armSent = null; OPS.length = 0; ghostOff(); state.late = false; // (flyIn sets it again after: a battle flown into from the title)
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
@@ -288,7 +289,7 @@ function endBattle(how, byId) {
   const who = byId >= 0 ? world.soldiers[byId] : null, result = outcome(world, mySide());
   state.result = { result, how, who }; if (!state.watching) jn.finish(result === 'win' ? 'won' : result === 'draw' ? 'draw' : 'lost');
   dlog('end', { result, how, time: +world.time.toFixed(1), hash: stateHash(world), online: state.online });
-  const campaign = !JUMP && !state.training && !state.online && typeof state.battle === 'number'; // (a battle out of the Bot Lab is nobody's record)
+  const campaign = !JUMP && !state.late && !state.training && !state.online && typeof state.battle === 'number'; // (a battle out of the Bot Lab is nobody's record, nor one flown into from the title: Restart gives it fresh, and that one counts)
   if (campaign && result === 'win' && state.battle + 1 < BATTLES.length) { state.unlocked = Math.max(state.unlocked, state.battle + 2); store.set('unlocked', state.unlocked); }
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   releaseTouch();
@@ -1410,16 +1411,20 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'intro') { keys.add(e.code); skipIntro(); return; } // (the key is held: W pressed to skip the intro moves you the moment play starts, without a second press)
   // the tutorial's own keys, unless a key of the game's has been moved onto them: Enter skips (the first flight, or a step), the left arrow goes back a step
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'ArrowLeft') && state.mode === 'play' && state.training && !state.practice && !actionOf(e.code)) { e.preventDefault(); if (e.code === 'ArrowLeft') tutorialBack(); else tutorialSkip(); return; }
+  if (e.code === 'Escape' && state.mode === 'play' && state.late && GH.on && !e.repeat) { flyBack(); return; } // a ghost who flew in from the title: Esc is the menu again, over the same battle
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
   // the network readout: Shift+N in a battle on a server, watching too. Offline the key is what it always was
   if (e.code === 'KeyN' && e.shiftKey && state.online && (state.mode === 'play' || state.mode === 'pause')) { e.preventDefault(); NS.on = !NS.on; netReadout(); return; }
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
   if (act === 'mute') { toggleMute(); return; }
   if (act === 'restart' && (state.mode === 'play' || state.mode === 'pause') && !state.online) { e.preventDefault(); restartOnSpot(); return; } // (never the browser's: Backspace goes back nowhere in a page)
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat && mayTalk()) { e.preventDefault(); deadSayOpen(); return; } // online, the dead talk (below)
   if (state.watching) { if (state.mode === 'play') watchKey(e); return; } // nothing a key does here reaches the world
   if (act === 'help' && (state.mode === 'play' || state.mode === 'help')) { if (state.mode === 'help' || cardUp()) closeHelp(); else { openHelp('play'); helpDownT = e.timeStamp; } return; } // the key card: the battle goes on under it, and every other key still does what it does
   if (act === 'map' && state.mode === 'play') { e.preventDefault(); $('mapbox').hidden = !$('mapbox').hidden; return; }
   if (act === 'mapRange' && state.mode === 'play') { SET.mapRange = nextRange(SET.mapRange); saveSettings(); $('mapbox').hidden = false; return; }
+  if (act === 'ghost' && !e.repeat && FLY_FROM.includes(state.mode)) { e.preventDefault(); flyIn(); return; } // O on the title, its menus or the end screen: into the battle behind them
+  if (act === 'ghost' && !e.repeat && state.late && GH.on && state.mode === 'play') { e.preventDefault(); flyBack(); return; } // and O again goes back to the menu, the battle going on behind it
   if (state.mode !== 'play' || state.paused) return;
   if (document.activeElement && document.activeElement.tagName === 'BUTTON') focusGame();
   keys.add(e.code); const s = mySoldier();
@@ -1479,7 +1484,7 @@ window.addEventListener('mousemove', e => {
   if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
   else if (P.dragLook && mouseDown) { look((e.clientX - lastMX) * 2, (e.clientY - lastMY) * 2); lastMX = e.clientX; lastMY = e.clientY; }
 });
-document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !SBXU.editing) togglePause(true); });
+document.addEventListener('pointerlockchange', () => { const locked = document.pointerLockElement === canvas; dlog('pointerlock', { locked }); if (locked && P.dragLook) { P.dragLook = false; $('lockhint').textContent = 'Click to play'; } /* a lock refused once (Esc then Resume too quickly) left drag-to-look on for good: locked again, the mouse looks again */ $('lockhint').hidden = locked || state.mode !== 'play' || isTouch || P.dragLook || input.pad || state.watching; if (!locked && state.mode === 'play' && !state.paused && !P.dragLook && !isTouch && !state.watching && !TP.open && !SBXU.editing && performance.now() - FLYING.at > 1000) togglePause(true); });
 document.addEventListener('pointerlockerror', () => { dlog('pointerlockerror', {}); P.dragLook = true; $('lockhint').textContent = 'Drag to look · click to fire'; });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -2611,7 +2616,8 @@ function ghostEvents(events) {
 function ghostCamera(dt) {
   const L = ghostLook(), up = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); let x = stickDir.x + pad.lx, f = -stickDir.y - pad.ly; if (held(keys, 'forward')) f++; if (held(keys, 'back')) f--; if (held(keys, 'right')) x++; if (held(keys, 'left')) x--;
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
-  const R0 = world.round ? SPHERE_R : 0; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H]);
+  const R0 = world.round ? SPHERE_R : 0, half = world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H]; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, half);
+  if (state.late && state.mode === 'play' && half.some((h, i) => Math.abs(GH.p[i]) > h + FLY.out - 0.5)) { flyNext(GH.p.map((p, i) => -Math.sign(p) * Math.min(Math.abs(p), half[i]) * 0.9)); return; } // out through the wall of a battle flown into from the title: the next one, coming in from the far side
   if (GH.hold && !state.paused) handAt(GH, L.f, dt);
   // a thumb on Fire or a pad's trigger takes hold for as long as it is down, as the left button does
   const thumb = touchFiring || pad.fire; if (thumb !== !!GH.thumb) { GH.thumb = thumb; if (thumb) ghostTakeHold(); else ghostDrop(); }
@@ -2965,6 +2971,7 @@ function sandboxKey(e) { // F4 the next setup, F2 edit Yours, F3 the cues; while
 function restartOnSpot() {
   if (state.online || state.attract || !world) return; if (JUMP) { state.paused = false; state.mode = 'play'; showOnly(null); JUMP.again(world); return; } if (state.watching) spectateOwn(false);
   if (sbxOn()) { enterScene(SBX.scene); lockMouse(); return; }
+  if (state.late) SBX.last = { n: world.battle, opts: againOpts(world) }; // (the side of the body you are in now)
   if (!SBX.last) return; const { n, opts } = SBX.last; startBattle(n, opts); skipIntro(); lockMouse();
 }
 // what has been played since the scene began, as a recording src/sim/scenes.js replays; null in any other battle
@@ -3011,6 +3018,30 @@ function shownMap() { const F = modeFacts(MSEL.mode); return F.room || (F.rooms 
 /* ---- the battle behind the title is the one Play starts: the chosen mode on the chosen map, bots only. Change either and the room behind the menu changes with it ---- */
 const pickKey = () => JSON.stringify([MSEL.mode, shownMap(), SET.arms, SET.bodies, SET.nades, SET.mines]);
 const TITLE = { key: null, timer: 0 };
+// O: out of the menu and into the battle behind it, as a ghost where the camera is (the end screen first gets the title's next battle). The battle becomes one of your own,
+// so the ghost may enter a body (and play him) and Restart builds the same kind again; but it is one come into late, so it keeps no record (endBattle: state.late)
+const FLY_FROM = ['title', 'modes', 'settings', 'news', 'credits', 'end'];
+function flyIn(at = null) {
+  if (state.online || state.watching || !world) return false; if (!state.attract) startTitle();
+  const w = world; w.own = true; if (!jumpIn(w, GHOST)) return false;
+  const p = at || camera.position.toArray(), q = camera.quaternion.toArray();
+  startBattle(w.battle, { world: w, noIntro: true }); skipIntro(); onTakeover(w.pilots[0].soldier);
+  state.late = true; SBX.last = { n: w.battle, opts: againOpts(w) };
+  P.bodyQ.fromArray(q); ghostLeave(GH, p, [0, 0, 0], true); document.body.classList.add('ghost'); lockMouse(); Audio.whoosh(0.7); return true;
+}
+// what Restart builds from a battle flown into: the same battle, room, sides and arms, from its start, on the side of the body you are in
+const againOpts = w => ({ side: mySide() ?? 0, ...(w.map ? { map: w.map } : {}), ...(Number.isInteger(w.team) ? { team: w.team } : Array.isArray(w.team) ? { team: w.team } : {}), ...(typeof w.arms === 'string' ? { arms: w.arms } : {}), ...(typeof w.lines === 'boolean' ? { lines: w.lines } : {}), ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}), ...(w.grenadesOn ? { grenades: true } : {}), ...(w.minesOn ? { mines: true } : {}) });
+// back to the menu with the battle going on behind it
+function flyBack(keepLock = false) { const w = world; ghostOff(); jumpOut(w); if (!keepLock) try { document.exitPointerLock && document.exitPointerLock(); } catch { } /* (through the wall the mouse stays held: let go, its change would come after the next battle began and pause it) */ startBattle(w.battle, { attract: true, world: w }); state.mode = 'title'; showOnly('title'); }
+// through the wall: the title's next battle, the ghost coming in at `at`
+// online, the dead talk: Enter as a ghost (or watching) opens a line, Enter sends it to everyone in the room (room.mjs say), Esc puts it away. The living say nothing
+const mayTalk = () => state.online && !!net && state.mode === 'play' && (state.watching || GH.on);
+function deadSayOpen() { const i = $('sayBox'); i.hidden = false; i.value = ''; try { document.exitPointerLock && document.exitPointerLock(); } catch { } keys.clear(); i.focus(); }
+function deadSayClose(send) { const i = $('sayBox'), t = i.value.trim(); i.hidden = true; i.blur(); if (send && t && net) net.send({ t: 'say', text: t.slice(0, SAY.max) }); if (state.mode === 'play' && !state.watching) lockMouse(); }
+{ const i = $('sayBox'), w = WORDS.hud.ghost.sayHint; i.placeholder = w; i.setAttribute('aria-label', w); i.maxLength = SAY.max; }
+$('sayBox').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); deadSayClose(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); deadSayClose(false); } });
+function flyNext(at) { FLYING.at = performance.now(); flyBack(true); startTitle(); flyIn(at); }
+const FLYING = { at: -1e9 }; // when the last fly-out began: the mouse let go on the way through the title is no reason to pause the next battle (pointerlockchange)
 function startTitle() { const m = state.mode, p = startPlan(MSEL, SET.bodies, SET.nades, SET.mines); TITLE.key = pickKey(); clearTimeout(TITLE.timer); startBattle(p.battle, { ...p.opts, attract: true }); state.mode = m; }
 // the showreel's clips are all fought in the Sphere: it opens the title only when that is the map chosen, so the room behind the menu is always the one the chooser names
 const reelFits = () => shownMap() === 'sphere';
@@ -3074,6 +3105,7 @@ $('pauseHear').addEventListener('click', () => { Audio.click(); askToHear().then
 $('pauseTell').addEventListener('click', () => { Audio.click(); tellUs(); });
 $('helpClose').addEventListener('click', () => { Audio.click(); closeHelp(); });
 $('newsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openNews(); });
+$('flyBtn').addEventListener('click', () => { Audio.init(); flyIn(); }); // O's button: into the battle behind the title, as a ghost (a phone has no O)
 $('creditsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openCredits(); }); $('creditsClose').addEventListener('click', () => { Audio.click(); closeCredits(); });
 // Extras opens under its row the way Training does; one group open at a time, so the column stays on the screen
 const UPRIGHT = matchMedia('(max-width:640px) and (orientation:portrait)');

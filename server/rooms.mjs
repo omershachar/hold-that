@@ -163,7 +163,6 @@ export function createRooms({ maxRooms = 32, maxClients = 256, maxClientsPerIp =
       wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req, ip, forwarded));
     },
     stats: () => ({ rooms: rooms.size, clients: clients.size }),
-    room: code => rooms.get(code), // one room, for the tests over real sockets
     // everything the host's status page shows about the rooms. Built when asked, never in the tick. No address and no token of any player is in it
     status() {
       let watchers = 0, offPage = 0, live = 0, viaProxy = 0; for (const r of rooms.values()) { watchers += r.watchers.size; if (r.state === 'live') live++; } for (const c of clients) { if (!c.page) offPage++; if (c.forwarded) viaProxy++; }

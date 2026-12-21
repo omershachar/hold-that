@@ -438,6 +438,12 @@ async function flowChecks({ browser, check, watch }) {
     await alone.click('#news #newsClose');
     { const v = `v${require('../package.json').version}`;
       check("flow: the version on the title opens What's new, which names this version, and Back closes it", news.open && news.mode === 'news' && news.button.startsWith(v) && news.heads.length <= 3 && news.heads.some(h => h.startsWith(v + ' ')) && news.items > 0 && await onTitle() && await alone.evaluate(() => document.getElementById('news').hidden), news); }
+    // O on the title: a ghost in the battle behind it, the same battle going on; Space makes you a soldier in it, a battle that keeps no record; Restart gives it fresh, and that one counts
+    { const S = () => alone.evaluate(() => ({ mode: __holdthat.state.mode, late: __holdthat.state.late, ghost: __holdthat.ghostNow.on, tick: __holdthat.world.tick, own: !!__holdthat.world.own }));
+      const t0 = await alone.evaluate(() => __holdthat.world.tick); await alone.keyboard.press('KeyO'); await alone.waitForTimeout(500); const flown = await S();
+      await alone.keyboard.press('Space'); await alone.waitForTimeout(500); const inBody = await S();
+      await alone.keyboard.press('Backspace'); await alone.waitForTimeout(800); const fresh = await S();
+      check('flow: O on the title flies into the battle behind it as a ghost, Space enters a soldier there (no record kept), and Restart gives that battle fresh (kept)', flown.mode === 'play' && flown.late && flown.ghost && flown.own && flown.tick >= t0 && inBody.late && !inBody.ghost && fresh.mode === 'play' && !fresh.late && fresh.tick < inBody.tick, { t0, flown, inBody, fresh }); }
     await alone.context().close(); await app.close();
   }
 

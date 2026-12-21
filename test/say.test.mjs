@@ -20,9 +20,9 @@ test('over real sockets: a frozen player\'s line reaches both players and a watc
   b.send({ t: 'join', code }); await a.next(m => m.t === 'room' && m.players.length === 2);
   a.send({ t: 'start' }); await Promise.all([a.next(m => m.t === 'start'), b.next(m => m.t === 'start')]);
   v.send({ t: 'watch', code }); await v.next(m => m.t === 'start');
-  const r = app.rooms.room(code), ann = r.players.find(p => p.name === 'Ann');
+  const w = app.rooms.world(code); // Ann made the room, so she is its first pilot
   b.send({ t: 'say', text: 'I am alive' }); await sleep(300);
-  r.world.pilots[ann.pilot].soldier.full = true; // Ann is out of the fight
+  w.pilots[0].soldier.full = true; // Ann is out of the fight
   a.send({ t: 'say', text: 'boo ' + 'x'.repeat(300) }); a.send({ t: 'say', text: 'too soon' }); await sleep(300);
   v.send({ t: 'say', text: '   ' }); await sleep(100); v.send({ t: 'say', text: 'nice one' }); await sleep(300);
   for (const c of [a, b, v]) c.ws.close();
