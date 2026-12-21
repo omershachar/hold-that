@@ -14,7 +14,7 @@ import { isActive } from './combat.js';
 import { canLine, ropeOn } from './line.js';
 import { gridOf, near } from './grid.js';
 import { swingFight, faceBody, swingLevel, sweepKeys, BOT_SWING } from './ai.js';
-import { lookTicks, chainOpen } from './blade.js';
+import { lookTicks, chainOpen, fromShoulder } from './blade.js';
 import { isBig, keepIn } from './bigmaps.js';
 import { giantTop } from './giants.js';
 import { swingTicks } from './mind/sword.js';
@@ -137,7 +137,7 @@ export function forestThink(s, dt) {
   F.down = landing && !onFooting(s); F.up = up && fly;
   // where it looks when nothing below wants the look: the one it fights, near, or the back of the neck it dives for or waits behind (level, once the rope is out: the cut's line). A cut or a dive then starts from a look already on it
   const lk = t && dist < B.engage ? t.pos : P && P.mode !== 'flee' && P.mode !== 'go' ? P.g.weak.c : nape ? nape.weak.c : null;
-  if (lk) { _m.copy(lk); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE; _m.z -= s.pos.z; if (striking && F.strike.rope) _m.y = 0; const l = _m.length(); if (l > 1e-3) { c.aim[0] = _m.x / l; c.aim[1] = _m.y / l; c.aim[2] = _m.z / l; } }
+  if (lk) { _m.copy(lk); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE; _m.z -= s.pos.z; if (striking && F.strike.rope) _m.y = 0; if (s.arc && !s.arc.out) fromShoulder(s, _m); const l = _m.length(); if (l > 1e-3) { c.aim[0] = _m.x / l; c.aim[1] = _m.y / l; c.aim[2] = _m.z / l; } }
   a.goal = F.goal.copy(_g); // (its own: a brain keeps nothing in a vector another bot writes)
   // what the flight is about to meet, along it, and the ground under it
   if (W.tick - F.senseT >= B.sense) { F.senseT = W.tick; F.meets = sp > 1e-3 ? sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) : Infinity; } else F.meets -= sp * dt; // between looks, what it flew is taken off
@@ -203,7 +203,7 @@ export function forestThink(s, dt) {
   _aim[0] = c.aim[0]; _aim[1] = c.aim[1]; _aim[2] = c.aim[2]; swingFight(s);
   // a swing that landed: on a roll of its own (`chain`), the next of the chain goes within ARC.grace if they are still in reach (with no keys it comes back the way that one went)
   if (t && !stunned && W.arena === 'duel' && chainOpen(s)) { const t0 = s.arcEnd.a.t0; if (F.chainT0 !== t0) { F.chainT0 = t0; F.chainGo = rand() < B.chain[k]; }
-    if (F.chainGo && !c.slash && !c.guard) { _m.copy(t.pos).addScaledVector(t.vel, B.chainLead).addScaledVector(s.vel, -B.chainLead); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE - ARC.drop; _m.z -= s.pos.z; const d = _m.length();
+    if (F.chainGo && !c.slash && !c.guard) { _m.copy(t.pos).addScaledVector(t.vel, B.chainLead).addScaledVector(s.vel, -B.chainLead); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE - ARC.drop; _m.z -= s.pos.z; fromShoulder(s, _m); const d = _m.length();
       if (d > 1e-3 && d < swordOf(W) + R) { F.chainGo = false; _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = c.move[1] = 0; c.slash = true; } } }
   if (F.firedNow) { F.firedNow = false; c.slash = false; c.aim[0] = _aim[0]; c.aim[1] = _aim[1]; c.aim[2] = _aim[2]; } // one look a tick: a rope going out has it, and the cut waits
   else if (striking && !stunned) strikeCut(s, P.g, k, F, dt);
@@ -376,7 +376,7 @@ function strikeCut(s, g, k, F, dt) {
     if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * GRAV.air)); } }
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
   const mid = (ARC.wind + lookTicks()) * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
-  _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); const hd = _m.length();
+  _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); fromShoulder(s, _m); const hd = _m.length();
   if (hd > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
   if ((vy < -0.5 && hy <= n.y + B.high && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
 }

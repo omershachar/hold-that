@@ -126,6 +126,8 @@ const rateOf = (a, dt) => a.ang / (a.ticks * dt);
 function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
   _sh.set(a.a[1] * s.up.z - a.a[2] * s.up.y, a.a[2] * s.up.x - a.a[0] * s.up.z, a.a[0] * s.up.y - a.a[1] * s.up.x); if (_sh.lengthSq() < 1e-6) _sh.crossVectors(s.fwd, s.up); _sh.normalize();
   grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop).addScaledVector(_sh, ARC.side); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
+// a look `m` (from the eye-line hand, EYE - ARC.drop up the body) made to start at the sword shoulder instead: moved ARC.side to the left of itself, so a swing along it passes where `m` pointed (a bot asks before it presses)
+export function fromShoulder(s, m) { _sh.crossVectors(m, s.up); const l = _sh.length(); if (l > 1e-6) m.addScaledVector(_sh, -ARC.side / l); return m; }
 // where a swinging blade is: the hand and the point, or null when `s` is not swinging. With a tick (it may be a fraction) the pose at that tick, else the one the rules last used. It reads the soldier and nothing else, so a renderer and the rules cannot disagree
 // len: the blade's length, swordOf(the soldier's world), required: a soldier does not know its world, and the world last bound may be another
 export function bladePose(s, len, tick = null, out = { grip: V3(), tip: V3() }) {
