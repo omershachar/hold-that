@@ -42,7 +42,7 @@ test('a pilot frozen whole comes back with other arms every time, never the ones
 test('a pick in a mixed battle changes nothing and says nothing; outside the range and a mixed battle it is still denied, and the range cannot be made or armed mixed', () => {
   const { w, mine: [a] } = room(); const dealt = a.arms, hash = stateHash(room().w);
   for (const arm of ['sniper', 'guns', 'mixed', 'cannon']) { send(w, 0, { arm }); const ev = tick(w); assert.ok(!ev.some(e => e.type === 'deny' || e.type === 'arms' || e.type === 'armsNext'), arm); assert.equal(a.arms, dealt); }
-  const same = room().w; for (let i = 0; i < 5; i++) { send(same, 0); tick(same); } assert.equal(stateHash(w), stateHash(same), 'a world that was sent picks is the world that was not'); assert.notEqual(stateHash(w), hash);
+  const same = room().w; for (let i = 0; i < 4; i++) { send(same, 0); tick(same); } assert.equal(stateHash(w), stateHash(same), 'a world that was sent picks is the world that was not'); assert.notEqual(stateHash(w), hash);
   const plain = room([0], { arms: 'standard' }); send(plain.w, 0, { arm: 'sniper' });
   assert.deepEqual(tick(plain.w).filter(e => e.type === 'deny').map(e => e.why), ['Weapons are changed only in the range']); assert.ok(plain.w.soldiers.every(s => !('arms' in s) && !('armsT' in s)));
   const r = createWorld({ battle: 'range', seats: [0], arms: 'mixed' }); assert.equal(r.arms, 'blades', 'the range is given what its room issues instead');
