@@ -21,20 +21,13 @@ export function solveArm(S, T, pole, a, b, outE, outH) {
   outE.copy(S).addScaledVector(_u, a * cosA).addScaledVector(_pp, a * sinA);
 }
 
-// Two swords (the loadout `twin`, which a room with gravity issues): what each arm of the rig holds and which arm is on a swing, read off the soldier as the rules keep it.
-// The rules number the hands: 1 is the right (`blade`), 0 the left (`blade2`); a throw takes the left's first, so one sword left is the right hand's.
-// The rig's arms are numbered by the body's X, and a body faces its own +Z: arm 0 (-X) is the soldier's own right, the arm that has always held the one blade; arm 1 (+X) is its left.
-// So: s0 a sword in arm 0, s1 one in arm 1, arc the arm on the swing (-1 none). In any other room s1 is never set. The answer is one reused object: read it before the next call
-const _sw = { twin: false, s0: false, s1: false, arc: -1 };
-export function swordHands(s, twin) {
+// The sword the rig holds, read off the soldier as the rules keep it: one sword, in arm 0 (-X, the soldier's own right: a body faces its own +Z).
+// s0: the sword out in that hand; arc: the arm on a swing (0, or -1 for none). The answer is one reused object: read it before the next call
+const _sw = { s0: false, arc: -1 };
+export function swordHands(s) {
   const out = !s.zombie && !!s.blade && s.hand === 'blade' && !s.carry, swinging = !!s.arc && !!s.blade && !s.zombie;
-  _sw.twin = !!twin && out; // (with the swords put away or a flag in hand, a twin soldier is drawn as any other)
-  _sw.s0 = out; _sw.s1 = _sw.twin && !!s.blade2; _sw.arc = !swinging ? -1 : _sw.twin && s.arc.hand === 0 ? (s.blade2 ? 1 : -1) : 0; return _sw;
+  _sw.s0 = out; _sw.arc = swinging ? 0 : -1; return _sw;
 }
-// where two swords are carried and how they guard, in the body's frame, arm 0 then arm 1: low at the sides; in guard the hilts side by side in front of the chest and each blade leaning across the other, a cross
-const mirrorX = v => V3(-v.x, v.y, v.z);
-const TW_REST = V3(-0.34, 0.14, 0.36), TW_GUARD = V3(-0.17, 0.2, 0.56), TW_UP = V3(0.45, 0.88, 0.12).normalize();
-export const TWIN = { rest: [TW_REST, mirrorX(TW_REST)], guard: [TW_GUARD, mirrorX(TW_GUARD).setZ(0.61)], up: [TW_UP, mirrorX(TW_UP)], len: 0.9 };
 
 export const LEG = { thigh: 0.42, shin: 0.42, sole: 0.1, sinkMax: 0.4, kick: 340, push: 170, pushHold: 300, reach: 380, probe: 90, land: 560, landPeak: 0.34 };
 export const HIP = [V3(-0.13, -0.06, 0), V3(0.13, -0.06, 0)];

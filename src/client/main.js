@@ -1022,7 +1022,6 @@ function handleEvents() {
         const told = s === mine && state.online && !e.arc && performance.now() - P.predCut < 1000; // drawn already, on the click (predictCut)
         if (told) { P.predCut = -1e9; P.missAt = e.hit < 0 && !e.ropes && !cutMet ? world.tick + (e.claw ? 0 : BLADE.sweep + 1) : 0; break; }
         sfx(Audio.slash, s.pos, s === mine ? 1 : 0.75, e.claw, e.chain || 0); // a chained swing is pitched above the one before it
-        s.fxHand = e.hand; // with two swords, the hand that cut (1 the right, 0 the left)
         if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
         s.fxSlash = performance.now();
         if (s === mine) { P.slashT = s.fxSlash; FX.shake = Math.max(FX.shake, 0.12); P.missAt = e.hit < 0 && !e.ropes && !cutMet ? world.tick + (e.claw ? 0 : BLADE.sweep + 1) : 0; }

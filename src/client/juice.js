@@ -69,7 +69,7 @@ export function airTrack(A, arc, now) {
   return A.v;
 }
 
-/* the whoosh of a blade through the air, from how fast its point moves (speed, m/s) and how heavy the style is (weight: the room's style table's, read against its fast and strong: styles, GRAV_STYLES unless given),
+/* the whoosh of a blade through the air, from how fast its point moves (speed, m/s) and how heavy the style is (weight: the room's style table's, read against its fast and strong: styles, STYLES unless given),
    at how far through its sweep it is (p, 0..1). Written into out (no allocation: it is read every frame): f the band's centre (Hz), q its narrowness, g the noise's level,
    sub the level of a low tone under it and sf that tone's pitch. A heavy blade is a deep, wide, loud whoosh with a body under it; a light fast one a thin quick hiss */
 export function whooshTone(speed, weight, p, out, styles = STYLES) {

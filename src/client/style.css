@@ -1386,7 +1386,6 @@ body.touch .field{min-height:44px}
 .tunebox .fury button[data-fury="2"][aria-pressed="true"]{color:var(--t3);border-color:var(--t3);box-shadow:inset 0 0 0 1px var(--t3)}
 .tunebox .meter b{color:var(--text);text-align:right}
 .tunebox .meters{margin-bottom:var(--sp-2)}
-.tunebox svg.sword{display:block;width:100%;max-width:360px;height:auto;margin:0 0 var(--sp-2)}
 .tunebox svg .gr{stroke:var(--edge);stroke-width:1}.tunebox svg .bd,.tunebox svg .hd{fill:var(--ours)}
 .tunebox svg .sw{stroke:var(--ice-hi);stroke-width:3;stroke-linecap:round}.tunebox svg .was{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:3 3}
 .tunebox svg text{fill:var(--text);font:10px var(--mono)}.tunebox svg text.sm{fill:var(--dim);font-size:8px}
