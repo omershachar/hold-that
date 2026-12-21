@@ -68,6 +68,7 @@ import {
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setSignsBold, WHIP_GLOW, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
+import { makeMenuBack, menuShot } from './menuback.js';
 import { placeCrates } from './cratedraw.js';
 import { armsState } from './cratepick.js';
 import { roundsOf } from '../sim/index.js';
@@ -143,6 +144,7 @@ settingWords();
 const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
 const GH = makeGhost(); // the ghost (ghost.js): on while you are out of your body
+const MB = makeMenuBack(scene); // the back of the menu, in a battle flown into from the title (menuback.js)
 // the Bot Lab opened this page to put you into one of its soldiers (jumpin.js); null in the game itself
 const LAB_ASKS = labAsks(); let JUMP = null;
 // time running backwards (timeback.js): tale is the story of a battle of your own from its first tick, B the past on screen, real the battle that waits, how: 'stop' or 'go' once you have chosen the second; wait: time stands until you do something
@@ -186,7 +188,7 @@ function startBattle(n, opts = {}) {
   state.practice = !!opts.practice; state.attract = !!opts.attract; state.training = n === 'train'; state.battle = state.training ? 0 : n; state.online = !!opts.online;
   state.result = null; state.paused = false; state.intro = null; state.outro = null; state.score = null; HUNT.eaten = HUNT.mine = 0; releaseTouch();
   state.watching = !!(opts.online && opts.online.watch); document.body.classList.toggle('watching', state.watching); $('watchbar').hidden = !state.watching; $('watchlist').hidden = true;
-  armSent = null; OPS.length = 0; ghostOff(); state.late = false; // (flyIn sets it again after: a battle flown into from the title)
+  armSent = null; OPS.length = 0; ghostOff(); state.late = false; MB.hide(); // (flyIn sets it again after: a battle flown into from the title)
   if (opts.online) { world = opts.online.world; myPilot = opts.online.pilot; }
   else {
     // an arena seats you on the side you picked; the drills always put you in Kestrel
@@ -2621,8 +2623,9 @@ function ghostEvents(events) {
 function ghostCamera(dt) {
   const L = ghostLook(), up = (held(keys, 'rollR') ? 1 : 0) - (held(keys, 'rollL') ? 1 : 0); let x = stickDir.x + pad.lx, f = -stickDir.y - pad.ly; if (held(keys, 'forward')) f++; if (held(keys, 'back')) f--; if (held(keys, 'right')) x++; if (held(keys, 'left')) x--;
   if (P.setDown) { P.setDown.t = Math.min(1, P.setDown.t + dt / 0.6); const e = 1 - Math.pow(1 - P.setDown.t, 3); P.pitch = clamp(P.pitch + (e - P.setDown.e) * P.setDown.pitch, -1.9, 1.45); P.setDown.e = e; P.bodyQ.copy(P.setDown.from).slerp(P.setDown.to, e).multiply(P.setDown.extra); if (P.setDown.t >= 1) P.setDown = null; }
-  const R0 = world.round ? SPHERE_R : 0, half = world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H]; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, half);
+  const R0 = world.round ? SPHERE_R : 0, half = world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H], was = [...GH.p]; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, half);
   if (state.late && state.mode === 'play' && half.some((h, i) => Math.abs(GH.p[i]) > h + FLY.out - 0.5)) { flyNext(GH.p.map((p, i) => -Math.sign(p) * Math.min(Math.abs(p), half[i]) * 0.9)); return; } // out through the wall of a battle flown into from the title: the next one, coming in from the far side
+  if (state.late && state.mode === 'play' && !state.paused && MB.crossed(was, GH.p, dt)) { flyToMenu(); return; } // through the back of the menu: the title
   if (GH.hold && !state.paused) handAt(GH, L.f, dt);
   // a thumb on Fire or a pad's trigger takes hold for as long as it is down, as the left button does
   const thumb = touchFiring || pad.fire; if (thumb !== !!GH.thumb) { GH.thumb = thumb; if (thumb) ghostTakeHold(); else ghostDrop(); }
@@ -2831,6 +2834,8 @@ function frameBody(now) {
   else if (GH.on) { ghostCamera(dt); if (state.mode === 'play') updateHud(dt); }
   else { animT = performance.now(); updateCamera(dt); ANIM.ms += performance.now() - animT; if (state.mode === 'play') updateHud(dt); }
   if (state.mode !== 'play') showPreview(null);
+  if (state.attract && !freecam) MB.titleCam(camera, dt); // (just through the back of the menu: from there into the title's camera)
+  MB.show(state.late && GH.on && state.mode === 'play' && !state.online && !state.watching);
   ghostHud();
   { const a = P.lineAim, on = s && !freecam && markShown({ playing: state.mode === 'play', watching: state.watching, paused: state.paused, hint: SET.lineHint, aim: a }), at = on && a.body !== s && (a.body ? a.body.rpos || a.body.pos : a.at); // the rope's mark, on what a rope would catch (a body is followed as it moves)
     renderAimMark(at || null, at ? markSize(camera.position.distanceTo(at)) : 0); }
@@ -3025,19 +3030,27 @@ const pickKey = () => JSON.stringify([MSEL.mode, shownMap(), SET.arms, SET.bodie
 const TITLE = { key: null, timer: 0 };
 // O: out of the menu and into the battle behind it, as a ghost where the camera is (the end screen first gets the title's next battle). The battle becomes one of your own,
 // so the ghost may enter a body (and play him) and Restart builds the same kind again; but it is one come into late, so it keeps no record (endBattle: state.late)
+const MENU_SEEN = { shot: null }; // the menu as it was read at the last O (menuback.js menuShot)
 const FLY_FROM = ['title', 'modes', 'settings', 'news', 'credits', 'end'];
 function flyIn(at = null) {
   if (state.online || state.watching || !world) return false; if (!state.attract) startTitle();
   const w = world; w.own = true; if (!jumpIn(w, GHOST)) return false;
   const p = at || camera.position.toArray(), q = camera.quaternion.toArray();
+  // where the menu stays: the title camera as it was when O was pressed (it goes on moving; the pane does not). Through the wall there was no menu in sight, so the next title camera, now
+  const menu = at ? titlePose() : { p: camera.position.toArray(), q, fov: camera.fov }, shot = at && MENU_SEEN.shot ? MENU_SEEN.shot : (MENU_SEEN.shot = menuShot($('title'), WORDS.hud.ghost.menuBack)); // (read while the menu is still on the screen; through the wall it is only coming in, so the one read at O)
   startBattle(w.battle, { world: w, noIntro: true }); skipIntro(); onTakeover(w.pilots[0].soldier);
   state.late = true; SBX.last = { n: w.battle, opts: againOpts(w) };
-  P.bodyQ.fromArray(q); ghostLeave(GH, p, [0, 0, 0], true); document.body.classList.add('ghost'); lockMouse(); Audio.whoosh(0.7); return true;
+  P.bodyQ.fromArray(q); ghostLeave(GH, p, [0, 0, 0], true); document.body.classList.add('ghost'); lockMouse(); Audio.whoosh(0.7);
+  MB.place(menu.p, menu.q, menu.fov, camera.aspect, shot); if (!at) { camera.fov = menu.fov; camera.updateProjectionMatrix(); } return true; // (the ghost's wider view opens out from the menu's, ghostCamera)
 }
+// the title camera's pose at this moment, without moving the camera
+function titlePose() { const p = camera.position.clone(), q = camera.quaternion.clone(), f = camera.fov; attractCamera(performance.now()); const r = { p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }; camera.position.copy(p); camera.quaternion.copy(q); camera.fov = f; camera.updateProjectionMatrix(); return r; }
+// through the pane from the battle's side: the menu again, the camera going from here to where the menu was and on into the title's own (menuback.js), the menu fading in
+function flyToMenu() { MB.handOff(GH.p, camera.quaternion.toArray(), camera.fov); flyBack(); Audio.whoosh(0.5); try { $('title').animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 900, easing: 'ease-out' }); } catch (e) { } }
 // what Restart builds from a battle flown into: the same battle, room, sides and arms, from its start, on the side of the body you are in
 const againOpts = w => ({ side: mySide() ?? 0, ...(w.map ? { map: w.map } : {}), ...(Number.isInteger(w.team) ? { team: w.team } : Array.isArray(w.team) ? { team: w.team } : {}), ...(typeof w.arms === 'string' ? { arms: w.arms } : {}), ...(typeof w.lines === 'boolean' ? { lines: w.lines } : {}), ...(w.botRespawn != null ? { botRespawn: w.botRespawn } : {}), ...(w.grenadesOn ? { grenades: true } : {}), ...(w.minesOn ? { mines: true } : {}) });
 // back to the menu with the battle going on behind it
-function flyBack(keepLock = false) { const w = world; ghostOff(); jumpOut(w); if (!keepLock) try { document.exitPointerLock && document.exitPointerLock(); } catch { } /* (through the wall the mouse stays held: let go, its change would come after the next battle began and pause it) */ startBattle(w.battle, { attract: true, world: w }); state.mode = 'title'; showOnly('title'); }
+function flyBack(keepLock = false) { const w = world; ghostOff(); jumpOut(w); if (!keepLock) try { document.exitPointerLock && document.exitPointerLock(); } catch { } /* (through the wall the mouse stays held: let go, its change would come after the next battle began and pause it) */ startBattle(w.battle, { attract: true, world: w }); battleScreenOff(); state.mode = 'title'; showOnly('title'); } // (the battle's screen goes, as toTitle puts it away)
 // through the wall: the title's next battle, the ghost coming in at `at`
 // online, the dead talk: Enter as a ghost (or watching) opens a line, Enter sends it to everyone in the room (room.mjs say), Esc puts it away. The living say nothing
 const mayTalk = () => state.online && !!net && state.mode === 'play' && (state.watching || GH.on);
@@ -3070,9 +3083,12 @@ function goFullscreen() {
   try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { }); } catch (e) { }
 }
 function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
+// what a battle puts on the screen, put away as the menu comes back
+const BATTLE_SCREEN = ['hud', 'cross', 'strikecue', 'gatemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip'];
+function battleScreenOff() { for (const id of BATTLE_SCREEN) $(id).hidden = true; }
 function toTitle() {
   TP.close(); state.paused = false; if (state.online || net) leaveOnline();
-  for (const id of ['hud', 'cross', 'strikecue', 'gatemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip']) $(id).hidden = true;
+  battleScreenOff();
   renderPlayLine(); showOnly('title'); startTitle(); state.mode = 'title'; Music.setMode('title');
 }
 $('title').addEventListener('click', () => { $('titleNote').hidden = true; });
@@ -3557,7 +3573,7 @@ window.__holdthat = {
   wrist: wristHook, // the watch: face, menu, lost (notes not sent yet), busy, can() it be used now, open(a menu), close(), say(lines), menuFor (what a short press opens)
   sandbox: { load: loadScene, scenes: SCENES.map(s => s.id), recording: sceneRecording, get on() { return sbxOn(); }, get scene() { return SBX.scene ? SBX.scene.id : null; }, get inside() { return SBXS.inside; }, get setup() { return SBXS.setup; }, get keys() { return { ...KEY }; } },
   follow(id) { const s = world && world.soldiers[id]; if (s) follow(s); }, cycleFollow, toggleFree, // the watching camera's own moves
-  step(n = 1) { for (let i = 0; i < n; i++) simStep(); }, get jump() { return JUMP; }, get past() { return PAST; }, ghostTime, ops: (...l) => { OPS.push(...l); }, get ghostNow() { return GH; },
+  step(n = 1) { for (let i = 0; i < n; i++) simStep(); }, get jump() { return JUMP; }, get past() { return PAST; }, ghostTime, ops: (...l) => { OPS.push(...l); }, get ghostNow() { return GH; }, get menuBack() { return MB; },
   // the last freeze's replay (lastkill.js): skipReplay() ends the one that is playing (true if one was), watchReplay() plays it from the end screen, saveClip() presses Save the clip;
   // replay reads it: playing, plan (from, hit, to in ticks, seconds, final, the kill, the shots), tick, kind/on/look (the shot the camera is on), snaps and events kept, bytes the snapshots take,
   // cost (ms the record took over n calls, and the worst), canSave (the file type, or null), clip (the file made: size, type, name), note
