@@ -433,6 +433,8 @@ async function flowChecks({ browser, check, watch }) {
     // What's new: the version on the title is a button; its panel names this version, and Back closes it
     await alone.click('#title #newsBtn');
     const news = await alone.evaluate(() => ({ mode: __holdthat.state.mode, open: !document.getElementById('news').hidden, button: document.querySelector('#title #newsBtn').textContent, heads: [...document.querySelectorAll('#news #newsList h3')].map(e => e.textContent), items: document.querySelectorAll('#news #newsList li').length }));
+    await alone.click('#news #newsAll'); const every = await alone.evaluate(() => ({ heads: document.querySelectorAll('#news #newsList h3').length, button: !document.getElementById('newsAll').hidden }));
+    check("flow: What's new's Every version lists every version there is, back to the first, and its button goes", every.heads > 50 && !every.button, every);
     await alone.click('#news #newsClose');
     { const v = `v${require('../package.json').version}`;
       check("flow: the version on the title opens What's new, which names this version, and Back closes it", news.open && news.mode === 'news' && news.button.startsWith(v) && news.heads.length <= 3 && news.heads.some(h => h.startsWith(v + ' ')) && news.items > 0 && await onTitle() && await alone.evaluate(() => document.getElementById('news').hidden), news); }

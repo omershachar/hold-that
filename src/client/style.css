@@ -115,6 +115,9 @@ body.touch .desk-only{display:none!important}
 .plate.wide{width:min(100%,920px)}
 #news #newsList h3{color:var(--text)}
 #news #newsList li{color:var(--text)}
+#news.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long) instead of stopping at the window's height with the rest spilling out over the scene */
+#news.overlay.open>.plate{min-height:100%}
+@media (max-width:760px){#news.overlay.open>.plate{background:rgba(8,10,12,.8)}} /* on a phone the plate is otherwise clear, and a long list scrolls over the bright scene */
 .plate h1{font-family:var(--display);font-weight:900;font-size:clamp(52px,11vw,104px)/* off-scale: fluid */;line-height:.9;margin:6px 0 var(--sp-1);letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;text-wrap:balance}
 .plate h1 small{display:block;font-size:.26em/* off-scale: .26em */;font-weight:700;letter-spacing:.22em/* off-scale: .22em */;color:var(--ours);margin-top:10px}
 .plate h2{font-family:var(--display);font-weight:700;font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1;margin:var(--sp-1) 0 var(--sp-3);text-transform:uppercase;letter-spacing:var(--ls-1);text-wrap:balance}
