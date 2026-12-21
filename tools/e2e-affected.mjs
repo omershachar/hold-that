@@ -18,7 +18,7 @@ const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch'
 const RULES = [
   [/^(docs\/|\.claude\/|clips\/|.*\.md$|test\/)/, []], // words and unit tests: npm test covers them
   [/^(tools\/e2e(-lib)?\.cjs|tools\/e2e-affected\.mjs|package(-lock)?\.json|vite\.config\.js|index\.html|src\/client\/sw\.js)$/, ['all']],
-  [/^tools\/e2e-(\w+)\.cjs$/, m => [m[1]]],
+  [/^tools\/e2e-(\w+)\.cjs$/, m => fs.existsSync(m[0]) ? [m[1]] : []], // (a suite deleted on the branch is not run)
   [/^src\/sim\/(blade|combat|weapons)\.js$/, ['smoke', 'desktop', 'line', 'grab']],
   [/^src\/sim\/(line|gravity|physics)\.js$/, ['smoke', 'line', 'grab', 'view']],
   [/^src\/sim\//, ['smoke', 'desktop', 'flow', 'line']],
