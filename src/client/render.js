@@ -918,6 +918,7 @@ export function addSign(s, kind, o = {}) {
 export const clearSigns = () => { SIGNS.length = 0; };
 // where the signing hand is in the room: the rig's hand as last drawn, or for your own body (not drawn) a little below and right of the eye
 function signHandAt(g, out) { const s = g.s, pos = s.rpos || s.pos;
+  if (g.own && vmSignHand(out)) return out;
   if (g.own) { camera.getWorldPosition(out); return out.addScaledVector(_gU, -0.25).addScaledVector(_gR, 0.25).addScaledVector(_gF.set(0, 0, -1).transformDirection(camera.matrixWorld), 0.6); }
   if (s.rig && s.rig.init) return out.copy(s.rig.R).applyQuaternion(s.rq || s.q).add(pos); return out.copy(pos).y += 0.4, out; }
 // how much thicker a line is drawn at p than at 6 m from the eye, so a sign across the room is still a line a few pixels wide and not a thread
@@ -927,9 +928,10 @@ function signRing(c, r, col, a, w = 0.07, n = 10) { const f = signFar(c); w *= f
   _gA.copy(c).addScaledVector(_gR, Math.cos(t0) * r).addScaledVector(_gU, Math.sin(t0) * r); _gB.copy(c).addScaledVector(_gR, Math.cos(t1) * r).addScaledVector(_gU, Math.sin(t1) * r); fx.line(_gA, _gB, w, col, a); } }
 // a beam of the sign's colour with a white core; dash: drawn in moving pieces (the gate's arrow, the block's links)
 function signLine(a, b, col, k, w = 1, dash = 0, u = 0) {
-  w *= signFar(_gM.lerpVectors(a, b, 0.5));
-  if (!dash) { fx.line(a, b, 0.1 * w * k + 0.02, col, 0.8 * k); fx.line(a, b, 0.025 * w, SIGN_CORE, k); return; }
-  for (let i = 0; i < dash; i++) { if (((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / dash); _gB.lerpVectors(a, b, (i + 1) / dash); fx.line(_gA, _gB, 0.11 * w * k + 0.02, col, 0.85 * k); fx.line(_gA, _gB, 0.03 * w, SIGN_CORE, k); } }
+  // in pieces, each as thick as its own distance from the eye asks: a beam that leaves your own hand is thin there and still a line at its far end
+  const n = dash || (SET.boldSigns ? 1 : 8); // (Bold signs, in Settings: one thick piece)
+  for (let i = 0; i < n; i++) { if (dash && ((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / n); _gB.lerpVectors(a, b, (i + 1) / n); const f = w * signFar(_gM.lerpVectors(_gA, _gB, 0.5));
+    fx.line(_gA, _gB, (dash ? 0.11 : 0.1) * f * k + 0.02, col, (dash ? 0.85 : 0.8) * k); fx.line(_gA, _gB, (dash ? 0.03 : 0.025) * f, SIGN_CORE, k); } }
 function drawSigns(now) {
   if (!SIGNS.length) return; camera.updateMatrixWorld(); _gR.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); _gU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   for (let i = SIGNS.length - 1; i >= 0; i--) { const g = SIGNS[i], u = (now - g.t) / 1000, k = signAlpha(g.kind, u); if (k <= 0 || g.s.full) { SIGNS.splice(i, 1); continue; }
@@ -1153,6 +1155,37 @@ const _rp = V3(), _rr = V3();
 // o.draw: the draw at the start of a battle (drawin.js), or null at every other time: the hands swing up from under the view about your eye, the gun canted, its sight dark and then flashing, a blade lighting along its length
 let vmDrawn = false;
 const VM_SIGHT = V3(0, -0.108 * 0.75, -0.4); // where the rifle's grip goes for its sight line (0.108 up, the middle of the sight's window, in its own units, at 0.75 of their size) to be the middle of the view
+/* your own signs, in first person: the free hand does what your body does for the others (poseHands), so a sign is something you see your own arm do. The free hand is the left with a gun
+   (the right holds it), the right with a blade in the left. It points out along the line to what is shown, pushes a palm at a star, beckons, sweeps, makes a fist; eased in fast, held, eased out
+   before the light goes. vmSignW: how far it is in (0 to 1); vmSignG: the glove that signs, for the light to start from it */
+let vmSignW = 0, vmSignG = null; const _vsp = V3(), _vsd = V3(), _vsq = new THREE.Quaternion(), _vsa = V3(), VM_SIGN = { in: 0.14, out: 0.25, reach: 0.5, near: -0.5 };
+// where a pointing arm starts: higher than the glove's shoulder, so the hand that points is in the lower part of the view and not under it
+const VM_SIGN_FROM = [V3(-0.26, -0.28, -0.1), V3(0.26, -0.28, -0.1)];
+function vmSignStep(o, tw, bladeL, us, ut, dt) {
+  const s = o.me, g = s && s.fxSign, L = g && SIGN_LOOK[g.kind], u = g ? (performance.now() - g.t) / 1000 : 9, end = L ? L.life * 0.85 : 0;
+  const on = !!L && u < end && !tw && !o.frozen && !o.zombie && !o.out && !o.hold && !o.arc && !o.carry && !o.mounted && us >= 1 && ut >= 1;
+  const want = on ? Math.min(1, u / VM_SIGN.in) * Math.min(1, (end - u) / VM_SIGN.out) : 0; vmSignW += (want - vmSignW) * Math.min(1, dt * 30); if (vmSignW < 0.002) { vmSignW = 0; vmSignG = null; return; }
+  const i = bladeL ? 1 : 0, hand = i ? vmRight : vmLeft, fing = i ? vmRightF : vmLeftF, sx = i ? 1 : -1, t = u, w = vmSignW; vmSignG = hand;
+  // the way to what it shows, in the rig's frame (-Z is ahead); nothing to show (follow, spread, lock): straight ahead and a little up
+  const aim = g && g.aim, at = aim ? (aim.c || aim.rpos || aim.pos) : null; vmRig.updateWorldMatrix(true, false);
+  if (at) { vmRig.worldToLocal(_vsa.copy(at)); _vsd.subVectors(_vsa, VM_SHOULDER[i]).normalize(); } else _vsd.set(0, 0.25, -1).normalize();
+  // behind you, under you, far to a side: the arm points as far round as it goes and stays in the view
+  _vsd.x = Math.max(-0.7, Math.min(0.7, _vsd.x)); _vsd.y = Math.max(-0.3, Math.min(0.6, _vsd.y)); _vsd.z = Math.min(_vsd.z, -0.6); _vsd.normalize();
+  let shut = 0.25; const arm = L ? L.arm : 'point';
+  if (arm === 'palm') { _vsp.copy(VM_SIGN_FROM[i]).addScaledVector(_vsd, VM_SIGN.reach * (0.85 + 0.08 * Math.max(0, Math.sin(t * 9)))); shut = 0; }
+  else if (arm === 'beckon') { const b = 0.5 + 0.5 * Math.sin(t * 11); _vsp.set(sx * 0.24, -0.24 + 0.04 * b, -0.66 + 0.12 * b); _vsd.set(0, 0.3 + 0.25 * b, -1).normalize(); shut = 0.35 + 0.3 * b; }
+  else if (arm === 'sweep') { const a = Math.sin(t * 5); _vsp.set(sx * (0.12 + 0.32 * (0.5 + 0.5 * a)), -0.2, -0.72); _vsd.set(sx * (0.3 + 0.5 * (0.5 + 0.5 * a)), 0.1, -1).normalize(); shut = 0; }
+  else if (arm === 'fist') { const p = Math.max(0, Math.sin(t * 7)); _vsp.set(sx * 0.12, -0.24 + 0.1 * p, -0.5); _vsd.set(0, 1, -0.4).normalize(); shut = 1; }
+  else if (arm === 'wave') { _vsp.set(sx * (0.25 + 0.08 * Math.sin(t * 9)), 0.05, -0.7); _vsd.set(0, 1, -0.3).normalize(); shut = 0; }
+  else _vsp.copy(VM_SIGN_FROM[i]).addScaledVector(_vsd, VM_SIGN.reach); // point: the arm straight along the line
+  if (_vsp.z > VM_SIGN.near) _vsp.z = VM_SIGN.near;
+  // and the glove itself inside the lower part of the view, whatever it shows: a star under you is palmed from the bottom edge, not from below it
+  const zz = -_vsp.z; _vsp.y = Math.max(_vsp.y, -0.5 * zz); _vsp.x = Math.max(-0.75 * zz, Math.min(0.75 * zz, _vsp.x));
+  hand.position.lerp(_vsp, w); _vsq.setFromUnitVectors(VM_FWD, _vsd); hand.quaternion.slerp(_vsq, w); hand.visible = true;
+  fing.rotation.x += (shut * CURL - fing.rotation.x) * w;
+}
+// the glove that signs, in the room (signHandAt), or null when your hands are not signing
+export function vmSignHand(out) { if (!vmSignG || vmSignW < 0.3 || !viewModel.visible) return null; vmSignG.updateWorldMatrix(true, false); return vmSignG.getWorldPosition(out); }
 export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
   if (vmWatchWas.on) { vmWatchWas.on = false; vmLeft.position.copy(vmWatchWas.p); vmLeft.quaternion.copy(vmWatchWas.q); vmSleeves[0].scale.z = vmWatchWas.s; vmSleeves[0].position.z = vmWatchWas.z; }
@@ -1198,6 +1231,7 @@ export function updateViewModel(o, dt) {
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((tw && !o.blade2 && !busy ? 0.5 : bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((tw || bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || tw || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out;
+  vmSignStep(o, tw, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry && (tw ? !!o.blade2 && (!o.arc || arcR) : !o.arc); vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade2.visible = tw && !arcR; // a sword on its swing is drawn in the room, where the rules have it
   { const b = tw ? (tg ? VM_TWIN.gb : VM_TWIN.b) : longSword ? VM_BLADE_LONG : VM_BLADE; vmBlade.rotation.set(b.x, b.y, b.z); if (tw) vmBlade2.rotation.set(b.x, -b.y, -b.z); }
