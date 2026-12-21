@@ -1,8 +1,8 @@
-// One sword for everyone: every room has the dojo's blade, its length, its styles and its swing, and a cut from any of the eight ways lands the same.
+// One sword for everyone: every room has the dojo's blade, its length and its swing, and a cut from any of the eight ways lands the same.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stillBots } from './helpers.mjs';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, swordOf, stylesOf, STYLES, BLADE, ARC } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, swordOf, BLADE, ARC } from '../src/sim/index.js';
 
 const ROOMS = ['sphere', 'forest', 'dojo'];
 const WAYS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
@@ -23,11 +23,10 @@ for (const map of ROOMS) test(`in the ${map} a swing from each of the eight ways
   }
 });
 
-test('every room has one sword: the same length, the same styles, one blade in the hand and no second', () => {
+test('every room has one sword: the same length, one blade in the hand and no second', () => {
   for (const map of ['sphere', 'steel', 'forest', 'wilds', 'dojo', 'lab']) {
     const w = createWorld({ map, battle: 'duel', seats: [0], seed: 5 });
-    assert.equal(swordOf(w), BLADE.reach, map); assert.equal(stylesOf(w), STYLES, map);
-    for (const s of w.soldiers) assert.ok(!('blade2' in s), `${map}: nobody carries a second sword`);
+    assert.equal(swordOf(w), BLADE.reach, map);    for (const s of w.soldiers) assert.ok(!('blade2' in s), `${map}: nobody carries a second sword`);
   }
 });
 

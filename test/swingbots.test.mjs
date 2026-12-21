@@ -1,7 +1,7 @@
 // Bots and the real swing (TUNE.swing, an experiment): with it on a bot times its swing, picks its sweep, and may guard or cut back. With it off nothing changes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, TUNE, ARC, STYLES, BLADE, BOT_SWING, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, stateHash, bind, TUNE, ARC, BLADE, BOT_SWING, R, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const dojo = (o = {}) => createWorld({ map: 'dojo', battle: 'duel', pilots: 0, arms: 'blades', seed: 7, ...o });
@@ -91,11 +91,11 @@ test('a bot whose swing is over, with an armed enemy in reach, raises its guard 
   assert.ok(held >= 6 && held <= 28, `${held} held of ${n}`); // (the level's chance is 0.4)
 }));
 
-test('over six dojo duels fast-style bots chain many swings, some of them up to the style\'s limit', swinging(() => {
+test('over six dojo duels bots chain many swings, some of them up to the chain\'s limit', swinging(() => {
   let chained = 0, most = 0;
-  for (let seed = 1; seed <= 6; seed++) { const w = dojo({ seed }); for (const s of w.soldiers) { s.ai.level = 2; s.style = 'fast'; }
+  for (let seed = 1; seed <= 6; seed++) { const w = dojo({ seed }); for (const s of w.soldiers) { s.ai.level = 2; }
     run(w, 60, () => { for (const e of drainEvents(w)) if (e.type === 'slash' && e.chain > 0) { chained++; most = Math.max(most, e.chain); } }); }
-  assert.ok(chained >= 20, `${chained} chained swings`); assert.equal(most, STYLES.fast.chain - 1);
+  assert.ok(chained >= 20, `${chained} chained swings`); assert.equal(most, ARC.chain - 1);
 }));
 
 test('over six dojo duels bots at the middle level chain at least a few swings', swinging(() => {

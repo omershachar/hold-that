@@ -2,8 +2,8 @@
 import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, nextStyle, styleCode, SLOT_ACTIONS, SQUAD_ACTIONS, KEYS_V } from '../src/client/keys.js';
-import { STYLE_NAMES, SLOTS } from '../src/sim/index.js';
+import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, SLOT_ACTIONS, SQUAD_ACTIONS, KEYS_V } from '../src/client/keys.js';
+import { SLOTS } from '../src/sim/index.js';
 import { WORDS, say, tipFor, FIXED, KEYCARD, keyCard, keyCap, keyLabel, squadKeys, bladeWord, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS, createWorld } from '../src/sim/index.js';
 

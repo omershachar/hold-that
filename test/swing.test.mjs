@@ -51,7 +51,7 @@ test('the blade sweeps from the right of the look to the left with no keys, and 
 test('a fast pass reaches the strong band where a standing cut does not', swinging(() => {
   const standing = duel(); cmd(standing.w, { slash: true }); const s = until(standing.w, 'glance').e;
   assert.ok(s && s.speed >= ARC.weak, `standing: ${s && s.speed}`); assert.ok(!frozen(standing.b) && standing.b.staggerT > standing.w.time, 'it bites, and with no flight behind it only reels');
-  const pass = duel([0, 30, -6]); pass.b.armor = 1; pass.a.vel.set(0, 0, -ARC.strong); cmd(pass.w, { slash: true }); const p = until(pass.w, 'cut').e;
+  const pass = duel([0, 30, -4.5]); pass.b.armor = 1; pass.a.vel.set(0, 0, -ARC.strong); cmd(pass.w, { slash: true }); const p = until(pass.w, 'cut').e;
   assert.ok(p && p.whip, `passing: ${p && p.speed}`); assert.equal(p.part, 'torso'); assert.ok(pass.b.full, 'no plate stops it');
 }));
 
@@ -62,7 +62,7 @@ test('two swings that cross clash with nobody frozen', swinging(() => {
 }));
 
 test('a faster blade wins a clash: the slower swing ends and its owner is staggered', swinging(() => {
-  const { w, a, b } = duel([1.2, 30, -2.6]); b.ai.cmd.move = [1, 0]; b.ai.cmd.slash = true; cmd(w, { slash: true }); // the blades meet near b's hand and far along a's
+  const { w, a, b } = duel([0.6, 30, -2.6]); b.ai.cmd.move = [1, 0]; b.ai.cmd.slash = true; cmd(w, { slash: true }); // the blades meet near b's hand and far along a's
   const { e } = until(w, 'clash'); assert.ok(e && e.won === a.id, `won: ${e && e.won}`);
   assert.equal(b.arc, null); assert.ok(b.staggerT > w.time && b.slashCd >= GUARD.stagger - 1e-9); assert.ok(a.arc, 'the winner swings on'); assert.ok(!frozen(a) && !frozen(b));
 }));
@@ -86,7 +86,7 @@ test('a guard raised just before the blade arrives parries the swing and stagger
 
 test('a touch too slow to bite only shoves, and does not trouble a guard', swinging(() => {
   for (const guard of [false, true]) {
-    const { w, a, b } = duel([2, 30, -2.4]); b.vel.set(-18, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
+    const { w, a, b } = duel([1.5, 30, -2.8]); b.vel.set(-24, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
     for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'glance') glance = e; if (e.type === 'cut' || e.type === 'guard') other = true; } }
     assert.ok(glance && glance.id === b.id && glance.speed < ARC.weak, `glance: ${glance && glance.speed}`); assert.equal(other, false); assert.ok(!frozen(b)); assert.equal(b.guard, guard); assert.equal(a.arc, null);
   }
@@ -136,8 +136,8 @@ test('the swing chains three, and not a fourth', swinging(() => {
 }));
 
 test('a swing that lands or is stopped by a plain guard chains, and a parried swing does not', swinging(() => {
-  const land = duel([-1.6, 30, -1.8], PASS), l = swing(land, 8); assert.ok(l.ev.some(e => e.type === 'cut')); assert.ok(l.ticks < ARC.ticks && land.a.arc && land.a.arc.n === 1, 'the hit ended the first and the second began');
-  for (const early of [0.5, 0]) { const d = duel([-1.6, 30, -1.8], PASS); d.b.ai.cmd.guard = true; run(d.w, early); const { ev } = swing(d, 8);
+  const land = duel([-1.6, 30, -1.8], PASS), l = swing(land, 2); assert.ok(l.ev.some(e => e.type === 'cut')); assert.ok(l.ticks < ARC.ticks && land.a.arc && land.a.arc.n === 1, 'the hit ended the first and the second began');
+  for (const early of [0.5, 0]) { const d = duel([-1.6, 30, -1.8], PASS); d.b.ai.cmd.guard = true; run(d.w, early); const { ev } = swing(d, 2);
     assert.ok(ev.some(e => e.type === 'guard' && e.keen === !early), 'the guard met it'); assert.equal(ev.filter(e => e.type === 'slash').length, early ? 2 : 1); assert.equal(!!d.a.arc, !!early); }
 }));
 
@@ -170,7 +170,7 @@ const bot = (s, q, aim, extra) => Object.assign(s.ai.cmd, { q, aim }, extra);
 
 test('a blade that meets two others on the same tick ends once and nothing breaks', swinging(() => {
   // the seat and b face each other and c hangs over the middle looking down: b's blade meets the seat's and c's at once, both even
-  const { w, a, b, c } = trio([0, 30, 0], [0, 30, -2.6], [0, 31.5, -1.3]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
+  const { w, a, b, c } = trio([0, 30, 0], [0, 30, -2.6], [0, 31, -1.3]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
   let both = null; for (let i = 0; i < 20 && !both; i++) { step(w); const ev = drainEvents(w).filter(e => e.type === 'clash'); if (ev.length >= 2) both = ev; }
   assert.ok(both && both.every(e => e.won === -1 && (e.a === b.id || e.b === b.id)), 'b met two blades in one tick'); assert.equal(b.arc, null); assert.ok(b.slashCd > 0); assert.ok(!frozen(a) && !frozen(b) && !frozen(c));
 }));

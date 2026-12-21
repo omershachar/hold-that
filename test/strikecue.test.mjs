@@ -1,30 +1,29 @@
 // The strike cue (src/client/strikecue.js): the crosshair lights when a swing started now could decide, as the rules read it (the whip's band, ARC.strong), and for a giant's nape as napeNeed does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, STYLES, stylesOf, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, GRAV, EYE, ARC, swordOf } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 import { strikeCue, pointSpeed, sweepSpeed, sweepTicks } from '../src/client/strikecue.js';
 
 // the pilot hangs at height looking down -Z; the foe hangs `d` metres ahead. Both still unless given a velocity; the giants are laid down out of the way
-function stage(vel = [0, 0, 0], d = 2.5, style = 'medium') {
+function stage(vel = [0, 0, 0], d = 2.5) {
   const w = stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, e = w.soldiers.find(m => m.army.side !== s.army.side);
   for (const g of w.giants || []) g.down = true;
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.blade = true; m.hand = 'blade'; m.dormant = false; m.contact = null; } // (hanging: nothing underfoot, or the spawn's footing would read as both on their feet)
-  s.style = style; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(0, 40, -d); s.vel.set(...vel);
+  s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(0, 40, -d); s.vel.set(...vel);
   return { w, s, e };
 }
 
-test('the cue stays dark standing still in reach of a foe, and lights flying in on one at the whip\'s band (ARC.strong), whatever the style', () => {
+test('the cue stays dark standing still in reach of a foe, and lights flying in on one at the whip\'s band (ARC.strong)', () => {
   const still = stage(); let c = strikeCue(still.w, still.s); assert.equal(c.kind, 'foe'); assert.equal(c.on, false, 'standing: no flight behind it');
   const fast = stage([0, 0, -(ARC.strong + 1)]); c = strikeCue(fast.w, fast.s); assert.equal(c.on, true, JSON.stringify({ close: c.close, bite: c.bite }));
   assert.ok(Math.abs(c.bite - (ARC.strong + 1)) < 1e-9, 'the two suits\' speed against each other'); assert.equal(c.need, ARC.strong);
   const slow = stage([0, 0, -(ARC.strong - 1)]); assert.equal(strikeCue(slow.w, slow.s).on, false, 'just under the whip\'s band');
-  for (const style of ['fast', 'strong']) { const o = stage([0, 0, -(ARC.strong + 1)], 2.5, style); assert.equal(strikeCue(o.w, o.s).on, true, style); }
 });
 
 test('the cue reads the swing as the rules turn it: one even pace in every room, the look reached half the sweep after the press', () => {
-  for (const map of ['forest', 'sphere']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w); assert.equal(stylesOf(w), STYLES, map);
-    for (const st of Object.values(stylesOf(w))) {
+  for (const map of ['forest', 'sphere']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 7 }), len = swordOf(w);
+    for (const st of [ARC]) {
       assert.ok(Math.abs(sweepSpeed(st, len) - pointSpeed(st, len)) < 1e-9, `${st.angle}: ${sweepSpeed(st, len)} against ${pointSpeed(st, len)}`);
       assert.ok(Math.abs(sweepTicks(st) - st.ticks / 2) <= 0.5, `${sweepTicks(st)} ticks to the look`);
     } }
@@ -57,7 +56,7 @@ function pressed(vel, [x, z], prep = () => {}) {
   for (const m of [s, e]) { m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.dormant = false; m.blade = true; m.hand = 'blade'; m.guard = false; }
   e.ai.think = 1e9; s.pos.set(0, 40, 0); s.aim.set(0, 0, -1); e.pos.set(x, 40 + EYE - ARC.drop, z); s.vel.set(...vel); prep(s);
   const lit = strikeCue(w, s).on, ev = [];
-  for (let i = 0; i < 30; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.slash = i === 0; c.style = 2; setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); }
+  for (let i = 0; i < 30; i++) { const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 0, 0, 1]; c.slash = i === 0; setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); }
   return { lit, decided: ev.some(x => x.type === 'cut' && x.id === e.id && x.whip) };
 }
 

@@ -1,7 +1,7 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, EYE, STEP, R, V3 } from '../src/sim/index.js';
 import { cutArm, giantRage, moveGiant } from '../src/sim/giants.js';
 import { stillBots } from './helpers.mjs';
 

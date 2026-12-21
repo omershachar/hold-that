@@ -14,7 +14,7 @@ function record(ticks = 400) {
   for (let i = 0; i < 60; i++) tick(null);
   rec.outside(() => { w.arms = 'blades'; w.def = { ...w.def, scoreTo: Infinity }; me.pos.set(0, 0, 3); foe.pos.set(0, 0, -3); me.vel.set(0, 0, -2); foe.vel.set(0, 0, 0); for (const s of [me, foe]) { s.blade = true; s.stowed = false; s.hand = 'blade'; } foe.ai.think = 1e9; foe.ai.cmd.guard = true; });
   for (let i = 0; i < ticks; i++) {
-    if (i === 90) rec.outside(() => { me.style = 'strong'; foe.ai.cmd.guard = false; foe.ai.cmd.slash = true; });
+    if (i === 90) rec.outside(() => { me.guard = false; foe.ai.cmd.guard = false; foe.ai.cmd.slash = true; });
     if (i === 92) rec.outside(() => { foe.ai.cmd.slash = false; });
     tick({ ...emptyCommand(), move: [Math.sin(i / 20), 1], slash: i % 45 === 10, guard: i % 120 > 100, push: i === 5 ? { dir: [0, 0, -1], power: 0.7 } : null });
   }
@@ -42,6 +42,6 @@ test('a recording that was changed is reported as diverged, with the tick', () =
 test('describing a world twice with nothing done between gives no edits, and a value changed is one edit', () => {
   const w = createWorld({ battle: 'tdm', seats: [0] }), a = flat(w);
   assert.equal(diff(a, flat(w)).length, 0);
-  w.soldiers[2].style = 'fast'; w.soldiers[1].pos.x += 1;
-  assert.deepEqual(diff(a, flat(w)).map(e => e[0]).sort(), ['soldiers.1.pos.x', 'soldiers.2.style']);
+  w.soldiers[2].charge = 0.5; w.soldiers[1].pos.x += 1;
+  assert.deepEqual(diff(a, flat(w)).map(e => e[0]).sort(), ['soldiers.1.pos.x', 'soldiers.2.charge']);
 });
