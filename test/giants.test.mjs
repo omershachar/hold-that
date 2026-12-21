@@ -62,9 +62,9 @@ test('a blade through the weak spot slower than giantCut, raised to 200 m/s, onl
 
 test('from behind, a swing whose blade crosses the giant\'s head on its way still drops it at the nape; from in front the same swing does not', () => withG('fury', 0, () => {
   const m = behind(2, { move: [0, 1] }), types = m.ev.map(e => e.type); assert.ok(types.indexOf('giantHit') >= 0 && types.indexOf('giantHit') < types.indexOf('giantDown'), JSON.stringify(types)); assert.ok(m.g.down); // (a sweep from above down: through the head, then the neck)
-  const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, n = g.weak.c, far = GIANT.torso[2] + 1.5; for (const h of w.giants) h.still = true;
-  s.pos.set(n.x + fx * far, n.y - (EYE - ARC.drop), n.z + fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; const yaw = Math.atan2(fx, fz);
-  const ev = ticks(w, 40, (c, i) => { c.aim = [-fx, 0, -fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; }); assert.ok(ev.some(e => e.type === 'giantHit')); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance'), JSON.stringify(ev.map(e => e.type)));
+  const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, n = g.weak.c, far = GIANT.torso[2] + 1.5 * BLADE.reach / 2.5, up = (ARC.wind + ARC.ticks / 2) * STEP; for (const h of w.giants) h.still = true;
+  s.pos.set(n.x + fx * far, n.y - (EYE - ARC.drop) - GRAV.g * up ** 2 / 2, n.z + fz * far); s.vel.set(0, GRAV.g * up, 0); s.grab = false; s.contact = null; const yaw = Math.atan2(fx, fz);
+  const ev = ticks(w, 40, (c, i) => { c.aim = [-fx, 0, -fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; }); assert.ok(ev.some(e => e.type === 'giantHit'), JSON.stringify(ev.map(e => e.type))); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance'), JSON.stringify(ev.map(e => e.type)));
 }));
 
 test('after a giant is cut down, a giant within GIANT.rage.r drops any meal and hunts the cutter and is madder than before, one further off is not, and the rage fades back', () => {
@@ -281,8 +281,8 @@ test('a mad giant’s grab is final: the pilot’s own sword swung in its fist f
 test('another pilot cutting the nape of a giant while it eats frees the one in its fist, hurt but alive', () => withG('grabShare', 1, () => withG('sidePass', 0, () => {
   const { w, s, g } = awake(), o = w.soldiers.find(x => x !== s); s.pos.copy(ahead(g, -150, 5));
   ticks(w, 300, null, (i, ev) => { o.pos.copy(ahead(g, 6, 10)); o.vel.set(4, 0, 0); o.contact = null; s.vel.set(0, 0, 0); return ev.some(e => e.type === 'giantGrab'); }); assert.ok(o.inHand && g.held === o.id);
-  g.still = true; bind(w); const [fx, fz] = g.face, far = GIANT.torso[2] / 2 * g.kw + 1.5; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
-  const yaw = Math.atan2(-fx, -fz), ev = ticks(w, 20, (c, i) => { c.aim = [fx, 0, fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; });
+  g.still = true; bind(w); const [fx, fz] = g.face, far = GIANT.torso[2] / 2 * g.kw + 1.5 * BLADE.reach / 2.5, up = (ARC.wind + ARC.ticks / 2) * STEP; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1 - GRAV.g * up ** 2 / 2, g.pos.z - fz * far); s.vel.set(0, GRAV.g * up, 0); s.grab = false; s.contact = null;
+  const yaw = Math.atan2(-fx, -fz), ev = ticks(w, 20 + ARC.wind, (c, i) => { c.aim = [fx, 0, fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; });
   assert.ok(ev.some(e => e.type === 'giantDown') && ev.some(e => e.type === 'giantFree' && e.id === o.id && e.how === 'nape'), JSON.stringify([...new Set(ev.map(e => e.type))])); assert.ok(!o.full && !o.inHand);
 })));
 
