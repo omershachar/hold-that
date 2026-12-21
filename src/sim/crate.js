@@ -26,7 +26,7 @@ export function issuedTo(w, s) {
 // is something he was issued gone: a weapon, the second blade, a grenade (short), or rounds as well (missing)
 export function short(w, s, has = kitOf(s, w)) {
   const L = loadoutOf(w, { id: s.id, arms: issuedTo(w, s) });
-  return L.carries.some(k => k !== 'grenade' && !has.includes(k)) || s.grenades < (L.grenades || 0) || !!L.twin && !s.blade2;
+  return L.carries.some(k => k !== 'grenade' && !has.includes(k)) || s.grenades < (L.grenades || 0);
 }
 export function missing(w, s) { const has = kitOf(s, w); return short(w, s, has) || ammoShort(w, s, has); }
 // his hands can take from his own crate here and now
@@ -35,7 +35,7 @@ export const canReclaim = (w, s) => !!s && hasCrates(w) && !s.full && !s.fr.arms
 export function reclaim(s) {
   if (!canReclaim(W, s) || !missing(W, s)) return false;
   const id = issuedTo(W, s), hand = s.stowed ? null : s.hand, L = loadoutOf(W, { id: s.id, arms: id }), more = kitOf(s).filter(k => !L.carries.includes(k)), n = s.grenades;
-  lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = Math.max(s.fireCd, 0);
+  lowerGuard(s); s.arc = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.fireCd = Math.max(s.fireCd, 0);
   issueLoadout(s, W, id); for (const k of more) gainWeapon(s, k, k === 'grenade' ? n : 1);
   if (L.carries.includes('grenade')) s.grenades = Math.max(s.grenades, n); if (hand && kitOf(s).includes(hand)) s.hand = hand;
   emit('rearm', { id: s.id, loadout: id, hand: s.hand }); return true;

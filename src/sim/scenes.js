@@ -44,13 +44,13 @@ export const SCENES = [
   { id: 'steel-watch', title: 'The Steel Cube: watch four bots against four', group: 'battles', world: { battle: 'tdm', map: 'steel', seats: [0], sandbox: true }, tick: 60,
     ops: { 60: [park(), { op: 'clear', keep: [1, 2, 3, 4, 6, 7, 8, 9] }, endless] }, setup: 'Watched with the game\'s own camera.' },
   { id: 'wilds', title: 'The wilds: Hollowgate and the forests, just fly', group: 'wilds', world: duelIn('wilds'), tick: 60, ops: { 60: [{ op: 'clear', keep: [] }, endless] } },
-  { id: 'wilds-battle', title: 'The wilds: four against four, bots', group: 'wilds', world: { battle: 'tdm', map: 'wilds', team: 4, arms: 'twin', seats: [0], sandbox: true }, tick: 60, ops: { 60: [endless] } },
+  { id: 'wilds-battle', title: 'The wilds: four against four, bots', group: 'wilds', world: { battle: 'tdm', map: 'wilds', team: 4, arms: 'blades', seats: [0], sandbox: true }, tick: 60, ops: { 60: [endless] } },
   { id: 'deepwood', title: 'The deepwood: the old forest and its giants, just fly', group: 'deepwood', world: duelIn('deepwood'), tick: 60, ops: { 60: [{ op: 'clear', keep: [] }, endless] } },
   // the fights the Giants screen offers, as it builds them: no ops at all
   ...[['forest-tdm', 'forest', 'tdm', 4, 'The forest: team fight, you and three bots against four'], ['forest-hunt', 'forest', 'hunt', 4, 'The forest: the hunt'],
     ['wilds-duel', 'wilds', 'duel', 1, 'The wilds: you against one bot'], ['wilds-hunt', 'wilds', 'hunt', 4, 'The wilds: the hunt'],
     ['deepwood-duel', 'deepwood', 'duel', 1, 'The deepwood: you against one bot'], ['deepwood-tdm', 'deepwood', 'tdm', 4, 'The deepwood: team fight, you and three bots against four'],
-    ['deepwood-hunt', 'deepwood', 'hunt', 4, 'The deepwood: the hunt']].map(([id, map, battle, team, title]) => ({ id, title, group: map, world: { battle, map, team, arms: 'twin', lines: true, seats: [0], sandbox: true }, tick: 60, ops: {} })),
+    ['deepwood-hunt', 'deepwood', 'hunt', 4, 'The deepwood: the hunt']].map(([id, map, battle, team, title]) => ({ id, title, group: map, world: { battle, map, team, arms: 'blades', lines: true, seats: [0], sandbox: true }, tick: 60, ops: {} })),
   // --- staged between two puppets: A (6, the other side) and B (1) in the tdm room, your own seat held out of the way ---
   { id: 'guard-shot', title: 'A guard against a shot', group: 'guards', world: staged, tick: 60,
     ops: { 60: [{ op: 'clear', keep: [1, 6] }, park(), puppet(1, [-3, 14, 0], [1, 0, 0], { hand: 'blade' }), puppet(6, [3, 14, 0], [-1, 0, 0])],

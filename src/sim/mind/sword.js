@@ -2,7 +2,7 @@
 import { R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, stylesOf, STEP, dsin, dcos, sq } from '../constants.js';
 import { W, rand } from '../ctx.js';
 import { isActive } from '../combat.js';
-import { chainOpen, chopSign, arcTicks } from '../blade.js';
+import { chainOpen, arcTicks } from '../blade.js';
 import { RUSH, setAim } from './steer.js';
 import { _k, _sd, _sq, _su, _st, _sg, _sp } from './scratch.js';
 
@@ -34,7 +34,7 @@ export function sweepKeys(s, aim, dir) {
   const c = s.ai.cmd, a = s.ai; if (s.contact && s.pushCd <= 0 && (s.crawl || s.vel.lengthSq() <= PILOT_CRAWL * PILOT_CRAWL)) return; // hands on a surface would read these keys as a crawl: the blade goes its plain way
   _sq.fromArray(c.q); _su.set(0, 1, 0).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim));
   if (_su.lengthSq() < 1e-6) { _su.set(0, 0, -1).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim)); } _su.normalize(); _st.crossVectors(aim, _su);
-  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su) * chopSign(); /* (under gravity forward sweeps down) */ } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
+  let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su); } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
   const l = Math.hypot(x, y); if (l < 1e-3) { x = -1; y = 0; } else { x /= l; y /= l; }
   (a.keys || (a.keys = [0, 0]))[0] = c.move[0]; a.keys[1] = c.move[1]; a.keysOut = true; c.move[0] = x; c.move[1] = y;
 }
@@ -45,7 +45,7 @@ function swingComing(s) {
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
 export function swingFight(s) {
-  const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = swordOf(W) / BLADE.reach; // sk: a sword tuned longer (GRAV.sword, a room with gravity) is fought from further off, in proportion; 1 at the normal length
+  const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = swordOf(W) / BLADE.reach; // sk: 1, one sword everywhere; kept so a longer sword would be fought from further off
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
   // defence: one roll for each swing that comes, and nothing until the bot has had time to see it. A bot that is swinging has no blade to spare

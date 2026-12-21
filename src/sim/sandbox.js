@@ -8,7 +8,7 @@
 //   { op: 'weapon', at, kind: 'blade' }                                 a sword lying loose, for anyone with a free hand to pick up
 //   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
 //   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at,    frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
-//     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS, DEV_LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
+//     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
 //                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; ice: 'arms' | 'legs' | 'torso', that part frozen as a shot would; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
 //                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
@@ -26,9 +26,9 @@
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { Quaternion } from 'three';
-import { V3, GRAV, LINE, TRIM, GIANT, STRIKE, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R } from './constants.js';
+import { V3, GRAV, LINE, TRIM, GIANT, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R } from './constants.js';
 import { FOREST, OUR_ARMY, RIVAL_ARMY, TARGETS_ARMY, BOT_RESPAWN, cleanBotRespawn } from './battles.js';
-import { LOADOUTS, DEV_LOADOUTS, isMixed, isTwin, issueLoadout } from './weapons.js';
+import { LOADOUTS, isMixed, issueLoadout } from './weapons.js';
 import { BOT_FOREST } from './forestbot.js';
 import { WILDS } from './wilds.js';
 import { DEEPWOOD } from './deepwood.js';
@@ -45,7 +45,7 @@ import { setStill } from './stop.js';
 import { ghostOp, handOp } from './ghost.js';
 
 // the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
-const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, STRIKE, TUCK, SHOT };
+const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT };
 const KEY = /^[A-Za-z_]+(\.[A-Za-z0-9_]+){1,3}$/;
 
 /* ---- the command's field, sanitized: anything malformed is dropped, never thrown ---- */
@@ -69,7 +69,7 @@ const OPS = {
   remove: o => { const out = { op: 'remove' }; return ref(o, out) ? out : null; },
   set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
-    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && (Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed || Object.hasOwn(DEV_LOADOUTS, o.weapon))) out.weapon = o.weapon;
+    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed) out.weapon = o.weapon;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v); const sp = place(o.spin); if (sp) out.spin = sp.map(x => clamp(x, -SPIN.max, SPIN.max));
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
@@ -196,10 +196,10 @@ function apply(p, o) {
   if (op === 'ghost') { const from = p.soldier.id, why = ghostOp(p, o.into, attach); return why ? no(p, op, why) : say(p, op, { into: o.into, from, home: p.home ?? null }); }
   if (op === 'hand') { const s = suit(o.id); return !s || s.gone || s.orb || s.dormant || s.pilot != null ? no(p, op, 'Nobody to take hold of') : handOp(s, o.to); } // (no word when it works: it is sent every tick)
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
-  if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) { W.arms = o.arms; W.twin = isTwin(W); }
+  if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) W.arms = o.arms;
     for (const k of ['grenades', 'mines']) if (o[k] != null) { if (o[k]) W[k + 'On'] = true; else delete W[k + 'On']; }
     if (o.mags != null) { if (o.mags < 0) { delete W.ammo; W.mags = []; for (const s of W.soldiers) { s.am = null; s.rl = 0; s.rlK = null; s.topping = false; } } else W.ammo = o.mags; }
-    for (const s of W.soldiers) if (!s.gone && !s.zombie && !s.orb && !s.army.inert && s.mount == null) { lowerGuard(s); s.arc = null; s.windup = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.guardN = 0; s.tapped = false; s.fireCd = 0; issueLoadout(s); }
+    for (const s of W.soldiers) if (!s.gone && !s.zombie && !s.orb && !s.army.inert && s.mount == null) { lowerGuard(s); s.arc = null; s.windup = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.fireCd = 0; issueLoadout(s); }
     return say(p, op, { arms: W.arms, grenades: !!W.grenadesOn, mines: !!W.minesOn, mags: W.ammo ?? -1 }); }
   if (op === 'bodies') { if (!W.arena || W.def.respawn == null || W.gravity > 0) return no(p, op, 'Nobody floats there'); const out = o.s ?? (W.def.team === 1 ? null : BOT_RESPAWN.out); if (out == null) delete W.botOut; else W.botOut = out; return say(p, op, { s: out }); }
   if (op === 'endless') { // (off: the limits it had, the clock no further on than it was)

@@ -5,8 +5,8 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, MAGNET, STEP, STYLES, stylesOf, STRIKE, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
-import { dacos, dasin } from './dmath.js';
+import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, STYLES, stylesOf, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
@@ -50,7 +50,7 @@ function cutsBack(o, s, aim) {
 // the two are driven apart along the cut, as hard as a cut that lands drives them, and nobody freezes
 function partBlades(s, o, aim) { _J.copy(aim).multiplyScalar(BLADE.shove * s.mass); applyImpulse(o, _J, null); if (!anchored(s)) applyImpulse(s, _J.negate(), null); }
 
-// how the cutter comes in on o, in m/s (STRIKE.fly with gravity, ARC.fly weightless): the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not
+// how the cutter comes in on o, in m/s (ARC.fly): the cutter's velocity against the body's with the part that draws the two apart (along the line between their centres) taken out. Closing and passing count; leaving does not
 const _cv = V3(), _cl = V3();
 function closing(s, o) { _cv.subVectors(s.vel, o.vel); const raw = _cv.length(); _cl.subVectors(o.pos, s.pos); const l = _cl.length(), along = l > 1e-9 ? _cv.dot(_cl) / l : 0; return Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))); }
 // weightless, a cut with no flight behind it (under ARC.fly: standing still in the air, nothing to drive it) freezes nothing: the body is shoved by J and reels ARC.stagger, and one already reeling is only shoved.
@@ -109,33 +109,20 @@ function cutLands(s, o, aim, whip, stopped, met) {
 /* ===== the real swing, an experiment: off unless TUNE.swing is set. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
 // s.arc = { t0, a, d, th, th0 }: the tick of the press, the look at the press and the way the blade sweeps across it (two unit vectors at right angles, as arrays: they span the arc's plane and do not follow the view),
 // and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn.
-// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight), from the world's table (stylesOf: GRAV_STYLES under gravity). th moves at an even pace, ang / ticks a tick, with no ease at either end. n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
+// The swing keeps the style it started with: st (its name in STYLES), ticks, ang (the whole arc, radians) and wt (the weight), from STYLES, the one table in every room. th moves at an even pace, ang / ticks a tick, with no ease at either end. n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
 // s.arcEnd = { t, a }: when the last swing landed with no press remembered, and that swing: for ARC.grace a press goes on from it (set by the first swing that lands: no suit starts with one)
 const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c = V3(), _vr = V3(), _vo = V3(), _w = V3(), _hits = [], _sw = [], _next = [];
 // an arc with no style on it (one a mirror built) is a medium one
 const styleOf = a => STYLES[a.st] || STYLES.medium, angOf = a => a.ang ?? STYLES.medium.angle * Math.PI / 180, ticksOf = a => a.ticks ?? STYLES.medium.ticks;
-// how many ticks a swing is in the air: its wind-up (gravity only, none when chained) and its sweep
-export const arcTicks = a => (a.w || 0) + ticksOf(a);
-// ticks from a press until the blade of a fresh swing of style `st` (a row of STYLES or GRAV_STYLES) lies along the look: the wind-up and half the sweep (arcAngle crosses the arc's middle there)
-export const lookTicks = st => (st.wind || 0) + st.ticks / 2;
-// the arc's angle (radians from where it started) `e` ticks after the press (a fraction is fine). An arc with no peak on it (weightless rooms, STYLES) sweeps at an even pace;
-// one with (GRAV_STYLES) first draws back `bk` over its `w` wind-up ticks, easing into the turn, then sweeps: out of the draw-back it gathers speed hard, crosses the look (the arc's middle) at its fastest
-// exactly half its ticks in, `pk` times the second half's mean pace, and eases to rest at the end of its follow-through. So the blade is where the look is at a moment a player and a bot can learn: the wind-up and half the sweep after the press.
-// Two cubic pieces (Hermite: the angle and its pace at both ends of each half), multiplications only. Ends at exactly angOf(a)
-// The magnet (MAGNET) may stretch or shorten the wind-up (a.w) and move the look a little off the sweep's middle (a.m, the share of the sweep's ticks before it); the pace at the look is kept inside what keeps both pieces turning one way and fastest there
-export function arcAngle(a, e) {
-  const A = angOf(a), T = ticksOf(a); if (!a.pk) return A * clamp(e / T, 0, 1);
-  const w = a.w || 0; if (e < w) { const u = 1 - Math.max(0, e) / w; return -a.bk * (1 - u * u); }
-  const u = (e - w) / T; if (u >= 1) return A; const sh = a.m ?? 0.5, h = A / 2, d1 = sh * T, d2 = T - d1, f1 = h + a.bk;
-  const lo = Math.max(1.5 * f1 / d1, 1.5 * h / d2), hi = Math.min(3 * f1 / d1, 3 * h / d2), v = lo <= hi ? clamp(a.pk * A / T, lo, hi) : (lo + hi) / 2; // v: the pace at the look, radians a tick
-  if (u < sh) { const t = u / sh, t2 = t * t, t3 = t2 * t, m = v * d1; return -a.bk * (2 * t3 - 3 * t2 + 1) + h * (3 * t2 - 2 * t3) + m * (t3 - t2); }
-  const t = (u - sh) / (1 - sh), t2 = t * t, t3 = t2 * t, m = v * d2; return h * (2 * t3 - 3 * t2 + 1) + m * (t3 - 2 * t2 + t) + A * (3 * t2 - 2 * t3);
-}
-// the blade's turn rate (radians a second) this tick: the even pace's own, or what the shaped arc turned between the last tick and this one
-const rateOf = (a, dt) => a.pk ? (a.th - a.th0) / dt : a.ang / (a.ticks * dt);
-// under gravity a swing is shaped so the keys read as a player expects: forward is the overhead chop (the sweep goes down) and back the rising cut. Weightless rooms keep forward as a sweep upward
-export const chopSign = () => W.gravity > 0 ? -1 : 1;
-function poseAt(s, th, grip, dir) { const a = s.arc, ph = a.o ? th - angOf(a) / 2 - a.o : th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
+// how many ticks a swing is in the air: its sweep
+export const arcTicks = a => ticksOf(a);
+// ticks from a press until the blade of a swing of style `st` (a row of STYLES) lies along the look: half the sweep (arcAngle crosses the arc's middle there)
+export const lookTicks = st => st.ticks / 2;
+// the arc's angle (radians from where it started) `e` ticks after the press (a fraction is fine): one swing in every room, at an even pace from end to end
+export function arcAngle(a, e) { return angOf(a) * clamp(e / ticksOf(a), 0, 1); }
+// the blade's turn rate (radians a second): the even pace's own
+const rateOf = (a, dt) => a.ang / (a.ticks * dt);
+function poseAt(s, th, grip, dir) { const a = s.arc, ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
   grip.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); dir.set(co * a.a[0] + si * a.d[0], co * a.a[1] + si * a.d[1], co * a.a[2] + si * a.d[2]); return ph; }
 // where a swinging blade is: the hand and the point, or null when `s` is not swinging. With a tick (it may be a fraction) the pose at that tick, else the one the rules last used. It reads the soldier and nothing else, so a renderer and the rules cannot disagree
 // len: the blade's length, swordOf(the soldier's world), required: a soldier does not know its world, and the world last bound may be another
@@ -153,54 +140,19 @@ export function bladePoseAt(s, len, th, out = { grip: V3(), tip: V3() }) {
 // A press while a blade is in the air starts nothing, but it is remembered (one press, not a queue) if the style has a swing left to chain: in the last part of the swing whatever comes of it, earlier only if the swing lands.
 // A press in the moment after a swing has landed (ARC.grace) goes on from that swing as a remembered one would.
 // `prev` is the swing that just ended with a press remembered: this one follows it with no wait, and with no keys it comes back the way that one went
-// hand: with two swords, the one that swings: 1 the right (`blade`), 0 the left (`blade2`), whose sweep with no keys is the mirror of the right's. A remembered press remembers its hand
-export function startArc(s, aim, move, prev = null, hand = prev && prev.qh != null ? prev.qh : 1) {
-  if (hand === 0 && !s.blade2) return null;
-  if (s.arc) { const a = s.arc; if (a.n + 1 < styleOf(a).chain) { a.qh = hand; if (W.tick - a.t0 >= ARC.chainFrom * arcTicks(a)) a.q = true; else a.p = true; } return null; }
+export function startArc(s, aim, move, prev = null) {
+  if (s.arc) { const a = s.arc; if (a.n + 1 < styleOf(a).chain) { if (W.tick - a.t0 >= ARC.chainFrom * arcTicks(a)) a.q = true; else a.p = true; } return null; }
   if (!prev && chainOpen(s)) prev = s.arcEnd.a;
   if (s.full || s.fr.arms || (!prev && s.slashCd > 0) || W.time < s.staggerT || s.carry || !s.blade || s.hand !== 'blade') return null;
   s.whip = null; // speed alone decides how hard it lands
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
-  let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = hand === 0 ? 1 : -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
-  else my *= chopSign();
-  const down = Math.max(0, -my / Math.hypot(mx, my)); _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
+  let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
+  _t.multiplyScalar(mx).addScaledVector(_u, my).normalize();
   const tab = stylesOf(W), name = tab[s.style] ? s.style : 'medium', st = tab[name], n = prev ? prev.n + 1 : 0; s.arcEnd = null;
-  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false, hand };
-  if (st.peak) { const a = s.arc; a.pk = st.peak; a.w = prev ? 0 : st.wind; a.bk = prev ? 0 : st.back * Math.PI / 180; a.o = st.lift * down * Math.PI / 180; magnet(s, a); } // the shaped swing (GRAV_STYLES): a chained one flows on with no wind-up
-  const ropes = s.arc.pk ? 0 : cutRopes(s, aim, swordOf(W) + R); // (a shaped swing cuts ropes as its blade sweeps them, in arcsStep: the draw-back cuts nothing)
-  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: arcTicks(s.arc), angle: st.angle, style: name, chain: n, ...(W.twin && { hand }) });
+  s.arc = { t0: W.tick, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: 0, th0: 0, st: name, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight, n, q: false, p: false };
+  const ropes = cutRopes(s, aim, swordOf(W) + R);
+  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: [aim.x, aim.y, aim.z], arc: true, sweep: [_t.x, _t.y, _t.z], ticks: arcTicks(s.arc), angle: st.angle, style: name, chain: n });
   return s.arc;
-}
-// the strike's magnet (MAGNET), at the press of a shaped swing: the giant's nape (from behind, as arcGiant cuts it) or the foe that the straight-line flight of both bodies (and gravity on whichever is in the air) brings within the blade's reach
-// and inside the look's cone during this swing, or brought there up to `past` ticks ago, at the tick it lies nearest the swing's plane. The swing is timed so the blade, at its fastest, lies across it then: the wind-up stretched or shortened
-// (a.w, within wind), then the look moved off the sweep's middle (a.m, within share); and the plane is turned toward it, at most `bend` degrees (a.a and a.d, the look and the sweep). a.mg: what it locked on ('nape' or 'foe'), for the tests.
-// Nothing in reach: the swing is as pressed. It makes timing easier, never a blow harder: what the blade does when it gets there is arcHit's and arcGiant's, as ever
-const _mg = V3(), _mr = V3(), _mn = V3(), _ma = V3(), _md = V3(), _mp = V3();
-function magnet(s, a) {
-  const len = swordOf(W), T = a.ticks, w0 = a.w, kmax = Math.ceil(w0 * MAGNET.wind[1] + T), g = W.gravity, cone = dcos(MAGNET.cone * Math.PI / 180), fs = s.contact ? 0 : 1;
-  _ma.fromArray(a.a); _md.fromArray(a.d); _mn.crossVectors(_ma, _md); const gu = EYE - ARC.drop;
-  let best = Infinity, bk = 0, bt = null, kind = null;
-  const look = (k, x, y, z, reach) => { // the target at x, y, z against the grip k ticks on: in reach and in the cone, how far out of the plane
-    const t = k * STEP; _mg.set(s.pos.x + s.up.x * gu + s.vel.x * t, s.pos.y + s.up.y * gu + s.vel.y * t - fs * 0.5 * g * t * t, s.pos.z + s.up.z * gu + s.vel.z * t);
-    _mr.set(x - _mg.x, y - _mg.y, z - _mg.z); const l = _mr.length(); if (l < 0.5 || l > reach || _mr.dot(_ma) < cone * l) return Infinity;
-    return Math.abs(_mr.dot(_mn)) / l + MAGNET.late * Math.abs(k - (w0 + T / 2)); };
-  for (let k = -MAGNET.past; k <= kmax; k++) { const t = k * STEP;
-    if (MAGNET.foe) for (const o of W.soldiers) { if (o === s || o.dormant || o.full || o.army.side === s.army.side) continue; const fo = o.contact ? 0 : 1;
-      const sc = look(k, o.pos.x + o.vel.x * t, o.pos.y + o.vel.y * t - fo * 0.5 * g * t * t, o.pos.z + o.vel.z * t, len + hitR(W, o)); if (sc < best) { best = sc; bk = k; bt = o; kind = 'foe'; } }
-    for (const gi of W.giants || []) { if (gi.down) continue; const c = gi.weak.c;
-      const sc = look(k, c.x, c.y, c.z, len + MAGNET.near); if (sc === Infinity || (_mg.x - gi.pos.x) * gi.face[0] + (_mg.z - gi.pos.z) * gi.face[1] > -GIANT.napeFrom * gi.sc) continue; if (sc < best) { best = sc; bk = k; bt = gi; kind = 'nape'; } } }
-  if (!bt) return;
-  // where it will be then, from the grip: the plane is turned about its line in the plane toward it, at most `bend`
-  const t = bk * STEP, fo = kind === 'foe' && !bt.contact ? 1 : 0, P = kind === 'foe' ? _mp.set(bt.pos.x + bt.vel.x * t, bt.pos.y + bt.vel.y * t - fo * 0.5 * g * t * t, bt.pos.z + bt.vel.z * t) : _mp.copy(bt.weak.c);
-  _mg.set(s.pos.x + s.up.x * gu + s.vel.x * t, s.pos.y + s.up.y * gu + s.vel.y * t - fs * 0.5 * g * t * t, s.pos.z + s.up.z * gu + s.vel.z * t); _mr.subVectors(P, _mg).normalize();
-  const off = _mr.dot(_mn), b = Math.min(Math.abs(dasin(clamp(off, -1, 1))), (kind === 'nape' ? MAGNET.bend : MAGNET.bendFoe) * Math.PI / 180);
-  _mg.copy(_mr).addScaledVector(_mn, -off); if (_mg.lengthSq() > 1e-9 && b > 1e-6) { _mg.normalize(); // (Rodrigues about the in-plane line _mg, the way that brings the normal off the target)
-    const co = dcos(b), si = dsin(b) * (off > 0 ? -1 : 1), rot = v => { _mp.crossVectors(_mg, v); const pv = _mg.dot(v); return v.multiplyScalar(co).addScaledVector(_mp, si).addScaledVector(_mg, pv * (1 - co)); };
-    rot(_ma); rot(_md); _ma.normalize(); _md.addScaledVector(_ma, -_md.dot(_ma)).normalize(); _ma.toArray(a.a); _md.toArray(a.d); _mn.crossVectors(_ma, _md); }
-  // when the blade must lie across it: the tick it is nearest the plane, less the turn from the look to it at the look's pace (and the chop's lift)
-  const psi = Math.atan2(_mr.dot(_md), _mr.dot(_ma)), v = a.pk * a.ang / T, at = bk - (a.o + psi) / v;
-  if (w0 > 0) a.w = clamp(at - T / 2, w0 * MAGNET.wind[0], w0 * MAGNET.wind[1]);
-  a.m = clamp((at - a.w) / T, MAGNET.share[0], MAGNET.share[1]); a.mg = kind;
 }
 // whether a press now would go on from the swing that just landed (a bot asks before it presses)
 export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC.grace + 1e-9;
@@ -220,7 +172,7 @@ function bladeGap(p, d1, q, d2, len) {
 // blade on blade, no dice: the faster one where they met goes on, the other's swing is over and its owner staggered. Near enough even, both are spent and the two are driven apart.
 // A meeting is only noted here, with the speeds the blades had: arcsStep settles them all together
 // poses tested between the last tick and this one: ARC.samples, or under gravity enough that the point moves no more than ARC.gap between two
-const samplesOf = (a, len) => a.pk ? Math.max(ARC.samples, Math.ceil((a.th - a.th0) * len / ARC.gap)) : ARC.samples;
+const samplesOf = () => ARC.samples;
 function arcsMeet(s, o, dt) {
   const len = swordOf(W), N = Math.max(samplesOf(s.arc, len), samplesOf(o.arc, len));
   for (let k = 1; k <= N; k++) {
@@ -255,7 +207,7 @@ function arcHit(s, dt) {
     const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, 0, len)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt;
-    // how the cutter comes in (closing: STRIKE.fly with gravity, ARC.fly weightless), read here before anything this tick has landed
+    // how the cutter comes in (closing: ARC.fly), read here before anything this tick has landed
     const close = closing(s, best);
     // how squarely the edge leads: the cosine of the angle between the way the blade moves against the body and the way its edge faces, across the blade in the swing's plane (1 edge on; 0 sliding along its length or slapping flat)
     const ex = -dsin(ph), ey = dcos(ph), vl = vr.length(), edge = vl > 1e-9 ? Math.min(1, Math.abs(vr.x * (ex * a.a[0] + ey * a.d[0]) + vr.y * (ex * a.a[1] + ey * a.d[1]) + vr.z * (ex * a.a[2] + ey * a.d[2])) / vl) : 1; vr.multiplyScalar(a.wt);
@@ -266,15 +218,13 @@ function arcHit(s, dt) {
   }
   return null;
 }
-// on their feet: touching something that can be stood on (GRAV.footing), walking, rolling or still. Two suits on their feet never decide a fight, however fast they close (a walk is 12.5 m/s)
-const onFeet = b => !!b.contact && b.contact.n.y >= GRAV.footing;
 function arcLands(h) {
   const { s, o, vr, sp, at, dir } = h, angle = dacos(h.edge) * 180 / Math.PI;
-  // with gravity the strike is graded (STRIKE): the bite is the blade's speed times how squarely its edge leads, and only a bite with a flight behind it decides, and never between two suits both on their feet. Weightless, the blade's speed bites and the flight of the two suits makes the whip's band
-  const grav = W.gravity > 0, bite = grav ? sp * h.edge : sp, weak = bite < (grav ? STRIKE.limb : ARC.weak), strong = grav ? bite >= STRIKE.decide && h.close >= STRIKE.fly && !(onFeet(s) && onFeet(o)) : h.raw >= ARC.strong;
+  // one rule in every room (the dojo's): the blade's speed against the body bites (ARC.weak), the flight of the two suits makes the whip's band (ARC.strong), and a bite with no flight behind it (ARC.fly) only reels
+  const weak = sp < ARC.weak, strong = h.raw >= ARC.strong;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
-  // with gravity, a bite short of deciding that lands above the legs reels the body (below, the legs freeze). Weightless, a bite with no flight behind it (ARC.fly: standing, and not holding the foe: braced) reels it wherever it lands
-  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && (grav ? zone !== 'legs' : h.close < ARC.fly && !braced(s, o)), stagger = grav ? STRIKE.stagger : ARC.stagger;
+  // a bite with no flight behind it (ARC.fly: standing, and not holding the foe: braced) reels the body wherever it lands
+  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && h.close < ARC.fly && !braced(s, o), stagger = ARC.stagger;
   endArc(s, null, weak || strong || !h.stop || (!h.keen && !(h.brk > 0)), true); // a parry chains nothing, and a guard broken neither; a plain block is a blade that landed
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
@@ -287,7 +237,7 @@ function arcLands(h) {
     return;
   }
   if (strong) o.armor = 0; // as a whip: nothing absorbs it
-  // with gravity a bite short of deciding never puts a suit Out (frozen arms would: combat.freezePart). On the legs they freeze, which slows a suit and thaws on its own; anywhere else it reels, shoved, and its blade waits STRIKE.stagger (weightless, ARC.stagger)
+  // a bite with no flight behind it reels the suit, shoved, and its blade waits ARC.stagger
   if (reel) {
     // a suit already reeling is not reeled again, only shoved: quick swings one after another would keep it reeling for good
     applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); const again = o.staggerT > W.time; emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); if (again) return;
@@ -337,11 +287,9 @@ function segDist3(p, a, b) { _sd.subVectors(b, a); const l2 = _sd.lengthSq(); le
 export function arcsStep(dt) {
   _sw.length = 0; _next.length = 0;
   for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
-    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant || (a.hand === 0 && !s.blade2)) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
-    a.th0 = a.th; a.th = a.pk ? arcAngle(a, W.tick - a.t0) : a.ang * Math.min(1, (W.tick - a.t0) / a.ticks); if (a.th > a.th0) _sw.push(s); } // (a blade drawing back is not live: only one turning the sweep's way cuts)
+    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
+    a.th0 = a.th; a.th = arcAngle(a, W.tick - a.t0); if (a.th > a.th0) _sw.push(s); }
   if (!_sw.length) return;
-  // a shaped swing's blade cuts the ropes it sweeps through, along its own plane (the magnet's turn included), from the first tick it turns the sweep's way
-  for (const s of _sw) { const a = s.arc; if (!a.pk) continue; const len = swordOf(W), N = samplesOf(a, len); for (let k = 1; k <= N; k++) { poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd); cutRopes(s, _bd, len + R); } }
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }
   for (const m of _hits) arcsClash(m);
   _hits.length = 0; for (const s of _sw) { const h = s.arc && arcHit(s, dt); if (h) _hits.push(h); }
@@ -358,8 +306,7 @@ setStrike(s => { if (!s.blade || s.carry) return; _s.copy(s.vel).normalize(); co
 
 export function throwBlade(s, aim) {
   if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;
-  // with two swords it is the left hand's that goes, and the fight goes on with the other
-  if (s.blade2) { s.blade2 = false; if (s.arc && s.arc.hand === 0) s.arc = null; s.slashCd = Math.max(s.slashCd, 0.2); } else { s.blade = false; s.slashCd = 0.4; afterLosing(s); }
+  s.blade = false; s.slashCd = 0.4; afterLosing(s);
   eyeOf(s, _e);
   const b = { id: W.bladeSeq++, owner: s.id, army: s.army.id, state: 'fly', t: W.time,
     pos: _e.clone().addScaledVector(aim, 0.6).addScaledVector(s.up, -0.25), vel: s.vel.clone().addScaledVector(aim, BLADE.speed), dir: aim.clone() };
@@ -372,8 +319,7 @@ export function throwBlade(s, aim) {
 
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
-// (where suits carry two swords, a suit with one can take another)
-const armed = o => o.blade && (!W.twin || o.blade2), give = o => { if (o.arms === BARE) gainWeapon(o, 'blade'); else if (o.blade) o.blade2 = true; else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { if (d.blade2) d.blade2 = false; else { d.blade = false; afterLosing(d); } };
+const armed = o => o.blade, give = o => { if (o.arms === BARE) gainWeapon(o, 'blade'); else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { d.blade = false; afterLosing(d); };
 // (in a mixed battle a soldier whose own loadout has no blade takes none. One who lost his weapons and has his hands back takes any, as he does a gun: loose.js)
 const usesBlade = (w, o) => o.arms === BARE || carries(w, 'blade', o);
 const canTake = o => !(o.orb || armed(o) || o.zombie || o.full || o.dormant || o.fr.arms || o.carry || (o.arms && !usesBlade(W, o)));
