@@ -62,7 +62,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await shot('title');
   // What's new, beside the version: reached, opened and closed with the pad alone
   // (it is on the strip under the menu: down to the strip's first button, then along it)
-  let guard = 0; while ((await focus()) !== 'helpBtn' && guard++ < 10) await tap(BTN.DOWN); guard = 0; while ((await focus()) !== 'newsBtn' && guard++ < 4) await tap(BTN.RIGHT);
+  let guard = 0; while ((await focus()) !== 'helpBtn' && guard++ < 10) await tap(BTN.DOWN); guard = 0; while ((await focus()) !== 'newsBtn' && guard++ < 6) await tap(BTN.RIGHT); // (the strip has grown: Fly in is on it)
   const newsAt = await focus(); await tap(BTN.A); const newsOpen = await B(() => ({ mode: __holdthat.state.mode, open: !document.getElementById('news').hidden, at: document.activeElement.id, items: document.querySelectorAll('#news #newsList li').length }));
   await tap(BTN.B); const newsShut = await B(() => ({ mode: __holdthat.state.mode, shut: document.getElementById('news').hidden, onTitle: document.getElementById('title').contains(document.activeElement) && document.activeElement !== document.body }));
   check("pad: the d-pad reaches What's new, A opens it, B closes it and the light is back on the title", newsAt === 'newsBtn' && newsOpen.mode === 'news' && newsOpen.open && newsOpen.at === 'newsClose' && newsOpen.items > 0 && newsShut.mode === 'title' && newsShut.shut && newsShut.onTitle, { newsAt, newsOpen, newsShut });
