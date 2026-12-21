@@ -1008,7 +1008,8 @@ function handleEvents() {
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
       case 'order': if (live && e.side === mySide()) { if (e.pilot === myPilot) Audio.radio(3); renderToons(); updateOrdersUI(e.pilot === myPilot); } break;
       // a sign (sim/signs.js): the body shows it and a light in its colour says what (render.js addSign). For you only by what you see: no words, no sound
-      case 'sign': { const s = world.soldiers[e.id]; if (!s) break; const at = id => id >= 0 ? world.soldiers[id] : null;
+      // no sign behind the menu, its showreel included (the owner, 2026-12-21: "make it stop")
+      case 'sign': { const s = world.soldiers[e.id]; if (!s || state.attract) break; const at = id => id >= 0 ? world.soldiers[id] : null;
         addSign(s, e.kind, { to: at(e.to), at: at(e.at), star: e.star >= 0 ? world.stars[e.star] : null, gate: e.kind === 'gate' ? V3(0, 0, enemyGateZ(e.side)) : null, marks: marked(s.army, e.which, s), mine: !!mine && e.to === mine.id, own: s === mine && !state.watching, tint: colorOfArmy(world.armies.indexOf(s.army)) }); break; }
       case 'brace': if (e.on && world.soldiers[e.id] === mine) sfx(Audio.handCatch, mine.pos, 0.35); break; // the brace draft: the second hand closes on the weapon, softly
       case 'deny': if (live && e.pilot === myPilot) flashStatus(e.why); break;
