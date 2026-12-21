@@ -15,7 +15,7 @@ const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k
 function duel(at = [0, 30, -2.6], fly = 0) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0] }); bind(w);
   const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);
-  a.pos.set(0, 30, 0); b.pos.set(...at); closer(a, b); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
+  a.pos.set(0, 30, 0); b.pos.set(...at); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.hand = 'blade'; }
   b.ai.think = 1e9; b.ai.cmd.q = [0, 0, 0, 1]; b.ai.cmd.aim = [0, 0, 1]; if (fly) a.vel.subVectors(b.pos, a.pos).setLength(fly); return { w, a, b };
 }
 // weightless, a bite freezes a part only with a flight behind it (ARC.fly): a slow pass, twice that
@@ -90,7 +90,7 @@ test('a guard raised just before the blade arrives parries the swing and stagger
 
 test('a touch too slow to bite only shoves, and does not trouble a guard', swinging(() => {
   for (const guard of [false, true]) {
-    const { w, a, b } = duel([1.5, 30, -2.8]); b.vel.set(-24, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
+    const { w, a, b } = duel([1.5, 30, -2.8]); closer(a, b); b.vel.set(-24 * BLADE.reach / 2.5, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
     for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'glance') glance = e; if (e.type === 'cut' || e.type === 'guard') other = true; } }
     assert.ok(glance && glance.id === b.id && glance.speed < ARC.weak, `glance: ${glance && glance.speed}`); assert.equal(other, false); assert.ok(!frozen(b)); assert.equal(b.guard, guard); assert.equal(a.arc, null);
   }
@@ -107,9 +107,9 @@ test('a swing ends when the blade leaves the hand', swinging(() => {
 }));
 
 test('a world with the swing on replays to the same state from the same seed and commands', swinging(() => {
-  // (seed 12 since suits steady themselves: seed 1 then had one swing. Over 20 seeds 83 swings and 77 hits against 57 and 55, most of them in a handful of duels.)
+  // (seed 20 since the swing winds up: seed 12 then had two swings) (seed 12 since suits steady themselves: seed 1 then had one swing. Over 20 seeds 83 swings and 77 hits against 57 and 55, most of them in a handful of duels.)
   // (seed 1: seed 2's swings were all in one clinch, gone since a grip joins the suits at the hand)
-  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 12 }); let arcs = 0, hits = 0;
+  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 20 }); let arcs = 0, hits = 0;
     run(w, 45, w => { for (const e of drainEvents(w)) { if (e.type === 'slash' && e.arc) arcs++; if (e.type === 'cut' || e.type === 'glance') hits++; } }); return [stateHash(w), arcs, hits]; };
   const [h1, n1, k1] = once(), [h2, n2, k2] = once(); assert.ok(n1 >= 3, `${n1} swings`); assert.ok(k1 > 0, 'at least one blade landed'); assert.equal(h1, h2); assert.equal(n1, n2); assert.equal(k1, k2);
 }));
