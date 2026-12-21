@@ -273,8 +273,6 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 /* ---------- title ---------- */
 /* No plate: the battle behind fills the screen. A shade on the left third and a thin one at the bottom keep the type readable; the menu is one column of large condensed type, Play first.
    The logo's name comes from words.js (title.name); #logoMark is an empty 64px slot for the mark */
-/* the title is made to fit every screen: it never scrolls, and the strip's soft shade past the edges does not make it */
-#title{overflow:hidden;overflow:clip}
 #title{flex-direction:column;align-items:stretch;justify-content:flex-start;--tx:clamp(20px,5vw,72px);padding-left:max(var(--tx),env(safe-area-inset-left,0px));padding-block:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-bottom,0px));
   background:linear-gradient(90deg,var(--shade),var(--shade-mid) 30%,var(--shade-0) 60%),linear-gradient(0deg,var(--shade),var(--shade-0) 20%);text-shadow:0 1px 2px #000,0 0 8px #000}
 #title .title-col{width:min(100%,460px);min-width:0}
@@ -419,9 +417,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-item.sub .sub-line{display:none}
   #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0;color:var(--text)}
   /* the maker over the icons, both at the right: the strip keeps to the battle's side and never reaches under the menu's foot (Board and Extras with the Board on) */
-  #title .title-strip{flex-direction:column;align-items:flex-end;flex-wrap:nowrap;gap:0}#title .title-strip .tools{margin-left:0}
+  #title .title-strip{flex-direction:column;align-items:flex-end;flex-wrap:nowrap;gap:0;pointer-events:none}#title .title-strip .tools{margin-left:0}#title .title-strip>*{pointer-events:auto}
   /* over the battle's brightest corner: a soft shade under the one line, not a plate */
-  #title .title-strip::before{content:'';position:absolute;inset:-14px -24px -8px -40px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(6,8,10,.82),rgba(6,8,10,0));filter:blur(4px)}
+  #title .title-strip::before{content:'';position:absolute;inset:-14px calc(-1 * var(--gutter-r)) calc(-4px - env(safe-area-inset-bottom,0px)) -40px/* to the screen's edge and no further: past it, the title scrolled a few pixels */;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(6,8,10,.82),rgba(6,8,10,0));filter:blur(4px)}
   /* the update note stands above the strip, at its right end, so the version line stays where it is */
   #title .update{position:absolute;right:0;bottom:100%;width:max-content;max-width:calc(100vw - 260px);justify-content:flex-end;text-align:right;padding-bottom:var(--sp-1)}
   /* a phone on its side: rows 40 px high do not fit one under another with the small line under Play, so that line stands beside Play, in a second column only it uses */
