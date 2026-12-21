@@ -42,7 +42,7 @@ test('a bot sometimes parries a swing coming at it, and at the default difficult
     const w = dojo({ pilots: undefined, seats: [0], seed }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a);
     a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.3); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.slashCd = 0.45; b.ai.target = a; b.ai.think = 0.2; // its own blade is between swings
     const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 1, 0, 0]; c.slash = true; setCommand(w, 0, c);
-    for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if ((e.type === 'cut' || e.type === 'stagger') && e.id === b.id) cuts++; /* (a cut from a standstill reels the body: ARC.fly) */ if (e.type === 'guard' && e.id === b.id) guards++; } }
+    for (let i = 0; i < ARC.wind + ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if ((e.type === 'cut' || e.type === 'stagger') && e.id === b.id) cuts++; /* (a cut from a standstill reels the body: ARC.fly) */ if (e.type === 'guard' && e.id === b.id) guards++; } }
     assert.equal(b.ai.cmd.guard, false, 'the guard is down once the swing is over');
   }
   assert.ok(guards > 0 && guards < n / 2, `${guards} guarded of ${n}`); assert.ok(cuts > n * 0.6, `${cuts} landed of ${n}`);
@@ -54,7 +54,7 @@ test('a bot sometimes cuts back into a swing coming at it, sweeping the way that
     const w = dojo({ pilots: undefined, seats: [0], seed }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a);
     a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.6); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.ai.target = a; b.ai.think = 1e9; b.ai.reach = 0; // it judges them too far off to start a swing of its own: all it can do is answer
     const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 1, 0, 0]; c.slash = true; setCommand(w, 0, c); let mine = null;
-    for (let i = 0; i < ARC.ticks; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'slash' && e.arc) { if (e.id === a.id) mine = e.sweep; else { answers++; assert.ok(e.sweep[0] * mine[0] > 0.9, `swept ${e.sweep} into ${mine}`); } } }
+    for (let i = 0; i < ARC.wind + ARC.ticks; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'slash' && e.arc) { if (e.id === a.id) mine = e.sweep; else { answers++; assert.ok(e.sweep[0] * mine[0] > 0.9, `swept ${e.sweep} into ${mine}`); } } }
   }
   assert.ok(answers > 0 && answers < n / 2, `${answers} answered of ${n}`);
 }));

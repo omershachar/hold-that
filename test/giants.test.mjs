@@ -31,10 +31,11 @@ test('nearer its anchor than 5 m a rope holds and does not pull', () => {
 /* ---- giants ---- */
 // a pilot hanging in the air behind giant g's neck, `back` metres from the weak spot's outer face, looking at it; own: its speed, sideways. Calm giants (GIANT.fury 0): all of one build, the cut at giantCut
 const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
-const behind = (back, o = {}) => withG('fury', 0, () => { const w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back; for (const h of w.giants) h.still = true;
-  s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); if (o.own) s.vel.set(-fz * o.own, 0, fx * o.own); s.grab = false; s.contact = null;
+// (the distances were staged for a 2.5 m reach: the same share of today's. The pilot rises from a jump, at the top of it as the blade reaches the neck: the wind-up and half the sweep)
+const behind = (back, o = {}) => withG('fury', 0, () => { const up = (ARC.wind + ARC.ticks / 2) * STEP, w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back * BLADE.reach / 2.5; for (const h of w.giants) h.still = true;
+  s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1 - GRAV.g * up ** 2 / 2, g.pos.z - fz * far); s.vel.set(0, 0, 0); if (o.own) s.vel.set(-fz * o.own, 0, fx * o.own); s.vel.y = GRAV.g * up; s.grab = false; s.contact = null;
   const aim = o.aim || [fx, 0, fz], yaw = Math.atan2(-aim[0], -aim[2]), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-  return { w, s, g, ev: ticks(w, o.ticks || 20, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; if (o.move) c.move = o.move; }) }; });
+  return { w, s, g, ev: ticks(w, (o.ticks || 20) + ARC.wind, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; if (o.move) c.move = o.move; }) }; });
 
 test('the forest has 5 giants of about 15 m (13.5 to 16.5, each its own) standing in the lanes, clear of the trunks, the starts and the line between the gates, and the same ones for the same seed', () => {
   for (const seed of [1, 7, 99]) { const w = forest({ seed }), trunks = w.stars.filter(st => st.part === 'trunk'); assert.equal(w.giants.length, FOREST.giants); for (const g of w.giants) assert.ok(g.h >= 15 * (1 - GIANT.vary.height) && g.h <= 15 * (1 + GIANT.vary.height), `${g.h} m`);

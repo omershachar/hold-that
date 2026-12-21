@@ -20,9 +20,11 @@ import { _k, _sd, _sq, _su, _st, _sg, _sp } from './scratch.js';
    (Raised then and not once the blade is in the air, because a guard raised at a blade in the air is inside the parry's window: that is the timed parry, which it has.) back, approach, slack: in a duel, drifting further
    than `far` and nearer than `back`, the jets bring it in at `approach` m/s unless it is closing at `slack` of that already */
 export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 2.9], misjudge: [1.4, 0.5, 0.05], crowd: [0.35, 0.35, 0], crowdVar: 0.3, drift: 1, sweeps: 8, open: 4, pad: 0.5, facing: 0.3,
-  react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.3, 0.5, 0.75], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5 };
+  react: [0.12, 0.05, 0.02], reactVar: [0.16, 0.09, 0.04], guard: [0.2, 0.3, 0.5], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5, early: 0.05 };
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
-export const swingTicks = () => ARC.ticks; // how long the swing it would start takes: the one sweep, in every room
+export const swingTicks = () => ARC.ticks;
+// seconds it looks ahead when it presses: the wind-up (ARC.wind) all of it, and `lead` of the sweep
+const ahead = s => (ARC.wind + BOT_SWING.lead * swingTicks(s)) * STEP; // how long the swing it would start takes: the one sweep, in every room
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 export function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;
@@ -58,7 +60,9 @@ export function swingFight(s) {
       setAim(c, _sp.subVectors(o.pos, _sg).normalize()); c.guard = true; a.guardUp = a.holding = true; a.holdT = W.time + BOT_SWING.holdFor[k]; a.parry = null; return; } }
   if (!e) { a.parry = null; if (a.guardUp) { a.guardUp = false; c.guard = false; } }
   else {
-    if (!a.parry || a.parry.id !== e.id || a.parry.t0 !== e.arc.t0) { const r = rand(); a.parry = { id: e.id, t0: e.arc.t0, at: W.time + BOT_SWING.react[k] + rand(BOT_SWING.reactVar[k]), what: r < BOT_SWING.answer[k] ? 'cut' : r < BOT_SWING.answer[k] + BOT_SWING.guard[k] ? 'guard' : null }; }
+    if (!a.parry || a.parry.id !== e.id || a.parry.t0 !== e.arc.t0) { const r = rand(), what = r < BOT_SWING.answer[k] ? 'cut' : r < BOT_SWING.answer[k] + BOT_SWING.guard[k] ? 'guard' : null, seen = W.time + BOT_SWING.react[k] + rand(BOT_SWING.reactVar[k]);
+      // it reads the wind-up: a cut back is a counter (ARC.counterWind) pressed so that its blade leaves with theirs and the two cross; a guard goes up just before their blade leaves (BOT_SWING.early), so it is still in its parry window when the blade lands
+      a.parry = { id: e.id, t0: e.arc.t0, at: Math.max(seen, W.time + (e.arc.t0 - W.tick) * STEP - (what === 'guard' ? BOT_SWING.early : ARC.counterWind * STEP)), what }; }
     const p = a.parry; if (p.what && W.time < p.at) return; // it has made up its mind, and its blade waits for that
     if (p.what) {
       _sp.subVectors(e.pos, _sg).normalize();
@@ -73,16 +77,16 @@ export function swingFight(s) {
   const g = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
   const ar = s.arc; if (ar && BOT_SWING.chain[k] > 0 && !ar.q && W.tick - ar.t0 >= ARC.chainFrom * arcTicks(ar)) {
     if (a.chainT0 !== ar.t0) { a.chainT0 = ar.t0; a.chainGo = rand() < BOT_SWING.chain[k]; }
-    if (a.chainGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
+    if (a.chainGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
     return;
   }
   // its swing landed before the late part: the moment after is as good, on a roll of its own
   if (!ar && BOT_SWING.follow[k] > 0 && chainOpen(s)) { const t0 = s.arcEnd.a.t0;
     if (a.followT0 !== t0) { a.followT0 = t0; a.followGo = rand() < BOT_SWING.follow[k]; }
-    if (a.followGo) { _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } return; }
+    if (a.followGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } return; }
   }
   if (s.arc || s.slashCd > 0 || s.staggerT > W.time || a.guardUp || (g && !(s.hold || s.heldBy).full && W.time - g.t < 1.5)) return;
-  _sp.addScaledVector(_sd, BOT_SWING.lead * swingTicks(s) * STEP); const d = _sp.length(); if (d < 1e-6) return;
+  _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d < 1e-6) return;
   if (a.reach == null) a.reach = BOT_SWING.far[k] * sk + rand(-1, 1) * BOT_SWING.misjudge[k];
   if (d > a.reach) { a.crowdT = null; return; }
   if (d < BOT_SWING.near[k] * sk) { if (a.crowdT == null) a.crowdT = W.time + BOT_SWING.crowd[k] + rand(BOT_SWING.crowdVar); if (W.time < a.crowdT) return; }
