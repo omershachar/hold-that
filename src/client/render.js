@@ -1039,8 +1039,8 @@ const KNIFE_PARTS = [
   [mergeGeometries([0, 1, 2, 3, 4].map(i => atZ(new THREE.TorusGeometry(0.0235, 0.004, 6, 12), -0.02 - i * 0.026))), hiltMat, 'fixed'],
   [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.012), atZ(new RoundedBoxGeometry(0.038, 0.17, 0.028, 2, 0.012), -0.163), ...[-1, 1].map(s => atZ(new RoundedBoxGeometry(0.03, 0.03, 0.06, 2, 0.01), -0.185, 0, s * 0.072))]), knifeSteel, 'fixed'],
   [KNIFE_BODY, knifeSteel, 'body'], [KNIFE_EDGE, edgeMat, 'body'], [KNIFE_FULLER, knifeGroove, 'body'], [KNIFE_TIP, knifeSteel, 'tip'], [KNIFE_TIP_EDGE, edgeMat, 'tip']];
-// how far the glove is from the point, in metres, at rest: the first-person length every view draws (0.86 of the glove's units past the guard)
-const KNIFE_U = 0.86, KNIFE_REACH = (VM_GRIP + KNIFE_U) * 0.75;
+// how far the glove is from the point, in metres: the rules' blade (BLADE.len, hand to point), the one length every view draws; KNIFE_U is that in the glove's units past the guard (a glove unit is 0.75 m)
+const KNIFE_REACH = BLADE.len, KNIFE_U = KNIFE_REACH / 0.75 - VM_GRIP;
 // the body's stretch and the tip's place for a blade u glove units past the guard (the body is modelled 0.72 long round z 0, the tip round z 0)
 const knifeBodyZ = u => -VM_GRIP - (u - 0.14) / 2, knifeBodyS = u => Math.max(0.01, u - 0.14) / 0.72, knifeTipZ = u => -VM_GRIP - u + 0.07;
 // a sword as meshes, for a hand of the view model or a loose one
@@ -1414,7 +1414,7 @@ const bodyBone = (pos, q, A, B, scale) => _m4.multiplyMatrices(_rootM.compose(po
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePoseAt), from the hand to the point.
    Every pose is asked of the rules at an angle of the arc (arc.th's own measure), never worked out here: the sweep is theirs, and so is whatever they add to the arc next */
-const ARC_HAND = 0.45; // the hand, metres along the blade from the rules' grip
+const ARC_HAND = BLADE.reach - BLADE.len; // the hand, metres from the rules' grip (the shoulder) along the blade: the arm, so the hand to the point is the blade, BLADE.len
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long a swinging blade is drawn (swordOf: one length in every room), set by renderSoldiers each frame; a sword in the hand is drawn as the dojo's always was
 let bladeLen = swordOf(null);
@@ -1445,8 +1445,7 @@ function arcDraw(i, s, pos, sc) {
   _v2.copy(_ag).addScaledVector(_ad, ARC_HAND); soldierKnife(i, _v2, _ad, KNIFE_REACH * sc, sc); return true;
 }
 /* a swing made readable. From its first frame the whole path the blade's outer part will sweep, a faint strip in the swinger's colour, so a player sees where it will pass before it gets there; it fades out when the swing ends.
-   No trail behind the blade: the blade itself is the swing. Every point is the rules' own pose (bladePoseAt) at a chosen angle, so the strip is where the rules will sweep, whatever the style's
-   length or timing. One mesh holds every strip, one a swing, built once; its vertices are written each frame */
+   No trail behind the blade: the blade itself is the swing. Every point is the rules' own pose (bladePoseAt) at a chosen angle, so the strip is where the rules will sweep, from the wind-up (the blade held at the start of its arc) to the end. One mesh holds every strip, one a swing, built once; its vertices are written each frame */
 const SW_SEG = 24, SW_MAX = 48, SW_VERT = (SW_SEG + 1) * 2, SW_IN = 0.45, SW_FADE = 300; // segments a strip, strips at most, vertices a strip, where the path starts along the blade (a fraction, grip to point), ms a strip fades over once the swing ends
 const swPos = new Float32Array(SW_MAX * SW_VERT * 3), swCol = new Float32Array(SW_MAX * SW_VERT * 4), swGeo = new THREE.BufferGeometry();
 swGeo.setAttribute('position', new THREE.BufferAttribute(swPos, 3).setUsage(THREE.DynamicDrawUsage)); swGeo.setAttribute('color', new THREE.BufferAttribute(swCol, 4).setUsage(THREE.DynamicDrawUsage));

@@ -648,7 +648,6 @@ function answerLine(s, word) {
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
-  c.style = 1; // the one style there is: fast (until the rules forget the field)
   if (GH.on) { ghostCommand(); if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; } }
   else if (state.mode === 'play' && !state.paused) {
     if (s && !isActive(s)) { P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
