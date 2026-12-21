@@ -14,7 +14,7 @@ import {
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, GIANT,
-  LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, stylesOf, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
+  LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, M24, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH } from '../sim/index.js';
@@ -37,11 +37,11 @@ import { drawHandCue } from './handhud.js';
 import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { flickBuffer, noteLook, flickOf, swingMove } from './swingdir.js';
-import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, nextStyle, styleCode, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
+import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, rebind, resetKeys, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
-import { WORDS, say, form, keyCard, keyLabel, bladeWord, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
+import { WORDS, say, form, keyCard, keyLabel, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
 import { creditLists } from './credits.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
@@ -251,9 +251,8 @@ const MAGS = [0, 2, 3, 4], magsOf = (v, d = 3) => MAGS.includes(v) ? v : d;
 // (magazines: the spares a suit is issued, one less than the Magazines row says; Endless, the tutorial, the range and the room behind the menus ask for none)
 const braceOn = () => on('brace'); // the brace draft (src/sim/brace.js): the watch's Experiments; a world of your own only, a room on a server never has it
 const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
-// the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override. The style is yours to choose where the world has it: under the override the sandbox's page chooses
-const swingOn = () => !!world && (world.swing || TUNE.swing > 0), styleMine = () => !!world && world.swing === true;
-function cycleStyle() { if (state.mode !== 'play' || state.paused || !me() || !styleMine()) return; SET.style = nextStyle(SET.style); saveSettings(); Audio.click(); log(say(WORDS.styleSet, { style: SET.style })); }
+// the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override
+const swingOn = () => !!world && (world.swing || TUNE.swing > 0);
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // ?suit=trooper: try a suit by its link
 { const u = new URLSearchParams(location.search).get('suit'); if (u === 'kit' || Object.hasOwn(SUITS, u)) { SET.suit = u; saveSettings(); } }
@@ -649,7 +648,7 @@ function answerLine(s, word) {
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
-  c.style = TUNE.swing > 0 && !styleMine() ? 0 : styleCode(SET.style); // a level, sent on every command; under the development override the sandbox sets the style on the suit itself
+  c.style = 1; // the one style there is: fast (until the rules forget the field)
   if (GH.on) { ghostCommand(); if (P.pendingOrder) { c.order = P.pendingOrder; P.pendingOrder = null; } }
   else if (state.mode === 'play' && !state.paused) {
     if (s && !isActive(s)) { P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
@@ -1437,7 +1436,6 @@ window.addEventListener('keydown', e => {
   if (act === 'nade') throwNade();
   if (act === 'stow') stowHands();
   if (act === 'throw') bladeThrow();
-  if (act === 'style') cycleStyle();
   if (act === 'lineL') lineDown(-1);
   if (act === 'lineR') lineDown(1);
   if (act === 'use') useAction();
@@ -1528,7 +1526,6 @@ holdBtn('tTuck', () => ghostAct('tuck') || toggleTuck(), () => tuckUp());
 holdBtn('ghostOut', () => ghostOut()); // in somebody else's body: the way out of it
 holdBtn('tStow', () => stowHands()); holdBtn('tNade', () => throwNade());
 holdBtn('tUse', () => useAction());
-holdBtn('tStyle', () => cycleStyle());
 holdBtn('tThrow', () => bladeThrow());
 // the M24's scope on a phone: a tap puts the eye to it, another takes it away, so both thumbs stay free to aim and fire
 holdBtn('tScope', () => { const s = mySoldier(); P.scope = !P.scope && state.mode === 'play' && !state.paused && canScope(s) ? 'toggle' : false; });
@@ -1555,7 +1552,7 @@ const STICK_DEAD = 0.12;
    Two thumbs ('a'): the stick, one button that is what matters now, and a More pill whose fan holds the rest. Gestures ('b'): the stick comes to the left thumb, the open screen reads taps,
    holds and double taps, the weapon strip a swipe, two fingers open the same fan. Both move the rarer buttons into the fan and give them back to their own places for classic, so every
    button keeps its own handlers. Out of your body (the ghost), in the lessons and watching, the screen is classic: their words name classic's buttons */
-const FAN_IDS = ['tWeap', 'tBlade', 'tNade', 'tReload', 'tScope', 'tThrow', 'tStyle', 'tUse', 'tLineL', 'tLineR', 'tTuck', 'tStow', 'tDown', 'tPush', 'tGrab', 'tFire', 'tOrders', 'tMap', 'tPause'];
+const FAN_IDS = ['tWeap', 'tBlade', 'tNade', 'tReload', 'tScope', 'tThrow', 'tUse', 'tLineL', 'tLineR', 'tTuck', 'tStow', 'tDown', 'tPush', 'tGrab', 'tFire', 'tOrders', 'tMap', 'tPause'];
 const TL = { look: lookFor(location.search, SET), on: 'classic', act: 'fire', shown: '', held: null, sightT: 0, sight: false, T: makeTeach(store.get('teach', {})), teach: null, g: null, two: null, tap: null, rope: false, fan: false, fanT: 0, cutT: 0, k: -1 };
 const haptic = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { } };
 function applyLook() {
@@ -1748,7 +1745,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(0)) pushDown(); if (rel(0)) pushUp();
   // LB stays down through a throw or a kick: it asks for nothing more until it is pressed again, or what you just threw is back in your hands
   if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
-  if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (nadeCarried()) throwNade(); else if (SET.rollKeys) setDown(); } if (hit(1) && styleMine() && guardHeld()) cycleStyle(); else if (hit(1) && state.training && !state.practice) tutorialSkip(); else if (hit(1)) useAction(); // with the real swing on and the guard held, B is the blade's style; in the training it skips; anywhere else it is the action
+  if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (nadeCarried()) throwNade(); else if (SET.rollKeys) setDown(); } if (hit(1) && state.training && !state.practice) tutorialSkip(); else if (hit(1)) useAction(); // with the real swing on and the guard held, B is the blade's style; in the training it skips; anywhere else it is the action
   if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; drawLast(); }
   for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side)) orderFromPlayer(kind);
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
@@ -1833,7 +1830,7 @@ function bladeAir(now) {
   if (!AIR.length) return; camera.getWorldPosition(_cp);
   for (let i = AIR.length - 1; i >= 0; i--) { const A = AIR[i], s = A.s, a = s.arc;
     if (!a || state.paused || (state.mode !== 'play' && state.mode !== 'outro')) { Audio.airStop(A.h); AIR.splice(i, 1); continue; } // (a battle left for a menu: its blades go quiet)
-    whooshTone(airTrack(A, a, now) * AIR_REACH, a.wt || 1, a.ang ? a.th / a.ang : 0.5, TONE, stylesOf(world)); const d = _cp.distanceTo(s.pos), near = s === mySoldier() ? 1 : 0.8 * clamp(1 - d / AIR_FAR, 0, 1) ** 1.4;
+    whooshTone(airTrack(A, a, now) * AIR_REACH, a.ang ? a.th / a.ang : 0.5, TONE); const d = _cp.distanceTo(s.pos), near = s === mySoldier() ? 1 : 0.8 * clamp(1 - d / AIR_FAR, 0, 1) ** 1.4;
     Audio.air(A.h, near, d > 1.5 ? panOf(s.pos) : 0, TONE); } }
 function renderToons() {
   if (!world) return;
@@ -2010,7 +2007,7 @@ function updateHud(dt) {
   updateHint(s); updateHeld(s); updateGunHud(s); updateStrip(s); updateCrateHud(s);
   txt($('legsV'), s.fr.legs ? (world.blades.some(b => b.state === 'in' && b.in === s && b.part === 'legs') ? 'Blade in them' : gs('Frozen')) : P.tucked ? 'Tucked' : 'OK'); cls($('legsV'), s.fr.legs ? 'f' : '');
   if (isTouch) touchButtons(s);
-  txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? bladeWord('In hand', s.style, swingOn()) : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
+  txt($('bladeV'), s.zombie ? 'Claws' : s.stowed ? 'Hands free' : s.carry ? (s.carry.ball ? WORDS.hud.comet.hand : 'Flag in hand') : s.hold ? 'Carrying body' : s.blade ? (s.hand === 'blade' ? 'In hand' : 'Away') : 'None'); cls($('bladeV'), s.blade || s.zombie || s.carry || s.stowed ? 'f' : 'w');
   // a phone's buttons go by what is carried (style.css body[data-arms]): in a mixed battle that is this suit's own loadout, not the room's
   if (isMixed(world) && s.arms && document.body.dataset.arms !== s.arms) document.body.dataset.arms = s.arms;
   // the weapon line: only where the loadout carries an M24 or grenades, and it says which, and how many
@@ -2124,7 +2121,6 @@ function touchButtons(s) {
   { const b = $('tNade'), n = carries(world, 'grenade', s) ? s.grenades || 0 : -1; b.hidden = n < 0 || !isActive(s) || !!s.zombie; if (!b.hidden) { const t = `${n}`; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; b.classList.toggle('off', !n || s.fr.arms); } } // the grenade's own button: there while the loadout carries grenades, with how many are left
   { const sc = $('tScope'); sc.hidden = !(isActive(s) && canScope(s)); sc.classList.toggle('armed', !!P.scope); }
   $('tDown').hidden = !SET.rollKeys; // the throw: there while the blade is in hand. Set down: a setting
-  const ts = $('tStyle'); ts.hidden = !(styleMine() && isActive(s) && s.blade && s.hand === 'blade' && !s.zombie && !s.carry); if (!ts.hidden) { txt(ts.firstChild, WORDS.styleBtn[SET.style] || WORDS.styleBtn.medium); txt(ts.lastChild, WORDS.styleBtn.note); } // the real swing: the style, beside the blade it belongs to
   txt($('tFire'), s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'); $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
   { const b = $('tStow'); b.hidden = !!s.zombie; txt(b.firstChild, s.stowed ? 'Draw' : 'Hands'); txt(b.lastChild, s.stowed ? 'hands free' : 'free both'); b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
   const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; txt(b.lastChild, `${name} · ${world.lines === 'endless' ? WORDS.hud.endless : s.lines}`); b.classList.toggle('off', !can && !ropeOn(s, side)); }
@@ -2560,7 +2556,7 @@ function reelCamera(dt) {
 
 /* ================= the ghost (ghost.js, src/sim/ghost.js): out of the fight, you leave your body. The watch stays on your wrist =================
    In a battle of your own he has powers, each an op the rules take; in a room with others he only flies, and is back in his body the moment it is back in the fight */
-const GHOST_KEYS = ['push', 'tuck', 'setdown', 'nade', 'stow', 'throw', 'style', 'lineL', 'lineR', 'use', 'last', 'lay', 'detonate', 'reload', 'slot1', 'slot2', 'slot3', 'slot4'];
+const GHOST_KEYS = ['push', 'tuck', 'setdown', 'nade', 'stow', 'throw', 'lineL', 'lineR', 'use', 'last', 'lay', 'detonate', 'reload', 'slot1', 'slot2', 'slot3', 'slot4'];
 const ghostPower = () => !!world && !state.online && !!(world.own || world.sandbox) && !state.training && !!me();
 const entered = () => { const p = me(); return !!p && p.home != null && !p.ghost; }; // in somebody else's body
 const ghostMay = () => state.mode === 'play' && !state.paused && !state.training && !state.watching && !LK.play && !!me() && !GH.on && (!isActive(mySoldier()) || entered());
@@ -3393,7 +3389,7 @@ const cardUp = () => state.mode === 'play' && helpReturn === 'play' && !$('help'
 function renderHelp() {
   // what this battle has, or from the title what the menus are set to: a row for a thing that is not there is left out
   const title = helpReturn === 'title', arms = title ? (picksFor(SET.arms) ? myPick(SET) : SET.arms) : armsOf(world, me() && me().soldier), carries = (LOADOUTS[arms] || LOADOUTS[DEFAULT_ARMS]).carries, grav = !title && gravOn();
-  $('helpKeys').innerHTML = keyCard({ tell: tellOn(), watch: worn(), voice: !!SET.voice && (voiceBy() === 'own' || VOICE.state === 'ready'), ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, nade: carries.includes('grenade'), scope: carries.includes('m24'), style: title ? !!SET.swing : styleMine(),
+  $('helpKeys').innerHTML = keyCard({ tell: tellOn(), watch: worn(), voice: !!SET.voice && (voiceBy() === 'own' || VOICE.state === 'ready'), ropes: title ? SET.lines !== 'off' : world.lines !== false, gun: carries.some(w => w !== 'blade'), blade: carries.includes('blade'), swap: carries.length > 1, nade: carries.includes('grenade'), scope: carries.includes('m24'),
     roll: !!SET.rollKeys, own: title || !state.online, online: !title && !!state.online, squads: !grav, grav, slots: SLOTS.map((k, i) => carries.includes(k) ? i + 1 : 0).filter(Boolean), crate: title || hasCrates(world), mg: title ? MSEL.mode === 'hull' || chosenMap() === 'hull' : !!(world.guns && world.guns.length), mines: title ? minesOpt(MSEL.mode, SET.mines) === true : !!world.minesOn });
   const live = helpReturn === 'play'; $('help').classList.toggle('live', live); $('helpClose').hidden = live; $('helpShut').innerHTML = live ? say(WORDS.help.shut) : '';
 }
@@ -3435,7 +3431,7 @@ function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[da
 renderTitleKeys(); document.body.classList.toggle('rollkeys', !!SET.rollKeys);
 function renderKeymap() {
   renderTitleKeys(); settingWords();
-  $('keymap').innerHTML = actionsFor(!!SET.swing || styleMine(), !!SET.rollKeys, !!SET.voice).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
+  $('keymap').innerHTML = actionsFor(!!SET.rollKeys, !!SET.voice).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
 }
 // a browser's key (Ctrl, Alt, the system key) is refused with a word, and the button goes on listening for another
 function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }

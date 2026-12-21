@@ -37,6 +37,8 @@ const botsLine = n => `${n} ${n === 1 ? 'bot' : 'bots'}`;
 const aSide = a => { const o = a.ours ?? 4, t = a.theirs ?? o; return o === t ? `${o} a side` : `${o} against ${t}`; };
 const sidesLine = a => { const o = a.ours ?? 6, t = a.theirs ?? 6; return `${o > 1 ? `You and ${botsLine(o - 1)}` : 'You'} against ${t === 1 ? 'one bot' : t}`; };
 
+// the line under the real swing's row in Settings
+const SWING_LINE = 'The blade sweeps the way you move it and takes a moment to land. Press again as a swing ends to chain the next. An experiment: it may change or go away';
 export const WORDS = {
   // Headings and buttons: the small line above (eyebrow), the heading, and what each button is called on that screen.
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
@@ -215,10 +217,8 @@ export const WORDS = {
     eyebrow: 'Suit fitting', heading: 'Settings', back: 'Back',
     autoCatch: { key: () => `Off: hold ${key('grab')} to catch, fast arrivals ricochet`, pad: () => `Off: hold ${padName('grab')} to catch, fast arrivals ricochet`, touch: () => `Off: hold ${touchName('grab')} to catch, fast arrivals ricochet` },
     trim: { key: () => `In the air ${wasd()} steers a little. Off: a flight is a straight line, by the book`, pad: () => `In the air ${padName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book`, touch: () => `In the air the ${touchName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book` },
-    // the real swing, an experiment: the line under its row. a: the key or button that changes the style
-    swing: { key: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${key('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
-      pad: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: ${padName('style')} changes yours. Press again as a swing ends to chain the next. An experiment: it may change or go away`,
-      touch: () => `The blade sweeps and takes a moment to land. Three styles, fast, medium and strong: the ${touchName('style')} button by the blade changes yours. Tap again as a swing ends to chain the next. An experiment: it may change or go away` },
+    // the real swing, an experiment: the line under its row
+    swing: { key: () => SWING_LINE, pad: () => SWING_LINE, touch: () => SWING_LINE },
     // Set down and the roll keys: off unless asked for. The line under its row
     rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you upright`, touch: () => `On: a ${touchName('setdown')} button turns you upright` },
     // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
@@ -443,11 +443,6 @@ export const WORDS = {
     blind: a => `${capital(a.who ?? 'you')} blinded a giant`,
     put: a => `${capital(a.by ?? 'a foe')} put ${a.who ?? 'you'} down`,
   },
-  // the fighting style of your swing, after the blade's line on the HUD (the real swing, an experiment)
-  style: { fast: 'fast', medium: 'medium', strong: 'strong' },
-  // the phone's style button: the style in hand, short enough for the button, and the small word under it; and the line the feed prints when you change it
-  styleBtn: { fast: 'Fast', medium: 'Med', strong: 'Strong', note: 'style' },
-  styleSet: a => `Blade style: ${WORDS.style[a.style] || WORDS.style.medium}`,
   // the phone's battle screen, three ways (touchlook.js): the picker in Settings, the one button of Two thumbs (its word under the icon), its More pill, and the faint line of Gestures
   touchLook: { label: 'Buttons', tip: 'On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.', names: { classic: 'Classic', a: 'Two thumbs', b: 'Gestures' },
     act: { take: 'Take over', push: 'Push', grab: 'Grab', use: 'Take it', fire: 'Fire', cut: 'Cut', none: '' }, more: 'More', map: 'Map', weapon: 'Weapon', close: 'Close',
@@ -556,7 +551,7 @@ export const WORDS = {
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
    A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, rolls, orders), name (its row in Settings > Keys), does (the card's words),
-   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, style, roll, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
+   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, blade, swap, scope, roll, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
@@ -582,7 +577,6 @@ export const KEYCARD = [
     { id: 'throw', name: 'Throw', does: 'throw the blade', if: 'blade' },
     { id: 'reload', name: 'Reload', does: 'reload, twice: drop, hold: fill' },
     { id: 'stow', name: 'Hands', does: 'hands free' },
-    { id: 'style', name: 'Style', does: 'blade style', if: 'style' },
   ]],
   ['Squad', [
     { id: 'toons', does: 'pick a squad', if: 'squads' },
@@ -618,7 +612,7 @@ const TOGETHER = { watch: (f, a) => f === 'key' ? chip(a.watch ? FIXED.watch : F
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
 export const keyCap = (id, f = form(), a = {}) => TOGETHER[id] ? TOGETHER[id](f, a) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
-// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, style, roll, own, squads, crate, mg, slots), grav (a room with gravity)
+// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, roll, own, squads, crate, mg, slots), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
   return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f, a), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.
@@ -673,5 +667,3 @@ export const gravSay = (t, grav, names = []) => {
 };
 // a battle's tip: the form here when it names a key, the sim's own words when it does not
 export const tipFor = (id, def) => WORDS.brief.tips[id] ? say(WORDS.brief.tips[id]) : def.tip;
-// the HUD's blade line: with the real swing on (an experiment), the fighting style of the swing follows it; with it off, nothing does
-export const bladeWord = (base, style, swingOn) => swingOn && WORDS.style[style] ? `${base} · ${WORDS.style[style]}` : base;
