@@ -920,11 +920,14 @@ export const clearSigns = () => { SIGNS.length = 0; };
 function signHandAt(g, out) { const s = g.s, pos = s.rpos || s.pos;
   if (g.own) { camera.getWorldPosition(out); return out.addScaledVector(_gU, -0.25).addScaledVector(_gR, 0.25).addScaledVector(_gF.set(0, 0, -1).transformDirection(camera.matrixWorld), 0.6); }
   if (s.rig && s.rig.init) return out.copy(s.rig.R).applyQuaternion(s.rq || s.q).add(pos); return out.copy(pos).y += 0.4, out; }
+// how much thicker a line is drawn at p than at 6 m from the eye, so a sign across the room is still a line a few pixels wide and not a thread
+const _gE = V3(), _gM = V3(); function signFar(p) { camera.getWorldPosition(_gE); return Math.max(1, _gE.distanceTo(p) / 6); }
 // a ring facing the eye: n segments
-function signRing(c, r, col, a, w = 0.07, n = 10) { for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
+function signRing(c, r, col, a, w = 0.07, n = 10) { const f = signFar(c); w *= f; r = Math.max(r, 0.12 * f); for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
   _gA.copy(c).addScaledVector(_gR, Math.cos(t0) * r).addScaledVector(_gU, Math.sin(t0) * r); _gB.copy(c).addScaledVector(_gR, Math.cos(t1) * r).addScaledVector(_gU, Math.sin(t1) * r); fx.line(_gA, _gB, w, col, a); } }
 // a beam of the sign's colour with a white core; dash: drawn in moving pieces (the gate's arrow, the block's links)
 function signLine(a, b, col, k, w = 1, dash = 0, u = 0) {
+  w *= signFar(_gM.lerpVectors(a, b, 0.5));
   if (!dash) { fx.line(a, b, 0.1 * w * k + 0.02, col, 0.8 * k); fx.line(a, b, 0.025 * w, SIGN_CORE, k); return; }
   for (let i = 0; i < dash; i++) { if (((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / dash); _gB.lerpVectors(a, b, (i + 1) / dash); fx.line(_gA, _gB, 0.11 * w * k + 0.02, col, 0.85 * k); fx.line(_gA, _gB, 0.03 * w, SIGN_CORE, k); } }
 function drawSigns(now) {
