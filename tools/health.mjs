@@ -45,7 +45,7 @@ if (!eyes) add(1, 'The program could not be read (tools/eyes.mjs failed)', 'node
 else {
   const L = eyes.live || {};
   if (!L.running) add(1, 'The live game is not running on this machine', `port ${L.port}: nothing answers`, 'mise run status; if the live game is hosted elsewhere (helm-hub), check it there. Start it only when the owner asks (mise run up)');
-  else if (L.health && L.health !== 'ok') add(1, `The live game answers but is not healthy (${L.health})`, `version ${L.version}`, 'mise run logs');
+  else if (L.health && L.health !== 'ok' && L.health !== 'healthy') add(1, `The live game answers but is not healthy (${L.health})`, `version ${L.version}`, 'mise run logs');
   else if (L.behind) add(3, `The live game is behind the latest release`, `live ${L.version}`, 'after a release: mise run up');
   const red = (eyes.github?.pulls || []).filter(p => p.checks === 'failing'); if (red.length) add(2, `${red.length} open pull request(s) with failing checks`, red.map(p => `#${p.number} ${p.title}`).join('; '), 'mise run ci pr/<n>');
   const runs = eyes.github?.runs; if (runs == null) add(3, 'GitHub could not be read', 'eyes: github not reachable', 'gh auth status');
