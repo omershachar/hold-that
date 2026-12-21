@@ -1101,6 +1101,23 @@ const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 // first-person arms, driven from the pilot's state: o = { blade, carry, flagColor, zombie, frozen, grab, crawl, hold, guard, reach, slashT, throwT, out }
 // reach: handcue.js's grab state. 'reach' or 'near': the free hand goes out open in front of you ('near' half shut). The guard comes before the grip: on a wall with the guard up the blade stands across the view and the other hand holds on
 const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
+/* the sword in your own hand is the one the body holds (true first person, as Mordhau's and Chivalry 2's): at rest the body's own rest pose (REST_BLADE, REST_POINT), in a swing the rules' pose (arcPose),
+   each seen from the eye. The body's frame (X its left, Y up, Z ahead, from its middle) is the view's with X and Z turned round and the eye EYE up. Only one thing is the view's own, as games do with
+   a view model's angle of view: what lies outside the view is drawn in toward its edge (vmSqueeze), at the same distance from the eye, so a wind-up over the shoulder is seen at the edge it comes from.
+   The forearm comes to the glove from below and behind it (VM_ELBOW: the way to the elbow from the glove), so the sleeve trails down out of the view and never points at the eye */
+const VM_ELBOW = V3(0.12, -0.6, 0.55), vmSw = { h: V3(), d: V3(), t: V3(), q: new THREE.Quaternion(), on: false }, _vsE = V3(), _vsQ = new THREE.Quaternion();
+function vmSqueeze(p) {
+  const z = Math.max(0.05, -p.z), hv = camera.fov * Math.PI / 360, hh = Math.atan(Math.tan(hv) * camera.aspect), ex = hh * 0.86, ey = hv * 0.86, d = p.length();
+  const bx = ex * Math.tanh(Math.atan2(p.x, z) / ex), by = ey * Math.tanh(Math.atan2(p.y, z) / ey); return p.set(Math.tan(bx), Math.tan(by), -1).normalize().multiplyScalar(d);
+}
+// where the sword hand goes and the way the blade points, in the rig's frame (vmSw.h, vmSw.d), and the glove's turn (vmSw.q): from the rules' swing when there is one, else the body's rest pose
+function vmSwordPose(swing) {
+  if (swing) { vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(vmSw.h.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmRig.getWorldQuaternion(_vsQ).invert(); vmSw.d.copy(_ad).applyQuaternion(_vsQ).normalize(); }
+  else { vmSw.h.set(-REST_BLADE.x, REST_BLADE.y - EYE, -REST_BLADE.z); vmSw.d.set(-REST_POINT.x, REST_POINT.y, -REST_POINT.z); }
+  // the hand is drawn in to the view; the blade keeps its own way from it, so a blade over the shoulder leaves the view's edge as a line and is never squeezed into a stub behind the glove
+  vmSqueeze(vmSw.h); if (vmSw.h.z > -0.3) vmSw.h.multiplyScalar(-0.3 / vmSw.h.z);
+  vmSw.q.setFromUnitVectors(VM_FWD, _vsE.copy(VM_ELBOW).negate().normalize());
+}
 // the brace draft (sim/brace.js), your own hands: the weapon's second hand. A rifle or gun: the left glove goes out under the fore end, closed on it. A blade: both gloves on the one hilt, drawn in to the middle of the view. Eased in over the brace's own settle (o.brace, 0 to 1)
 const VM_BRACE = { gun: { p: V3(0.08, -0.3, -0.7), r: V3(-0.25, 0.25, 0.1) }, m24: { p: V3(0.02, -0.29, -0.86), r: V3(-0.2, 0.3, 0.1) }, blade: { p: V3(-0.17, -0.3, -0.64), r: V3(0.12, 0.1, 0.2), other: V3(0.14, 0.01, -0.02) } };
 const _rp = V3();
@@ -1162,9 +1179,12 @@ export function updateViewModel(o, dt) {
     if (us < 1) { const u = 1 - (1 - us) * (1 - us); p.set(-0.45 + u * 0.85, -0.06 - u * 0.36, -0.66 - Math.sin(u * Math.PI) * 0.15); r.set(0.15 - u * 0.4, 0.5 - u * 1.2, 1.1 - u * 2.2); snap = true; }
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
     vmRig.updateWorldMatrix(true, false);
-    if (o.arc && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { vmRig.worldToLocal(p.copy(_ag).addScaledVector(_ad, ARC_HAND)); vmLeft.position.copy(p); snap = true; } // the real swing: the glove rides the blade drawn in the room
+    // the sword hand: the body's own pose seen from the eye (vmSwordPose), in a swing (the glove rides the blade drawn in the room) and at rest
+    const swing = !!o.arc && !!o.blade && arcPose(o.arc, o.arc.rpos || o.arc.pos), rest = bladeL && !o.guard && !reaching && !bblade && !o.zombie && us >= 1 && ut >= 1 && gj <= 0;
+    vmSw.on = swing || rest; if (swing) snap = true;
     const kk = snap ? Math.min(1, dt * 40) : k;
-    vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk);
+    if (vmSw.on) { vmSwordPose(swing); vmLeft.position.lerp(vmSw.h, kk); vmLeft.quaternion.slerp(vmSw.q, kk); }
+    else { vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk); }
   }
   // both hands free: the right one does what the left does, mirrored, so two hands go to the wall, the crawl and the body
   if (o.stowed && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
@@ -1181,7 +1201,7 @@ export function updateViewModel(o, dt) {
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.reach * bk)); // one sword in every room, drawn as the dojo's
   // a swing: the same sword turns along the rules' own pose, its point (local -z) where the blade in the room would be, so one white blade is seen from press to follow-through
-  if (o.arc && !o.frozen && vmBlade.visible && arcPose(o.arc, o.arc.rpos || o.arc.pos)) { vmLeft.updateWorldMatrix(true, false); vmLeft.getWorldQuaternion(_qi).invert(); vmBlade.quaternion.copy(_qi.multiply(_vmq.setFromUnitVectors(VM_POINT, _ad))); }
+  if (vmSw.on && !o.frozen && vmBlade.visible) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(_vmq.setFromUnitVectors(VM_POINT, vmSw.d)));
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   if (opOn || bodyOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
@@ -1304,7 +1324,9 @@ const ZOMBIE_EYES = new THREE.Color(1.9, 2.4, 0.5), Y_AXIS = V3(0, 1, 0);
 const GLOVE_LEN = 0.1, GRIP_STRETCH = 1.6;
 const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.shoulderY, 0.02)];
 const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
-const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.3, 0.22, 0.42), REST_FLAG = V3(-0.36, 0.64, 0.2);
+const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.27, 0.33, 0.6), REST_FLAG = V3(-0.36, 0.64, 0.2);
+// the sword at rest, the one pose both views draw (first person: vmSwordPose): the hand low on the sword's side, the blade forward and a little up and in, so from the eye it lies in the lower right of the view, its point beside the crosshair
+const REST_POINT = V3(0.1, 0.2, 1).normalize();
 const bez = (out, a, b, c, t) => out.set(0, 0, 0).addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
 // the guard: the hilt low on the left in front of the chest and the blade laid up across the body to the right shoulder, toward the look, so a guard is never read as a sword carried.
 // GUARD_JOLT: the way a stopped blow knocks the blade and the hand behind it (back toward the chest, the point thrown back)
@@ -1679,6 +1701,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         // the ice blade, gripped in the left glove and pointing on along the forearm
         if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose, as in first person */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
+          if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) _sh.copy(REST_POINT); // at rest: the pose first person draws too
           if (rig.rope[0]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it lies across the body
           if (gj > 0) _sh.addScaledVector(GUARD_JOLT, gj).normalize(); // a blow stopped on it throws the point back
