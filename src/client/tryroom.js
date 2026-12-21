@@ -120,7 +120,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
     let s = null; try { const r = await fetch('/try/state', { cache: 'no-store' }); if (r.ok) s = await r.json(); } catch { } if (!s) return;
     const first = !S.state.build, mine = first ? s.build : S.state.build; S.stale = s.build !== mine; S.state = { ...s, build: mine };
     if (S.stale && !list.hidden && !b.wrist.busy) { location.reload(); return; } // (never in the middle of a battle: the remote says it there)
-    if (first) { S.order = s.order ? s.order.n : 0; openList(); } else if (s.order && s.order.n > S.order && ask.hidden && !S.sending && !b.state.online) { S.order = s.order.n; play(s.order.id); } // (waits while a question is open or a room online is played)
+    if (first) { S.order = s.order ? s.order.n : 0; const want = new URLSearchParams(location.search).get('case'); if (want && CASES.some(c => c.id === want)) play(want); else openList(); } /* (?case=<id>: a link straight into one moment) */ else if (s.order && s.order.n > S.order && ask.hidden && !S.sending && !b.state.online) { S.order = s.order.n; play(s.order.id); } // (waits while a question is open or a room online is played)
   }
   setInterval(() => { if (S.at && S.ready && on && !moment()) { S.at = null; drawStrip(); } if (!line || strip.hidden || S.hush > performance.now()) return; const r = frameReport(frames.list.slice(-120), [], hz()); line.textContent = `${r ? Math.round(r.fps) + ' fps' : ''}${S.stale ? ' · new version ready' : ''}`; line.dataset.slow = !!r && r.fps < 45; }, 500);
   poll(); setInterval(poll, 5000);
