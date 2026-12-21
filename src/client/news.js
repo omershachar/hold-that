@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.73.0', date: '2026-12-21', items: [
+    'When you give an order, your own arm signs it in front of you: a pointed hand at an enemy, a palm toward a star, a beckon, a sweep, a fist, and the light leaves from your glove.',
+    'Bold signs, in Settings, makes the light from your hand one thick beam; the training always shows it that way.',
+    'Flown into the battle behind the title, turn round: the menu hangs in the room where you left it. Fly through it to be back on the title.',
+    'The orders panel stays open in a battle from the start; its switch in Settings folds it again.',
+    'Going back to the menu no longer leaves the battle\'s score and crosshair over it.',
+  ] },
   { v: '0.72.0', date: '2026-12-21', items: [
     'Press O on the title (or the ghost at its foot) and you are a ghost in the battle behind the menu. Fly to a soldier and press Space to be him; Restart plays that battle again from the start.',
     'Fly out through the room\'s wall for the next battle, and press O or Esc to have the menu back.',
