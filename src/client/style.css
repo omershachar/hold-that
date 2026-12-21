@@ -273,6 +273,8 @@ body.touch .field:not(.code){font-size:var(--fs-d2)} /* under 16px, iOS zooms th
 /* ---------- title ---------- */
 /* No plate: the battle behind fills the screen. A shade on the left third and a thin one at the bottom keep the type readable; the menu is one column of large condensed type, Play first.
    The logo's name comes from words.js (title.name); #logoMark is an empty 64px slot for the mark */
+/* the title is made to fit every screen: it never scrolls, and the strip's soft shade past the edges does not make it */
+#title{overflow:hidden;overflow:clip}
 #title{flex-direction:column;align-items:stretch;justify-content:flex-start;--tx:clamp(20px,5vw,72px);padding-left:max(var(--tx),env(safe-area-inset-left,0px));padding-block:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-bottom,0px));
   background:linear-gradient(90deg,var(--shade),var(--shade-mid) 30%,var(--shade-0) 60%),linear-gradient(0deg,var(--shade),var(--shade-0) 20%);text-shadow:0 1px 2px #000,0 0 8px #000}
 #title .title-col{width:min(100%,460px);min-width:0}
@@ -416,6 +418,8 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   #title .menu-sub{flex-flow:row wrap;column-gap:var(--sp-2)}
   #title .menu-item.sub .sub-line{display:none}
   #title .title-strip{position:absolute;right:var(--gutter-r);bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:0;margin:0;color:var(--text)}
+  /* the maker over the icons, both at the right: the strip keeps to the battle's side and never reaches under the menu's foot (Board and Extras with the Board on) */
+  #title .title-strip{flex-direction:column;align-items:flex-end;flex-wrap:nowrap;gap:0}#title .title-strip .tools{margin-left:0}
   /* over the battle's brightest corner: a soft shade under the one line, not a plate */
   #title .title-strip::before{content:'';position:absolute;inset:-14px -24px -8px -40px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(6,8,10,.82),rgba(6,8,10,0));filter:blur(4px)}
   /* the update note stands above the strip, at its right end, so the version line stays where it is */
@@ -2046,7 +2050,7 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 #title .title-strip #settingsBtn svg{width:20px;height:20px;stroke-width:1.7}
 body.touch #title .title-strip button.ico{min-width:40px;height:40px}
 body.touch #title .title-strip button.ico::after,body.touch #title .title-strip button.version::after{inset:-4px -2px}
-@media (max-width:640px) and (orientation:portrait){#title .title-strip{gap:var(--sp-1)}#title .title-strip button.version{padding:0 6px;font-size:10px/* off-scale: one row at 360 px */}#title .title-strip .tools{gap:0}}
+@media (max-width:640px) and (orientation:portrait){#title .title-strip{gap:var(--sp-1)}#title .title-strip button.version{padding:0 4px;font-size:10px/* off-scale: one row at 360 px */;letter-spacing:.04em}#title .title-strip .tools{gap:0}}
 /* the menu's icons one size whatever the word's size, so the words start in one column */
 #title .menu-item:not(.play):not(.sub)::before{width:clamp(18px,3.4vh,24px);height:clamp(18px,3.4vh,24px)}
 #title .menu-item.big::before{margin-right:clamp(0px,.3vh,2px)}
@@ -2122,3 +2126,5 @@ body.touch #pause .pause-acts>.btn{width:70px}
   #pause .pause-acts>.btn,body.touch #pause .pause-acts>.btn{width:56px}
 }
 @media (max-height:500px){#pause .pause-acts{column-gap:12px}#pause .pause-acts>.btn{font-size:9px}}
+/* six icons since the ghost (0.72.0): each a little narrower on a narrow phone upright, so the maker, the icons and the version stay one row with nothing past the edge (the touch area stays wide: ::after). After the touch rule that makes them 40 px */
+@media (max-width:640px) and (orientation:portrait){body.touch #title .title-strip .tools>button.ico,#title .title-strip .tools>button.ico{min-width:0;width:clamp(28px,8vw,40px)}}
