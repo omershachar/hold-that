@@ -6,7 +6,7 @@
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
-import { dacos } from './dmath.js';
+import { dacos, dpow } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
@@ -116,7 +116,7 @@ const angOf = a => a.ang ?? ARC.angle * Math.PI / 180, ticksOf = a => a.ticks ??
 // how many ticks a swing is in the air: its sweep
 export const arcTicks = a => ticksOf(a);
 // ticks from the blade leaving until it lies along the look (the arc's middle), on the release's ease-in
-export const lookTicks = () => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * Math.pow((ang / 2 + b) / (ang + b), 1 / ARC.ease); };
+export const lookTicks = () => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * dpow((ang / 2 + b) / (ang + b), 1 / ARC.ease); };
 // The swing's whole motion as one curve, the way animated melee swings are made (anticipation, slow-in and slow-out, follow-through): the angle in the arc's plane (radians from the arc's start, the arc's middle
 // lying along the look) `e` ticks after the blade leaves (t0; a fraction is fine, negative in the wind-up), with its phase:
 //   wind-up (e < 0): from the rest pose (the arc's middle) it eases out and in to ARC.back degrees behind the arc's start, the blade drawn back past the shoulder on the side the swing comes from, and holds there the last ARC.hold ticks;
@@ -124,7 +124,7 @@ export const lookTicks = () => { const ang = ARC.angle, b = ARC.back; return ARC
 //   follow (ARC.followTicks): on past the end by ARC.follow degrees, slowing to a stop; recover (ARC.recover): eased back to the rest pose; rest after that
 export function swingAngle(a, e, out = null) { const ang = angOf(a), T = ticksOf(a), b = ARC.back * Math.PI / 180, rest = ang / 2, sm = p => p * p * (3 - 2 * p);
   let th, ph; if (e < 0) { const wind = a.w0 != null ? a.t0 - a.w0 : ARC.wind, go = Math.max(1, wind - ARC.hold), p = clamp((e + wind) / go, 0, 1); th = rest + (-b - rest) * sm(p); ph = 'windup'; }
-  else if (e <= T) { th = -b + (ang + b) * Math.pow(e / T, ARC.ease); ph = 'release'; }
+  else if (e <= T) { th = -b + (ang + b) * dpow(e / T, ARC.ease); ph = 'release'; }
   else if (e <= T + ARC.followTicks) { const v = (e - T) / ARC.followTicks; th = ang + ARC.follow * Math.PI / 180 * (1 - (1 - v) * (1 - v)); ph = 'follow'; }
   else { const v = clamp((e - T - ARC.followTicks) / ARC.recover, 0, 1), top = ang + ARC.follow * Math.PI / 180; th = top + (rest - top) * sm(v); ph = v < 1 ? 'recover' : 'rest'; }
   if (out) out.phase = ph; return th; }
