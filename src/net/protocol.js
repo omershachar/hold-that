@@ -36,6 +36,8 @@ const FLAG_STATES = ['home', 'carried', 'loose'], BALL_STATES = ['loose', 'carri
 export const STRIDE = 15;               // numbers per soldier in a snapshot
 const STYLE_WIRE = ['medium', 'fast', 'strong']; // a style on the wire. medium is 0: the style everyone starts with costs nothing
 const styleBits = name => Math.max(0, STYLE_WIRE.indexOf(name));
+// a soldier named by the wire: only a whole-number index of the list itself, so a key like '__proto__' or 'constructor' from a hostile snapshot finds nobody and nothing is written onto a prototype
+const soldierAt = (w, i) => typeof i === 'number' && Object.prototype.hasOwnProperty.call(w.soldiers, i) ? w.soldiers[i] : undefined;
 const r3 = v => Math.round(v * 1000) / 1000;
 const r4 = v => Math.round(v * 10000) / 10000;
 
@@ -174,12 +176,12 @@ export function applySnapshot(w, snap, nowSec) {
   w.mags = (snap.mags || []).map(([id, k, x, y, z, vx, vy, vz, n]) => { const l = hadM.get(id) || { id, from: -1, t: -1e9, pos: V3(x, y, z), vel: V3(), netPos: V3() }; l.kind = AMMO_KINDS[k]; l.n = n; l.netPos.set(x, y, z); l.vel.set(vx, vy, vz); l.netT = nowSec; return l; });
   w.loose = (snap.loose || []).map(([id, k, x, y, z, vx, vy, vz, n]) => { const l = had.get(id) || { id, pos: V3(x, y, z), vel: V3(), netPos: V3() }; l.kind = SLOTS[k]; l.n = n; l.netPos.set(x, y, z); l.vel.set(vx, vy, vz); l.netT = nowSec; return l; });
   w.soldiers.forEach((m, i) => { const b = snap.kit ? snap.kit[i] || 0 : 0; if (b && m.arms === BARE) setKit(m, SLOTS.filter((k, j) => b & 1 << j), w); else m.kit = m.kitL = null; });
-  for (const m of w.soldiers) if (m.look || m.scale || m.hp) { m.look = undefined; m.scale = undefined; m.hp = undefined; } if (Array.isArray(snap.xs)) for (const row of snap.xs) { if (!Array.isArray(row)) continue; const [id, look, scale, hp] = row, m = Number.isInteger(id) ? w.soldiers[id] : null; if (m) { m.look = typeof look === 'string' && LOOK_ID.test(look) ? look : undefined; m.scale = Number.isFinite(scale) && scale > 0 ? Math.max(EXTRA_SCALE[0], Math.min(EXTRA_SCALE[1], scale)) : undefined; m.hp = Number.isInteger(hp) && hp > 0 && hp <= 100000 ? hp : undefined; } } // extras (sim/extras.js)
-  if (snap.guns && w.guns) { for (const m of w.soldiers) m.mount = null; snap.guns.forEach(([by, heat, jam, ax, ay, az], i) => { const g = w.guns[i]; if (!g) return; g.by = by >= 0 && w.soldiers[by] ? by : null; g.heat = heat; g.jam = jam; if (ax != null) aimGun(g, _gunAim.set(ax, ay, az)); if (g.by != null) w.soldiers[g.by].mount = g.id; }); }
+  for (const m of w.soldiers) if (m.look || m.scale || m.hp) { m.look = undefined; m.scale = undefined; m.hp = undefined; } if (Array.isArray(snap.xs)) for (const row of snap.xs) { if (!Array.isArray(row)) continue; const [id, look, scale, hp] = row, m = Number.isInteger(id) ? soldierAt(w, id) : null; if (m) { m.look = typeof look === 'string' && LOOK_ID.test(look) ? look : undefined; m.scale = Number.isFinite(scale) && scale > 0 ? Math.max(EXTRA_SCALE[0], Math.min(EXTRA_SCALE[1], scale)) : undefined; m.hp = Number.isInteger(hp) && hp > 0 && hp <= 100000 ? hp : undefined; } } // extras (sim/extras.js)
+  if (snap.guns && w.guns) { for (const m of w.soldiers) m.mount = null; snap.guns.forEach(([by, heat, jam, ax, ay, az], i) => { const g = w.guns[i]; if (!g) return; const s = by >= 0 ? soldierAt(w, by) : undefined; g.by = s ? by : null; g.heat = heat; g.jam = jam; if (ax != null) aimGun(g, _gunAim.set(ax, ay, az)); if (s) s.mount = g.id; }); }
   const ar = snap.arena;
   if (ar) {
     w.score = ar.score;
-    for (const [id, resp, rv] of ar.timers) { const m = w.soldiers[id]; if (m) { m.respawnAt = resp >= 0 ? resp : null; m.reviveT = rv; } }
+    for (const [id, resp, rv] of ar.timers) { const m = soldierAt(w, id); if (m) { m.respawnAt = resp >= 0 ? resp : null; m.reviveT = rv; } }
     if (ar.flags && w.flags) ar.flags.forEach(([st, carrier, x, y, z, vx, vy, vz], i) => { const f = w.flags[i];
       f.state = FLAG_STATES[st]; f.carrier = carrier >= 0 ? w.soldiers[carrier] : null; f.netPos = (f.netPos || V3()).set(x, y, z); f.vel.set(vx, vy, vz); f.netT = nowSec; if (f.state !== 'loose') f.pos.set(x, y, z);
       if (f.carrier) f.carrier.carry = f; });
@@ -190,7 +192,7 @@ export function applySnapshot(w, snap, nowSec) {
     if (ar.sv && w.sv) { const [wave, live, next, left, kills] = ar.sv; Object.assign(w.sv, { wave, phase: live ? 'wave' : 'break', next, left, kills }); }
   }
   snap.pilots.forEach(([side, sid, connected, outT, kind, nx, ny, nz, star, trim, trimming, lines], id) => {
-    const p = ensurePilot(w, id, side), m = w.soldiers[sid]; if (!m) return;
+    const p = ensurePilot(w, id, side), m = soldierAt(w, sid); if (!m) return;
     p.soldier = m; p.connected = !!connected; if (connected) m.pilot = id;
     m.outT = outT >= 0 ? outT : null; m.trim = trim; m.trimming = !!trimming; m.lines = lines;
     if (kind >= 0) { if (!m.contact) m.contact = { n: V3(), kind: 'wall', star: null }; m.contact.kind = KINDS[kind]; m.contact.n.set(nx, ny, nz); m.contact.star = star >= 0 ? w.stars[star] : null; }
@@ -198,12 +200,12 @@ export function applySnapshot(w, snap, nowSec) {
   });
   applyLines(w, snap, nowSec);
   // a blade in the air, as the sim holds it, so bladePose(s, tick) draws it with no stepping: where it is at any tick follows from the tick of the press
-  for (const [id, t0, ax, ay, az, dx, dy, dz, st] of snap.arcs || []) { const m = w.soldiers[id], name = STYLE_WIRE[st] || 'medium', y = stylesOf(w)[name], ang = y.angle * Math.PI / 180;
+  for (const [id, t0, ax, ay, az, dx, dy, dz, st] of snap.arcs || []) { const m = soldierAt(w, id), name = STYLE_WIRE[st] || 'medium', y = stylesOf(w)[name], ang = y.angle * Math.PI / 180;
     if (!m) continue; const a = m.arc = { t0, a: [ax, ay, az], d: [dx, dy, dz], th: 0, th0: 0, st: name, ticks: y.ticks, ang, wt: y.weight, n: 0, q: false };
     a.th = arcAngle(a, Math.max(0, snap.tick - t0)); a.th0 = arcAngle(a, Math.max(0, snap.tick - 1 - t0)); }
   // a wind-up as the sim holds it, so the renderer draws the raised flag from the ticks: how far through it is, (tick - t0) / (t - t0)
   for (const m of w.soldiers) m.windup = null;
-  for (const [id, k, t0, t, dx, dy, dz] of snap.windups || []) { const m = w.soldiers[id]; if (m && ACT_NAMES[k]) m.windup = { act: ACT_NAMES[k], t0, t, dir: [dx, dy, dz] }; }
+  for (const [id, k, t0, t, dx, dy, dz] of snap.windups || []) { const m = soldierAt(w, id); if (m && ACT_NAMES[k]) m.windup = { act: ACT_NAMES[k], t0, t, dir: [dx, dy, dz] }; }
   w.pilots.length = snap.pilots.length;
   snap.gates.forEach(([corners, armed], i) => { const g = w.gates[i]; g.corners = corners.map(Boolean); g.armed = !!armed; });
   (snap.orders || []).forEach((rows, i) => { const a = w.armies[i]; if (rows && a.orders) rows.forEach((r, t) => { readOrder(w, a.orders[t], r); }); });

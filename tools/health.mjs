@@ -7,7 +7,8 @@
 //                                                   and the unit tests (2-4 min); each result is kept in clips/health/ with its
 //                                                   commit and time, so the next reader sees how old it is
 // Sources: the live game and GitHub (tools/eyes.mjs), players' reports (inbox/), the owner's test-room verdicts (clips/try/),
-// the last full browser run and unit run (clips/health/), bug issues. A source it cannot read is a problem too: unknown is
+// the last full browser run and unit run (clips/health/), bug issues, GitHub's open security alerts (code scanning, Dependabot,
+// secret scanning; critical, high or a secret is broken, medium at risk, low a note). A source it cannot read is a problem too: unknown is
 // not healthy. It never starts, stops or changes the game; with --e2e it refuses the live game's ports.
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -82,6 +83,21 @@ if (!reports.length) add(3, 'No player reports on this machine', 'inbox/ is empt
 // 5. bugs on GitHub
 const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'open', '--label', 'bug', '--json', 'number,title,updatedAt', '--limit', '30'], 20_000) || '[]');
 for (const i of issues) add(2, `Open bug #${i.number}: ${i.title}`, `updated ${ago(i.updatedAt)}`, `gh issue view ${i.number}`);
+
+// 6. GitHub's open security alerts: code scanning (CodeQL), Dependabot, secret scanning. Critical or high and any secret are
+// broken, medium at risk, low a note. Alerts of one rule in one file are one line with a count. An unreadable list is a finding
+const REPO = 'omershachar/hold-that', SEV = { critical: 1, high: 1, error: 1, medium: 2, warning: 2, moderate: 2, low: 3, note: 3 };
+const alerts = async kind => { const out = await run('gh', ['api', `repos/${REPO}/${kind}/alerts?state=open&per_page=100`], 20_000); try { const a = JSON.parse(out); return Array.isArray(a) ? a : null; } catch { return null; } };
+const KINDS = ['code-scanning', 'dependabot', 'secret-scanning'], [scans, deps, secrets] = await Promise.all(KINDS.map(alerts));
+[scans, deps, secrets].forEach((list, i) => { if (!list) add(2, `GitHub's ${KINDS[i]} alerts could not be read`, `gh api repos/${REPO}/${KINDS[i]}/alerts?state=open gave nothing`, 'gh auth status; is the feature on in the repository\'s security settings?'); });
+const groups = new Map();
+for (const a of scans || []) { const loc = a.most_recent_instance?.location || {}, k = a.rule?.id + ' ' + loc.path; const g = groups.get(k) || groups.set(k, { a, lines: [], at: a.created_at }).get(k); g.lines.push(loc.start_line); if (a.created_at < g.at) g.at = a.created_at; }
+for (const { a, lines, at } of groups.values()) {
+  const sev = a.rule?.security_severity_level || a.rule?.severity, ls = [...new Set(lines)].sort((x, y) => x - y), n = lines.length;
+  add(SEV[sev] || 2, `Code scanning: ${a.rule?.description || a.rule?.id} (${sev}${n > 1 ? `, ${n} alerts` : ''})`, `${a.rule?.id} at ${a.most_recent_instance?.location?.path}:${ls.join(',')}, since ${ago(at)}`, n > 1 ? `https://github.com/${REPO}/security/code-scanning?query=is%3Aopen+rule%3A${encodeURIComponent(a.rule?.id)}` : a.html_url);
+}
+for (const a of deps || []) { const v = a.security_vulnerability || {}, d = a.dependency || {}; add(SEV[v.severity] || 2, `Dependabot: ${d.package?.name}: ${String(a.security_advisory?.summary || '').replace(new RegExp(`^${d.package?.name}: `, 'i'), '')} (${v.severity})`, `${a.security_advisory?.ghsa_id} in ${d.manifest_path} (${d.scope}, ${d.relationship}), fixed in ${v.first_patched_version?.identifier || 'no release yet'}, since ${ago(a.created_at)}`, a.html_url); }
+for (const a of secrets || []) add(1, `Secret scanning: a ${a.secret_type_display_name || a.secret_type} is in the repository`, `alert #${a.number}, since ${ago(a.created_at)}${a.validity ? ', validity ' + a.validity : ''}`, a.html_url + ' (revoke it first, then remove it)');
 
 problems.sort((a, b) => a.rank - b.rank);
 const RANK = { 1: 'BROKEN', 2: 'AT RISK', 3: 'UNKNOWN/NOTE' };
