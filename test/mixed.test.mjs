@@ -103,8 +103,9 @@ const PINS = {
   // (every world and snapshot taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): the events did not move; the worlds were f3a7360e, e293c150, 07a59e86, 6bd9e76f, the snapshots 70e7626178e1, 7a1a2c4eaa79, 79523e823495, 9eb85475a5b9)
   // (all four taken again when a live suit came to steady itself (SPIN.settle), a hit to count for the part of the drawn suit it is on (combat.zoneAlong) and a cut to land through its sweep (blade.followCut))
 };
+// (signs, sim/signs.js, came after: what the soldiers show each other is left out of the count and the digest, since it changes nothing in the world)
 for (const [name, [cfg, hash, count, events, snaps]] of Object.entries(PINS)) test(`a ${name} battle is as it was before mixed arms: the same hash, events and snapshots over 600 ticks of bots`, () => {
   const w = createWorld({ ...cfg, diff: 1, pilots: 0, seed: 4242 }), ev = createHash('sha1'), sn = createHash('sha1'); let n = 0; assert.equal(w.arms, name);
-  for (let i = 0; i < 600; i++) { step(w); for (const e of drainEvents(w)) { ev.update(JSON.stringify(e)); n++; } if (i % 3 === 0) sn.update(JSON.stringify(encodeSnapshot(w))); }
+  for (let i = 0; i < 600; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'sign') continue; ev.update(JSON.stringify(e)); n++; } if (i % 3 === 0) sn.update(JSON.stringify(encodeSnapshot(w))); }
   assert.deepEqual([stateHash(w), n, ev.digest('hex').slice(0, 12), sn.digest('hex').slice(0, 12)], [hash, count, events, snaps]);
 });

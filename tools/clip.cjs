@@ -8,7 +8,8 @@
 //   node tools/clip.cjs --serve [--out clips] [--host <address>] [--port 8899] [--hours 6]   serve the folder, then stop
 //
 // Shots: wide (the room, orbiting), chase (behind the fastest bot), close (round one bot at 4 m: limbs and poses),
-// fp (the player's own view with the HUD; the player stands still). Outside shots hide the HUD.
+// fp (the player's own view with the HUD; the player stands still), sign (beside the soldier who signed last: the arm and the light of sim/signs.js). Outside shots hide the HUD.
+// --skip s: the battle runs that many seconds, undrawn, before the clip starts (bots sign once they have picked enemies and stars).
 const fs = require('fs'), path = require('path'), http = require('http'), { execFileSync } = require('child_process');
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
 const OUT = path.resolve(arg('--out', 'clips')), FPS = 30;
@@ -67,8 +68,9 @@ async function record() {
   await page.clock.install();
   await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 120000 });
   await page.addStyleTag({ content: 'html.clip-outside body > :not(#c) { visibility: hidden !important; }' });
-  const info = await page.evaluate(mode => {
-    const b = __holdthat; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(mode, { side: 0 }); b.skipIntro(); b.setManual(true);
+  const skip = +arg('--skip', 0);
+  const info = await page.evaluate(([mode, skip]) => {
+    const b = __holdthat; b.GFX.auto = false; try { b.applyQuality(b.QUALITY.length - 1, 'clip'); } catch { } b.startBattle(/^\d+$/.test(mode) ? +mode : mode, { side: 0 }); b.skipIntro(); b.setManual(true); if (skip > 0) { b.step(Math.round(skip * 60)); b.world.events.length = 0; }
     const V = b.THREE.Vector3, st = { id: -1, cam: null, since: 0, kind: '' };
     const alive = s => !s.full && !s.dormant && s !== b.player;
     // whoever is moving fastest, kept for six seconds or until they are out, so a shot follows one body through what it does
@@ -78,7 +80,11 @@ async function record() {
       if (kind === 'fp') { b.freecam(null); return 'first person'; }
       const w = b.world; let s = w.soldiers[st.id]; if (!s || !alive(s) || t - st.since > 6 || st.kind !== kind) s = pick(w, t);
       let p, look = s.pos.clone();
-      if (kind === 'wide') { const c = new V(); w.soldiers.forEach(m => c.add(m.pos)); c.multiplyScalar(1 / w.soldiers.length); const a = t * 0.25; p = new V(c.x + Math.cos(a) * 42, c.y + 14, c.z + Math.sin(a) * 42); look = c; }
+      if (kind === 'sign') { // the newest sign: from 5 m to the side of the signer, looking between him and what he shows
+        let g = null; for (const m of w.soldiers) if (m.fxSign && (!g || m.fxSign.t > g.fxSign.t)) g = m;
+        if (g) { s = g; st.id = g.id; st.since = t; const aim = g.fxSign.aim, at = aim ? (aim.c || aim.rpos || aim.pos) : null; look = at ? g.pos.clone().lerp(at, Math.min(0.5, 6 / Math.max(1, g.pos.distanceTo(at)))) : g.pos.clone();
+          const side = new V(0, 1, 0).cross(at ? at.clone().sub(g.pos) : g.fwd.clone()); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); p = g.pos.clone().addScaledVector(side.normalize(), 5).add(new V(0, 1.2, 0)).addScaledVector(look.clone().sub(g.pos).normalize(), -2.5); } }
+      if (p) { /* placed */ } else if (kind === 'wide') { const c = new V(); w.soldiers.forEach(m => c.add(m.pos)); c.multiplyScalar(1 / w.soldiers.length); const a = t * 0.25; p = new V(c.x + Math.cos(a) * 42, c.y + 14, c.z + Math.sin(a) * 42); look = c; }
       else if (kind === 'chase') { const d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); p = s.pos.clone().addScaledVector(d, -7).add(new V(0, 2, 0)); }
       else { const a = t * 0.4; p = s.pos.clone().add(new V(Math.cos(a) * 4, 0.8, Math.sin(a) * 4)); }
       // the chase camera eases after its place, except across a cut. The close one is rigid, so the body stays the same size however fast it goes
@@ -86,7 +92,7 @@ async function record() {
       b.freecam(st.cam.toArray(), look.toArray()); return `${kind}, soldier ${s.id} at ${s.vel.length().toFixed(1)} m/s`;
     };
     return { quality: b.GFX.level, soldiers: b.world.soldiers.length, version: document.title };
-  }, mode);
+  }, [mode, skip]);
   await holdClock(page);
   const tick0 = await page.evaluate(() => { __holdthat.setManual(false); return __holdthat.world.tick; }); console.log(`the clip starts at tick ${tick0} of the battle`);
   const per = Math.floor(N / shots.length), t0 = Date.now(); let k = 0; const cuts = [];
