@@ -230,6 +230,9 @@ export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, tu
 export const FIRE_CD = 0.22;
 // The crouch draft (the sandbox's switch, W.crouch): Tuck held while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
 export const CROUCH = { eye: 0.4, walk: 0.5 };
+// The prone (the crouch draft, a long press of Tuck on a floor with gravity): the body lies flat. hold: seconds the key is held to go down; r and drop: the hit ball is this small and this far below the body's centre (a ball
+// of r m, drop m under the centre, which sits R above the floor: it lies on the floor); eye: how far the eye comes down; walk: the share of a walk's pace; notice: the share of their sight a bot has for a man lying flat
+export const PRONE = { hold: 0.5, r: 0.35, drop: 0.7, eye: 1.32, walk: 0.12, notice: 0.4 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
 export const STEP = 1 / 60;               // fixed simulation tick

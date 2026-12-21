@@ -37,6 +37,11 @@ const TW_REST = V3(-0.34, 0.14, 0.36), TW_GUARD = V3(-0.17, 0.2, 0.56), TW_UP = 
 export const TWIN = { rest: [TW_REST, mirrorX(TW_REST)], guard: [TW_GUARD, mirrorX(TW_GUARD).setZ(0.61)], up: [TW_UP, mirrorX(TW_UP)], len: 0.9 };
 
 export const LEG = { thigh: 0.42, shin: 0.42, sole: 0.1, sinkMax: 0.4, kick: 340, push: 170, pushHold: 300, reach: 380, probe: 90, land: 560, landPeak: 0.34 };
+// the tactical crouch (the sandbox's draft, s.crouched): a low combat stance, not the push-charge squat. The feet stand one ahead of the other (stagger, m) on the floor, a stance wide, the back leaning
+// forward (lean, rad) with the head kept up, and moving is small steps (the stride's reach times step, lifted lift m): a low walk, never a slide
+export const TACT = { lean: 0.3, stagger: 0.17, stance: 0.2, step: 0.45, reach: 0.2, lift: 0.05, still: 0.5 };
+// the prone (the crouch draft): the body lies on its chest, legs trailing behind it along the floor (the frame is the lying body's own: Y toward the head, Z toward the floor). A low crawl bends one leg at a time, the knee out to the side and up
+export const PRONE_LEGS = { y: -0.78, z: 0.06, side: 0.17, bend: 0.3, out: 0.12, sink: 0.78, turn: 1.5, still: 0.15 };
 export const HIP = [V3(-0.13, -0.06, 0), V3(0.13, -0.06, 0)];
 const LENGTH = LEG.thigh + LEG.shin;
 const RELAX = [V3(-0.16, -0.76, 0.1), V3(0.16, -0.62, 0.24)], TUCK = [V3(-0.13, -0.1, 0.62), V3(0.13, -0.1, 0.62)], COILED = [V3(-0.17, -0.44, 0.26), V3(0.17, -0.44, 0.26)];
@@ -49,7 +54,7 @@ export const SHIELD = { feet: [V3(-0.31, 0.2, 0.7), V3(0.31, 0.2, 0.7)], poles: 
 export const TUCK_FEET = TUCK;
 // is this soldier holding the shield? `tucked`: your own view passes what your key says, ahead of the rules' echo
 export const shielding = (s, tucked = s.tucked) => !!tucked && !!s.fr.legs && !s.full;
-const _qi = new THREE.Quaternion(), _nb = V3(), _vb = V3(), _t1 = V3(), _t2 = V3(), _a = V3(), _b = V3(), _kd = V3(), _f = [V3(), V3()], _wn = V3();
+const _qi = new THREE.Quaternion(), _nb = V3(), _vb = V3(), _t1 = V3(), _t2 = V3(), _a = V3(), _b = V3(), _kd = V3(), _f = [V3(), V3()], _wn = V3(), _t3 = V3();
 const ease = t => t * t * (3 - 2 * t);
 // a knee bends forward of the leg, wherever the leg points: turn the hip-to-foot line a quarter turn in the body's side-on plane
 function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = foot.z - HIP[side].z; return out.set(side ? 0.12 : -0.12, dz, -dy); }
@@ -57,8 +62,8 @@ function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = fo
 // limp: a suit that is down in a room with gravity (the forest). Its legs do not stay as they were: they ease into SLUMP, knees bent
 export const SLUMP = [V3(-0.17, -0.58, -0.12), V3(0.17, -0.6, -0.06)];
 // tuck: how far a roll has the knees up, 0 to 1 (render.js, from the roll's event)
-export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
-  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
+export function poseLegs(s, q, now, dt, limp = false, tuck = 0, prone = 0) {
+  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, lean: 0, low: 0, prone: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
   const k = r.init ? 1 - Math.exp(-dt * 14) : 1;
   // the surface in hand's reach (the arms read this too: one query a soldier a frame)
   r.hasN = !!s.contact; if (r.hasN) r.d = nearestSurface(s.pos, r.n, R).d;
@@ -72,7 +77,8 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land, s.crouched ? 1 : 0) : s.charge; // (the crouch draft: all the way down, held)
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
-  const sinkTo = under ? r.crouch * LEG.sinkMax : 0; r.sink += (sinkTo - r.sink) * (sinkTo > r.sink ? 1 - Math.exp(-dt * 40) : k);
+  r.prone = prone; const sinkTo = under ? Math.max(r.crouch * LEG.sinkMax, prone * PRONE_LEGS.sink) : 0; r.sink += (sinkTo - r.sink) * (sinkTo > r.sink ? 1 - Math.exp(-dt * 40) : k);
+  const crouchedHere = !!s.crouched && under; r.lean += ((crouchedHere ? TACT.lean : 0) - r.lean) * (1 - Math.exp(-dt * 9)); // (the back leans forward as the body goes low: render.js folds the torso over it)
   if (limp) { const e = r.init ? 1 - Math.exp(-dt * 6) : 1; for (let i = 0; i < 2; i++) { r.feet[i].lerp(SLUMP[i], e); kneeForward(r.poles[i], i, r.feet[i]); } r.init = true; return r; }
   // the frozen-leg shield: ice does not sway, it is swung up from the hips as one piece and held; let go, it goes back to how it froze
   if (r.init && s.fr.legs && !s.full && (r.rest || s.tucked)) {
@@ -92,8 +98,14 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
     // on the plane under the body, in the frame of a torso that has sunk toward it
     const dist = r.d - r.sink - LEG.sole; _a.copy(_nb).multiplyScalar(-dist);
     _t1.set(1, 0, 0).addScaledVector(_nb, -_nb.x); if (_t1.lengthSq() < 0.05) _t1.set(0, 0, 1).addScaledVector(_nb, -_nb.z); _t1.normalize();
-    const w = 0.16 + r.crouch * 0.08; _f[0].copy(_a).addScaledVector(_t1, -w); _f[1].copy(_a).addScaledVector(_t1, w);
-    if (s.crawl) { // the legs follow the hands along the surface
+    const w = (s.crouched ? TACT.stance : 0.16 + r.crouch * 0.08); _f[0].copy(_a).addScaledVector(_t1, -w); _f[1].copy(_a).addScaledVector(_t1, w);
+    if (s.crouched) { // the tactical crouch: feet staggered along the way the body faces, and when it moves, small alternate steps with the body held level
+      _t3.set(0, 0, 1).addScaledVector(_nb, -_nb.z); if (_t3.lengthSq() < 0.05) _t3.set(0, 1, 0).addScaledVector(_nb, -_nb.y); _t3.normalize();
+      _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(), mv = ws > TACT.still ? 1 : 0; r.low += (mv - r.low) * (1 - Math.exp(-dt * 8));
+      const dir = _t2.lengthSq() > 1e-6 ? _t2.dot(_t3) < 0 ? -1 : 1 : 1; r.phase = mv ? strideStep(r.phase, Math.max(ws, 0.8) * TACT.step * 2, dt) : r.phase + (Math.round(r.phase / Math.PI) * Math.PI - r.phase) * (1 - Math.exp(-dt * 6)); // (a stop settles the feet where the stride left them, nearest a flat stance)
+      const am = Math.min(TACT.reach, strideAmp(ws) * TACT.step * 1.6) * r.low * dir, a = Math.sin(r.phase) * am, hold = (1 - r.low) * TACT.stagger;
+      _f[0].addScaledVector(_t3, hold - a).addScaledVector(_nb, Math.max(0, Math.cos(r.phase)) * TACT.lift * r.low); _f[1].addScaledVector(_t3, -hold + a).addScaledVector(_nb, Math.max(0, -Math.cos(r.phase)) * TACT.lift * r.low);
+    } else if (s.crawl) { // the legs follow the hands along the surface
       // a stride that moves with the ground covered, so a foot on the ground stays where it is put: the longer the step the faster the walk, the foot lifted as it swings through
       _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(); r.phase = strideStep(r.phase, Math.max(ws, 0.8), dt); const am = strideAmp(ws), a = Math.sin(r.phase) * am; if (_t2.lengthSq() > 1e-6) _t2.normalize();
       _f[0].addScaledVector(_t2, -a - 0.06).addScaledVector(_nb, Math.max(0, Math.cos(r.phase)) * STRIDE.lift); _f[1].addScaledVector(_t2, a - 0.06).addScaledVector(_nb, Math.max(0, -Math.cos(r.phase)) * STRIDE.lift);
@@ -119,6 +131,12 @@ export function poseLegs(s, q, now, dt, limp = false, tuck = 0) {
       if (_wn.y < 0.3) { const i = _wn.x >= 0 ? 1 : 0; _f[i].copy(HIP[i]).addScaledVector(_wn, LENGTH * (0.6 + 0.4 * u)); r.poles[i].copy(_wn); } // feet first
       else r.handTo = (r.handV || (r.handV = V3())).copy(_wn);  // head first: a hand goes out, see poseHands
     }
+  }
+  if (prone > 0.01) { // lying flat: both legs trail; moving, one knee comes up and out as the other leg pushes
+    _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(), mv = ws > PRONE_LEGS.still ? 1 : 0; r.low += (mv - r.low) * (1 - Math.exp(-dt * 6));
+    r.phase = mv ? strideStep(r.phase, Math.max(ws, 0.3) * 2.2, dt) : r.phase;
+    for (let i = 0; i < 2; i++) { const b = r.low * (0.5 + 0.5 * Math.sin(r.phase + i * Math.PI)), sd = i ? 1 : -1;
+      _a.set(sd * (PRONE_LEGS.side + PRONE_LEGS.out * b), PRONE_LEGS.y + PRONE_LEGS.bend * b, PRONE_LEGS.z - 0.05 * b); _f[i].lerp(_a, prone); outright[i] = prone > 0.9; r.poles[i].set(sd * 1, 0, -0.7 * b - 0.05).multiplyScalar(prone); }
   }
   // a push: straight out behind the new line, from however coiled they were, faster than easing
   if (pushed < LEG.pushHold && sp > 0.5 && !s.tucked) { const u = clamp(pushed / LEG.push, 0, 1), L = LENGTH * (0.55 + 0.45 * ease(u)); for (let i = 0; i < 2; i++) { _f[i].copy(HIP[i]).addScaledVector(_vb, -L * (i ? 0.97 : 1)); outright[i] = true; } }

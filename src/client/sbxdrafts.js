@@ -17,7 +17,11 @@ export const DRAFTS = [
   own('wheel', { icon: 'wheelrope', binds: { mouse: 'middle' } }),
   own('mines', { icon: 'minekey', binds: { action: 'lay' }, marks: m => [[m.lay, 'detonate']] }),
   own('brace', { icon: 'brace', binds: { action: 'grab' }, marks: m => [[m.grab, 'brace']] }),
+  // the floor: gravity on in the cube (the sandbox's `gravity` op) so there is something to stand, walk and crouch on; off, the cube weightless again
+  own('floor', { icon: 'floor', binds: { action: 'tuck' } }),
   own('crouch', { icon: 'crouch', binds: { action: 'tuck' }, marks: m => [[m.tuck, 'crouch']] }),
+  // the ice: your legs frozen where they are (hold the tuck key as you press it: they stay tucked with no key held; frozen down, they stay down); off, they thaw
+  own('ice', { icon: 'ice', binds: { action: 'tuck' } }),
   // keys only: Use turns you upright when there is nothing to use (the page asks, sbxbehave.js); Caps speaks (the key of Talk is moved to it while it is on, sbxstate.js)
   own('uprightuse', { icon: 'uprightuse', binds: { action: 'use' }, marks: m => [[m.use, 'setdown']] }),
   own('capstalk', { icon: 'capstalk', binds: { key: 'CapsLock' }, keys: m => bindIn(m, 'talk', 'CapsLock') }),

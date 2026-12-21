@@ -34,8 +34,13 @@ export const HINTS = {
     + line('M32 38h38', WHITE, 1.4) + at('lay', 44, 12, 1.1, move('0 -12;0 -12;0 0;0 0', '0;.05;.2;1') + fade('0;1;1;1;0;0', '0;.05;.2;.78;.8;1'), GOLD) + at('detonate', 42, 8, 1.5, fade('0;0;1;0;0', '0;.78;.86;.99;1'), '#ff7a59'),
   // the brace: the other hand comes to the weapon and the shaking spread closes
   brace: at('slot1', 22, 6, 1.5) + `<circle cx="36" cy="18" r="16" fill="none" stroke="${GREEN}" stroke-width="1.5" opacity=".9"><animate attributeName="r" values="17;17;6;6;17" keyTimes="0;.15;.65;.9;1" dur="${dur}" repeatCount="indefinite"/></circle>` + at('grab', 40, 8, 1.1, move('14 14;14 14;0 6;0 6;14 14', '0;.15;.55;.9;1') + fade('0;0;1;1;0', '0;.15;.5;.9;1'), GOLD),
+  // the floor: the body drops from the middle of the room onto a line and stays there
+  floor: line('M10 38h52', WHITE, 1.6) + at('dummy', 28, 4, 1.6, move('0 -22;0 -22;0 0;0 0;0 -22', '0;.1;.4;.85;1'), GREEN) + at('floor', 4, 6, 0.9, fade('0;0;1;1;0', '0;.35;.45;.85;1'), GOLD),
   // the crouch: a body stands, goes low while the key is down, and stands again
   crouch: line('M10 38h52', WHITE, 1.6) + at('dummy', 18, 4, 1.6, `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 9;0 9;0 0" keyTimes="0;.2;.4;.75;1" dur="${dur}" repeatCount="indefinite"/>`, GREEN) + at('tuck', 44, 8, 1.4, fade('.35;.35;1;1;.35', '0;.2;.4;.75;1'), GOLD),
+  // the ice: the tuck key goes down and the knees come up, the ice takes them, the key comes up and the knees stay
+  ice: `<rect x="6" y="14" width="16" height="16" rx="4" fill="none" stroke="${WHITE}" stroke-width="1.4" opacity=".8"><animate attributeName="y" values="14;16;16;14;14" keyTimes="0;.1;.5;.6;1" dur="${dur}" repeatCount="indefinite"/></rect>`
+    + line('M32 38h38', WHITE, 1.4) + at('dummy', 36, 6, 1.5, move('0 0;0 0;0 -3;0 -3;0 -3', '0;.3;.45;.9;1'), GREEN) + at('ice', 52, 2, 1.1, fade('0;0;1;1;1', '0;.4;.5;.9;1'), BLUE),
   // the hologram: a shape stands up from its plate and is scanned
   holo: line('M16 38h40', WHITE, 1.6) + at('holo', 24, 6, 1.5, `<animateTransform attributeName="transform" type="translate" values="0 8;0 0;0 0;0 8" keyTimes="0;.4;.85;1" dur="${dur}" repeatCount="indefinite"/>` + fade('0;1;1;0', '0;.4;.85;1'), BLUE) + line('M20 36h32', BLUE, 1.4, `<animateTransform attributeName="transform" type="translate" values="0 0;0 -26;0 0" keyTimes="0;.5;1" dur="${dur}" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;.3;.9" dur="${dur}" repeatCount="indefinite"/>`),
   // Use with nothing to use: you turn upright instead
