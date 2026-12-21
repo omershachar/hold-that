@@ -41,12 +41,12 @@ test('a pilot frozen whole comes back with other arms every time, never the ones
 
 test('a pick in a mixed battle changes nothing and says nothing; outside the range and a mixed battle it is still denied, and the range cannot be made or armed mixed', () => {
   const { w, mine: [a] } = room(); const dealt = a.arms, hash = stateHash(room().w);
-  for (const arm of ['sniper', 'guns', 'twin', 'mixed', 'cannon']) { send(w, 0, { arm }); const ev = tick(w); assert.ok(!ev.some(e => e.type === 'deny' || e.type === 'arms' || e.type === 'armsNext'), arm); assert.equal(a.arms, dealt); }
+  for (const arm of ['sniper', 'guns', 'mixed', 'cannon']) { send(w, 0, { arm }); const ev = tick(w); assert.ok(!ev.some(e => e.type === 'deny' || e.type === 'arms' || e.type === 'armsNext'), arm); assert.equal(a.arms, dealt); }
   const same = room().w; for (let i = 0; i < 5; i++) { send(same, 0); tick(same); } assert.equal(stateHash(w), stateHash(same), 'a world that was sent picks is the world that was not'); assert.notEqual(stateHash(w), hash);
   const plain = room([0], { arms: 'standard' }); send(plain.w, 0, { arm: 'sniper' });
   assert.deepEqual(tick(plain.w).filter(e => e.type === 'deny').map(e => e.why), ['Weapons are changed only in the range']); assert.ok(plain.w.soldiers.every(s => !('arms' in s) && !('armsT' in s)));
-  const r = createWorld({ battle: 'range', seats: [0], arms: 'mixed' }); assert.equal(r.arms, 'twin', 'the range is given what its room issues instead');
-  send(r, 0, { arm: 'mixed' }); assert.deepEqual(tick(r).filter(e => e.type === 'deny').map(e => e.why), ['That loadout cannot be picked']); assert.equal(r.arms, 'twin');
+  const r = createWorld({ battle: 'range', seats: [0], arms: 'mixed' }); assert.equal(r.arms, 'blades', 'the range is given what its room issues instead');
+  send(r, 0, { arm: 'mixed' }); assert.deepEqual(tick(r).filter(e => e.type === 'deny').map(e => e.why), ['That loadout cannot be picked']); assert.equal(r.arms, 'blades');
   assert.equal(createWorld({ battle: 'tdm', seats: [0], arms: 'mixed', sandbox: true }).arms, 'standard');
 });
 
@@ -97,7 +97,6 @@ const PINS = {
   // (the sniper's events were taken again when tucked legs came to cover a cone, constants.TUCK: an M24's shot names the part it lands on, and beside the knees that is no longer the legs. The world's hash did not move; the events were 2273ffb4016f)
   sniper: [{ battle: 0, arms: 'sniper' }, '408237f4', 374, '7b93a0e13482', '20e3f2f73ca9'], // (taken again when every shot came to kick the body it hits, constants.SHOT: it was 7797d413, 543ced12efb2, 3802325e610b)
   grenadier: [{ battle: 'tdm', team: 6, arms: 'grenadier' }, 'b102b495', 100, '4e55af8e9ca3', '5ab393ce6e0d'], // (taken again when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out), one arms freeze in it now dropping its weapons: it was 1578aba7, 100 events, f11a872c62e2, aa89dc4c5972. Taken again when every shot came to kick the body it hits, constants.SHOT: it was 3884339b, 107 events, 64c28a756bbc, 432499319d79. taken again when a hand came to refuse a catch it could not hold (catchLoad): it was a7eb08ba, 111 events, c392c2158865, d6958862fc4e. taken again when a grip came to close on the drawn suit and slip under more than a hand holds: it was 51f35017, 106 events, 5b3f7979a5c7, f3de8caffa8a. Before that when a grip came to join the two suits at the hand (physics.holdStep): it was cda810f6, 108 events) (The snapshots taken again when they came to say what a disarmed suit was issued, `was`: they were 42401307fad7)
-  twin: [{ battle: 'duel', map: 'forest', arms: 'twin' }, '3d3538ce', 169, 'aa291c3184ca', 'fba1df6866a6'],
   // (PROTOCOL 23: every snapshot was taken again when a suit's flags came to say his hand is empty (bit 30); they were a890aba9a113, c543bc72a7e3, 555edd33c046, 25e12fb0600f. The grenadier's world and events too, when frozen arms stopped being an Out
   // and took the weapons instead (combat.freezePart): one arms freeze in it; they were d71422b1, 102 events, add634a0398e)
   // (every world and snapshot taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): the events did not move; the worlds were f3a7360e, e293c150, 07a59e86, 6bd9e76f, the snapshots 70e7626178e1, 7a1a2c4eaa79, 79523e823495, 9eb85475a5b9)

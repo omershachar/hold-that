@@ -12,7 +12,7 @@ const play = (w, seconds, cmd, each) => run(w, seconds, (w, i) => { const c = em
 test('the lab is a dev room 60 x 30 x 60 m with gravity, no boxes and no gates, that holds a duel and nothing else', () => {
   assert.equal(Object.hasOwn(MAPS, 'lab'), false); assert.ok(DEV_MAPS.lab);
   const w = lab({ giants: false }); bind(w); assert.equal(w.map, 'lab'); assert.equal(w.gravity, GRAV.g); assert.deepEqual([HX * 2, HY * 2, H * 2], [60, 30, 60]);
-  assert.equal(w.stars.length, 0); assert.equal(w.noGates, true); assert.equal(w.twin, true); assert.equal(w.swing, true);
+  assert.equal(w.stars.length, 0); assert.equal(w.noGates, true); assert.equal(w.arms, 'blades'); assert.equal(w.swing, true);
   for (const battle of ['tdm', 'hunt', 0, 'ctf']) assert.notEqual(createWorld({ map: 'lab', battle, pilots: 0 }).map, 'lab', String(battle));
   assert.equal(createWorld({ map: 'lab', battle: 'tdm', pilots: 0 }).map, DEFAULT_MAP);
   assert.equal(typeof LAB.color, 'number');

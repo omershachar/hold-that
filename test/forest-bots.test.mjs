@@ -37,21 +37,6 @@ test('every command a forest bot writes is one a pilot could send: sanitizeComma
   assert.ok(n > 3000);
 });
 
-test('a forest bot that raises its guard against a swing keeps it up past a tap, so a parry never swings its left sword', () => {
-  let guards = 0, lefts = 0;
-  for (let seed = 1; seed <= 24; seed++) {
-    const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed })), me = w.pilots[0].soldier, b = w.soldiers.find(x => x !== me); b.ai.level = seed % 3;
-    me.pos.set(0, me.pos.y, 0); b.pos.set(0, me.pos.y, -3.5); b.ai.target = me;
-    let run = 0;
-    for (let i = 0; i < 900; i++) {
-      const c = emptyCommand(); c.aim = b.pos.clone().sub(me.pos).normalize().toArray(); c.slash = i % 25 === 0; setCommand(w, 0, c); step(w);
-      // a press of the guard key is the left sword's swing (2 ticks, meant) or a guard held past GRAV.tapTicks: never a parry let go in between, which the rules would read as a swing
-      for (const e of drainEvents(w)) if (e.type === 'slash' && e.id === b.id && e.hand === 0) lefts++;
-      if (b.ai.cmd.guard) run++; else { if (run) { assert.ok(run <= 2 || run > GRAV.tapTicks, `seed ${seed}: the guard key down ${run} ticks`); if (run > 2) guards++; } run = 0; }
-    }
-  }
-  assert.ok(guards > 0 && lefts > 0, `${guards} guards held, ${lefts} left swings meant`);
-});
 
 /* ---- against the giants (mad, the game's own fury) ---- */
 // a forest hunt of 4 bots of one level for `seconds`: giants killed, bots eaten, rescues, and the hash. tune: the world's botTune
@@ -184,11 +169,6 @@ function staged(level, at, vel, ticks = 90) {
     if (roll || cut) return { w, b, o, roll, cut, dv: b.vel.clone().sub(v0) }; }
   return { w, b, o };
 }
-test('a level-2 bot above its foe presses its cut with the chop\'s key, and one below it with the rising cut\'s', () => {
-  const over = staged(2, [3, -4, 0], [0, 0, 0]), under = staged(2, [3, 4, 0], [0, 0, 0]);
-  assert.ok(over.cut && over.cut.sweep[1] < -0.9, `over: ${JSON.stringify(over.cut)}`); // (the chop sweeps down)
-  assert.ok(under.cut && under.cut.sweep[1] > 0.9, `under: ${JSON.stringify(under.cut)}`); // (the rising cut sweeps up)
-});
 test('a level-2 bot whose pass would cross its foe wide of the sword\'s reach dashes toward the crossing', () => {
   const { roll, dv } = staged(2, [-14, 0, 6], [24, 0, 0]);
   assert.ok(roll && (roll.kind === 'dash' || roll.kind === 'air'), `no dash: ${JSON.stringify(roll)}`); assert.ok(dv && dv.z > GRAV.rollBurst / 2, `the burst toward the crossing: ${dv && dv.toArray()}`);
