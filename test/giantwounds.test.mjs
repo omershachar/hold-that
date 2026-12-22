@@ -35,7 +35,7 @@ test('both knees cut: the giant falls to its knees, lower, and does not walk; af
 // (staged as test/giants.test.mjs stages a cut at the nape: its distance for a 2.5 m reach scaled to today's, rising from a jump through the wind-up)
 test('a kneeling giant\'s nape is lower, and a cut through it from behind still kills it', () => withG('fury', 0, () => {
   const { w, s, g } = world({ still: true }), up = g.weak.c.y; cutKnees(w, s, g); ticks(w, 30); assert.ok(g.weak.c.y < up - 3, `${up.toFixed(1)} then ${g.weak.c.y.toFixed(1)} m`);
-  const [fx, fz] = g.face, far = GIANT.torso[2] / 2 + 2 * 1.95 / 2.5, rise = (ARC.wind + ARC.ticks / 2) * STEP, aim = [fx, 0, fz], yaw = Math.atan2(-fx, -fz), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+  const [fx, fz] = g.face, far = GIANT.torso[2] / 2 + 2 * BLADE.knife / 2.5, rise = (ARC.wind + ARC.ticks / 2) * STEP, aim = [fx, 0, fz], yaw = Math.atan2(-fx, -fz), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
   s.blade = true; s.hand = 'blade'; s.slashCd = 0; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1 - GRAV.g * rise ** 2 / 2, g.pos.z - fz * far); s.vel.set(0, GRAV.g * rise, 0); let down = null;
   for (let i = 0; i < 20 + ARC.wind && !down; i++) { const c = emptyCommand(); c.aim = aim; c.q = q; c.fire = i === 0; setCommand(w, 0, c); step(w); const ev = drainEvents(w); down = ev.find(e => e.type === 'giantDown'); }
   assert.ok(down && g.dead, 'the nape cut kills it on its knees');

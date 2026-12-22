@@ -275,7 +275,7 @@ test('a frozen body gives up its blade to whoever touches it with none: the hand
   const { w, a, b } = strippedBesideBody('duel', { arms: 'blades' }); assert.equal(b.blade, true); assert.equal(a.hand, null, 'blades only: throwing it empties the hand'); const before = w.pilots[0].stats.pickups;
   step(w); assert.equal(a.blade, true); assert.equal(b.blade, false); assert.equal(a.hand, 'blade', 'an empty hand goes to it'); assert.notEqual(b.hand, 'blade');
   assert.equal(w.pilots[0].stats.pickups, before + 1); const ev = drainEvents(w).filter(e => e.type === 'pickup'); assert.equal(ev.length, 1); assert.equal(ev[0].id, a.id); assert.equal(ev[0].from, b.id);
-  run(w, 0.5, () => { a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); cmd(w, look); }); a.vel.set(0, 4, 0); cmd(w, { ...look, aim: [1, 0, 0], fire: true }); step(w); assert.equal(w.pilots[0].stats.cuts, 1, 'and it cuts, passing');
+  run(w, 0.5, () => { a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(1.5, 0, 0); b.vel.set(0, 0, 0); cmd(w, look); }); a.vel.set(0, 4, 0); cmd(w, { ...look, aim: [1, 0, 0], fire: true }); step(w); cmd(w, { ...look, aim: [1, 0, 0] }); for (let i = 0; i < 8; i++) step(w); assert.equal(w.pilots[0].stats.cuts, 1, 'and it cuts, passing (the knife: its wind-up and sweep)');
 });
 
 test('a taken blade leaves the gun in a hand that holds one, and the reach is the pickup reach', () => {
