@@ -7,13 +7,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
+import { bladePoseAt, swingPose, swingAngle, arcAngle, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
 import { makeWatch, WATCH_AT } from './wristdraw.js';
 import { fuseBlink } from './scope.js';
-import { drawAngle } from './bladedraw.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
@@ -918,6 +917,19 @@ export function updateFx(dt) {
 export const viewModel = new THREE.Group(); camera.add(viewModel);
 // the hands and what they hold, on a group of their own inside the view model: it lags a fast turn, bobs with the walk and kicks on a hit (swayViewModel), and a resize leaves it alone
 const vmRig = new THREE.Group(); viewModel.add(vmRig);
+/* the view model's own depth range, as games give their first-person arms (glDepthRange, a weapon camera): its depth is squeezed into the nearest few hundredths of the buffer, so the arm and the blade
+   are drawn over a wall or a trunk they reach into instead of vanishing in it, and still hide one another as they should. Each material in the view model gets a uniform (vmDepth) that is 1 only
+   while one of the view model's own meshes is drawn (onBeforeRender, given back after), so a material the room shares with it (a hilt) draws the room's meshes as before */
+const vmOn = (r, sc, cam, geo, mat) => { const u = mat && mat.userData.vmDepth; if (u) { u.value = 1; mat.uniformsNeedUpdate = true; } };
+const vmOff = (r, sc, cam, geo, mat) => { const u = mat && mat.userData.vmDepth; if (u) { u.value = 0; mat.uniformsNeedUpdate = true; } };
+const vmDepthMats = new WeakSet(), vmDepthMeshes = new WeakSet();
+function vmDepthMat(m) {
+  if (!m || vmDepthMats.has(m)) return; vmDepthMats.add(m); if (m.isShaderMaterial) return; const u = m.userData.vmDepth = { value: 0 }, was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) { if (was) was.call(this, sh, r); sh.uniforms.vmDepth = u; sh.vertexShader = 'uniform float vmDepth;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z = mix(gl_Position.z, gl_Position.z * 0.06 - 0.94 * gl_Position.w, vmDepth);'); };
+  m.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|vmDepth'; }; m.needsUpdate = true;
+}
+// every mesh of the view model, the ones made later and the materials swapped in too (a WeakSet each: a frame's walk only looks)
+function vmDepthAll() { viewModel.traverse(o => { if (!o.isMesh) return; if (Array.isArray(o.material)) o.material.forEach(vmDepthMat); else vmDepthMat(o.material); if (!vmDepthMeshes.has(o)) { vmDepthMeshes.add(o); o.onBeforeRender = vmOn; o.onAfterRender = vmOff; } }); }
 export function swayViewModel(x, y, z, rx, ry, rz) { vmRig.position.set(x, y, z); vmRig.rotation.set(rx, ry, rz); }
 export const vmGun = new THREE.Group(); vmGun.name = 'vmGun'; // (by name: the browser checks find it, wherever the rig puts it)
 export const vmLamp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.0) }));
@@ -1177,6 +1189,7 @@ function vmSignStep(o, bladeL, us, ut, dt) {
 // the glove that signs, in the room (signHandAt), or null when your hands are not signing
 export function vmSignHand(out) { if (!vmSignG || vmSignW < 0.3 || !viewModel.visible) return null; vmSignG.updateWorldMatrix(true, false); return vmSignG.getWorldPosition(out); }
 export function updateViewModel(o, dt) {
+  vmDepthAll();
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
   if (vmWatchWas.on) { vmWatchWas.on = false; vmLeft.position.copy(vmWatchWas.p); vmLeft.quaternion.copy(vmWatchWas.q); vmSleeves[0].scale.z = vmWatchWas.s; vmSleeves[0].position.z = vmWatchWas.z; }
   if (vmMagWas.on) { vmMagWas.on = false; vmLeft.position.copy(vmMagWas.p); vmLeft.quaternion.copy(vmMagWas.q); vmSleeves[0].scale.z = vmMagWas.s; vmSleeves[0].position.z = vmMagWas.z; }
@@ -1201,7 +1214,7 @@ export function updateViewModel(o, dt) {
     else if (ut < 1) { if (ut < 0.4) { p.set(-0.36, -0.16, -0.42); r.set(0.6, 0.2, 0.4); } else { const u = (ut - 0.4) / 0.6; p.set(-0.32 + u * 0.12, -0.16 - u * 0.1, -0.42 - u * 0.45); r.set(0.6 - u * 0.9, 0.2, 0.4); } snap = true; }
     vmRig.updateWorldMatrix(true, false);
     // the sword hand: the body's own pose seen from the eye (vmSwordPose), in a swing (the glove rides the blade drawn in the room) and at rest
-    const swing = !!o.arc && !!o.blade && arcPose(o.arc, o.arc.rpos || o.arc.pos), rest = bladeL && !o.guard && !reaching && !bblade && !o.zombie && us >= 1 && ut >= 1 && gj <= 0;
+    const swing = !!o.me && !!o.blade && arcPose(o.me, o.me.rpos || o.me.pos), rest = bladeL && !o.guard && !reaching && !bblade && !o.zombie && us >= 1 && ut >= 1 && gj <= 0;
     vmSw.on = swing || rest; if (swing) snap = true;
     const kk = snap ? Math.min(1, dt * 40) : k;
     if (vmSw.on) { vmSwordPose(swing); vmLeft.position.lerp(vmSw.h, kk); vmLeft.quaternion.slerp(vmSw.q, kk); }
@@ -1437,9 +1450,9 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
   if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); snapR = true; snap = !!s.zombie; } else { bez(_tl, SL0, SL1, SL2, u); snap = true; } }
   else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
-  if (s.arc && arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
+  if (arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
   // the other hand counter-moves through a swing: drawn back toward the chest and away from the sweep, most in the middle of the arc
-  if (s.arc && sw.arc !== -1 && !s.zombie) { const a = s.arc, u = clamp(a.th / (a.ang ?? ARC_MED), 0, 1), e = Math.sin(Math.PI * u); _cd.fromArray(a.d).applyQuaternion(_qi.copy(qd).invert());
+  const sa = !s.zombie && shownArc(s); if (sa) { const a = sa, u = clamp(swingAngle(a, arcTick(a) - a.t0) / (a.ang ?? ARC_MED), 0, 1), e = Math.sin(Math.PI * u); // (through the follow-through and the recovery too, on the same curve) _cd.fromArray(a.d).applyQuaternion(_qi.copy(qd).invert());
     _tr.add(_v.set(-_cd.x * 0.14 * e, -0.05 * e, -0.16 * e)); }
   if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
   r.gL += (gL - r.gL) * k; r.gR += (gR - r.gR) * k;
@@ -1471,10 +1484,25 @@ const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transp
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
 let arcAlpha = 1, drawTick = 0; export const setArcAlpha = a => { arcAlpha = a; }; // how far the frame is past the last tick (toward the next), and that tick (renderSoldiers sets it)
 // the blade this frame, `back` radians behind where it is, riding with the body as drawn at `pos`: _ag the grip, _ad the way it points, _pose.tip the point. false when `s` is not swinging.
-// A frame after a tick is drawn on the way from that tick's angle to the next one's (drawAngle), never between the last two: the blade on screen is where the rules have tested it or about to
-function arcPose(s, pos, back = 0) {
-  const a = s.arc; if (!a) return false; const th = drawAngle(a, drawTick, arcAlpha) - back; if (th < 0 && back) return false;
-  if (!bladePoseAt(s, bladeLen, th, _pose)) return false;
+// A frame after a tick is drawn at that fraction of a tick past it on the rules' curve (in the release: on the way to the next tick's angle, never back between the last two), so the blade on screen is where the rules have tested it or are about to
+// The whole swing is drawn, not only the part that cuts: the rules' curve (swingPose) from the press through the wind-up, the release, the follow-through and the recovery.
+// The rules end a swing (s.arc = null) when its release is over, so the page keeps that arc (keptArc, never on the soldier: the page does not write the world) until the recovery's
+// last tick, and then the body's own rest pose takes over. One place for every blade and hand: first person, third person, the mirror online and the replay all ask here
+const keptArc = new WeakMap();
+const swingEnd = a => (a.ticks ?? ARC.ticks) + ARC.followTicks + ARC.recover; // ticks from the blade leaving until it is back at rest
+export function shownArc(s) {
+  const a = s.arc; shownLive = a; if (a) { keptArc.set(s, a); return a; } const k = keptArc.get(s); if (!k) return null; const e = drawTick + arcAlpha - k.t0;
+  // the blade out of the hand (frozen, thrown, stowed, dropped for the flag), the recovery over, or another battle (a replay rewound): nothing kept
+  if (!s.blade || s.hand !== 'blade' || s.full || s.fr.arms || s.carry || s.zombie || e >= swingEnd(k) || drawTick < (k.w0 ?? k.t0 - ARC.wind)) { keptArc.delete(s); return null; } return k;
+}
+// the tick (with its fraction) the blade is drawn at: this frame's on the world's clock; but a world whose angle is not its own tick's (a mirror between snapshots, or the replay, which advanceMirror
+// leads on to where the server will be) is drawn at the tick that angle belongs to, found on the rules' own curve (arcAngle rises through the release, so halving finds it)
+function arcTick(a) { const t = drawTick + arcAlpha; if (!a.out || a !== shownLive || Math.abs(arcAngle(a, drawTick - a.t0) - a.th) < 1e-9) return t;
+  let lo = 0, hi = a.ticks ?? ARC.ticks; if (a.th <= arcAngle(a, lo)) return a.t0; for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (arcAngle(a, m) < a.th) lo = m; else hi = m; } return a.t0 + (lo + hi) / 2; }
+let shownLive = null; // the arc the rules hold this frame (not a kept one, whose angle no longer moves)
+function arcPose(s, pos) {
+  const a = shownArc(s); if (!a) return false;
+  if (!swingPose(s, a, bladeLen, arcTick(a), _pose)) return false;
   _ad.subVectors(_pose.tip, _pose.grip).normalize(); _ag.copy(_pose.grip).sub(s.pos).add(pos); _pose.tip.sub(s.pos).add(pos); return true;
 }
 // For the workbench's sword lab: the blade soldier i was last drawn with, read back from its edge's matrix: where the drawn edge starts and where
@@ -1725,7 +1753,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       if (side === 0) {
         (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
         // the ice blade, gripped in the left glove and pointing on along the forearm
-        if (s.arc && s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose, as in first person */ }
+        if (s.blade && !s.zombie && arcDraw(i, s, pos, sc)) { /* swinging: drawn along the rules' own pose, as in first person */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) _sh.copy(REST_POINT); // at rest: the pose first person draws too
           if (rig.rope[0]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope

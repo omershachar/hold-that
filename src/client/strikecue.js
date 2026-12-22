@@ -6,7 +6,7 @@
 // In reach: a foe whose body, where its flight against yours carries it while the blade is out (after the wind-up, ARC.wind, at the sweep's start, middle and end), is within the blade's length of the grip and in front;
 // a nape's box within the blade's length now, or within what the closing speed covers until the sweep is at its fastest (the wind-up and then about half the sweep).
 // In front: within half the swing's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { GIANT, STEP, ARC, EYE, TUNE, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks } from '../sim/index.js';
+import { GIANT, STEP, ARC, EYE, TUNE, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks, lookTicks } from '../sim/index.js';
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close: m/s as above; bite: for a foe the two suits' speed against each other, for a nape the blade's speed; need: what it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
@@ -29,15 +29,19 @@ function sweepOf(st) {
 }
 // the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best (an even swing: its mean)
 export const sweepSpeed = (st, len) => sweepOf(st).top * len;
-// ticks from a press until the sweep is at its fastest: about when the point reaches what is in front of the look
-export const sweepTicks = st => sweepOf(st).look;
+// ticks from the blade leaving until its point is along the look (the release eases in, so that is late in it: about 7.8 of 10): when it reaches what is in front of you
+export const sweepTicks = st => (st === ARC ? lookTicks() : sweepOf(st).look);
 
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
   const st = ARC, // the one swing, everyone's
     len = swordOf(w), tip = sweepSpeed(st, len), lead = ((ARC.wind || 0) + sweepTicks(st)) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
-  const gu = EYE - ARC.drop, gx = s.pos.x + s.up.x * gu, gy = s.pos.y + s.up.y * gu, gz = s.pos.z + s.up.z * gu, /* the grip as blade.js poseAt puts it (no exported helper for a suit not swinging) */ ax = s.aim.x, ay = s.aim.y, az = s.aim.z;
+  const ax = s.aim.x, ay = s.aim.y, az = s.aim.z, gu = EYE - ARC.drop;
+  // the grip as blade.js poseAt puts it, the pivot of the swing: the sword shoulder, ARC.drop under the eye and ARC.side to the right of the look (aim x up) (no exported helper for a suit not swinging)
+  let rx0 = ay * s.up.z - az * s.up.y, ry0 = az * s.up.x - ax * s.up.z, rz0 = ax * s.up.y - ay * s.up.x, rl = Math.hypot(rx0, ry0, rz0);
+  if (rl < 1e-3) { rx0 = s.fwd.y * s.up.z - s.fwd.z * s.up.y; ry0 = s.fwd.z * s.up.x - s.fwd.x * s.up.z; rz0 = s.fwd.x * s.up.y - s.fwd.y * s.up.x; rl = Math.hypot(rx0, ry0, rz0) || 1; }
+  const gx = s.pos.x + s.up.x * gu + rx0 / rl * ARC.side, gy = s.pos.y + s.up.y * gu + ry0 / rl * ARC.side, gz = s.pos.z + s.up.z * gu + rz0 / rl * ARC.side;
   let best = null, bd = Infinity, bc = 0, braw = 0;
   for (const o of w.soldiers) {
     if (o === s || o.dormant || o.full || o.orb || o.army.side === s.army.side) continue;
