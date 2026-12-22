@@ -76,7 +76,7 @@ import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './
 import { shotCam, subjectOf, middle, SHOTS, SHOT } from './shots.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND, FLY } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
-import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns, VM_LENS } from './render.js';
+import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns, VM_LENS, FP_OFF } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { startExtras, extrasFrame, extrasStep, XAPPS } from './extras.js'; import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
 import { listen, hearing, askToHear } from './voice.js';
@@ -2186,7 +2186,7 @@ function heldView(s) {
    off: where the view steps to, eased so a look round moves it smoothly */
 const GRIP_CAM = { k: 0, ahead: 1.5, eye: V3(), with: null, off: { right: 0, up: GRIP_VIEW.up, back: GRIP_VIEW.back } }, _gco = { right: 0, up: 0, back: 0 }, _gcv = V3(), _gcw = V3(), _gcq = new THREE.Quaternion();
 function gripView(s, dt) {
-  GRIP_CAM.eye.copy(camera.position);
+  GRIP_CAM.eye.copy(camera.position); FP_OFF.set(0, 0, 0);
   const live = !s.full && state.mode === 'play' && !state.watching, g = live ? s.hold || s.heldBy : null; if (g) GRIP_CAM.with = g; else if (!live) GRIP_CAM.with = null;
   const w = GRIP_CAM.with, o = g || (w && w.pos.distanceTo(s.pos) < GRIP_VIEW.clear ? w : null); if (!o) GRIP_CAM.with = null;
   aimForward(_gcw); const was = GRIP_CAM.k; GRIP_CAM.k = gripEase(was, !!o, dt, !!SET.motion); if (GRIP_CAM.k < 0.002) { GRIP_CAM.k = 0; return; }
@@ -2198,6 +2198,7 @@ function gripView(s, dt) {
   // out to the side sooner than back, so a view stepping past a suit behind you goes round him rather than through him
   const k = GRIP_CAM.k, e = k * k * (3 - 2 * k), f = GRIP_CAM.off; _gcv.set(f.right * Math.min(1, 2 * e), f.up * e, f.back * e).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
   camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, H, world.round ? SPHERE_R : 0));
+  FP_OFF.subVectors(camera.position, GRIP_CAM.eye);
   _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
 }
 function updateCamera(dt) {
@@ -2306,7 +2307,7 @@ function introCamera(dt) {
   camera.position.lerpVectors(start, end, e); camera.quaternion.copy(P.bodyQ); camera.fov = fitFov() + (1 - e) * 10; camera.updateProjectionMatrix();
   if (u > 0.55) $('hud').classList.remove('dim');
   // your hands, as you fly in: what you really carry, on its clip until the last moment, then drawn so it is up as control begins
-  { const s = mySoldier(); if (it.dur - it.t <= DRAW.dur) drawNow(); swayViewModel(0, 0, 0, 0, 0, 0); knees.forEach(k => { k.visible = false; }); handsView(s, dt, 0); }
+  { const s = mySoldier(); if (it.dur - it.t <= DRAW.dur) drawNow(); FP_OFF.set(0, 0, 0); swayViewModel(0, 0, 0, 0, 0, 0); knees.forEach(k => { k.visible = false; }); handsView(s, dt, 0); }
   if (u >= 1) beginPlay();
 }
 function skipIntro() { if (state.mode === 'intro') { state.intro.t = state.intro.dur; introCamera(0); } }
@@ -2643,7 +2644,7 @@ function ghostCamera(dt) {
   const thumb = touchFiring || pad.fire; if (thumb !== !!GH.thumb) { GH.thumb = thumb; if (thumb) ghostTakeHold(); else ghostDrop(); }
   camera.position.fromArray(GH.p); camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
   const v = Math.hypot(...GH.v), fov = fitFov() + (SET.motion ? Math.min(14, v * 0.2) : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); } FX.wind = Math.min(1, v / 90);
-  knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; }); const s = mySoldier(); if (s) handsView(s, dt, 0);
+  knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; }); const s = mySoldier(); FP_OFF.set(0, 0, 0); if (s) handsView(s, dt, 0);
   // a room with others: back in your body the moment it is in the fight again
   if (!GH.power && s && isActive(s)) { ghostOff(); onTakeover(s); }
 }

@@ -1072,7 +1072,9 @@ const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
   g.userData = { edge, tip, ice, u: -1 }; return g; };
 const knifeLength = (g, u) => { const d = g.userData; if (d.u === u) return; d.u = u; d.edge.scale.z = knifeBodyS(u); d.edge.position.z = knifeBodyZ(u); d.tip.position.z = knifeTipZ(u); };
 // the same sword for many at once: one instanced mesh a part, every part of sword i placed by knifeAt
-const knifeSet = (n, add) => KNIFE_PARTS.map(([geo, mat, part]) => { const m = add(mat, n, geo); m.userData.part = part; return m; });
+// (many at once are seen from metres away: their handle is a few flat sides, not the 1400 triangles the one in your own hand has)
+const KNIFE_FAR = [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.15, 6, 1, true).rotateX(Math.PI / 2), -0.075), mergeGeometries([0, 2, 4].map(i => atZ(new THREE.CylinderGeometry(0.0275, 0.0275, 0.01, 6, 1, true).rotateX(Math.PI / 2), -0.02 - i * 0.026))), mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 6, 4), 0.012), atZ(new THREE.BoxGeometry(0.05, 0.12, 0.03), -0.163, 0, 0.008)])];
+const knifeSet = (n, add) => KNIFE_PARTS.map(([full, mat, part], j) => [KNIFE_FAR[j] || full, mat, part]).map(([geo, mat, part]) => { const m = add(mat, n, geo); m.userData.part = part; return m; });
 const _kfD = V3(), _kfM = new THREE.Matrix4(), _kfL = new THREE.Matrix4(), _kfS = V3(), _kfQ = new THREE.Quaternion(), _kfR = new THREE.Quaternion().setFromAxisAngle(V3(1, 0, 0), Math.PI / 2), _kfZ = V3(0, 0, -1);
 // sword i of set K: the glove at h (the room), turned by q (the model's -Z onto the way it points), its point `reach` metres from the glove, the glove's size sc
 function knifeAtQ(K, i, h, q, reach, sc) {
@@ -1694,7 +1696,9 @@ const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
    count changed, writes them all again) */
 const FP_BODY = { back: 0.24, down: 0.06 }, _ownP = V3(), _ownF = V3(), _ownQ = new THREE.Quaternion();
 // where your own body is drawn while you look out of its eyes: set back under them, as first-person games draw one, so what is under the eye is the chest's front and the legs and not the inside of the shoulders
-function ownBodyAt(s, out) { return out.copy(s.rpos || s.pos).addScaledVector(_ownF.set(0, 0, 1).applyQuaternion(s.rq || s.q), -FP_BODY.back).addScaledVector(s.up, -FP_BODY.down); }
+// FP_OFF: how far the view stands from your eye (main.js gripView: in a grip it steps back). Your body goes with it, or its shoulders stand in front of the view
+export const FP_OFF = V3();
+function ownBodyAt(s, out) { return out.copy(s.rpos || s.pos).add(FP_OFF).addScaledVector(_ownF.set(0, 0, 1).applyQuaternion(s.rq || s.q), -FP_BODY.back).addScaledVector(s.up, -FP_BODY.down); }
 const FP_HIDE = ['head', 'visor', 'gun', ...KNIFE_KEYS], FP_ARM = [['upperR', 'foreR', 'handR', 'fingR'], ['upperL', 'foreL', 'handL', 'fingL']]; // FP_ARM: the body's arm on the view's left, and on its right (the body faces the way you look, so its +X arm, 'R' here, is your left)
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
@@ -2260,6 +2264,7 @@ export function setFlags(world, colors) {
    so the first look waits a frame, as compileAsync did; it gives up after WARM_MAX all the same */
 const WARM_MAX = 10000; let warmGen = 0;
 export function warmScene(cam, flags = false) {
+  vmDepthAll(); // (your own hands' materials take their depth now, before they are built: found at the first frame of play they were all built again there, a hitch each)
   const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]); let mats = null;
   for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
   try { if (composer.comic || useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); mats = renderer.compile(scene, cam); } catch { mats = null; }
