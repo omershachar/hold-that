@@ -10,7 +10,7 @@ const frozen = s => Object.values(s.fr).some(Boolean);
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, { aim: [0, 0, -1], q: [0, 1, 0, 0] }, extra); setCommand(w, 0, c); };
 // two suits with blades out in the middle of the steel cube, `a` the seat looking down -z at `b`, which does nothing
 // the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (BLADE.reach) as it was inside that one, along the line from the cutter
-const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.reach; if (l > k) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
+const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.knife; if (l - k > 1.2) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 function duel(at, swing = true) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0], swing }); bind(w);
   const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);

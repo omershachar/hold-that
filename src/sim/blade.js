@@ -123,7 +123,7 @@ export const lookTicks = (share = 0.5) => { const ang = ARC.angle, b = ARC.back;
 //   release (0 to ARC.ticks): from there to the arc's end on a cosine, still at both ends and fastest in the middle, along the look: the only phase that hits, and only once past the arc's start (arcAngle);
 //   follow (ARC.followTicks): on past the end by ARC.follow degrees, slowing to a stop; recover (ARC.recover): eased back to the rest pose; rest after that
 export function swingAngle(a, e, out = null) { const ang = angOf(a), T = ticksOf(a), b = ARC.back * Math.PI / 180, rest = ang / 2, sm = p => p * p * (3 - 2 * p);
-  let th, ph; if (e < 0) { const wind = a.w0 != null ? a.t0 - a.w0 : ARC.wind, go = Math.max(1, wind - ARC.hold), p = clamp((e + wind) / go, 0, 1); th = rest + (-b - rest) * sm(p); ph = 'windup'; }
+  let th, ph; if (e < 0) { const wind = a.w0 != null ? a.t0 - a.w0 : ARC.wind, go = Math.max(1, wind - ARC.hold), p = clamp((e + wind + 1) / (go + 1), 0, 1); /* (already moving on the tick of the press) */ th = rest + (-b - rest) * sm(p); ph = 'windup'; }
   else if (e <= T) { th = -b + (ang + b) * (1 - dcos(Math.PI * e / T)) / 2; ph = 'release'; }
   else if (e <= T + ARC.followTicks) { const v = (e - T) / ARC.followTicks; th = ang + ARC.follow * Math.PI / 180 * (1 - (1 - v) * (1 - v)); ph = 'follow'; }
   else { const v = clamp((e - T - ARC.followTicks) / ARC.recover, 0, 1), top = ang + ARC.follow * Math.PI / 180; th = top + (rest - top) * sm(v); ph = v < 1 ? 'recover' : 'rest'; }

@@ -13,7 +13,7 @@ const frozen = s => Object.values(s.fr).some(Boolean);
 // the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (BLADE.reach) as it was inside that one, along the line from the cutter
 const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.reach; if (l > k) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 // and these for the 1.95 m sword: a body further than a bump away is brought in by what the long knife lacks of it, so it lies as far inside today's reach
-const nearer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 1.95 - BLADE.reach; if (l - k > 1.2) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
+const nearer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = BLADE.reach - BLADE.knife; if (l - k > 1.2) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 function duel(at = [0, 30, -2.6], fly = 0) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0] }); bind(w);
   const a = w.pilots[0].soldier, b = w.soldiers.find(s => s.army.side === 1);
@@ -47,7 +47,7 @@ test('a body the arc of the blade never reaches is not hit', swinging(() => {
 test('the blade sweeps from the right of the look to the left with no keys, and the other way with the right key', swinging(() => {
   for (const [move, from] of [[[0, 0], 1], [[1, 0], -1]]) {
     const { w, a } = duel([0, 30, 40]); cmd(w, { slash: true, move }); step(w); const L = swordOf(w), p = bladePose(a, L), x0 = p.tip.x;
-    assert.ok(Math.abs(p.grip.distanceTo(p.tip) - BLADE.reach) < 1e-9); assert.ok(x0 * from > 0.5, `starts at x ${x0}`);
+    assert.ok(Math.abs(p.grip.distanceTo(p.tip) - L) < 1e-9); assert.ok(x0 * from > 0.5, `starts at x ${x0}`);
     assert.ok(bladePose(a, L, w.tick).tip.distanceTo(p.tip) < 1e-9, 'the pose at a tick is the pose the rules had'); assert.ok(bladePose(a, L, w.tick + 2).tip.distanceTo(p.tip) > 0.1, 'and two ticks on it has moved (the release eases in from the drawn-back pose)');
     for (let i = 0; i < ARC.ticks - 1; i++) step(w); assert.ok(bladePose(a, L, a.arc.t0 + ARC.ticks).tip.x * from < -0.5, 'and ends on the other side'); step(w); assert.equal(bladePose(a, L), null);
     assert.throws(() => bladePose(a), /required/, 'with no length it says so, and does not borrow another world\'s');

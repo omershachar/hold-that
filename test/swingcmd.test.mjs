@@ -22,11 +22,11 @@ const rest = (w, ticks) => { for (let i = 0; i < ticks; i++) { cmd(w); step(w); 
 const mirrored = w => { const snap = JSON.parse(JSON.stringify(encodeSnapshot(w))), m = createMirror(JSON.parse(JSON.stringify(worldConfig(w)))); applySnapshot(m, snap, 0); return { m, snap }; };
 
 test('a world made with the swing swings, while a world made without it, stepped beside it, cuts at once', () => {
-  assert.equal(TUNE.swing, 0); const on = duel({ swing: true }), off = duel(); off.a.vel.set(4, 0, 0); // passing: weightless, a cut from a standstill only reels
+  assert.equal(TUNE.swing, 0); const on = duel({ swing: true }, 1.8), off = duel(); off.a.vel.set(4, 0, 0); // passing: weightless, a cut from a standstill only reels
   cmd(on.w, { slash: true }); cmd(off.w, { slash: true }); step(on.w); step(off.w);
   assert.ok(on.a.arc, 'a blade is in the air'); assert.ok(!drainEvents(on.w).some(e => e.type === 'cut'), 'and has not landed');
   assert.ok(drainEvents(off.w).some(e => e.type === 'cut' && e.id === off.b.id), 'the other world cut on the press'); assert.equal(off.a.arc, null);
-  for (let i = 0; i < ARC.ticks; i++) { step(on.w); step(off.w); }
+  for (let i = 0; i < ARC.wind + ARC.ticks; i++) { step(on.w); step(off.w); }
   assert.ok(drainEvents(on.w).some(e => (e.type === 'cut' || e.type === 'glance') && e.id === on.b.id), 'the swing landed later'); // (from a standstill it reels the body and freezes nothing: ARC.fly)
 });
 
@@ -40,7 +40,7 @@ test('every swing is the one swing: its ticks, its angle and its weight are ARC\
 });
 
 test('a snapshot of a soldier in the middle of a swing, unpacked into a mirror, gives the blade the pose it has in the world', () => {
-  const { w, a } = duel({ swing: true }, 20); press(w, { move: [0.6, 0.8] }); rest(w, 7);
+  const { w, a } = duel({ swing: true }, 20); press(w, { move: [0.6, 0.8] }); rest(w, ARC.wind + 2);
   const { m } = mirrored(w), s = m.soldiers[a.id]; assert.equal(m.swing, true); assert.equal(m.tick, w.tick);
   for (const tick of [null, w.tick, w.tick + 2.5, w.tick + 99]) { const here = bladePose(a, swordOf(w), tick), there = bladePose(s, swordOf(m), tick);
     assert.ok(here.grip.distanceTo(there.grip) < 0.01 && here.tip.distanceTo(there.tip) < 0.01, `at ${tick}: ${here.tip.toArray()} and ${there.tip.toArray()}`); }
