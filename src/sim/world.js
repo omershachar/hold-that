@@ -182,19 +182,19 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, swing = false, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
   if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants
-  // a room with gravity issues blades only (GRAVITY_ARMS) and fights with the real swing, unless it is told its arms
+  // a room with gravity issues blades only (GRAVITY_ARMS), unless it is told its arms
   const heavy = mapGravity(map) > 0; if (typeof arms !== 'string' || !Object.hasOwn(LOADOUTS, arms)) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS;
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && (battle === 'range' || sandbox === true)) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS; // the range and a sandbox change the world's one loadout (rearm): no mixed battle there
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines === 'endless' ? 'endless' : lines !== false, swing: swing === true || heavy, giants: null, /* the real swing, for this world: a cut is a blade on an arc */ gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : mapGravity(map), /* m/s2 down -Y: the room's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    battle, map, round: !BOX_MAPS.includes(map), arms, lines: lines === 'endless' ? 'endless' : lines !== false, giants: null, gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : mapGravity(map), /* m/s2 down -Y: the room's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
@@ -481,10 +481,8 @@ function applyCommand(s, c, dt, p) {
   if (s.windup) c.throw = false;
   if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
-  // the open decision (#108), off unless TUNE.cutWindup is set: the cut is asked for now and lands that many ticks later
-  if (TUNE.cutWindup > 0 && !s.zombie) { if (c.slash && s.windT < 0 && s.slashCd <= 0 && s.blade && !s.fr.arms && !s.carry && !s.whip) { s.windT = W.tick + TUNE.cutWindup; c.slash = false; } else if (s.windT >= 0) c.slash = W.tick >= s.windT; if (c.slash) s.windT = -1; }
-  // the real swing, off unless the world has it (or TUNE.swing is set): the press starts a blade on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered
-  if ((W.swing || TUNE.swing > 0) && !s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  // the swing, the one melee cut there is: the press starts the knife on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered. The Drift's claws rake on the press (startAct 'cut')
+  if (!s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.slash) { c.slash = false; if (!startAct(s, 'cut', s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   else followCut(s); // a cut that met nobody is still sweeping
   if (c.throw) { c.throw = false;
@@ -695,7 +693,7 @@ export function stateHash(w) {
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
   if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
   if (w.ball) cometHash(w, mix); // (Comet's ball and firefly: only a world that has them)
-  mix(w.time); if (w.swing) mix(1); if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
+  mix(w.time); mix(1); /* (every world swings now: folded in as when the swing was a world's own, so those hashes hold) */ if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }
 

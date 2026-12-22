@@ -9,7 +9,7 @@ import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE,
 import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
-import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
+import { cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
 import { braceK } from './brace.js';
 import { cutMines } from './mine.js';
@@ -25,7 +25,7 @@ const clawPart = () => { const r = rand(); return r < 0.45 ? 'legs' : r < 0.75 ?
 // who a cut along `aim` would land on: the body nearest the line of the swing, within reach and inside the cone
 // a whip goes further and wider, and through anyone already frozen in the way, to the one it was meant for. Claws reach as a weightless blade does, in any room: only a sword takes the room's length (swordOf), which can be tuned longer where there is gravity
 export function cutTarget(s, aim, whip = false, foes = false) {
-  eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.reach : swordOf(W) + (W.brace ? BRACE.reach * braceK(W, s) : 0), cone = whip ? WHIP.cone : BLADE.cone; // (the brace draft: a blade in both hands reaches farther)
+  eyeOf(s, _e); let best = null, bs = Infinity; const reach = whip ? whipOf(W) : s.zombie ? BLADE.claws : swordOf(W) + (W.brace ? BRACE.reach * braceK(W, s) : 0), cone = whip ? WHIP.cone : BLADE.cone; // (the brace draft: a blade in both hands reaches farther)
   for (const o of W.soldiers) {
     if (o === s || o.dormant || (foes && (o.army.side === s.army.side || o.full)) || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || (s.zombie && o.army.side === s.army.side) || (whip && o.full)) continue;
     _d.subVectors(o.pos, _e); const len = _d.length(), gap = len - hitR(W, o); if (gap > reach) continue;
@@ -40,7 +40,6 @@ const cmdOf = o => o.pilot != null ? W.pilots[o.pilot].cmd : o.ai.cmd;
 function cutsBack(o, s, aim) {
   if (o.full || o.fr.arms || o.carry || o.guard || o.clashT === W.tick || (o.zombie ? s.zombie : !o.blade || o.hand !== 'blade')) return false;
   // the open decision (#108), both off unless TUNE says so: a cut on its way, or one made a moment ago, also counts as cutting back
-  if (TUNE.cutWindup > 0 && o.windT >= 0 && o.aim.dot(aim) < -GUARD.cone) return true;
   if (TUNE.clashWindow > 0 && o.cutAim && W.tick - o.cutT <= TUNE.clashWindow && o.cutAim[0] * aim.x + o.cutAim[1] * aim.y + o.cutAim[2] * aim.z < -GUARD.cone) return true;
   if (o.sweepT >= W.tick) return o.aim.dot(aim) < -GUARD.cone; // its blade is still sweeping at the cutter (followCut): two early cuts that meet are a clash, whoever is stepped first
   if (o.slashCd > 0) return false;
@@ -72,8 +71,8 @@ export function slash(s, aim) {
   const stopped = !!o && !whip && guards(o, aim), met = !!o && !whip && !stopped && cutsBack(o, s, aim); // a blade in the way: nothing lands
   emit('slash', { id: s.id, hit: o && !stopped && !met ? o.id : -1, ropes, claw: !!s.zombie, whip, aim: [aim.x, aim.y, aim.z] });
   // a mine in the blade's way goes off (mine.js), after the cut has landed
-  if (!o) { if (!whip && !s.zombie) s.sweepT = W.tick + BLADE.sweep; if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.reach : swordOf(W)); return { hit: null }; }
-  const res = cutLands(s, o, aim, whip, stopped, met); if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.reach : swordOf(W)); return res;
+  if (!o) { if (!whip && !s.zombie) s.sweepT = W.tick + BLADE.sweep; if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.claws : swordOf(W)); return { hit: null }; }
+  const res = cutLands(s, o, aim, whip, stopped, met); if (W.mines && W.mines.length) cutMines(s, aim, s.zombie ? BLADE.claws : swordOf(W)); return res;
 }
 // the blade of a cut that met nobody is still drawn sweeping for BLADE.sweep ticks: the first enemy to come into its reach and cone in that time is cut, as he would have been on the tick of the press. Once a tick, for every suit
 export function followCut(s) {
@@ -87,7 +86,6 @@ function cutLands(s, o, aim, whip, stopped, met) {
   if (stopped || met) {
     eyeOf(s, _e); _p.copy(_e).add(o.pos).multiplyScalar(0.5); partBlades(s, o, aim);
     if (stopped) { if (guardStops(o, s, 'cut', _p)) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); } return { hit: null, guarded: true }; }
-    if (TUNE.cutWindup > 0 && o.windT >= 0) { o.windT = -1; o.slashCd = BLADE.cd; emit('slash', { id: o.id, hit: -1, ropes: 0, claw: false, whip: false, aim: [-aim.x, -aim.y, -aim.z] }); } // its cut was on its way: it is spent here
     o.clashT = W.tick; o.sweepT = -1; emit('clash', { a: s.id, b: o.id, at: _p.toArray() }); return { hit: null, clash: true };
   }
   // the edge lands where the swing passes closest to the body's centre, pulled onto the body
@@ -106,7 +104,7 @@ function cutLands(s, o, aim, whip, stopped, met) {
   return { hit: o, part, froze };
 }
 
-/* ===== the real swing, an experiment: off unless TUNE.swing is set. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
+/* ===== the swing, the one melee cut (the long knife), in every world. A cut is a blade that sweeps an arc over time, and hits what it passes through as hard as it is moving against it ===== */
 // s.arc = { t0, a, d, th, th0 }: the tick of the press, the look at the press and the way the blade sweeps across it (two unit vectors at right angles, as arrays: they span the arc's plane and do not follow the view),
 // and how far round the blade is now and was a tick ago (radians from where it started). The grip rides with the body; the plane does not turn.
 // ticks, ang (the whole arc, radians) and wt (the weight): the one swing's, from ARC, kept on the arc so a mirror's blade reads the same. th moves at an even pace, ang / ticks a tick, with no ease at either end. n: how many swings of this chain came before it. q: a press is remembered for the next. p: a press came early, and is good only if this swing lands.
@@ -331,7 +329,7 @@ function segDist3(p, a, b) { _sd.subVectors(b, a); const l2 = _sd.lengthSq(); le
 export function arcsStep(dt) {
   _sw.length = 0; _next.length = 0;
   for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
-    if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
+    if (s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
     // in the wind-up a stagger calls the swing off (being hit is what stops it); the tick it ends, the blade leaves
     if (!a.out) { if (W.time < s.staggerT) { react(s, a, -(a.w || 0)); s.arc = null; emit('strikeCancel', { id: s.id, act: 'swing' }); continue; } if (W.tick >= a.t0) releaseArc(s); }
     { const w = turnOf(a, dt); react(s, a, w - (a.w || 0)); a.w = w; }
@@ -349,7 +347,6 @@ export function arcsStep(dt) {
 
 // a suit that was frozen on the way in still arrives, blade first
 const _s = V3();
-setStrike(s => { if (!s.blade || s.carry) return; _s.copy(s.vel).normalize(); const o = cutTarget(s, _s, true); if (o && o.army.side !== s.army.side) slash(s, _s); });
 
 export function throwBlade(s, aim) {
   if (s.full || s.fr.arms || !s.blade || s.zombie || s.carry) return null;

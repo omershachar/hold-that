@@ -22,8 +22,8 @@ export function bladeWork(s, t) {
   // (the star's hands are starHands')
   const gun = firearmOf(W, s); if (!gun && !s.zombie && s.blade && s.hand && s.hand !== 'blade' && W.ammo != null && W.star !== s.id) c.swap = true; // (magazines: nothing left for it, so the blade)
   if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
-  const real = (W.swing || TUNE.swing > 0) && !s.zombie; // the real swing: swingFight times the cut and the guard, every tick
-  if (!real && d < R + (s.zombie ? BLADE.reach : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
+  const real = !s.zombie; // the knife: swingFight times the cut and the guard, every tick; the Drift's claws cut on contact
+  if (!real && d < R + (s.zombie ? BLADE.claws : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in
   if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + swordOf(W) + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
   if (s.blade && !s.zombie && !s.carry && W.star !== s.id && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) { // (the star keeps its blade for cuts)

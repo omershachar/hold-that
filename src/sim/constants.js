@@ -239,12 +239,11 @@ export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid s
 // the ice blade: a cut freezes the part it lands on and shoves the body; thrown, it flies straight, and anyone without a blade can pick it up after
 // mass: kg, what a thrown one hits with (and kicks its thrower back by). deep: m its point goes past the middle of the one it sticks in; out: m from its point back to where its hilt meets a wall or a star, outside the round (R) that stops the body itself; hilt: m back to the end of it as drawn, where it meets another suit; bounce: of that hilt
 // windup: seconds between the press and the cut (windup.js, a delayed action); 0 cuts at once, as it always has
-export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2.2, reach: 1.95, knife: 1.15, len: 0.4, cone: 0.62, cd: 0.55, speed: 26, mass: 5, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15, windup: 0 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
-// reach: metres from the shoulder (the rules' grip) to the point; len: the blade itself, hilt to point, the one length the rules hit with and the page draws (a sword, not a pole): the hand is reach - len (0.75, an arm) out from the shoulder, so reach is the arm's and not a longer invisible blade.
-// how far a blade reaches, from the grip to the point: one sword for everyone, BLADE.reach in every room (the dojo's). It takes the world so callers need not change if a room ever has its own again
-// The swing (a world's own, or TUNE.swing) is the long knife: BLADE.knife from the shoulder to the point (the arm, 0.75, and a 0.4 m blade, BLADE.len); the cut on the press of a world without it keeps BLADE.reach, so its battles and recordings play on
-export const swordOf = w => (w && w.swing) || TUNE.swing > 0 ? BLADE.knife : BLADE.reach;
-// how far a whip reaches in world `w`: as far past the sword as WHIP.reach is past BLADE.reach, so it still outreaches a plain cut when the sword is tuned longer; WHIP.reach itself at the sword's own length
+export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2.2, claws: 1.95, knife: 1.15, len: 0.4, cone: 0.62, cd: 0.55, speed: 26, mass: 5, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15, windup: 0 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
+// knife: metres from the shoulder (the rules' grip) to the point, the one melee blade everyone fights with; len: the blade itself, hilt to point, the length the rules hit with and the page draws: the hand is knife - len (0.75, an arm) out from the shoulder. claws: how far the Drift's claws reach (not a blade: they rake on the press)
+// how far the blade reaches, from the grip to the point: the long knife (the owner, 2026-12-22: one weapon for everyone), BLADE.knife in every room and battle. It takes the world so callers need not change if a room ever has its own again
+export const swordOf = () => BLADE.knife;
+// how far a whip reaches in world `w`: WHIP.reach, past the knife's own length
 // a full push in world `w` as a share of PUSH_MAX (GRAV.jump's under gravity), the rope's reach and the trim's m/s2: a room with gravity has its own, every other room the tables' as they were
 export const pushOf = w => w && w.gravity > 0 ? GRAV.jump / PUSH_MAX : 1;
 export const ropeRangeOf = w => w && w.gravity > 0 ? GRAV.rope : LINE.range;
@@ -253,7 +252,7 @@ export const whipOf = () => WHIP.reach;
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
 export const GUARD = { cone: 0.64, window: 0.2, drop: 0.6, stagger: 0.75 };
-// the real swing, an experiment (TUNE.swing): a cut is a blade swordOf(world) long (BLADE.reach, in every room) that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
+// the swing, every melee cut there is: a blade swordOf(world) long (BLADE.knife, in every room) that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd: the one swing, quick and short (it was the fast of three styles until the owner kept only it, 2026-12-22). weight multiplies the blade's speed where the bite (weak) or a clash is decided, and the shove: a light blade bites like a slower heavy one. chain: how many swings can follow one another. drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // gap: in a room with gravity, at most this many metres the point moves between two poses tested (more samples on the fast part of a sweep). shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep
 // fly: the closing speed (m/s: the cutter against the body, the part that draws them apart taken out) under which a bite that is no whip freezes nothing: the suit reels, shoved, and its blade waits `stagger` seconds; one already reeling is only shoved. 0.45 s, a person's reaction (0.25 s to see it, 0.2 s for input and the network), and under BLADE.cd, so the cutter cannot cut again inside it.
@@ -337,9 +336,7 @@ export const STAR = { side: 0, idx: 1, arms: 'star', acc: 0.95, still: 0.7, cd: 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const GAME_MIND = 'new'; // the mind the game's own battles give the bots (world.createWorld's `mind`)
 export const TUNE = {
-  swing: 0,              // the swing for every world, whatever it was made with: for development (the sandbox and the tests set it). A world turns its own on with createWorld({ swing: true }). The swing: a cut is a blade that sweeps an arc over time (ARC) instead of landing at once
   clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
-  cutWindup: 0,          // an open decision (#108), off at 0: a cut lands this many ticks after it is asked for, and two cuts on their way clash
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
   ourCd: [2.4, 1.6],     // our AI's seconds between shots: base + random
   orbDark: 6,            // seconds a training orb stays lit
