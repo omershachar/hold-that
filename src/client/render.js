@@ -1199,14 +1199,18 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
    the eye and is seen as a dot. So the hand is the view's own: it goes the way the point goes but less far, and the blade runs from it to the point, seen from the side all the way across.
    The cut over, the blade stays a moment where it ended and the hand goes home from there; it does not follow the rules' blade back through the view.
    Where it is, the way it points and the way its edge faces are eased here (vmK), in the rig's frame */
-const VM_KNIFE = { h: V3(0.31, -0.33, -0.56), d: V3(-0.14, 0.86, -0.5).normalize(), e: V3(-0.6, 0, -0.8), guard: { h: V3(0.36, -0.2, -0.56), d: V3(-0.95, 0.24, -0.2).normalize(), e: V3(0, 1, -0.4) }, swing: { h: V3(0.33, -0.345, -0.48), go: 0.13, out: 0, lift: 0.22 }, hold: 4, cut: 60, home: 11 };
+const VM_KNIFE = { h: V3(0.31, -0.33, -0.56), d: V3(-0.14, 0.86, -0.5).normalize(), e: V3(-0.6, 0, -0.8), guard: { h: V3(0.36, -0.2, -0.56), d: V3(-0.95, 0.24, -0.2).normalize(), e: V3(0, 1, -0.4) }, swing: { h: V3(0.33, -0.345, -0.48), go: 0.13, out: 0, lift: 0.22, low: 0.3, floor: 0.7, up: 0.13, across: 0.5, inward: 0.55 }, hold: 4, cut: 60, home: 11 };
 const vmSw = { h: V3(), d: V3(), e: V3(), on: false, swing: false }, vmK = { h: V3(), d: V3(0, 1, 0), e: V3(-1, 0, 0), on: false }, _vsQ = new THREE.Quaternion(), _vsT = V3(), _vsD = V3();
 // the pose of a cut whose point is seen along t (the rig's frame, any length) and goes the way d (unit): vmSw's hand, blade and edge
 function vmCutPose(t, d) {
   // on the hand's own side the point runs a little over the rules' line (a cut from there falls onto it by the middle, one that ends there rises off it): flat, the blade was seen end on there, a stub a quarter of the screen high
   t.normalize(); const S = VM_KNIFE.swing, u = clamp((0.25 + t.x) / 0.5, 0, 1); t.y += S.lift * Math.abs(d.x) * u * u * (3 - 2 * u); t.normalize();
+  // a cut going down would take the point, and the hand after it, under the edge of the view for the rest of the swing: low in the view the point slows and stops short of the edge
+  if (t.y < 0) { const w = Math.min(1, -t.y / 0.4); t.z += (Math.min(t.z, -0.6) - t.z) * w; const s = t.y / t.z; if (t.z < 0 && s > S.low) t.y = t.z * (S.low + (S.floor - S.low) * (1 - Math.exp(-(s - S.low) / (S.floor - S.low)))); t.normalize(); }
+  // and there the blade lies across the view, not away from you, where it was a stub: the point goes over to the left, or, where the low end of the cut is on the right, the hand comes in from there
+  const dn = clamp(-t.y / 0.45, 0, 1) * Math.abs(d.y), side = Math.max(0, d.y < 0 ? d.x : -d.x), over = Math.max(0, 1 - 1.6 * side); t.x -= S.across * dn * over * clamp((t.x + 0.75) / 0.6, 0, 1); t.normalize();
   const a = clamp(t.x * d.x + t.y * d.y, -0.9, 0.9), mid = 1 - Math.min(1, Math.abs(a) / 0.7);
-  vmSw.h.copy(S.h); vmSw.h.x = Math.max(-0.02, vmSw.h.x + d.x * a * S.go / 0.7); vmSw.h.y += d.y * a * S.go * 0.8 / 0.7; vmSw.h.z -= S.out * mid;
+  vmSw.h.copy(S.h); vmSw.h.x = Math.max(-0.02, vmSw.h.x + d.x * a * S.go / 0.7); vmSw.h.y += Math.max(-0.02, d.y * a * S.go * 0.8 / 0.7) + S.up * dn; vmSw.h.x -= S.inward * dn * Math.min(1, 1.4 * side); vmSw.h.z -= S.out * mid;
   // the point: on its line from the eye, a blade's length from the hand
   const b = t.dot(vmSw.h), q = b * b - vmSw.h.lengthSq() + KNIFE_REACH * KNIFE_REACH; vmSw.d.copy(t).multiplyScalar(b + Math.sqrt(Math.max(0, q))).sub(vmSw.h).normalize(); vmSw.e.copy(d);
 }
