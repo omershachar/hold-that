@@ -39,7 +39,7 @@ jobs:
       - name: Launch the packaged app (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb && APP_EXE=desktop/release/linux-unpacked/hold-that xvfb-run -a node tools/desktop-check.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.os }}
           path: |
