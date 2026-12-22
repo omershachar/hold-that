@@ -6,7 +6,7 @@
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
-import { dacos, dpow } from './dmath.js';
+import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { setStrike, cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
@@ -15,7 +15,7 @@ import { braceK } from './brace.js';
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
-import { rayEnv, nearestSurface, applyImpulse, anchored } from './physics.js';
+import { rayEnv, nearestSurface, applyImpulse, anchored, capSpin } from './physics.js';
 import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ, rayHits } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
@@ -116,22 +116,30 @@ const angOf = a => a.ang ?? ARC.angle * Math.PI / 180, ticksOf = a => a.ticks ??
 // how many ticks a swing is in the air: its sweep
 export const arcTicks = a => ticksOf(a);
 // ticks from the blade leaving until it is `share` of the way across the arc (0: its start, where it begins to cut; the default, its middle, along the look), on the release's ease-in: what a bot times its press by
-export const lookTicks = (share = 0.5) => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * dpow((share * ang + b) / (ang + b), 1 / ARC.ease); };
+export const lookTicks = (share = 0.5) => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * dacos(1 - 2 * clamp((share * ang + b) / (ang + b), 0, 1)) / Math.PI; };
 // The swing's whole motion as one curve, the way animated melee swings are made (anticipation, slow-in and slow-out, follow-through): the angle in the arc's plane (radians from the arc's start, the arc's middle
 // lying along the look) `e` ticks after the blade leaves (t0; a fraction is fine, negative in the wind-up), with its phase:
 //   wind-up (e < 0): from the rest pose (the arc's middle) it eases out and in to ARC.back degrees behind the arc's start, the blade drawn back past the shoulder on the side the swing comes from, and holds there the last ARC.hold ticks;
-//   release (0 to ARC.ticks): from there to the arc's end, easing in (power ARC.ease), so most of the angle goes in the last part: the only phase that hits, and only once past the arc's start (arcAngle);
+//   release (0 to ARC.ticks): from there to the arc's end on a cosine, still at both ends and fastest in the middle, along the look: the only phase that hits, and only once past the arc's start (arcAngle);
 //   follow (ARC.followTicks): on past the end by ARC.follow degrees, slowing to a stop; recover (ARC.recover): eased back to the rest pose; rest after that
 export function swingAngle(a, e, out = null) { const ang = angOf(a), T = ticksOf(a), b = ARC.back * Math.PI / 180, rest = ang / 2, sm = p => p * p * (3 - 2 * p);
   let th, ph; if (e < 0) { const wind = a.w0 != null ? a.t0 - a.w0 : ARC.wind, go = Math.max(1, wind - ARC.hold), p = clamp((e + wind) / go, 0, 1); th = rest + (-b - rest) * sm(p); ph = 'windup'; }
-  else if (e <= T) { th = -b + (ang + b) * dpow(e / T, ARC.ease); ph = 'release'; }
+  else if (e <= T) { th = -b + (ang + b) * (1 - dcos(Math.PI * e / T)) / 2; ph = 'release'; }
   else if (e <= T + ARC.followTicks) { const v = (e - T) / ARC.followTicks; th = ang + ARC.follow * Math.PI / 180 * (1 - (1 - v) * (1 - v)); ph = 'follow'; }
   else { const v = clamp((e - T - ARC.followTicks) / ARC.recover, 0, 1), top = ang + ARC.follow * Math.PI / 180; th = top + (rest - top) * sm(v); ph = v < 1 ? 'recover' : 'rest'; }
   if (out) out.phase = ph; return th; }
 // the arc's angle the rules cut with `e` ticks after the blade leaves: the release's, from ARC.back behind the arc's start to its end (held there before, the end after): the only part of the curve that cuts
 export function arcAngle(a, e) { return swingAngle(a, clamp(e, 0, ticksOf(a))); }
-// the blade's turn rate (radians a second): the even pace's own
-const rateOf = (a, dt) => Math.max(0, a.th - a.th0) / dt;
+// the blade's turn rate (radians a second) over this tick, and the angle of sample k of N between the last tick and this one on the swing's own curve, with the rate at that sample in _rate[0]:
+// how fast the shoulder turns there, which times the distance along the blade is how fast the edge moves where it touches (bladeVel)
+const rateOf = (a, dt) => Math.max(0, a.th - a.th0) / dt, _rate = [0];
+function thAt(a, k, N, dt) { const e = W.tick - a.t0 - 1, t1 = arcAngle(a, e + k / N); _rate[0] = Math.max(0, t1 - arcAngle(a, e + (k - 1) / N)) * N / dt; return t1; }
+// The reaction: nothing outside pushes a swinger in the air, so what the arm and knife gain in turn about the shoulder the body loses. dw: the change of the blade's turn (rad/s) along the arc's axis (a x d);
+// the body gets -I dw / s.I, I the rod's (ARC.mass, the shoulder to the point: m L^2 / 3). Holding a surface or a body, or held, the hold takes it; a frozen arm swings nothing
+function react(s, a, dw) { if (!dw || s.full || s.orb || s.hold || s.heldBy || anchored(s)) return; const L = swordOf(W), k = -ARC.mass * L * L / 3 * dw / (s.I || SPIN.normal);
+  s.spin.x += k * (a.a[1] * a.d[2] - a.a[2] * a.d[1]); s.spin.y += k * (a.a[2] * a.d[0] - a.a[0] * a.d[2]); s.spin.z += k * (a.a[0] * a.d[1] - a.a[1] * a.d[0]); capSpin(s); }
+// the blade's turn (rad/s) on this tick of its curve, wind-up and release (the follow and the recovery are drawn, not ruled: the release ends still)
+const turnOf = (a, dt) => { const e = W.tick - a.t0; return e > ticksOf(a) ? 0 : (swingAngle(a, e) - swingAngle(a, e - 1)) / dt; };
 // the arc's pivot is the sword-hand shoulder: ARC.drop below the eye and ARC.side to the right of the body's axis (right of the arc's look, in the body's up of now),
 // so an up or down swing passes beside the eye line and is seen edge-on from the eye, as in Mordhau, instead of pointing straight away from it
 function poseAt(s, th, grip, dir, a = s.arc) { const ph = th - angOf(a) / 2, co = dcos(ph), si = dsin(ph);
@@ -194,10 +202,10 @@ const handOf = () => Math.max(0, swordOf(W) - BLADE.len);
 export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC.grace + 1e-9;
 // the swing is over. `go`: it ran its arc or landed, so a remembered press starts the next (arcsStep does, when everything this tick has landed) and there is no wait. `hit`: it landed, so an early press counts too,
 // and with none the grace opens if the chain has a swing left. Otherwise the wait is ARC.cd, longer for each swing chained before this one, or `cd` for a swing that was beaten
-function endArc(s, cd = null, go = false, hit = false) { const a = s.arc; if (!a) return; s.arc = null; /* a blade that met two others this tick is ended once */ if (go && (a.q || (hit && a.p))) { _next.push(s, a); return; }
+function endArc(s, cd = null, go = false, hit = false) { const a = s.arc; if (!a) return; s.arc = null; react(s, a, -(a.w || 0)); a.w = 0; /* a blade that met two others this tick is ended once */ if (go && (a.q || (hit && a.p))) { _next.push(s, a); return; }
   if (go && hit && a.n + 1 < ARC.chain) s.arcEnd = { t: W.time, a }; s.slashCd = Math.max(s.slashCd, cd ?? ARC.cd + ARC.chainRec * a.n); }
 // the way the blade's point `r` along it is moving, against a body moving at `vo`: the suit's own speed, plus the arc's
-function bladeVel(s, ph, r, dt, vo, out) { const a = s.arc, k = rateOf(a, dt) * r, si = -dsin(ph) * k, co = dcos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
+function bladeVel(s, ph, r, dt, vo, out, w = rateOf(s.arc, dt)) { const a = s.arc, k = w * r, si = -dsin(ph) * k, co = dcos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
 // the nearest points of two segments (p + d1 * s, q + d2 * t, each `len` long, d1 and d2 unit): the gap, and how far along each in _near
 const _near = [0, 0];
 function bladeGap(p, d1, q, d2, len) {
@@ -212,10 +220,10 @@ const samplesOf = () => ARC.samples;
 function arcsMeet(s, o, dt) {
   const len = BLADE.len, hd = handOf(), N = Math.max(samplesOf(s.arc, len), samplesOf(o.arc, len));
   for (let k = 1; k <= N; k++) {
-    const ps = poseAt(s, s.arc.th0 + (s.arc.th - s.arc.th0) * k / N, _g, _bd), po = poseAt(o, o.arc.th0 + (o.arc.th - o.arc.th0) * k / N, _g2, _bd2);
+    const ps = poseAt(s, thAt(s.arc, k, N, dt), _g, _bd), ws = _rate[0], po = poseAt(o, thAt(o.arc, k, N, dt), _g2, _bd2), wo = _rate[0];
     _g.addScaledVector(_bd, hd); _g2.addScaledVector(_bd2, hd); // (the blades, hand to point)
     if (bladeGap(_g, _bd, _g2, _bd2, len) > ARC.thick) continue;
-    _g.addScaledVector(_bd, -hd); const rs = _near[0] + hd, ro = _near[1] + hd, vs = bladeVel(s, ps, rs, dt, o.vel, _vr).length() * s.arc.wt, vv = bladeVel(o, po, ro, dt, s.vel, _vo).length() * o.arc.wt; // a heavy blade counts as a faster one
+    _g.addScaledVector(_bd, -hd); const rs = _near[0] + hd, ro = _near[1] + hd, vs = bladeVel(s, ps, rs, dt, o.vel, _vr, ws).length() * s.arc.wt, vv = bladeVel(o, po, ro, dt, s.vel, _vo, wo).length() * o.arc.wt; // a heavy blade counts as a faster one
     return { s, o, won: Math.abs(vs - vv) <= ARC.even * Math.max(vs, vv) ? null : vs > vv ? s : o, at: _c.copy(_g).addScaledVector(_bd, rs).toArray() };
   }
   return null;
@@ -231,7 +239,7 @@ function arcsClash(m) {
 function arcHit(s, dt) {
   const a = s.arc, len = swordOf(W), hd = handOf(), N = samplesOf(a, len);
   for (let k = 1; k <= N; k++) {
-    const th = a.th0 + (a.th - a.th0) * k / N, ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
+    const th = thAt(a, k, N, dt), w = _rate[0], ph = poseAt(s, th, _g, _bd); let best = null, bn = Infinity, bm = 0;
     for (const o of W.soldiers) {
       if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side))) continue;
       _w.subVectors(o.pos, _g); const m = _w.dot(_bd), h2 = sq(hitR(W, o)) - (_w.lengthSq() - m * m); if (h2 <= 0) continue;
@@ -241,7 +249,7 @@ function arcHit(s, dt) {
     if (!best) continue;
     _w.subVectors(best.pos, _g); _u.set(a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]); const off2 = Math.min(sq(hitR(W, best)), sq(_u.dot(_w))); // how far the body is out of the arc's plane
     const flat = Math.sqrt(Math.max(0, _w.lengthSq() - off2)), deep = Math.sqrt(sq(hitR(W, best)) - off2), far = Math.min(len, flat + deep);
-    const vr = bladeVel(s, ph, far, dt, best.vel, V3()), at = _g.clone().addScaledVector(_bd, clamp(bm, hd, len)); // the edge lands where the blade passes closest to the body's centre
+    const vr = bladeVel(s, ph, far, dt, best.vel, V3(), w), at = _g.clone().addScaledVector(_bd, clamp(bm, hd, len)); // the edge lands where the blade passes closest to the body's centre
     // the whip's band reads the flight of the two suits against each other and nothing of the arc: no style's quickness or weight makes a whip, and a swing made standing never is one
     const raw = _vo.subVectors(s.vel, best.vel).length(), sp = vr.length() * a.wt;
     // how the cutter comes in (closing: ARC.fly), read here before anything this tick has landed
@@ -295,24 +303,24 @@ function arcGiant(s, dt) {
   const a = s.arc, N = samplesOf(a, swordOf(W));
   if (s.inHand) { const g = W.giants[s.inHand.giant]; endArc(s); fistSwing(g, s); return; }
   for (const weak of [true, false]) for (let k = 1; k <= N; k++) {
-    const ph = poseAt(s, a.th0 + (a.th - a.th0) * k / N, _g, _bd);
+    const ph = poseAt(s, thAt(a, k, N, dt), _g, _bd), wr = _rate[0];
     for (const g of W.giants) { const far = g.h * 0.7 + 4; if (g.down || Math.abs(g.pos.x - _g.x) > far || Math.abs(g.pos.z - _g.z) > far) continue;
       // the point into an eye, from in front of it, at giantCut: put out, and the blade stops there
       if (!weak && (_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > 0) { const sw = swordOf(W); _s0.copy(_g).addScaledVector(_bd, sw * 0.8); _s1.copy(_g).addScaledVector(_bd, sw); const e = eyeHit(g, _s0, _s1);
-        if (e >= 0) { const sp = bladeVel(s, ph, sw, dt, _still, _vr).length(); if (sp >= GRAV.giantCut) { endArc(s, null, true, true); blindEye(g, e, s, _s1); return; } } }
+        if (e >= 0) { const sp = bladeVel(s, ph, sw, dt, _still, _vr, wr).length(); if (sp >= GRAV.giantCut) { endArc(s, null, true, true); blindEye(g, e, s, _s1); return; } } }
       if (!weak) for (let j = 0; j < 2; j++) { if (g.arms[j].off > W.time) continue; const th = armOf(g, j, _s0, _s1), sw = swordOf(W);
         for (let m = 1; m <= 4; m++) { const r = handOf() + BLADE.len * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
-          const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr).length(); endArc(s, null, true, true);
+          const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr, wr).length(); endArc(s, null, true, true);
           if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else { emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() }); hurtGiant(g, s, 'arm'); }
           heardBlow(g, s); return; } }
       if (weak) { if ((_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > -GIANT.napeFrom * g.sc || !inBox(_g, _bd, g.weak)) continue;
-        const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
+        const far = Math.min(swordOf(W), _in[1]), sp = bladeVel(s, ph, far, dt, _still, _vr, wr).length(), at = _g.clone().addScaledVector(_bd, (_in[0] + far) / 2);
         endArc(s, null, true, true);
         if (sp >= napeNeed(g, s)) dropGiant(g, s, sp, at); else { emit('glance', { id: -1, giant: g.i, by: s.id, speed: sp, at: at.toArray() }); hurtGiant(g, s, 'nape'); } // (mad: a glance at the nape is a mad spin)
         return; }
       if (a.gh !== g.i) for (const b of g.boxes) if (inBox(_g, _bd, b)) {
         if (b === g.boxes[0]) { const far = Math.min(swordOf(W), _in[1]); _bp.copy(_g).addScaledVector(_bd, (_in[0] + far) / 2); const kn = kneeOf(g, _bp); // (through a knee at giantCut: lamed, and the blade stops in it)
-          if (kn >= 0) { const sp = bladeVel(s, ph, far, dt, _still, _vr).length(); if (sp >= GRAV.giantCut && cutKnee(g, kn, s, sp, _bp)) { endArc(s, null, true, true); return; } } }
+          if (kn >= 0) { const sp = bladeVel(s, ph, far, dt, _still, _vr, wr).length(); if (sp >= GRAV.giantCut && cutKnee(g, kn, s, sp, _bp)) { endArc(s, null, true, true); return; } } }
         a.gh = g.i; emit('giantHit', { giant: g.i, by: s.id, weak: false, at: _g.clone().addScaledVector(_bd, _in[0]).toArray() }); hurtGiant(g, s, 'body'); heardBlow(g, s); break; } // (a.gh: the giant this swing has already struck)
     }
   }
@@ -325,7 +333,8 @@ export function arcsStep(dt) {
   for (const s of W.soldiers) { const a = s.arc; if (!a) continue;
     if (!(W.swing || TUNE.swing > 0) || s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
     // in the wind-up a stagger calls the swing off (being hit is what stops it); the tick it ends, the blade leaves
-    if (!a.out) { if (W.time < s.staggerT) { s.arc = null; emit('strikeCancel', { id: s.id, act: 'swing' }); continue; } if (W.tick >= a.t0) releaseArc(s); }
+    if (!a.out) { if (W.time < s.staggerT) { react(s, a, -(a.w || 0)); s.arc = null; emit('strikeCancel', { id: s.id, act: 'swing' }); continue; } if (W.tick >= a.t0) releaseArc(s); }
+    { const w = turnOf(a, dt); react(s, a, w - (a.w || 0)); a.w = w; }
     a.th0 = a.th; a.th = arcAngle(a, W.tick - a.t0); if (a.th > a.th0) _sw.push(s); }
   if (!_sw.length) return;
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }
