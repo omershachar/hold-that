@@ -82,7 +82,7 @@ test('an enemy\'s shot sets off a mine at once, armed or not, and its burst free
 
 test('a cut that reaches a mine sets it off', () => {
   const { w, b } = room(); const m = lay(w);
-  b.pos.copy(m.pos).addScaledVector(m.n, 1); b.vel.set(0, 0, 0);
+  b.pos.copy(m.pos).addScaledVector(m.n, 1); b.vel.set(0, 0, 0); b.hand = 'blade'; // (the knife already drawn: a swing needs it in the hand)
   // the knife: the press, then its wind-up, and the blade leaves along the look
   let ev = tick(w, { grab: true }, { slash: true, aim: aimAt(b, m.pos) }); for (let i = 0; i < 8; i++) ev = ev.concat(tick(w, { grab: true }, { aim: aimAt(b, m.pos) }));
   assert.ok(ev.find(e => e.type === 'mineGone' && e.how === 'cut' && e.by === b.id)); assert.equal(w.mines.length, 0);
