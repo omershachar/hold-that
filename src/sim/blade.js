@@ -332,7 +332,7 @@ export function arcsStep(dt) {
     if (s.full || s.fr.arms || !s.blade || s.hand !== 'blade' || s.carry || s.dormant) { s.arc = null; continue; } // the blade is out of the hand: frozen, thrown, taken, stowed, swapped for the gun or dropped for the flag
     // in the wind-up a stagger calls the swing off (being hit is what stops it); the tick it ends, the blade leaves
     if (!a.out) { if (W.time < s.staggerT) { react(s, a, -(a.w || 0)); s.arc = null; emit('strikeCancel', { id: s.id, act: 'swing' }); continue; } if (W.tick >= a.t0) releaseArc(s); }
-    { const w = turnOf(a, dt); react(s, a, w - (a.w || 0)); a.w = w; }
+    { const L = swordOf(W), most = 0.5 * SPIN.max * (s.I || SPIN.normal) * 3 / (ARC.mass * L * L), w = clamp(turnOf(a, dt), -most, most); react(s, a, w - (a.w || 0)); a.w = w; } // (no more than turns a body as fast as it may spin: past that capSpin cut it off on the way up and not on the way down, and a slow turn was left after every swing)
     a.th0 = a.th; a.th = arcAngle(a, W.tick - a.t0); if (a.th > a.th0) _sw.push(s); }
   if (!_sw.length) return;
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }

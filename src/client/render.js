@@ -1199,18 +1199,21 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
    the eye and is seen as a dot. So the hand is the view's own: it goes the way the point goes but less far, and the blade runs from it to the point, seen from the side all the way across.
    The cut over, the blade stays a moment where it ended and the hand goes home from there; it does not follow the rules' blade back through the view.
    Where it is, the way it points and the way its edge faces are eased here (vmK), in the rig's frame */
-const VM_KNIFE = { h: V3(0.31, -0.33, -0.56), d: V3(-0.14, 0.86, -0.5).normalize(), e: V3(-0.6, 0, -0.8), guard: { h: V3(0.36, -0.2, -0.56), d: V3(-0.95, 0.24, -0.2).normalize(), e: V3(0, 1, -0.4) }, swing: { h: V3(0.33, -0.345, -0.48), go: 0.13, out: 0, lift: 0.22, low: 0.3, floor: 0.7, up: 0.13, across: 0.5, inward: 0.55 }, hold: 4, cut: 60, home: 11 };
+const VM_KNIFE = { h: V3(0.31, -0.33, -0.56), d: V3(-0.14, 0.86, -0.5).normalize(), e: V3(-0.6, 0, -0.8), guard: { h: V3(0.36, -0.2, -0.56), d: V3(-0.95, 0.24, -0.2).normalize(), e: V3(0, 1, -0.4) }, swing: { h: V3(0.2, -0.29, -0.42), wide: 0.3, tall: 0.22, least: -0.36, out: 0.16, lift: 0.22, arch: 0.2, turn: 0.6, right: 0.88, left: 1.02, low: 0.3, floor: 0.7, up: 0.13, across: 0.5, inward: 0.45 }, hold: 2, cut: 60, home: 11 };
 const vmSw = { h: V3(), d: V3(), e: V3(), on: false, swing: false }, vmK = { h: V3(), d: V3(0, 1, 0), e: V3(-1, 0, 0), on: false }, _vsQ = new THREE.Quaternion(), _vsT = V3(), _vsD = V3();
-// the pose of a cut whose point is seen along t (the rig's frame, any length) and goes the way d (unit): vmSw's hand, blade and edge
-function vmCutPose(t, d) {
-  // on the hand's own side the point runs a little over the rules' line (a cut from there falls onto it by the middle, one that ends there rises off it): flat, the blade was seen end on there, a stub a quarter of the screen high
-  t.normalize(); const S = VM_KNIFE.swing, u = clamp((0.25 + t.x) / 0.5, 0, 1); t.y += S.lift * Math.abs(d.x) * u * u * (3 - 2 * u); t.normalize();
+// the pose of a cut whose point is seen along t (the rig's frame, any length), goes the way d (unit) and is p of the way through its whole arc (-1 drawn back, 0 the middle, 1 followed through): vmSw's hand, blade and edge
+function vmCutPose(t, d, p) {
+  // on the hand's own side the point runs a little over the rules' line, and a little over it through the middle: flat, the blade was seen end on there, a stub
+  t.normalize(); const S = VM_KNIFE.swing, u = clamp((0.25 + t.x) / 0.5, 0, 1), arch = Math.cos(p * Math.PI / 2); t.y += Math.abs(d.x) * (S.lift * u * u * (3 - 2 * u) + S.arch * arch); t.normalize();
   // a cut going down would take the point, and the hand after it, under the edge of the view for the rest of the swing: low in the view the point slows and stops short of the edge
   if (t.y < 0) { const w = Math.min(1, -t.y / 0.4); t.z += (Math.min(t.z, -0.6) - t.z) * w; const s = t.y / t.z; if (t.z < 0 && s > S.low) t.y = t.z * (S.low + (S.floor - S.low) * (1 - Math.exp(-(s - S.low) / (S.floor - S.low)))); t.normalize(); }
   // and there the blade lies across the view, not away from you, where it was a stub: the point goes over to the left, or, where the low end of the cut is on the right, the hand comes in from there
+  // the widest of it stays in the view, both ways: past `turn` radians to a side the point slows and stops by the edge
+  { const az = Math.atan2(t.x, -t.z), w = Math.abs(az), T = az > 0 ? S.right : S.left; if (w > S.turn) { const n = (S.turn + (T - S.turn) * (1 - Math.exp(-(w - S.turn) / (T - S.turn)))) * Math.sign(az), f = Math.hypot(t.x, t.z); t.x = f * Math.sin(n); t.z = -f * Math.cos(n); } }
+  t.x -= S.arch * arch * Math.abs(d.y);
   const dn = clamp(-t.y / 0.45, 0, 1) * Math.abs(d.y), side = Math.max(0, d.y < 0 ? d.x : -d.x), over = Math.max(0, 1 - 1.6 * side); t.x -= S.across * dn * over * clamp((t.x + 0.75) / 0.6, 0, 1); t.normalize();
-  const a = clamp(t.x * d.x + t.y * d.y, -0.9, 0.9), mid = 1 - Math.min(1, Math.abs(a) / 0.7);
-  vmSw.h.copy(S.h); vmSw.h.x = Math.max(-0.02, vmSw.h.x + d.x * a * S.go / 0.7); vmSw.h.y += Math.max(-0.02, d.y * a * S.go * 0.8 / 0.7) + S.up * dn; vmSw.h.x -= S.inward * dn * Math.min(1, 1.4 * side); vmSw.h.z -= S.out * mid;
+  // the arm swings it: the hand goes round the shoulder the way the blade goes, from one side of the view to the other, farthest from you in the middle. (It used to stay where it was and the blade turned about the wrist, like a wiper)
+  const s = Math.sin(p * Math.PI / 2); vmSw.h.copy(S.h); vmSw.h.x += d.x * s * (d.x * s > 0 ? 0.8 : 1) * S.wide - S.inward * dn * Math.min(1, 1.4 * side); vmSw.h.y = Math.max(S.least, vmSw.h.y + d.y * s * S.tall) + S.up * dn; vmSw.h.z -= S.out * arch;
   // the point: on its line from the eye, a blade's length from the hand
   const b = t.dot(vmSw.h), q = b * b - vmSw.h.lengthSq() + KNIFE_REACH * KNIFE_REACH; vmSw.d.copy(t).multiplyScalar(b + Math.sqrt(Math.max(0, q))).sub(vmSw.h).normalize(); vmSw.e.copy(d);
 }
@@ -1218,8 +1221,8 @@ function vmCutPose(t, d) {
 function vmKnifePose(o, us, ut, jolt, dt) {
   const me = o.me, a = me ? shownArc(me) : null; let rate = VM_KNIFE.home, live = false; vmSw.swing = false;
   if (a && arcPose(me, me.rpos || me.pos)) { const at = arcTick(a) - a.t0, end = (a.ticks ?? ARC.ticks) + ARC.followTicks; vmSw.swing = at < end + VM_KNIFE.hold; live = at < end;
-    if (live) { camera.getWorldPosition(_vsT); vmRig.updateWorldMatrix(true, false); vmRig.getWorldQuaternion(_vsQ).invert(); _vsT.subVectors(_pose.tip, _vsT).applyQuaternion(_vsQ); _vsD.fromArray(a.d).applyQuaternion(_vsQ); _vsD.z = 0; if (_vsD.lengthSq() < 1e-6) _vsD.set(-1, 0, 0); vmCutPose(_vsT, _vsD.normalize()); } }
-  else if (us < 1) { const u = 1 - (1 - us) * (1 - us); vmSw.swing = live = true; vmCutPose(_vsT.set(0.9 - 1.8 * u, 0.1 - 0.3 * u, -1), _vsD.set(-1, -0.12, 0).normalize()); }
+    if (live) { camera.getWorldPosition(_vsT); vmRig.updateWorldMatrix(true, false); vmRig.getWorldQuaternion(_vsQ).invert(); _vsT.subVectors(_pose.tip, _vsT).applyQuaternion(_vsQ); _vsD.fromArray(a.d).applyQuaternion(_vsQ); _vsD.z = 0; if (_vsD.lengthSq() < 1e-6) _vsD.set(-1, 0, 0); { const g = a.ang ?? ARC.angle * Math.PI / 180, end = (ARC.back + ARC.follow) / 2 * Math.PI / 180, mid = g / 2 + (ARC.follow - ARC.back) / 2 * Math.PI / 180; vmCutPose(_vsT, _vsD.normalize(), clamp((swingAngle(a, at) - mid) / (g / 2 + end), -1, 1)); } } }
+  else if (us < 1) { const u = 1 - (1 - us) * (1 - us); vmSw.swing = live = true; vmCutPose(_vsT.set(0.9 - 1.8 * u, 0.1 - 0.3 * u, -1), _vsD.set(-1, -0.12, 0).normalize(), 2 * u - 1); }
   if (live) rate = VM_KNIFE.cut;
   else if (!vmSw.swing) { const P = o.guard ? VM_KNIFE.guard : VM_KNIFE; vmSw.h.copy(P.h); vmSw.d.copy(P.d); vmSw.e.copy(P.e); if (o.guard) rate = 24;
     // looking down the hand is carried out in front of the body, looking up it stays low: the arm is as long as it is
@@ -1303,12 +1306,13 @@ export function updateViewModel(o, dt) {
   else if (bblade && !o.hold && !o.grab) { vmRight.position.lerp(_rp.copy(vmLeft.position).add(VM_BRACE.blade.other), k); vmRight.rotation.set(0.1, -0.5, 0.2); } // the brace: the free hand on the same hilt
   else if (bladeL && held && !o.hold && !o.grab) { vmRight.position.lerp(p.set(-0.27, -0.4 + (o.crawl ? Math.max(0, Math.sin(t * 7)) * 0.06 : 0), -0.72), k); vmRight.rotation.set(-0.35, 0.1, 0.3); } // the knife in the right hand, the left one on the wall
   else if (reachR) { vmRight.position.lerp(p.set(-0.2, -0.24, -0.7), k); vmRight.rotation.set(-0.05, 0.05, 0.15); } // Grab held: out in front, open, for something to close on
-  else { const fx = bladeL ? -1 : 1; vmRight.position.lerp(p.set(0.3 * fx, bladeL ? -0.6 : -0.31, bladeL ? -0.4 : -0.62), k); vmRight.rotation.set(0.12, -0.15 * fx, -0.35 * fx); }
+  else { const fx = bladeL ? -1 : 1; const lk = bladeL && o.me ? clamp(-camera.getWorldDirection(_vsa).dot(o.me.up), 0, 1) : 0; vmRight.position.lerp(p.set(0.3 * fx, bladeL ? -0.62 + 0.2 * lk : -0.31, bladeL ? -0.4 - 0.2 * lk : -0.62), k); // (looking down it lies along your body, in front of you)
+    vmRight.rotation.set(0.12, -0.15 * fx, -0.35 * fx); }
   vmGrip(o, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
-  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || (bladeL && !!held) || reachR || bblade || vmGripW[1] > 0.02) && !o.out && !(bladeL && vmSw.swing && !o.frozen); // a one-handed swing: the free hand is out of the view (as Mordhau's), never a glove floating without its arm
+  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || (bladeL && vmWatchK <= 0.02) || reachR || bblade || vmGripW[1] > 0.02) && !o.out; // (with the knife out the free arm is always yours, resting low: without it the body's own was drawn, as the others see it, and in flight that one reaches ahead, a huge white arm before your eye)
   vmSignStep(o, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   if (!vmSw.on) vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.knife * bk)); // one knife in every room

@@ -64,7 +64,7 @@ test('two swings that cross clash with nobody frozen', swinging(() => {
 }));
 
 test('a faster blade wins a clash: the slower swing ends and its owner is staggered', swinging(() => {
-  const { w, a, b } = duel([0.8, 30, -1.8]); b.ai.cmd.move = [1, 0]; b.ai.cmd.slash = true; cmd(w, { slash: true }); // the blades meet near b's hand and far along a's (b's shoulder 0.6 m right of a's, as each is ARC.side right of its own body)
+  const { w, a, b } = duel([1.1, 30, -1.8]); b.ai.cmd.move = [1, 0]; b.ai.cmd.slash = true; cmd(w, { slash: true }); // the blades meet near b's hand and far along a's (b's shoulder 0.9 m right of a's, as each is ARC.side right of its own body)
   const { e } = until(w, 'clash'); assert.ok(e && e.won === a.id, `won: ${e && e.won}`);
   assert.equal(b.arc, null); assert.ok(b.staggerT > w.time && b.slashCd >= GUARD.stagger - 1e-9); assert.ok(!(a.staggerT > w.time), 'the winner is not staggered'); assert.ok(!frozen(a) && !frozen(b));
 }));
@@ -107,9 +107,9 @@ test('a swing ends when the blade leaves the hand', swinging(() => {
 }));
 
 test('a world with the swing on replays to the same state from the same seed and commands', swinging(() => {
-  // (seed 20 since the swing winds up: seed 12 then had two swings) (seed 12 since suits steady themselves: seed 1 then had one swing. Over 20 seeds 83 swings and 77 hits against 57 and 55, most of them in a handful of duels.)
+  // (seed 33 since the arc is 110 degrees) (seed 20 since the swing winds up: seed 12 then had two swings) (seed 12 since suits steady themselves: seed 1 then had one swing. Over 20 seeds 83 swings and 77 hits against 57 and 55, most of them in a handful of duels.)
   // (seed 1: seed 2's swings were all in one clinch, gone since a grip joins the suits at the hand)
-  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 20 }); let arcs = 0, hits = 0;
+  const once = () => { const w = createWorld({ map: 'steel', battle: 'duel', pilots: 0, seed: 33 }); let arcs = 0, hits = 0;
     run(w, 45, w => { for (const e of drainEvents(w)) { if (e.type === 'slash' && e.arc) arcs++; if (e.type === 'cut' || e.type === 'glance') hits++; } }); return [stateHash(w), arcs, hits]; };
   const [h1, n1, k1] = once(), [h2, n2, k2] = once(); assert.ok(n1 >= 3, `${n1} swings`); assert.ok(k1 > 0, 'at least one blade landed'); assert.equal(h1, h2); assert.equal(n1, n2); assert.equal(k1, k2);
 }));
@@ -120,9 +120,9 @@ function swing(d, again = -1) { const { w, a } = d, ev = []; cmd(w, { slash: tru
   while (a.arc === first && w.tick < t0 + 60) { if (w.tick - t0 + 1 === again) cmd(w, { slash: true }); step(w); ev.push(...drainEvents(w)); } return { ev, ticks: w.tick - t0, first }; }
 
 test('the one swing is a long knife\'s slash: ARC.wind ticks drawn back, then ARC.angle degrees in ARC.ticks ticks, and ARC.cd seconds of wait and leaves ARC.cd seconds of wait', swinging(() => {
-  assert.deepEqual([ARC.wind, ARC.ticks, ARC.angle, ARC.weight, ARC.cd, ARC.chain], [2, 6, 90, 0.7, 0.15, 3]); assert.equal(ARC.weak, 5, 'the easier bite is the default');
+  assert.deepEqual([ARC.wind, ARC.ticks, ARC.angle, ARC.weight, ARC.cd, ARC.chain], [2, 7, 110, 0.7, 0.15, 3]); assert.equal(ARC.weak, 5, 'the easier bite is the default');
   const d = duel([0, 30, 40]), { ev, ticks, first } = swing(d), e = ev.find(x => x.type === 'slash');
-  assert.equal(ticks, 6); assert.equal(e.ticks, 6); assert.equal(e.style, undefined); assert.equal(e.chain, 0); assert.ok(Math.abs(first.ang - 90 * Math.PI / 180) < 1e-12); assert.ok(Math.abs(d.a.slashCd - 0.15) < 1e-9);
+  assert.equal(ticks, 7); assert.equal(e.ticks, 7); assert.equal(e.style, undefined); assert.equal(e.chain, 0); assert.ok(Math.abs(first.ang - 110 * Math.PI / 180) < 1e-12); assert.ok(Math.abs(d.a.slashCd - 0.15) < 1e-9);
 }));
 
 test('a press late in a swing starts a second swing the moment the first ends, sweeping back the other way', swinging(() => {
@@ -174,7 +174,7 @@ const bot = (s, q, aim, extra) => Object.assign(s.ai.cmd, { q, aim }, extra);
 
 test('a blade that meets two others on the same tick ends once and nothing breaks', swinging(() => {
   // the seat and b face each other and c hangs over the middle looking down: b's blade meets the seat's and c's at once, both even (b 2 * ARC.side to the side, so the two shoulders face each other)
-  const { w, a, b, c } = trio([0, 30, 0], [2 * ARC.side, 30, -1.6], [0, 30.8, -0.8]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
+  const { w, a, b, c } = trio([0, 30, 0], [2 * ARC.side, 30, -1.8], [0, 31, -0.9]); bot(b, [0, 0, 0, 1], [0, 0, 1], { slash: true, move: [1, 0] }); bot(c, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], [0, -1, 0], { slash: true }); cmd(w, { slash: true });
   let both = null; for (let i = 0; i < 20 && !both; i++) { step(w); const ev = drainEvents(w).filter(e => e.type === 'clash'); if (ev.length >= 2) both = ev; }
   assert.ok(both && both.every(e => e.won === -1 && (e.a === b.id || e.b === b.id)), 'b met two blades in one tick'); assert.equal(b.arc, null); assert.ok(b.slashCd > 0); assert.ok(!frozen(a) && !frozen(b) && !frozen(c));
 }));
