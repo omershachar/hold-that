@@ -23,7 +23,7 @@ import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
-import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset } from './heldview.js';
+import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, THIRD, thirdPlace, easeNear } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { marked } from './signfx.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
@@ -1919,13 +1919,13 @@ const magDraw = (f, tone, cap) => `<i class="mag ${tone}" style="--f:${f.toFixed
 
 // aiming aids: who is under the crosshair and which part you would hit; where a push or a drift ends
 const _eye = V3(), _aim = V3(), _hitP = V3(), _pv = V3();
-function updateAim() {
+function updateAim(dt = 0) {
   const s = mySoldier(), out = !isActive(s);
   // in a grip the view is stepped back: the aim is still from the eye
   if (TP.on) _eye.copy(TP.eye); else if (GRIP_CAM.k > 0) _eye.copy(GRIP_CAM.eye); else camera.getWorldPosition(_eye); aimForward(_aim);
   // target readout
   const tg = $('target'), cross = $('cross');
-  const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot); thirdCross(cross, c);
+  const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot); thirdCross(c, dt);
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneAlong(c.hit, _hitP, _aim), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
@@ -2049,7 +2049,7 @@ function updateHud(dt) {
       $('takeHint').hidden = !next; if (next) txt($('takeHint'), say(WORDS.hud.takeOver, { who: label(next) }));
     }
   }
-  updateAim();
+  updateAim(dt);
   updateCompass(); updateMap(); updateOrdersFold();
   let near = 0; for (const m of world.soldiers) if (m.army.side !== mySide() && isActive(m) && m.pos.distanceToSquared(s.pos) < 45 * 45) near++;
   Music.setTension(clamp(0.2 + near * 0.07 + (s.fr.legs ? 0.1 : 0) + nOn * 0.1, 0, 1));
@@ -2208,18 +2208,25 @@ function gripView(s, dt) {
 }
 /* third person (Settings > Display, or its key): the view stands behind your right shoulder, nearer when a wall or a star is in the way. The aim is still from your eye, so nothing in the rules knows of it;
    the camera looks at the point `ahead` metres down that aim, and the crosshair stands on what the aim really meets, wherever in the picture that is (thirdCross). Your own eyes for a scope, the sights and the machine gun */
-const TP = { on: false, eye: V3(), d: 0, right: 1.05, up: 0.85, back: 2.6, ahead: 6, moved: false }, _tp = V3(), _tq = V3();
-const thirdMay = s => !!SET.third && !!s && !GH.on && s.mount == null && !s.inHand && !P.scope && !(P.scopeK > 0.02) && P.aimAt == null && !(P.aimK > 0.02);
+const TP = { on: false, eye: V3(), side: 1, lean: 1, out: -1, back: 0, tight: false, ahead: 6, near: 0, moved: false }, _tp = V3(), _tq = V3(), _tr = V3();
+const AIM_MARKS = ['cross', 'bolt', 'strikecue', 'handcue', 'guardcue', 'charge', 'target', 'eta', 'hitlabel']; // everything that stands at the aim goes with the crosshair
+const thirdMay = s => !!SET.third && !TP.tight && !!s && !GH.on && s.mount == null && !s.inHand && !P.scope && !(P.scopeK > 0.02) && P.aimAt == null && !(P.aimK > 0.02);
+// `lean`: which shoulder, 1 to -1, as the view crosses from one to the other
+const thirdOut = lean => _tp.set(THIRD.right * lean, THIRD.up, 0).normalize().applyQuaternion(camera.quaternion);
+const thirdClear = (side, out, want) => { thirdOut(side); const from = _tr.copy(TP.eye); if (out != null) { from.addScaledVector(_tp, out); _tp.set(0, 0, 1).applyQuaternion(camera.quaternion); } return clearAlong(from, _tp, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0); };
 function thirdView(dt) {
-  TP.eye.copy(camera.position); if (!TP.on) { TP.d = 0; return; }
-  _tp.set(TP.right, TP.up, TP.back); const want = _tp.length(); _tp.divideScalar(want).applyQuaternion(camera.quaternion); const free = clearAlong(TP.eye, _tp, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0);
-  TP.d = free < TP.d || !TP.d ? free : TP.d + (free - TP.d) * Math.min(1, dt * 6); // (in at once, so it is never inside a wall; out again softly)
-  camera.position.addScaledVector(_tp, TP.d); aimForward(_tq); _tp.copy(TP.eye).addScaledVector(_tq, TP.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_tq, _tp));
+  TP.eye.copy(camera.position); if (!SET.third) { TP.tight = false; TP.out = -1; return; }
+  const p = thirdPlace(thirdClear, TP.side, TP.tight); TP.side = p.side; TP.tight = p.tight; if (!TP.on) { TP.lean = p.side; TP.out = -1; return; } if (TP.out < 0) { TP.lean = p.side; TP.out = p.out; TP.back = p.back; } // (it begins in its place, not on its way there from inside your helmet)
+  const k = Math.min(1, dt * 6), ease = (was, free) => free < was ? free : was + (free - was) * k; // (in at once, so it is never inside a wall; out again softly)
+  TP.lean += (TP.side - TP.lean) * Math.min(1, dt * 8); TP.out = ease(TP.out, thirdClear(TP.lean, null, Math.hypot(THIRD.right, THIRD.up))); TP.back = ease(TP.back, thirdClear(TP.lean, TP.out, THIRD.back));
+  thirdOut(TP.lean); camera.position.addScaledVector(_tp, TP.out); camera.position.addScaledVector(_tp.set(0, 0, 1).applyQuaternion(camera.quaternion), TP.back);
+  aimForward(_tq); _tp.copy(TP.eye).addScaledVector(_tq, TP.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_tq, _tp));
   knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
 }
-function thirdCross(el, c) {
-  if (!TP.on) { if (TP.moved) { TP.moved = false; el.style.left = el.style.top = ''; } return; }
-  camera.updateMatrixWorld(); _tp.copy(_eye).addScaledVector(_aim, Number.isFinite(c.t) ? clamp(c.t, 1, 90) : 90).project(camera); TP.moved = true; el.style.left = `${((_tp.x + 1) * 50).toFixed(2)}%`; el.style.top = `${((1 - _tp.y) * 50).toFixed(2)}%`;
+function thirdCross(c, dt) {
+  if (!TP.on) { TP.near = 0; if (TP.moved) { TP.moved = false; for (const id of AIM_MARKS) $(id).style.translate = ''; } return; }
+  TP.near = easeNear(TP.near, c.t, dt); camera.updateMatrixWorld(); _tp.copy(_eye).addScaledVector(_aim, 1 / TP.near).project(camera); TP.moved = true;
+  const at = `${(_tp.x * innerWidth / 2).toFixed(1)}px ${(-_tp.y * innerHeight / 2).toFixed(1)}px`; for (const id of AIM_MARKS) $(id).style.translate = at;
 }
 function thirdSwitch() { SET.third = SET.third ? 0 : 1; saveSettings(); syncSettingsUI(); Audio.click(); }
 function updateCamera(dt) {
