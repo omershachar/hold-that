@@ -9,6 +9,7 @@ export { hasCrates, crateAt, atCrate, isBare, issuedTo, missing, short, canRecla
 export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks, swingAngle, swingPose, lookTicks } from './blade.js';
 export { braceK, braceHand, braceFree } from './brace.js';
+export { swordSide, swordOut, twoHands } from './twohand.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';

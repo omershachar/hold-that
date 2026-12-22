@@ -5,7 +5,7 @@ import { looksBegin, lookReady, placeLook } from './looks.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE } from '../sim/index.js';
+import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE, swordSide, twoHands, ropeOn } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { bladePoseAt, swingPose, swingAngle, arcAngle, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
@@ -1057,9 +1057,9 @@ const KNIFE_TIP = prism(knifeSec(KW * 0.97, KT), knifeSec(0.001, 0.001, -KW * 0.
 // at VM_GRIP along -Z from the glove: [geometry, material, part] where part says how a length moves it: 'fixed' (the grip, rings, pommel, guard), 'body' (stretched along -Z), 'tip' (moved to the point)
 const flatGeo = g => g.index ? g.toNonIndexed() : g, atZ = (g, z, x = 0, y = 0) => flatGeo(g).translate(x, y, z);
 const KNIFE_PARTS = [
-  [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.15, 10).rotateX(Math.PI / 2), -0.075), knifeGrip, 'fixed'],
-  [mergeGeometries([0, 1, 2, 3, 4].map(i => atZ(new THREE.TorusGeometry(0.0235, 0.004, 6, 12), -0.02 - i * 0.026))), hiltMat, 'fixed'],
-  [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.012), atZ(new RoundedBoxGeometry(0.05, 0.12, 0.03, 2, 0.01), -0.163, 0, 0.008)]), knifeGrip, 'fixed'],
+  [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.26, 10).rotateX(Math.PI / 2), -0.02), knifeGrip, 'fixed'], // (long enough for both hands: twohand.js)
+  [mergeGeometries([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => atZ(new THREE.TorusGeometry(0.0235, 0.004, 6, 12), 0.084 - i * 0.026))), hiltMat, 'fixed'],
+  [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.122), atZ(new RoundedBoxGeometry(0.05, 0.12, 0.03, 2, 0.01), -0.163, 0, 0.008)]), knifeGrip, 'fixed'],
   [KNIFE_BODY, knifeSteel, 'body'], [KNIFE_EDGE, edgeMat, 'body'], [KNIFE_FULLER, knifeGroove, 'body'], [KNIFE_TIP, knifeSteel, 'tip'], [KNIFE_TIP_EDGE, edgeMat, 'tip']];
 // how far the glove is from the point, in metres: the rules' blade (BLADE.len, hand to point), the one length every view draws; KNIFE_U is that in the glove's units past the guard (a glove unit is 0.75 m)
 let KNIFE_REACH = BLADE.len, KNIFE_U = KNIFE_REACH / 0.75 - VM_GRIP;
@@ -1073,7 +1073,7 @@ const vmSword = hand => { const g = new THREE.Group(); hand.add(g);
 const knifeLength = (g, u) => { const d = g.userData; if (d.u === u) return; d.u = u; d.edge.scale.z = knifeBodyS(u); d.edge.position.z = knifeBodyZ(u); d.tip.position.z = knifeTipZ(u); };
 // the same sword for many at once: one instanced mesh a part, every part of sword i placed by knifeAt
 // (many at once are seen from metres away: their handle is a few flat sides, not the 1400 triangles the one in your own hand has)
-const KNIFE_FAR = [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.15, 6, 1, true).rotateX(Math.PI / 2), -0.075), mergeGeometries([0, 2, 4].map(i => atZ(new THREE.CylinderGeometry(0.0275, 0.0275, 0.01, 6, 1, true).rotateX(Math.PI / 2), -0.02 - i * 0.026))), mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 6, 4), 0.012), atZ(new THREE.BoxGeometry(0.05, 0.12, 0.03), -0.163, 0, 0.008)])];
+const KNIFE_FAR = [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.26, 6, 1, true).rotateX(Math.PI / 2), -0.02), mergeGeometries([0, 4, 8].map(i => atZ(new THREE.CylinderGeometry(0.0275, 0.0275, 0.01, 6, 1, true).rotateX(Math.PI / 2), 0.084 - i * 0.026))), mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 6, 4), 0.122), atZ(new THREE.BoxGeometry(0.05, 0.12, 0.03), -0.163, 0, 0.008)])];
 const knifeSet = (n, add) => KNIFE_PARTS.map(([full, mat, part], j) => [KNIFE_FAR[j] || full, mat, part]).map(([geo, mat, part]) => { const m = add(mat, n, geo); m.userData.part = part; return m; });
 const _kfD = V3(), _kfM = new THREE.Matrix4(), _kfL = new THREE.Matrix4(), _kfS = V3(), _kfQ = new THREE.Quaternion(), _kfR = new THREE.Quaternion().setFromAxisAngle(V3(1, 0, 0), Math.PI / 2), _kfZ = V3(0, 0, -1);
 // sword i of set K: the glove at h (the room), turned by q (the model's -Z onto the way it points), its point `reach` metres from the glove, the glove's size sc
@@ -1136,7 +1136,9 @@ const vmFlatQ = (d, at, lead) => { _vfz.copy(d).negate(); _vfx.copy(at).negate()
 /* the hand on your own sword, first person: a right hand closed round the grip. A child of the sword, so it goes wherever the hilt goes. Its own frame (vmFist): -z along the blade to the point,
    -y the way to the wrist, and so, on a right hand, -x its back and +x the side the fingers and the thumb come round to. Each frame it turns about the grip until the wrist faces the elbow */
 const vmFist = new THREE.Group(); vmFist.position.z = -0.082; vmBlade.add(vmFist);
-const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); vmFist.add(m); return m; };
+// the other hand's, below it on the same grip, while both are on it (o.two); it is the other hand, so the mirror of this one
+const vmFist2 = new THREE.Group(); vmFist2.position.z = 0.04; vmFist2.visible = false; vmBlade.add(vmFist2); const vmFists = new Set([vmFist, vmFist2]);
+const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { for (const f of vmFists) { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); f.add(m); } };
 { const box = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
   // the palm behind the grip and the back of the hand down its outside, narrowing to the wrist
   vmFistPart(box(0.066, 0.084, 0.112, 0.028), vmGloveMat, -0.014, -0.044, 0.002); vmFistPart(box(0.036, 0.1, 0.108, 0.017), vmGloveMat, -0.042, -0.012, 0, 0, 0, -0.14); vmFistPart(box(0.07, 0.05, 0.08, 0.022), vmGloveMat, -0.012, -0.088, 0.008);
@@ -1146,7 +1148,7 @@ const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = vm
   vmFistPart(box(0.036, 0.062, 0.036, 0.016), vmGloveMat, 0.022, -0.05, -0.03, 0.5, 0, -0.35); vmFistPart(box(0.03, 0.064, 0.03, 0.014), vmGloveMat, 0.05, -0.008, -0.052, 0.12, 0, 0.1); }
 // turn the fist about the grip until its wrist faces `to` (the rig's frame)
 const _vfF = V3();
-function vmFistTurn(to) { vmBlade.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmBlade.worldToLocal(vmRig.localToWorld(_vfF.copy(to))); if (Math.hypot(_vfF.x, _vfF.y) > 1e-4) vmFist.rotation.set(0, 0, Math.atan2(_vfF.x, -_vfF.y)); }
+function vmFistTurn(to, fist = vmFist) { vmBlade.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmBlade.worldToLocal(vmRig.localToWorld(_vfF.copy(to))); if (Math.hypot(_vfF.x, _vfF.y) > 1e-4) fist.rotation.set(0, 0, Math.atan2(_vfF.x, -_vfF.y)); }
 /* your own arms: upper arm, elbow, forearm, in the suit the others see you in (pilot.js's forearm: a hard guard with the army's stripe on it, a leather cuff at the wrist). With the knife out the arm
    starts at your own body's shoulder, where renderSoldiers draws it, so looking down you follow it from the hand to where it joins you; the hands with the gun keep a shoulder under the view's corner,
    as their lens is not the room's (VM_LENS). A lathe turned from a profile: radius at a share of the bone, joint to joint */
@@ -1174,9 +1176,9 @@ function vmArmTo(side, src, w, k = 1, me = null) {
   const A = vmArmSets[side]; if (!src) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
   const V = VM_SIDE[side]; if (me) vmShoulder(me, side, _faS, _faP); else { _faS.copy(V.gun); _faP.copy(V.pole); }
   const len = me ? 1 : 1.37;
-  for (let n = src === vmFist ? 2 : 1; n > 0; n--) { // (the fist turns to face the elbow, and the elbow follows the wrist: twice settles it)
+  for (let n = vmFists.has(src) ? 2 : 1; n > 0; n--) { // (the fist turns to face the elbow, and the elbow follows the wrist: twice settles it)
     src.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(src.localToWorld(_faW.copy(w)));
-    const st = Math.max(len, _faW.distanceTo(_faS) / (VM_FA.upper + VM_FA.fore - 0.004)); solveArm(_faS, _faW, _faP, VM_FA.upper * st, VM_FA.fore * st, _faE, _faH); if (n > 1) vmFistTurn(_faE); }
+    const st = Math.max(len, _faW.distanceTo(_faS) / (VM_FA.upper + VM_FA.fore - 0.004)); solveArm(_faS, _faW, _faP, VM_FA.upper * st, VM_FA.fore * st, _faE, _faH); if (n > 1) vmFistTurn(_faE, src); }
   vmBone(A.up, _faS, _faE); vmBone(A.fore, _faE, _faW); A.up.scale.x = A.up.scale.z = A.fore.scale.x = A.fore.scale.z = k; A.el.position.copy(_faE); A.el.scale.setScalar(k); A.el.visible = true;
   // the pad on the point of the elbow, along the forearm
   _faD.subVectors(_faE, _faS).normalize().addScaledVector(_vAp.subVectors(_faE, _faW).normalize(), 1).normalize(); A.pad.position.copy(_faE).addScaledVector(_faD, 0.045 * k); A.pad.quaternion.setFromUnitVectors(VM_FWD, _faD); A.pad.scale.setScalar(k); A.pad.visible = true;
@@ -1202,9 +1204,12 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
    The cut over, the blade stays a moment where it ended and the hand goes home from there; it does not follow the rules' blade back through the view.
    Where it is, the way it points and the way its edge faces are eased here (vmK), in the rig's frame */
 const VM_KNIFE = { h: V3(0.31, -0.33, -0.56), d: V3(-0.14, 0.86, -0.5).normalize(), e: V3(-0.6, 0, -0.8), guard: { h: V3(0.36, -0.2, -0.56), d: V3(-0.95, 0.24, -0.2).normalize(), e: V3(0, 1, -0.4) }, swing: { h: V3(0.2, -0.29, -0.42), wide: 0.3, tall: 0.22, least: -0.36, out: 0.16, lift: 0.22, arch: 0.2, turn: 0.6, right: 0.88, left: 1.02, low: 0.3, floor: 0.7, up: 0.13, across: 0.5, inward: 0.45 }, hold: 2, cut: 60, home: 11 };
+// two: both hands on it, held before the right shoulder, up, ready to come down. pass: seconds the sword takes from one hand to the other, and where they meet, the blade up
+const VM_TWO = { h: V3(0.17, -0.25, -0.5), d: V3(0.16, 0.95, -0.2).normalize(), e: V3(-0.2, 0, -1), near: 0.72 }, VM_PASS = { t: 0.3, h: V3(0, -0.24, -0.5), d: V3(0, 0.96, -0.28).normalize() };
+let vmTwo = 0, vmArm = 1, vmPass = 1, vmDrawn2 = false; // vmTwo: how far the second hand has come, 0 to 1. vmArm: the arm the sword is on, 1 the right, -1 the left. vmPass: how far through passing it over, 1 when it is not
 const vmSw = { h: V3(), d: V3(), e: V3(), on: false, swing: false }, vmK = { h: V3(), d: V3(0, 1, 0), e: V3(-1, 0, 0), on: false }, _vsQ = new THREE.Quaternion(), _vsT = V3(), _vsD = V3();
-// the pose of a cut whose point is seen along t (the rig's frame, any length), goes the way d (unit) and is p of the way through its whole arc (-1 drawn back, 0 the middle, 1 followed through): vmSw's hand, blade and edge
-function vmCutPose(t, d, p) {
+// a level cut (d: 1 to the right, -1 to the left): the point seen along t, the hand carried round the shoulder. p: how far through its whole arc, -1 drawn back, 0 the middle, 1 followed through
+function vmLevelPose(t, d, p) {
   // on the hand's own side the point runs a little over the rules' line, and a little over it through the middle: flat, the blade was seen end on there, a stub
   t.normalize(); const S = VM_KNIFE.swing, u = clamp((0.25 + t.x) / 0.5, 0, 1), arch = Math.cos(p * Math.PI / 2); t.y += Math.abs(d.x) * (S.lift * u * u * (3 - 2 * u) + S.arch * arch); t.normalize();
   // a cut going down would take the point, and the hand after it, under the edge of the view for the rest of the swing: low in the view the point slows and stops short of the edge
@@ -1219,17 +1224,43 @@ function vmCutPose(t, d, p) {
   // the point: on its line from the eye, a blade's length from the hand
   const b = t.dot(vmSw.h), q = b * b - vmSw.h.lengthSq() + KNIFE_REACH * KNIFE_REACH; vmSw.d.copy(t).multiplyScalar(b + Math.sqrt(Math.max(0, q))).sub(vmSw.h).normalize(); vmSw.e.copy(d);
 }
+/* the strikes that are not level, as poses a swordsman goes through and not a line the point is led along: [hand, blade] drawn back, at the blow, and followed through, in the rig's frame. down: up over the right
+   shoulder, the arm out at the blow, across the body to the left hip. left: the same from wider, right to left. right: the backhand, from the left shoulder down to the right. A rising cut is the same one the other way */
+const VM_STRIKE = Object.fromEntries(Object.entries({
+  down: [[0.3, 0.06, -0.43], [0.06, 0.95, 0.12], [0.21, -0.12, -0.66], [-0.34, 0.52, -0.78], [0.02, -0.32, -0.56], [-0.86, -0.16, -0.48]],
+  left: [[0.4, 0.02, -0.43], [0.42, 0.88, 0.08], [0.2, -0.15, -0.65], [-0.45, 0.45, -0.77], [-0.08, -0.31, -0.54], [-0.92, -0.08, -0.38]],
+  right: [[-0.08, -0.09, -0.47], [-0.62, 0.78, 0.02], [0.14, -0.17, -0.65], [0.02, 0.62, -0.78], [0.33, -0.3, -0.54], [0.8, 0.28, -0.53]],
+}).map(([k, P]) => [k, P.map((v, i) => i % 2 ? V3(...v).normalize() : V3(...v))]));
+const _s3 = V3(), _sh0 = V3(), _sd0 = V3();
+// through three poses at q (-1, 0, 1), into out
+const vmThrough = (P, i, q, out) => out.copy(P[i]).multiplyScalar(q * (q - 1) / 2).addScaledVector(P[i + 2], 1 - q * q).addScaledVector(P[i + 4], q * (q + 1) / 2);
+function vmStrikePose(P, up, p) { // the hand goes first and the blade whips after it: the wrist turns over at the blow
+  const lead = Math.cos(p * Math.PI / 2), a = clamp(p + 0.16 * lead, -1, 1), b = clamp(p - 0.14 * lead, -1, 1); vmThrough(P, 0, up ? -a : a, vmSw.h); vmThrough(P, 1, up ? -b : b, vmSw.d).normalize(); }
+// the pose of a cut going the way d (unit, the rig's frame), p of the way through: the two of the eight ways it lies between, mixed
+function vmCutPose(d, p) {
+  const at = Math.atan2(d.y, d.x) / (Math.PI / 4), i0 = Math.floor(at), w = at - i0;
+  const one = i => { i = ((i % 8) + 8) % 8; // 0 right, 1 up right, 2 up, ... 7 down right
+    if (i % 4 === 0) { const g = ARC.angle * Math.PI / 180, ph = p * (g / 2 + (ARC.back + ARC.follow) / 2 * Math.PI / 180) + (ARC.follow - ARC.back) / 2 * Math.PI / 180, sx = i ? -1 : 1; vmLevelPose(_s3.set(ARC.side + sx * Math.sin(ph) * bladeLen, -ARC.drop, -Math.cos(ph) * bladeLen), _sd1.set(sx, 0, 0), p); return; }
+    vmStrikePose(i === 6 || i === 2 ? VM_STRIKE.down : i === 5 || i === 1 ? VM_STRIKE.left : VM_STRIKE.right, i < 4, p); };
+  one(i0); if (w > 1e-3) { _sh0.copy(vmSw.h); _sd0.copy(vmSw.d); one(i0 + 1); vmSw.h.lerpVectors(_sh0, vmSw.h, w); vmSw.d.lerpVectors(_sd0, vmSw.d, w); if (vmSw.d.lengthSq() < 1e-4) vmSw.d.copy(_sd0); vmSw.d.normalize(); }
+  vmSw.e.copy(d);
+}
+const _sd1 = V3();
 // o: updateViewModel's. us, ut: how far a plain cut (a world without the swing) and a throw are. jolt: a blow taken on the guard. Leaves vmLeft and vmBlade posed
 function vmKnifePose(o, us, ut, jolt, dt) {
-  const me = o.me, a = me ? shownArc(me) : null; let rate = VM_KNIFE.home, live = false; vmSw.swing = false;
+  const me = o.me, a = me ? shownArc(me) : null, sd = o.side < 0 ? -1 : 1; let rate = VM_KNIFE.home, live = false; vmSw.swing = false;
+  vmTwo += ((o.two ? 1 : 0) - vmTwo) * (1 - Math.exp(-dt * 16)); if (!o.two && vmTwo < 0.01) vmTwo = 0;
+  if (vmPass >= 1 && sd !== vmArm) vmPass = 0; // (it has changed hands: they meet in the middle, and the other arm carries it on)
   if (a && arcPose(me, me.rpos || me.pos)) { const at = arcTick(a) - a.t0, end = (a.ticks ?? ARC.ticks) + ARC.followTicks; vmSw.swing = at < end + VM_KNIFE.hold; live = at < end;
-    if (live) { camera.getWorldPosition(_vsT); vmRig.updateWorldMatrix(true, false); vmRig.getWorldQuaternion(_vsQ).invert(); _vsT.subVectors(_pose.tip, _vsT).applyQuaternion(_vsQ); _vsD.fromArray(a.d).applyQuaternion(_vsQ); _vsD.z = 0; if (_vsD.lengthSq() < 1e-6) _vsD.set(-1, 0, 0); { const g = a.ang ?? ARC.angle * Math.PI / 180, end = (ARC.back + ARC.follow) / 2 * Math.PI / 180, mid = g / 2 + (ARC.follow - ARC.back) / 2 * Math.PI / 180; vmCutPose(_vsT, _vsD.normalize(), clamp((swingAngle(a, at) - mid) / (g / 2 + end), -1, 1)); } } }
-  else if (us < 1) { const u = 1 - (1 - us) * (1 - us); vmSw.swing = live = true; vmCutPose(_vsT.set(0.9 - 1.8 * u, 0.1 - 0.3 * u, -1), _vsD.set(-1, -0.12, 0).normalize(), 2 * u - 1); }
-  if (live) rate = VM_KNIFE.cut;
+    if (live) { camera.getWorldPosition(_vsT); vmRig.updateWorldMatrix(true, false); vmRig.getWorldQuaternion(_vsQ).invert(); _vsT.subVectors(_pose.tip, _vsT).applyQuaternion(_vsQ); _vsD.fromArray(a.d).applyQuaternion(_vsQ); _vsD.z = 0; if (_vsD.lengthSq() < 1e-6) _vsD.set(-1, 0, 0); { const g = a.ang ?? ARC.angle * Math.PI / 180, end = (ARC.back + ARC.follow) / 2 * Math.PI / 180, mid = g / 2 + (ARC.follow - ARC.back) / 2 * Math.PI / 180; _vsD.x *= sd; vmCutPose(_vsD.normalize(), at < 0 ? -1 : clamp((swingAngle(a, at) - mid) / (g / 2 + end), -1, 1)); vmDrawn2 = at < 0 && a.heavy; if (a.heavy) { vmSw.h.x *= VM_TWO.near; vmSw.h.z += 0.04; } } } } // (all of it for a sword in the right hand, and mirrored below for one in the left. Both hands on it: nearer the middle, where the other arm reaches)
+  else if (us < 1) { vmDrawn2 = false; const u = 1 - (1 - us) * (1 - us); vmSw.swing = live = true; vmCutPose(_vsD.set(-1, -0.12, 0).normalize(), 2 * u - 1); }
+  if (live) rate = vmDrawn2 ? 20 : VM_KNIFE.cut; // (drawn back straight from where it was held: the rules' curve starts the wind-up from the middle of the arc, which is the arm thrown out in front. With both hands it is slower back)
   else if (!vmSw.swing) { const P = o.guard ? VM_KNIFE.guard : VM_KNIFE; vmSw.h.copy(P.h); vmSw.d.copy(P.d); vmSw.e.copy(P.e); if (o.guard) rate = 24;
     // looking down the hand is carried out in front of the body, looking up it stays low: the arm is as long as it is
     if (me && !o.guard) { camera.getWorldDirection(_vsT); const y = _vsT.dot(me.up); vmSw.h.y += y < 0 ? -0.1 * y : -0.12 * y; vmSw.h.z += y > 0 ? 0.08 * y : 0; }
-    const bk = o.brace || 0; if (bk > 0) { vmSw.h.x += (0.1 - vmSw.h.x) * bk; vmSw.h.y += 0.03 * bk; } }
+    if (vmTwo > 0 && !o.guard) { vmSw.h.lerp(VM_TWO.h, vmTwo); vmSw.d.lerp(VM_TWO.d, vmTwo).normalize(); vmSw.e.lerp(VM_TWO.e, vmTwo); if (o.two) rate = 16; } }
+  if (sd < 0) { vmSw.h.x *= -1; vmSw.d.x *= -1; vmSw.e.x *= -1; }
+  if (vmPass < 1) { vmPass = live ? 1 : Math.min(1, vmPass + dt / VM_PASS.t); if (vmPass >= 0.5) vmArm = sd; if (vmPass < 0.5) { vmSw.h.copy(VM_PASS.h); vmSw.d.copy(VM_PASS.d); } if (vmPass < 1) rate = 20; }
   if (jolt > 0) { vmSw.h.z += 0.13 * jolt; vmSw.h.y += 0.04 * jolt; rate = VM_KNIFE.cut; }
   if (!vmK.on) { vmK.on = true; vmK.h.copy(vmSw.h); vmK.h.y -= 0.34; vmK.d.copy(vmSw.d); vmK.d.z -= 0.7; vmK.d.normalize(); vmK.e.copy(vmSw.e); } // drawn: up from below
   const k = 1 - Math.exp(-dt * rate); vmK.h.lerp(vmSw.h, k); vmK.d.lerp(vmSw.d, k); if (vmK.d.lengthSq() < 0.05) vmK.d.copy(vmSw.d); vmK.d.normalize(); vmK.e.lerp(vmSw.e, k);
@@ -1238,6 +1269,11 @@ function vmKnifePose(o, us, ut, jolt, dt) {
 // the brace draft (sim/brace.js), your own hands: the weapon's second hand. A rifle or gun: the left glove goes out under the fore end, closed on it. A blade: both gloves on the one hilt, drawn in to the middle of the view. Eased in over the brace's own settle (o.brace, 0 to 1)
 const VM_BRACE = { gun: { p: V3(0.08, -0.3, -0.7), r: V3(-0.25, 0.25, 0.1) }, m24: { p: V3(0.02, -0.29, -0.86), r: V3(-0.2, 0.3, 0.1) }, blade: { p: V3(-0.17, -0.3, -0.64), r: V3(0.12, 0.1, 0.2), other: V3(0.14, 0.01, -0.02) } };
 const _rp = V3();
+// your free hand on its rope, with the sword in the other: the arm goes out along it as far as stays in the view. Into _vsp, _vsd (the rig's frame); false with no rope
+function vmRopeTo(me) {
+  const l = me && (ropeOn(me, -vmArm) || me.line); if (!l) return false; const to = l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at, sx = -vmArm;
+  vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(_vsd.copy(to)); _vsd.sub(_vsp.set(sx * 0.26, -0.3, -0.1)).normalize(); _vsd.x = clamp(_vsd.x, -0.6, 0.6); _vsd.y = clamp(_vsd.y, -0.25, 0.6); _vsd.z = Math.min(_vsd.z, -0.6); _vsd.normalize();
+  _vsp.addScaledVector(_vsd, 0.48); return true; }
 // o.draw: the draw at the start of a battle (drawin.js), or null at every other time: the hands swing up from under the view about your eye, the gun canted, its sight dark and then flashing, a blade lighting along its length
 let vmDrawn = false;
 const VM_SIGHT = V3(0, -0.108 * 0.75, -0.4); // where the rifle's grip goes for its sight line (0.108 up, the middle of the sight's window, in its own units, at 0.75 of their size) to be the middle of the view
@@ -1290,6 +1326,7 @@ export function updateViewModel(o, dt) {
   else if (o.crawl && !bladeL) { p.set(-0.27, -0.4 + Math.max(0, Math.sin(t * 7)) * 0.06, -0.66 - Math.sin(t * 7) * 0.1); r.set(-0.3, 0, 0.3); }
   else if (o.grab && !bladeL) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
+  if (!bladeL) { vmTwo = 0; vmArm = 1; vmPass = 1; }
   const bk = o.brace || 0, bg = bk > 0 && !o.zombie && !o.stowed && !o.carry, bgun = bg && !bladeL && (o.hand === 'gun' || o.hand === 'm24'), bblade = bg && bladeL;
   if (bgun) { const B = VM_BRACE[o.hand]; p.lerp(B.p, bk); r.lerp(B.r, bk); } else if (bblade) { const B = VM_BRACE.blade; p.lerp(B.p, bk); r.lerp(B.r, bk); }
   const gj = o.me && o.me.fxGuard ? kick((now - o.me.fxGuard) / 1000, 0.3) : 0; if (gj > 0) { p.add(_vj.set(0.03 * gj, 0.05 * gj, 0.16 * gj)); r.x += 0.55 * gj; snap = true; } // a blow stopped on the guard knocks the blade back at you
@@ -1308,11 +1345,13 @@ export function updateViewModel(o, dt) {
   else if (bblade && !o.hold && !o.grab) { vmRight.position.lerp(_rp.copy(vmLeft.position).add(VM_BRACE.blade.other), k); vmRight.rotation.set(0.1, -0.5, 0.2); } // the brace: the free hand on the same hilt
   else if (bladeL && held && !o.hold && !o.grab) { vmRight.position.lerp(p.set(-0.27, -0.4 + (o.crawl ? Math.max(0, Math.sin(t * 7)) * 0.06 : 0), -0.72), k); vmRight.rotation.set(-0.35, 0.1, 0.3); } // the knife in the right hand, the left one on the wall
   else if (reachR) { vmRight.position.lerp(p.set(-0.2, -0.24, -0.7), k); vmRight.rotation.set(-0.05, 0.05, 0.15); } // Grab held: out in front, open, for something to close on
-  else { const fx = bladeL ? -1 : 1; const lk = bladeL && o.me ? clamp(-camera.getWorldDirection(_vsa).dot(o.me.up), 0, 1) : 0; vmRight.position.lerp(p.set(0.3 * fx, bladeL ? -0.62 + 0.2 * lk : -0.31, bladeL ? -0.4 - 0.2 * lk : -0.62), k); // (looking down it lies along your body, in front of you)
+  else if (bladeL && (vmTwo > 0 || vmPass < 0.75)) { vmRig.updateWorldMatrix(true, false); vmBlade.updateWorldMatrix(true, false); vmRig.worldToLocal(vmFist2.localToWorld(_rp.set(0, -0.03, 0))); vmRight.position.lerp(_rp, vmTwo > 0.5 ? 1 : 1 - Math.exp(-dt * 24)); vmRight.rotation.set(0.3, 0.5 * vmArm, 0.4 * vmArm); } // the other hand coming to the grip, to close on it or to take it over
+  else if (bladeL && vmRopeTo(o.me)) { vmRight.position.lerp(_vsp, 1 - Math.exp(-dt * 20)); _vsq.setFromUnitVectors(VM_FWD, _vsd); vmRight.quaternion.slerp(_vsq, 1 - Math.exp(-dt * 20)); } // your free hand holds the rope, out along it
+  else { const fx = bladeL ? -vmArm : 1; const lk = bladeL && o.me ? clamp(-camera.getWorldDirection(_vsa).dot(o.me.up), 0, 1) : 0; vmRight.position.lerp(p.set(0.3 * fx, bladeL ? -0.62 + 0.2 * lk : -0.31, bladeL ? -0.4 - 0.2 * lk : -0.62), k); // (looking down it lies along your body, in front of you)
     vmRight.rotation.set(0.12, -0.15 * fx, -0.35 * fx); }
   vmGrip(o, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
-  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
+  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() || (bladeL && o.me && (o.me.line || o.me.line2)) ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || (bladeL && vmWatchK <= 0.02) || reachR || bblade || vmGripW[1] > 0.02) && !o.out; // (with the knife out the free arm is always yours, resting low: without it the body's own was drawn, as the others see it, and in flight that one reaches ahead, a huge white arm before your eye)
   vmSignStep(o, bladeL, us, ut, dt);
@@ -1350,12 +1389,12 @@ export function updateViewModel(o, dt) {
   const show = viewModel.visible && !o.out, fist = vmBlade.visible && vmSw.on && vmWatchK <= 0.02; if (vmWatchK > 0.02) vmBlade.visible = false;
   // (an arm drawn is the sleeve: the glove's own long one beside it would be a second arm)
   vmSleeves[0].visible = !(show && !fist); vmSleeves[1].visible = !(show && (fist || !vmGun.visible));
-  vmFist.visible = fist; vmLeftHand.visible = !fist;
+  const both = fist && vmTwo > 0.6 && vmPass >= 1, fa = vmArm > 0 ? 1 : 0; vmFist.visible = fist; vmFist2.visible = both; vmFist.scale.x = vmArm; vmFist2.scale.x = -vmArm; if (both) vmRight.visible = false; vmLeftHand.visible = !fist;
   const freeL = show && vmLeft.visible && !fist && vmLeftHand.visible, gunR = show && vmGun.visible, freeR = show && vmRight.visible;
-  vmArmTo(1, !show ? null : fist && vmLeft.visible ? vmFist : gunR ? vmGun : freeR ? vmRight : null, fist ? VM_FA.wrist : gunR ? VM_W_GUN : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
-  vmArmTo(0, freeL ? vmLeft : fist && freeR ? vmRight : null, VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
+  vmArmTo(fist ? fa : 1, !show ? null : fist && vmLeft.visible ? vmFist : gunR ? vmGun : freeR ? vmRight : null, fist ? VM_FA.wrist : gunR ? VM_W_GUN : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
+  vmArmTo(fist ? 1 - fa : 0, freeL ? vmLeft : both && show ? vmFist2 : fist && freeR ? vmRight : null, both ? VM_FA.wrist : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
   if (freeL && vmWatchK <= 0 && !vmTaking()) vmWristTo(vmLeftHand, 0); else { vmLeftHand.quaternion.identity(); vmLeftHand.position.set(0, 0, 0); }
-  vmWristTo(vmRightHand, fist ? 0 : 1);
+  vmWristTo(vmRightHand, fist ? 1 - fa : 1);
   if (freeL && vmWatchK <= 0) { const sl = vmSleeves[0]; sl.scale.z = 1; sl.position.z = 0.05 + VM_SL / 2; } // the arm is the sleeve now: the glove's own stays a cuff, never a long tube beside it
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
@@ -1453,7 +1492,8 @@ const SHOULDER = [V3(-ARM.shoulder, ARM.shoulderY, 0.02), V3(ARM.shoulder, ARM.s
 const POLE = [V3(-0.6, -0.55, -0.45), V3(0.6, -0.55, -0.45)];
 const REST_OPEN = V3(-0.36, 0.2, 0.32), REST_GUN = V3(0.17, 0.36, 0.52), REST_SUPPORT = V3(0.04, 0.33, 0.56), REST_BLADE = V3(-0.27, 0.33, 0.6), REST_FLAG = V3(-0.36, 0.64, 0.2);
 // the sword at rest, the one pose both views draw (first person: vmSwordPose): the hand low on the sword's side, the blade forward and a little up and in, so from the eye it lies in the lower right of the view, its point beside the crosshair
-const REST_POINT = V3(0.1, 0.2, 1).normalize();
+const REST_POINT = V3(0.1, 0.2, 1).normalize(), TWO_POINT = V3(-0.2, 0.92, 0.3).normalize(); // (TWO_POINT: held in both hands, up)
+let swW = null; // the world being drawn (renderSoldiers): which hand a sword is in asks it
 const bez = (out, a, b, c, t) => out.set(0, 0, 0).addScaledVector(a, (1 - t) * (1 - t)).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(c, t * t);
 // the guard: the hilt low on the left in front of the chest and the blade laid up across the body to the right shoulder, toward the look, so a guard is never read as a sword carried.
 // GUARD_JOLT: the way a stopped blow knocks the blade and the hand behind it (back toward the chest, the point thrown back)
@@ -1483,6 +1523,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
   let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' ? 1 : 0.15; r.on = false; r.grip = -1;
+  const other = s.hand === 'blade' && !!s.blade && !s.stowed && !s.carry && !s.zombie && !!swW && swordSide(swW, s) < 0; if (other) { _tr.copy(REST_BLADE); _tr.x = -_tr.x; gR = 1; } r.sword = other ? 1 : 0; // the sword passed to the left hand, the right one on a rope
   if (s.zombie) { // reaching, clawing at the air
     gL = gR = 0.45;
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
@@ -1499,6 +1540,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   }
   else if (s.swing) { // the hand on the point you go round. A mirror is not told the point: the nearest surface is close enough to draw
     _qi.copy(qd).invert(); if (s.swing.at) _ln.copy(s.swing.at).sub(s.pos); else { nearestSurface(s.pos, _ln, R); _ln.negate(); } _ln.normalize().applyQuaternion(_qi); _tl.copy(SHOULDER[0]).addScaledVector(_ln, 0.6); gL = 1; r.on = true; r.into.copy(_ln);
+  } else if (twoHands(s) && !s.zombie) { _tl.set(-0.16, 0.36, 0.46); _tr.set(-0.05, 0.27, 0.42); gL = gR = 1; // both hands on the sword, up before the right shoulder
   } else if (s.braceT >= 0 && !s.contact && !s.zombie) { // the brace draft (sim/brace.js): the second hand comes to the weapon and both close on it; a rifle held out in front, a blade's hilt held in both
     if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { /* a rifle or gun: both hands keep their rest places on it (REST_GUN, REST_SUPPORT), closed */ } // (the left hand's place is inside an arm's length of its shoulder: ARM.upper + ARM.fore, 0.61 m)
     gL = gR = 1;
@@ -1538,10 +1580,10 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
   if (us < 1) { const u = 1 - (1 - us) * (1 - us); if (s.zombie) { bez(_tr, _v.set(0.5, 0.78, 0.18), _v2.set(0.02, 0.62, 0.82), _v3.set(-0.38, -0.02, 0.6), u); snapR = true; snap = !!s.zombie; } else { bez(_tl, SL0, SL1, SL2, u); snap = true; } }
   else if (ut < 1) { if (ut < 0.4) _tl.lerpVectors(REST_BLADE, TH0, ut / 0.4); else _tl.lerpVectors(TH0, TH1, (ut - 0.4) / 0.6); snap = true; }
-  if (arcPose(s, s.pos)) { _tl.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); gL = 1; snap = true; } // the real swing: the hand is on the blade the rules sweep
+  if (arcPose(s, s.pos)) { const T = other ? _tr : _tl; T.copy(_ag).addScaledVector(_ad, ARC_HAND).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); if (other) { gR = 1; snapR = true; } else { gL = 1; snap = true; } } // the real swing: the hand is on the blade the rules sweep
   // the other hand counter-moves through a swing: drawn back toward the chest and away from the sweep, most in the middle of the arc
   // (through the follow-through and the recovery too, on the same curve)
-  const sa = !s.zombie && shownArc(s); if (sa) { const a = sa, u = clamp(swingAngle(a, arcTick(a) - a.t0) / (a.ang ?? ARC_MED), 0, 1), e = Math.sin(Math.PI * u); _cd.fromArray(a.d).applyQuaternion(_qi.copy(qd).invert());
+  const sa = !s.zombie && shownArc(s); if (sa && sa.heavy && twoHands(s)) { _tr.copy(_ag).addScaledVector(_ad, ARC_HAND - 0.12).sub(s.pos).applyQuaternion(_qi.copy(qd).invert()); gR = 1; snapR = true; } else if (sa && !other) { const a = sa, u = clamp(swingAngle(a, arcTick(a) - a.t0) / (a.ang ?? ARC_MED), 0, 1), e = Math.sin(Math.PI * u); _cd.fromArray(a.d).applyQuaternion(_qi.copy(qd).invert());
     _tr.add(_v.set(-_cd.x * 0.14 * e, -0.05 * e, -0.16 * e)); }
   if (us < 1 || ut < 0.4) gL = 1; else if (ut < 1) gL = 0; // closed on the hilt through a cut and a wind-up, open as it leaves
   r.gL += (gL - r.gL) * k; r.gR += (gR - r.gR) * k;
@@ -1715,7 +1757,7 @@ const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i =
 const SUIT_KEYS = ['ppos', 'rpos', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'wasReload', 'suit', 'look', 'fxFlag', 'fxGuard', 'fxKick', 'fxKickO', 'fxLine', 'fxPush', 'fxRoll', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow'], suited = new WeakSet();
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   if (!suited.has(world)) { suited.add(world); for (const s of world.soldiers) for (const k of SUIT_KEYS) if (s[k] === undefined) s[k] = undefined; }
-  mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
+  swW = world; mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0; sn = 0;
   drawTick = world.tick;
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
@@ -1834,7 +1876,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       _hk.copy(side ? rig.R : rig.L); if (!limp && !(s.fr.arms || s.full)) { if (recoil > 0) _hk.add(_v.set(0, 0.07 * recoil, -0.17 * recoil)); if (brace > 0) _hk.add(_v.set(0, -0.03 * brace, 0.07 * brace)); if (gj > 0 && side === 0) _hk.add(_v.set(0, 0.06 * gj, -0.2 * gj)); if (_st.k > 1e-3) _hk.add(_v.set((side ? 0.22 : -0.22) * _st.k, 0.14 * _st.k, 0)); }
       // the empty hand's weight: it trails a turn or a shove of the body and catches up a little past where it belongs. A hand with a weapon or a flag in it keeps its ready pose,
       // and so does one on the room, a rope or a body held (a sword trailing down by the hip reads as a suit that has given up)
-      { const armed = side ? (s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade') : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
+      { const armed = side ? (rig.sword || twoHands(s) || s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade') : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
         const pinned = armed || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
         _v.copy(_hk).applyQuaternion(q);
         if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
@@ -1854,13 +1896,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         _fa.copy(_v2).addScaledVector(_sh, -0.02); _fb.multiplyScalar(0.13).add(_fa);
         partMeshes['fing' + L].setMatrixAt(i, bd ? bodyBone(pos, q, _fa, _fb, sc) : boneMatrix(pos, q, _fa, _fb, s.zombie ? 0.15 : 0.12, 0.07, sc));
         partMeshes['fing' + L].setColorAt(i, s.fr.arms ? fz : bd ? armyCol : s.zombie ? _c.copy(col).multiplyScalar(1.3) : pl ? WHITE : op ? GLOVE_C : _c.setRGB(0.74, 0.72, 0.66)); }
-      if (side === 0) {
-        (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
+      if (side === 0) (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
+      if (side === (rig.sword || 0)) {
         // the ice blade, gripped in the left glove and pointing on along the forearm
         if (s.blade && !s.zombie && arcDraw(i, s, pos, sc, _gl.copy(_hd).lerp(_v2, 0.75).multiplyScalar(sc).applyQuaternion(q).add(pos))) { /* swinging: drawn along the rules' own pose, as in first person */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
-          if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) _sh.copy(REST_POINT); // at rest: the pose first person draws too
-          if (rig.rope[0]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
+          if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) { if (twoHands(s) && !s.arc) _sh.copy(TWO_POINT); else _sh.copy(REST_POINT); if (side) _sh.x = -_sh.x; } // at rest: the pose first person draws too
+          if (rig.rope[side]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) _sh.lerp(GUARD_UP, rig.gk).normalize(); // in guard it lies across the body
           if (gj > 0) _sh.addScaledVector(GUARD_JOLT, gj).normalize(); // a blow stopped on it throws the point back
           _v3.copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.copy(_sh).applyQuaternion(q); soldierKnifeIn(i, _gl, _v3, _kfD, KNIFE_REACH * sc, sc);
@@ -2149,7 +2191,8 @@ function ribbon(s, l, own, n) {
   const from = n; if (l.wraps && l.wraps.length && !l.body) { // a rope bent round something: its straight runs, one ribbon each
     for (let i = 0; i < l.wraps.length && n < MAX_LINES; i++) n = strip(i ? l.wraps[i - 1].at : l.at, l.wraps[i].at, s, n);
     if (n >= MAX_LINES) return from; }
-  if (s === own) (pilotOn ? _la.set(l.side * 0.24, -0.52, -0.38) : _la.set(l.side * 0.3, -0.26, -0.5)).applyQuaternion(camera.quaternion).add(_cw); // a pilot's own rope leaves from the hip, low in the view
+  if (s === own && vmSw.on && viewModel.visible && vmRight.visible && vmPass >= 0.75 && !vmFist2.visible) { vmRight.updateWorldMatrix(true, false); vmRight.localToWorld(_la.set(0, 0.02, -0.07)); } // with the sword in the other hand: out of the glove you see holding it
+  else if (s === own) (pilotOn ? _la.set(l.side * 0.24, -0.52, -0.38) : _la.set(l.side * 0.3, -0.26, -0.5)).applyQuaternion(camera.quaternion).add(_cw); // a pilot's own rope leaves from the hip, low in the view
   else if (pilotOn && s.anim && s.anim.hipF === drawFrame) _la.copy(s.anim.hip[l.side > 0 ? 0 : 1]); // from the launcher on that hip, as drawn this frame
   else if (s.anim && s.anim.handF === drawFrame) _la.copy(s.anim.hand[l.side > 0 ? 0 : 1]); // from the hand that holds it, as drawn this frame
   else _la.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos);

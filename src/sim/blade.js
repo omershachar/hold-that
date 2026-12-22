@@ -5,13 +5,14 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq, HEAVY } from './constants.js';
 import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
 import { cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
 import { braceK } from './brace.js';
+import { twoHands } from './twohand.js';
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
@@ -168,18 +169,18 @@ export function bladePoseAt(s, len, th, out = { grip: V3(), tip: V3() }) {
 // A press in the moment after a swing has landed (ARC.grace) goes on from that swing as a remembered one would.
 // `prev` is the swing that just ended with a press remembered: this one follows it with no wait, and with no keys it comes back the way that one went
 export function startArc(s, aim, move, prev = null) {
-  if (s.arc) { const a = s.arc; if (a.n + 1 < ARC.chain) { if (W.tick - a.t0 >= ARC.chainFrom * arcTicks(a)) a.q = true; else a.p = true; } return null; }
+  if (s.arc) { const a = s.arc; if (!a.heavy && a.n + 1 < ARC.chain) { if (W.tick - a.t0 >= ARC.chainFrom * arcTicks(a)) a.q = true; else a.p = true; } return null; }
   if (!prev && chainOpen(s)) prev = s.arcEnd.a;
   if (s.full || s.fr.arms || (!prev && s.slashCd > 0) || W.time < s.staggerT || s.carry || !s.blade || s.hand !== 'blade') return null;
   s.whip = null; // speed alone decides how hard it lands
   _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u);
   let mx = move ? +move[0] || 0 : 0, my = move ? +move[1] || 0 : 0; if (mx * mx + my * my < ARC.dead * ARC.dead) { mx = -1; my = 0; if (prev) { _w.set(-prev.d[0], -prev.d[1], -prev.d[2]).addScaledVector(aim, prev.d[0] * aim.x + prev.d[1] * aim.y + prev.d[2] * aim.z); if (_w.lengthSq() > 1e-6) { mx = _w.dot(_t); my = _w.dot(_u); } } } // the backswing, flattened onto the look of now
   _t.multiplyScalar(mx).addScaledVector(_u, my).normalize(); const k = Math.hypot(mx, my) || 1; mx /= k; my /= k;
-  const n = prev ? prev.n + 1 : 0; s.arcEnd = null;
+  const heavy = !prev && twoHands(s), n = prev ? prev.n + 1 : 0; s.arcEnd = null; // (both hands on it: the heavy strike, HEAVY)
   // the wind-up: the blade leaves ARC.wind ticks after the press (t0), held till then at the start of its arc, drawn back where the other side reads it (out: it has left)
-  const wind = Math.max(0, Math.round((prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
-  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: -ARC.back * Math.PI / 180, th0: -ARC.back * Math.PI / 180, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180, wt: ARC.weight, n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
-  if (wind > 0) emit('strikeWindup', { id: s.id, act: 'swing', T: wind * STEP }); else releaseArc(s);
+  const wind = Math.max(0, Math.round((heavy ? HEAVY.wind : prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
+  s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: -ARC.back * Math.PI / 180, th0: -ARC.back * Math.PI / 180, ticks: heavy ? HEAVY.ticks : ARC.ticks, ang: (heavy ? HEAVY.angle : ARC.angle) * Math.PI / 180, wt: heavy ? HEAVY.weight : ARC.weight, heavy, n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
+  if (wind > 0) emit('strikeWindup', { id: s.id, act: 'swing', T: wind * STEP, ...(heavy ? { heavy } : {}) }); else releaseArc(s);
   return s.arc;
 }
 // the blade leaves the wind-up: the ropes it passes are cut and the swing is seen (slash)
@@ -188,8 +189,9 @@ export function startArc(s, aim, move, prev = null) {
 function releaseArc(s) { const a = s.arc; a.out = true;
   if (W.tick > a.w0 && a.k) { const aim = s.aim; _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u).multiplyScalar(a.k[0]).addScaledVector(_u, a.k[1]).normalize();
     a.a = [aim.x, aim.y, aim.z]; a.d = [_t.x, _t.y, _t.z]; }
+  if (a.heavy && !anchored(s)) s.vel.addScaledVector(_u.fromArray(a.a), HEAVY.lunge); // (the suit's jets go with the blow)
   _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R); if (W.mines && W.mines.length) cutMines(s, _u, swordOf(W)); // (a mine in the knife's way goes off, as it did under the press-cut)
-  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: ARC.angle, chain: a.n }); }
+  emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: a.heavy ? HEAVY.angle : ARC.angle, chain: a.n, ...(a.heavy ? { heavy: true } : {}) }); }
 // whether an enemy's swing is winding up at `s`, pointed his way and within its reach: a swing pressed now is a counter (ARC.counterWind)
 // (his pressed on an earlier tick: two pressed together are two swings, not a counter)
 function countering(s) { for (const o of W.soldiers) { const a = o.arc; if (!a || a.out || !(a.w0 < W.tick) || o === s || o.army.side === s.army.side) continue; _c.subVectors(s.pos, o.pos); const d = _c.length();
@@ -201,7 +203,7 @@ export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC
 // the swing is over. `go`: it ran its arc or landed, so a remembered press starts the next (arcsStep does, when everything this tick has landed) and there is no wait. `hit`: it landed, so an early press counts too,
 // and with none the grace opens if the chain has a swing left. Otherwise the wait is ARC.cd, longer for each swing chained before this one, or `cd` for a swing that was beaten
 function endArc(s, cd = null, go = false, hit = false) { const a = s.arc; if (!a) return; s.arc = null; react(s, a, -(a.w || 0)); a.w = 0; /* a blade that met two others this tick is ended once */ if (go && (a.q || (hit && a.p))) { _next.push(s, a); return; }
-  if (go && hit && a.n + 1 < ARC.chain) s.arcEnd = { t: W.time, a }; s.slashCd = Math.max(s.slashCd, cd ?? ARC.cd + ARC.chainRec * a.n); }
+  if (go && hit && !a.heavy && a.n + 1 < ARC.chain) s.arcEnd = { t: W.time, a }; s.slashCd = Math.max(s.slashCd, cd ?? (a.heavy ? HEAVY.cd : ARC.cd + ARC.chainRec * a.n)); }
 // the way the blade's point `r` along it is moving, against a body moving at `vo`: the suit's own speed, plus the arc's
 function bladeVel(s, ph, r, dt, vo, out, w = rateOf(s.arc, dt)) { const a = s.arc, k = w * r, si = -dsin(ph) * k, co = dcos(ph) * k; return out.set(si * a.a[0] + co * a.d[0], si * a.a[1] + co * a.d[1], si * a.a[2] + co * a.d[2]).add(s.vel).sub(vo); }
 // the nearest points of two segments (p + d1 * s, q + d2 * t, each `len` long, d1 and d2 unit): the gap, and how far along each in _near
@@ -257,23 +259,25 @@ function arcHit(s, dt) {
     // where the guard is asked: the point where the blade goes into the body when it is deepest in, which is on the side of the body the hand is on, however the blade swept there.
     // The guard is read as it stands now, before anything lands: two blades on one guard in a tick both meet it
     _c.copy(_w).addScaledVector(_u, -_u.dot(_w)); if (flat > 1e-6) _c.multiplyScalar(Math.max(0, flat - deep) / flat); _c.add(_g); const stop = covers(best, _c);
-    return { s, o: best, vr, sp, raw, close, edge, stop, keen: stop && W.time - best.guardT <= GUARD.window, at, dir: _bd.clone() }; // vr and sp carry the blade's weight, for the bite and the shove
+    // a heavy blow is true when it was aimed so: the body's middle by the line of the look as the blade left (HEAVY.true)
+    let perfect = false; if (a.heavy) { eyeOf(s, _e); _d.subVectors(best.pos, _e); const al = _d.x * a.a[0] + _d.y * a.a[1] + _d.z * a.a[2]; perfect = al > 0 && _d.lengthSq() - al * al <= sq(HEAVY.true); }
+    return { s, o: best, vr, sp, raw, close, edge, heavy: !!a.heavy, perfect, stop, keen: stop && W.time - best.guardT <= GUARD.window, at, dir: _bd.clone() }; // vr and sp carry the blade's weight, for the bite and the shove
   }
   return null;
 }
 function arcLands(h) {
   const { s, o, vr, sp, at, dir } = h, angle = dacos(h.edge) * 180 / Math.PI;
   // one rule in every room (the dojo's): the blade's speed against the body bites (ARC.weak), the flight of the two suits makes the whip's band (ARC.strong), and a bite with no flight behind it (ARC.fly) only reels
-  const weak = sp < ARC.weak, strong = h.raw >= ARC.strong;
+  const weak = !h.heavy && sp < ARC.weak, whip = h.raw >= ARC.strong, strong = whip || h.perfect;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
   // a bite with no flight behind it (ARC.fly: standing, and not holding the foe: braced) reels the body wherever it lands
-  const zone = zoneOf(o, at), reel = !weak && !strong && !h.stop && h.close < ARC.fly && !braced(s, o), stagger = ARC.stagger;
-  endArc(s, null, weak || strong || !h.stop || !h.keen, true); // a parry chains nothing; a plain block is a blade that landed
+  const zone = zoneOf(o, at), reel = !weak && !strong && !h.heavy && !h.stop && h.close < ARC.fly && !braced(s, o), stagger = ARC.stagger;
+  endArc(s, null, weak || whip || !h.stop || !h.keen, true); // a parry chains nothing; a plain block is a blade that landed
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
-  _vr.copy(vr).multiplyScalar(ARC.shove * s.mass);
+  _vr.copy(vr).multiplyScalar(ARC.shove * s.mass * (h.perfect ? HEAVY.trueShove : h.heavy ? HEAVY.shove : 1));
   if (weak) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); return; } // too slow to bite, or to trouble a guard: a shove
   // a raised guard stops it as it stops a cut today, whether the blade is travelling into the guard or lying across it; only the hardest goes through
-  if (!strong && h.stop) {
+  if (!whip && h.stop) {
     _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.copy(dir); partBlades(s, o, _u.normalize());
     guardStops(o, s, 'cut', at, true); if (h.keen) { /* (a light swing leaves a held guard up: it goes on working against a chain) */ s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); }
     return;
@@ -286,9 +290,9 @@ function arcLands(h) {
     o.staggerT = W.time + stagger; o.slashCd = Math.max(o.slashCd, stagger); emit('stagger', { id: o.id, by: s.id, t: stagger }); return;
   }
   const part = strong ? 'torso' : zone, froze = freezePart(o, part, s);
-  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (strong) ps.whipCuts++; }
+  const ps = pilotStats(s); if (ps) { ps.cuts++; if (froze) ps.parts[part]++; if (whip) ps.whipCuts++; }
   if (!braced(s, o)) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); } // (inside a grip: as slash)
-  emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip: strong, speed: sp, angle, at: at.toArray() });
+  emit('cut', { id: o.id, by: s.id, part, froze, claw: false, whip, ...(h.heavy ? { heavy: true, perfect: h.perfect } : {}), speed: sp, angle, at: at.toArray() });
 }
 // a blade and a box: the stretch of the ray from o along unit d that lies inside it, in _in, or false
 const _in = [0, 0];
