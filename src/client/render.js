@@ -1169,24 +1169,28 @@ function vmFistTurn() {
    (rig.js solveArm, the bodies' own). Never a bare tube: the sleeve is turned from a profile with folds bunched at the wrist and the elbow, a seam of the army's band near the shoulder, an elbow pad */
 const vmFold = (r0, r1, folds, n = 40) => { const P = []; for (let i = 0; i <= n; i++) { const t = i / n; let r = r0 + (r1 - r0) * t; for (const [c, w, a] of folds) { const u = (t - c) / w; r += a * Math.exp(-u * u); } P.push(new THREE.Vector2(r, t)); } return new THREE.LatheGeometry(P, 18); };
 const VM_FA = { shoulder: V3(0.62, -1.05, 0.02), pole: V3(0.9, -0.5, 0.35), upper: 0.5, fore: 0.46, wrist: V3(0, -0.12, 0.02) };
-const vmFistArmSet = (() => { const part = (geo, mat = vmSleeveMat) => { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat === vmSleeveMat ? vmSuitMat : mat); m.visible = false; vmRig.add(m); return m; };
+const vmArmBuild = () => { const part = (geo, mat = vmSleeveMat) => { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat === vmSleeveMat ? vmSuitMat : mat); m.visible = false; vmRig.add(m); return m; };
   // forearm: elbow at 0, wrist at 1, narrower at the wrist and bunched there in three folds; upper arm: shoulder at 0, elbow at 1, fuller, two soft folds
   const fore = part(vmFold(0.072, 0.056, [[0.97, 0.035, 0.012], [0.88, 0.04, 0.01], [0.78, 0.05, 0.008], [0.45, 0.08, 0.005], [0.08, 0.06, 0.008]]));
   const up = part(vmFold(0.092, 0.078, [[0.3, 0.08, 0.006], [0.92, 0.05, 0.01]]));
   const el = part(new THREE.SphereGeometry(0.078, 16, 12)), pad = part(new RoundedBoxGeometry(0.13, 0.05, 0.15, 2, 0.02), vmGloveMat);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.094, 0.045, 18, 1, true), vmBandMat); band.position.y = 0.4; band.visible = false; up.add(band); VM_BANDS.push(band); // (a child of the upper arm: shown with it, in the operator's look)
-  return { fore, up, el, pad, band }; })();
+  return { fore, up, el, pad, band }; };
+// [0] the view's left arm (the free hand, vmLeft without the knife), [1] its right (the knife's fist, the gun's glove or the free right glove). k: how thick, the knife's fist being drawn larger
+const vmArmSets = [vmArmBuild(), vmArmBuild()], VM_SIDE = [{ shoulder: V3(-0.5, -0.95, 0.02), pole: V3(-0.9, -0.5, 0.35) }, { shoulder: VM_FA.shoulder, pole: VM_FA.pole }];
 const _faW = V3(), _faE = V3(), _faH = V3(), _faD = V3();
-function vmFistArm(show) {
-  const A = vmFistArmSet; if (!show) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
-  vmFist.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(vmFist.localToWorld(_faW.copy(VM_FA.wrist)));
-  const S = VM_FA.shoulder, d = _faW.distanceTo(S), st = Math.max(1, d / (VM_FA.upper + VM_FA.fore - 0.004));
-  solveArm(S, _faW, VM_FA.pole, VM_FA.upper * st, VM_FA.fore * st, _faE, _faH);
-  vmBone(A.up, S, _faE); vmBone(A.fore, _faE, _faW); A.el.position.copy(_faE); A.el.visible = true;
-  // the pad rides the outside of the elbow, square to the forearm
-  _faD.subVectors(_faE, S).normalize(); A.pad.position.copy(_faE).addScaledVector(VM_FA.pole, 0.055); A.pad.quaternion.setFromUnitVectors(VM_Y, _faD); A.pad.visible = true;
+// the arm of one side to the wrist at local point w of object src (null: no arm)
+function vmArmTo(side, src, w, k = 1) {
+  const A = vmArmSets[side]; if (!src) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
+  src.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(src.localToWorld(_faW.copy(w)));
+  const { shoulder: S, pole } = VM_SIDE[side], d = _faW.distanceTo(S), st = Math.max(1, d / (VM_FA.upper + VM_FA.fore - 0.004));
+  solveArm(S, _faW, pole, VM_FA.upper * st, VM_FA.fore * st, _faE, _faH);
+  vmBone(A.up, S, _faE); vmBone(A.fore, _faE, _faW); A.up.scale.x = A.up.scale.z = A.fore.scale.x = A.fore.scale.z = k; A.el.position.copy(_faE); A.el.scale.setScalar(k); A.el.visible = true;
+  // the pad rides the outside of the elbow, square to the upper arm
+  _faD.subVectors(_faE, S).normalize(); A.pad.position.copy(_faE).addScaledVector(pole, 0.055 * k); A.pad.quaternion.setFromUnitVectors(VM_Y, _faD); A.pad.scale.setScalar(k); A.pad.visible = true;
   A.band.scale.y = 1 / Math.max(0.01, A.up.scale.y);
 }
+const VM_W_GUN = V3(0.02, -0.15, 0.3), VM_W_FREE = V3(0, 0, 0.14);
 // the carried flag in your own hand: the pole leans out to the left and the cloth flies on its far side, so the flag stays in the corner of the view and the middle is clear
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
@@ -1340,7 +1344,12 @@ export function updateViewModel(o, dt) {
   // the other hand has no part in a knife held at rest or in a cut, nor in standing on a floor: out of the view unless both hands are on the knife (the brace)
   if (fist && !bblade) vmRight.visible = false;
   if (swordTurn) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(vmFlatQ(vmSw.d, vmLeft.position))); // the wrist bends: the blade keeps the rules' way, the fist turns with the forearm
-  if (fist) vmFistTurn(); vmFistArm(fist && show && vmLeft.visible);
+  if (fist) vmFistTurn();
+  // the arms last of all: each glove in sight has its sleeve back to its own shoulder, off the bottom corner of the view
+  const freeL = show && vmLeft.visible && !fist && vmLeftHand.visible, gunR = show && vmGun.visible, freeR = show && vmRight.visible;
+  vmArmTo(1, !show ? null : fist && vmLeft.visible ? vmFist : gunR ? vmGun : freeR ? vmRight : null, fist ? VM_FA.wrist : gunR ? VM_W_GUN : VM_W_FREE, fist ? 1 : 0.62);
+  vmArmTo(0, freeL ? vmLeft : null, VM_W_FREE, 0.62);
+  if (freeL && vmWatchK <= 0) { const sl = vmSleeves[0]; sl.scale.z = 1; sl.position.z = 0.05 + VM_SL / 2; } // the arm is the sleeve now: the glove's own stays a cuff, never a long tube beside it
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 /* your own change of magazine (magpose.js has when, the rules' stages): the weapon comes up and turns its underside to you, the left hand takes the old magazine to the belt or the wrist throws it out,
