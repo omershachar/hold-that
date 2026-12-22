@@ -922,7 +922,9 @@ function handleEvents() {
         const own = shooter === mine && state.mode === 'play';
         const mg = e.weapon === 'mg';
         const rifle = e.weapon === 'm24', beam = mg ? (a, b) => addMgBeam(addBeam, a, b) : rifle ? (REEL.on && state.attract ? reelRifleBeam : addRifleBeam) : addBeam; // the M24's beam is its own: thin, slow to fade, one colour whoever fired, and it goes on through every frozen suit in its way
-        if (mg) beam(from, to);
+        const lines = SET.shotLines || (REEL.on && state.attract); // Shot lines off (the default): no line of light from gun to target, for anyone's shot; the flash and the impact stay. The title's showreel keeps its own
+        if (!lines) {}
+        else if (mg) beam(from, to);
         else if (own && !e.back) { if (vmGun.visible) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); if (vmGun.visible && beams.length) beams[beams.length - 1].own = true; } // (one sent back leaves the blade, not the gun)
         else beam(from, to, col);
         _v.subVectors(to, from).normalize(); { const own2 = own && !e.back && !mg; if (own2 && vmGun.visible) vmFlare(rifle ? RIFLE_BEAM : col, rifle ? 1.5 : 1); else if (!e.back) fx.muzzle(own2 ? muzzle : _gv.copy(from).addScaledVector(_v, mg ? 3.5 : 0.55), _v, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.6 : mg ? 1.2 : 1, own2); }
@@ -3244,7 +3246,7 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
-const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sSigns', 'signs'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
+const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sSigns', 'signs'], ['sShotLines', 'shotLines'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
