@@ -1161,9 +1161,11 @@ const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = vm
   const cuff = new THREE.Group(); cuff.position.y = -0.08; cuff.rotation.x = -0.4; vmFist.add(cuff);
   // the glove's own gauntlet, flared and short (about 7 cm), with the army's band round it: what the eye sees of the arm ends there
   const gg = new THREE.CylinderGeometry(0.05, 0.066, 0.075, 16), c = vmReg(new THREE.Mesh(gg, vmGloveMat), gg, vmGloveMat); c.position.y = -0.04; cuff.add(c);
-  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.018, 16), vmSleeveMat); b.position.y = -0.012; cuff.add(b); }
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.018, 16), vmSleeveMat); b.position.y = -0.012; cuff.add(b);
+  // the forearm in its sleeve, out of the gauntlet toward the shoulder (vmFistTurn points it there), so the fist leaves the view's edge as an arm and never floats alone
+  const fg = new THREE.CylinderGeometry(0.058, 0.066, 0.3, 16), fa = vmReg(new THREE.Mesh(fg, vmSleeveMat), fg, vmSuitMat); fa.position.y = -0.225; cuff.add(fa); }
 vmFist.scale.setScalar(1.25);
-const _vfS = V3(), _vfF = V3(), VM_FIST_SHOULDER = V3(0.5, -1.3, -0.15), VM_FIST_Z = V3(0, 0, 1);
+const _vfS = V3(), _vfF = V3(), VM_FIST_SHOULDER = V3(0.9, -1.2, 0), VM_FIST_Z = V3(0, 0, 1);
 // turn the fist about the blade so its wrist points down and out to the right, below the view's corner (the rig's frame), the way a forearm leaves a first-person view: seen from the side, never end on
 function vmFistTurn() {
   vmBlade.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmBlade.worldToLocal(vmRig.localToWorld(_vfS.copy(VM_FIST_SHOULDER)));
@@ -1181,7 +1183,7 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
    a view model's angle of view: what lies outside the view is drawn in toward its edge (vmSqueeze), at the same distance from the eye, so a wind-up over the shoulder is seen at the edge it comes from.
    The forearm comes to the glove from below and behind it (VM_ELBOW: the way to the elbow from the glove), so the sleeve trails down out of the view and never points at the eye */
 const VM_ELBOW = V3(0.12, -0.6, 0.55), vmSw = { h: V3(), d: V3(), t: V3(), q: new THREE.Quaternion(), on: false, swing: false }, _vsE = V3(), _vsQ = new THREE.Quaternion();
-const VM_KNIFE_REST = { h: V3(0.6, -0.44, -0.36), d: V3(-0.22, 0.3, -1).normalize(), band: [-0.32, 0.45, 0.02, 0.85], big: 1.7 };
+const VM_KNIFE_REST = { h: V3(0.5, -0.36, -0.6), d: V3(-0.32, 0.8, -0.5).normalize(), band: [-0.32, 0.45, 0.02, 0.85], big: 1.15 };
 function vmSqueeze(p) {
   const z = Math.max(0.05, -p.z), hv = camera.fov * Math.PI / 360, hh = Math.atan(Math.tan(hv) * camera.aspect), ex = hh * 0.86, ey = hv * 0.86, d = p.length();
   const bx = ex * Math.tanh(Math.atan2(p.x, z) / ex), by = ey * Math.tanh(Math.atan2(p.y, z) / ey); return p.set(Math.tan(bx), Math.tan(by), -1).normalize().multiplyScalar(d);
@@ -1316,6 +1318,8 @@ export function updateViewModel(o, dt) {
   /* no arm across the view: the knife hand is a fist and a cuff on the hilt (vmFist), a free hand is its glove and its own short sleeve. The arms stay unbuilt (vmArmsOf hidden) */
   vmArm(vmArmsOf[0], vmLeft, 0, false, false); vmArm(vmArmsOf[1], vmRight, 1, false, false); void show;
   const fist = vmBlade.visible && vmWatchK <= 0.02; vmFist.visible = fist; vmLeftHand.visible = !fist; if (fist) vmFistTurn();
+  // one thing in hand: with the knife out the gun is gone at once, not drawn putting itself away under the fist
+  if (vmBlade.visible) vmGun.visible = false;
   /* the view model's own lens draws what is near the eye smaller and nearer the middle than it is; a knife and its fist drawn at their size in the room were a stub and a knuckle there.
      So the hand that holds the knife is drawn larger (VM_KNIFE_REST.big), as first-person games draw their knives: the knife keeps its shape and its way, only its size in the view grows */
   vmLeft.scale.setScalar(fist ? 0.75 * VM_KNIFE_REST.big : 0.75);
