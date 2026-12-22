@@ -177,7 +177,7 @@ export const WORDS = {
     grav: { tag: { final: 'Final blow', last: 'Last blow' }, line: a => !a.by ? `${a.who} went down` : `${a.by} put ${a.who} down`, watch: 'Watch the last blow' },
     with: { gun: 'Flash gun', m24: 'M24', mg: 'Machine gun', blade: 'Knife', thrown: 'Thrown knife', grenade: 'Grenade', back: 'Their own shot, sent back' },
     skip: { key: 'Any key: skip', pad: 'Any button: skip', touch: 'Tap: skip' },
-    watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip. The game left the screen', failed: 'No clip. This browser cannot record',
+    none: 'Nothing to replay yet', online: 'Replay works in your own battles only', watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip. The game left the screen', failed: 'No clip. This browser cannot record',
     local: 'Made on this device. Nothing is uploaded.',
   },
   // the button's name and, after the colon, how it stands now: a press changes it
@@ -514,6 +514,7 @@ export const WORDS = {
     // the sword out: what Grab does with it, and the two ways to strike forward
     swordOne: { key: a => `${kbd('grab')} both hands · ${kbd('forward')} + ${chip(cutKey(a))} stab`, pad: a => `${kbd('grab')} both hands · forward + ${cutPad(a)} stab`, touch: () => `${kbd('grab')} both hands` },
     swordTwo: { key: a => `Both hands · ${kbd('forward')} + ${chip(cutKey(a))} long strike · hold ${chip(FIXED.blade)} block`, pad: a => `Both hands · forward + ${cutPad(a)} long strike`, touch: () => 'Both hands · wider block' },
+    replay: { key: () => `${kbd('replay')} replay`, pad: () => '', touch: () => '' },
     noBlade: 'Take a knife off a frozen body',
     inReach: all(() => `${kbd('push')} kick off · ${kbd('grab')} grab`),
     flying: { key: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineL') + kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,
@@ -528,7 +529,7 @@ export const WORDS = {
     tabs: { play: 'Play', look: 'Controls', screen: 'Display', sound: 'Sound', voice: 'Voice', keys: 'Keys', extra: 'Extras' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
-    mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', signs: 'Signs', signsTip: 'Lines and rings that show where a sign points.', shotLines: 'Shot lines', shotLinesTip: 'A line of light from the gun to where the shot goes.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
+    mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', signs: 'Signs', signsTip: 'Lines and rings that show where a sign points.', shotLines: 'Shot lines', shotLinesTip: 'A line of light from the gun to where the shot goes.', third: 'Third person', thirdTip: 'See yourself from behind.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
     quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
@@ -593,6 +594,8 @@ export const KEYCARD = [
   ]],
   ['Game', [
     { id: 'help', name: 'Help', does: 'this card' },
+    { id: 'replay', name: 'Replay', does: 'watch the last strike', if: 'own' },
+    { id: 'view', name: 'Third person', does: 'third person on or off' },
     { id: 'ghost', name: 'Ghost', does: 'out of the fight: be a ghost' },
     { id: 'map', name: 'Map', does: 'map' },
     { id: 'mapRange', name: 'Map range', does: 'map: near, middle, all' },

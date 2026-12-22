@@ -21,6 +21,9 @@ const read = n => json(path.join(DIR, n + '.json'));
 
 // built beside the one being served and put in its place whole, so a page never loads half a build
 async function build(note, dist = DIST) {
+  // what the owner tests holds everything that is on main: a build behind it is not made (2026-12-22). With no network the last fetch is what it is measured by, and says so
+  try { git('fetch', '--quiet', 'origin', 'main'); } catch { console.error('try: could not reach GitHub, measured against the last fetch'); }
+  { let n = 0; try { n = +git('rev-list', '--count', 'HEAD..origin/main'); } catch { } if (n) die(`this checkout is ${n} commits behind main: merge origin/main first`); }
   const next = dist + '-next', t = new Date(), id = `${git('rev-parse', '--short', 'HEAD')}${git('status', '--porcelain') ? '+' : ''}-${String(t.getHours()).padStart(2, '0')}${String(t.getMinutes()).padStart(2, '0')}${String(t.getSeconds()).padStart(2, '0')}`;
   execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', next, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, env: { ...process.env, VITE_TRY: '1' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const was = json(path.join(dist, 'build.json')); fs.writeFileSync(path.join(next, 'build.json'), JSON.stringify({ id, note: note ?? (was && was.note) ?? '', at: t.toISOString() })); fs.rmSync(dist, { recursive: true, force: true }); fs.renameSync(next, dist); return id;

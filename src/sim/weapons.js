@@ -90,6 +90,7 @@ export const WEAPONS = {
 export function issueLoadout(s, w = W, id = null) {
   s.kit = s.kitL = null;
   if (w.star === s.id) s.arms = w.starArms; // (the star keeps its own arms through every issue)
+  else if (w.own && w.own[s.id]) { s.arms = w.own[s.id]; s.armsT = w.time; } // (a sandbox's `own`: one suit's loadout, at every issue)
   else if (id) { s.arms = id; s.armsT = w.time; }
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
   else if (s.arms) s.arms = null;

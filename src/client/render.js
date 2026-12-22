@@ -1729,7 +1729,7 @@ const FP_HIDE = ['head', 'visor', 'gun', ...KNIFE_KEYS], FP_ARM = [['upperR', 'f
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 // what the page hangs on a suit, given to every one of them as a battle is first drawn, for the reason world.js makeSoldier gives: one kind of object is read fast, a dozen kinds slowly
 const SUIT_KEYS = ['ppos', 'rpos', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'wasReload', 'suit', 'look', 'fxFlag', 'fxGuard', 'fxKick', 'fxKickO', 'fxLine', 'fxPush', 'fxRoll', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow'], suited = new WeakSet();
-export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
+export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = null) { // (me: you, seen from behind: no ally's marker over your own head)
   if (!suited.has(world)) { suited.add(world); for (const s of world.soldiers) for (const k of SUIT_KEYS) if (s[k] === undefined) s[k] = undefined; }
   swW = world; mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0;
@@ -1907,7 +1907,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
       _v.copy(pos).addScaledVector(s.up, _mk.lift); _s.setScalar(_mk.size); markFill.setMatrixAt(mi, _m4.compose(_v, _camQ, _s)); markFill.setColorAt(mi, _c.copy(armyCol).multiplyScalar(1.15));
       _s.multiplyScalar(1.5); markEdge.setMatrixAt(mi++, _m4.compose(_v, _camQ, _s)); }
-    if (allySide != null && s.army.side === allySide && !s.full && !s.disabled && !own) {
+    if (allySide != null && s.army.side === allySide && !s.full && !s.disabled && !own && s !== me) {
       const sel = selected === 'all' || selected === s.toon;
       _v.copy(pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
       _m4.compose(_v, _bq, _s); beaconMesh.setMatrixAt(bi, _m4);

@@ -3,6 +3,7 @@
 // The server's end is tools/try.mjs: GET /try/state (the build, the verdicts so far, a moment an agent asks for), POST /try/report.
 import './tryroom.css';
 import { CASES, caseById } from '../sandbox/cases.js';
+import { store, setExp } from './settings.js';
 import { frameReport, sayFrames, softwareDrawn } from './trylog.js';
 import { hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
@@ -24,6 +25,8 @@ function gpuName(gl) { const x = gl.getExtension('WEBGL_debug_renderer_info'); r
 
 // b: the debug hook. frames: the frame log. hz(): the display's rate. lockMouse(): the mouse back to the game
 export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
+  // settings are kept by address, so this page never sees what the owner turned on in the live game. Hands (the wheel goes to no weapon too) is how he plays: on here from the first visit, his to turn off
+  if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
   const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };

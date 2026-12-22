@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, bind, step, drainEvents, emptyCommand, stateHash, ARC, HEAVY, STEP, ropeOn, swordSide, twoHands, sanitizeCommand } from '../src/sim/index.js';
 import { covers, guardStops } from '../src/sim/combat.js';
+import { issueLoadout, kitOf } from '../src/sim/weapons.js';
 import { createGameServer } from '../server/app.mjs';
 import { wsClient } from './helpers.mjs';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
@@ -97,3 +98,7 @@ test('both hands guard wider than one, and a shot or a cut they stop does not kn
   const wide = both => { const d = duel(2); hold(d, 20, { guard: true, grab: both, both }); const at = d.a.pos.clone(); at.x += Math.sin(1.05); at.z -= Math.cos(1.05); return { over: covers(d.a, at), ahead: covers(d.a, d.a.pos.clone().addScaledVector(d.a.aim, 1)), d }; };
   assert.equal(wide(false).over, false); assert.equal(wide(true).over, true); assert.ok(wide(false).ahead && wide(true).ahead);
   for (const both of [false, true]) { const { d } = wide(both); guardStops(d.a, d.b, 'shot', d.a.pos.clone()); assert.equal(d.a.guard, both); } });
+
+test('a sandbox gives one suit every weapon and leaves the other with his sword, and it stays so when they come back', () => { const d = duel(3), w = createWorld({ map: 'cube', battle: 'duel', arms: 'blades', seats: [0], seed: 3, sandbox: true }); bind(w); const [a, b] = [w.pilots[0].soldier, w.soldiers.find(s => s !== w.pilots[0].soldier)]; assert.ok(d);
+  Object.assign(w.pilots[0].cmd, emptyCommand(), LOOK, { sbx: [{ op: 'set', id: a.id, own: 'all', hand: 'blade' }] }); step(w); bind(w);
+  const has = () => [kitOf(a, w).length, kitOf(b, w).join()]; assert.deepEqual(has(), [4, 'blade']); assert.equal(a.hand, 'blade'); issueLoadout(a, w); issueLoadout(b, w); assert.deepEqual(has(), [4, 'blade']); });

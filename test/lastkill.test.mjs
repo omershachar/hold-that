@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents } from '../src/sim/index.js';
-import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, replayRate, replaySeconds, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, quickPlan, QUICK, replayRate, replaySeconds, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
 
 // a team fight of bots, recorded as the page records its own battle, until a suit is put out and `more` ticks after it
 function fight({ seed = 5, more = 0, most = 6000, ...cfg } = {}) {
@@ -93,3 +93,11 @@ test('the clip: the first kind of file the browser records, an MP4 of H.264 firs
   assert.deepEqual(clipSize(1920, 1080), { w: 1280, h: 720 }); assert.deepEqual(clipSize(844, 390), { w: 844, h: 390 }); assert.deepEqual(clipSize(1170, 2532), { w: 592, h: 1280 }); assert.deepEqual(clipSize(801, 451), { w: 802, h: 452 });
   assert.equal(clipBits(1280, 720), Math.round(1280 * 720 * 30 * 0.11)); assert.equal(clipBits(320, 180), 1.5e6); assert.equal(clipBits(4000, 3000), 6e6);
 });
+
+test('the quick replay shows your own last strike, or the last one on you, whichever is later, and the battle goes on being kept', () => {
+  const { w, R } = fight({ more: 0 }); for (let i = 0; i < 70; i++) { step(w); recordEvents(R, drainEvents(w), w); recordTick(R, w); }
+  const h = [...R.struck.values()].sort((a, b) => b.tick - a.tick)[0], by = quickPlan(R, h.by), on = quickPlan(R, h.id); assert.ok(by && on);
+  assert.equal(by.hit, h.tick); assert.equal(by.kill.by, h.by); assert.equal(on.kill.id, h.id); assert.equal(by.final, false); assert.ok(by.hit - by.from <= QUICK.before * 60 && by.seconds < 5);
+  const P = replayStart(R, by, w.soldiers); let n = 0; while (replayStep(P, 1 / 60, QUICK) && n++ < 1000); assert.ok(P.done);
+  const last = R.last; for (let i = 0; i < 6; i++) { step(w); recordTick(R, w); } assert.ok(R.last > last, 'still recording');
+  const e = makeRecord(); recordBegin(e, w, ownConfig(w)); assert.equal(quickPlan(e, 0), null, 'nothing yet, nothing shown'); });

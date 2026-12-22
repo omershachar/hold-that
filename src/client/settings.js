@@ -15,9 +15,10 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   mapTurn: 1, mapRange: 'mid', ordersOpen: 1, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, third: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
   // signs: a sign's light (a line to the enemy pointed at, a ring round the star, ribbons, pulses) is drawn; off (the default) none of it is, only the arm shows the sign
   // shotLines: a shot draws its line of light from gun to target; off (the default) only its flash and where it lands show
+  // third: the view stands behind your shoulder (main.js TP); off (the default) you look through your own eyes
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
   touchLook: 'classic', touchSens: 1,
