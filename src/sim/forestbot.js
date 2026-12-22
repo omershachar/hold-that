@@ -179,7 +179,8 @@ export function forestThink(s, dt) {
   } else if (!stunned && P && (striking || still || (keep && !onFooting(s)))) {
     // a giant near: on a trunk it holds on and keeps still (the tank fills), and from there it dives
     if (!onFooting(s)) c.grab = true;
-    if (striking && !F.strike.rope) strikeRope(s, F, P.g); else if (P.mode !== 'wait' && s.gas >= B.full[k]) fire(s, F, _g, P.y, k, null, false);
+    // (diving with its rope already on the giant's back and sliding along it: no other rope, or the look goes to it and the cut never comes)
+    if (striking) { if (!F.strike.rope) strikeRope(s, F, P.g); } else if (P.mode !== 'wait' && s.gas >= B.full[k]) fire(s, F, _g, P.y, k, null, false);
   } else if (!stunned && P) { if (!onFooting(s)) c.grab = true; if (s.gas > 0.6) fire(s, F, _g, P.y, k, null, false); if (big) walkOn(s, F, _g); } // (a giant near and nothing to wait for: up and off, at once)
   else if (!stunned) {
     // on something: stand (or hold on) until the tank is full enough, walk at them if they are here too, else go
@@ -376,7 +377,9 @@ function strikeCut(s, g, k, F, dt) {
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
   const mid = (ARC.wind + lookTicks(B.at)) * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
   _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); fromShoulder(s, _m); const hd = _m.length();
-  if (hd > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
+  // the blade has to reach the nape's near side, not its middle: the back of the neck is as deep as the giant's back, and a suit against that back has its middle a knife's length off
+  const ux = Math.abs(_m.x) / (hd || 1), uz = Math.abs(_m.z) / (hd || 1), deep = Math.min(ux > 1e-6 ? g.weak.h.x / ux : Infinity, uz > 1e-6 ? g.weak.h.z / uz : Infinity);
+  if (hd - deep > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
   if ((vy < -0.5 && hy <= n.y + B.high && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
 }
 // a rope from the free hand, the one not used last if both are; true if a key went down. The point picked is kept for wantFor while the look turns to it (the aim this tick is the look's)
