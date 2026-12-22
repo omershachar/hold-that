@@ -54,6 +54,7 @@ export const emptyCommand = () => ({
   push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
   takeover: false,      // edge: jump into a toonmate once your own suit is out
   order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
+  thrust: false,        // with slash: struck forward, a stab with one hand, the long strike from over the head with both (blade.startArc)
   slash: false,         // edge: cut with the ice blade where you look, drawing it if it is on your back (the Drift: claw)
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
@@ -85,7 +86,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6 && Number.isFinite(l)) c.q = Math.abs(l - 1) < UNIT ? q : q.map(v => v / l); }
   c.aim = unitVec(raw.aim, c.aim);
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
-  c.grab = !!raw.grab; c.both = !!raw.both; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
+  c.grab = !!raw.grab; c.both = !!raw.both; c.thrust = !!raw.thrust; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick, body: !!raw.push.body };
   c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
@@ -492,7 +493,7 @@ function applyCommand(s, c, dt, p) {
   if (c.slash && !s.zombie && s.blade && s.hand !== 'blade' && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++; // a cut draws the blade off your back: the gun is away until you swap
   // the ice blade: cut, or throw it (carrying a flag, the throw sends the flag)
   // the swing, the one melee cut there is: the press starts the knife on its arc, and the sweep picks its way from the movement keys. A press during a swing is startArc's too: late enough, it is remembered. The Drift's claws rake on the press (startAct 'cut')
-  if (!s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
+  if (!s.zombie && c.slash) { c.slash = false; if (!startArc(s, s.aim, c.move, null, c.thrust) && !s.arc && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   if (c.slash) { c.slash = false; if (!startAct(s, 'cut', s.aim) && !s.zombie && s.slashCd <= 0 && (s.carry || s.fr.arms || carries(W, 'blade', s))) deny(p, s.carry ? 'Both hands on the flag' : s.fr.arms ? 'Arms frozen' : 'No blade: you threw it'); }
   else followCut(s); // a cut that met nobody is still sweeping
   if (c.throw) { c.throw = false;
@@ -675,7 +676,7 @@ export function stateHash(w) {
   for (const s of w.soldiers) { mix(s.pos.x); mix(s.pos.y); mix(s.pos.z); mix(s.vel.x); mix(s.vel.y); mix(s.vel.z); mix((s.full ? 1 : 0) + (s.fr.legs ? 2 : 0) + (s.fr.arms ? 4 : 0)); mix(s.spin.x); mix(s.spin.y); mix(s.spin.z); mix(s.charge); if (w.gravity) { mix(s.gas); for (const l of [s.line, s.line2]) if (l && l.wraps) mix(l.wraps.length); mix(s.stunT); mix(s.handT[0]); mix(s.handT[1]); mix(s.smallT); mix(s.rollCd); mix(s.rollTry); mix(s.roll ? s.roll.end : -1); mix(s.hit ? s.hit.tick : -1); }
     // the swing: folded in only while a blade is in the air, so a hash recorded before the swing still holds
     if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
-    const a = s.arc; if (a) { if (a.heavy) mix(2); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
+    const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, bind, step, drainEvents, emptyCommand, stateHash, ARC, HEAVY, STEP, ropeOn, swordSide, twoHands, sanitizeCommand } from '../src/sim/index.js';
+import { covers, guardStops } from '../src/sim/combat.js';
 import { createGameServer } from '../server/app.mjs';
 import { wsClient } from './helpers.mjs';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
@@ -77,3 +78,22 @@ test('two players on a real server: one pushes off, puts both hands on the sword
       a.send({ t: 'cmd', c: { ...emptyCommand(), ...look, grab: i > 5, both: i > 5, slash: i > 12 && i % 6 === 0 } }); }
     assert.ok(two, 'both hands on it'); assert.ok(heavy, 'the heavy strike in the air'); assert.ok(told, 'and the event says heavy');
   } finally { a.close(); b.close(); await app.close(); } });
+
+test('forward and the press is a stab with one hand: the blade does not sweep, it goes out along the look, farther than a sweep reaches, and touches nobody to the side', () => {
+  const run = (at, off, thrust) => { const d = duel(at, off); d.a.vel.set(0, 0, -3); hold(d, 1, { slash: true, thrust, move: [0, thrust ? 1 : 0] }); const kind = d.a.arc && d.a.arc.kind, seen = []; seen.push(...hold(d, 20, {}).filter(e => e.type === 'cut')); return { kind, cuts: seen.length }; };
+  assert.equal(run(2, 0, true).kind, 2); assert.equal(run(2, 0, true).cuts, 1);
+  let far = 0, farSweep = 0; for (let at = 1.5; at < 4; at += 0.05) { if (run(at, 0, true).cuts) far = at; if (run(at, 0, false).cuts) farSweep = at; } assert.ok(far > farSweep + 0.2, `a stab reaches ${far.toFixed(2)} m, a sweep ${farSweep.toFixed(2)}`);
+  assert.equal(run(1.2, 1.4, true).cuts, 0, 'a stab is narrow'); });
+
+test('forward and the press with both hands is the heavy strike over a longer arc, from above', () => { const d = duel(3); hold(d, 2, { grab: true, both: true }); hold(d, 1, { grab: true, both: true, slash: true, thrust: true, move: [0, 1] });
+  assert.equal(d.a.arc.kind, 3); assert.ok(d.a.arc.heavy); assert.ok(Math.abs(d.a.arc.ang - HEAVY.long * Math.PI / 180) < 1e-9 && HEAVY.long > HEAVY.angle); assert.ok(d.a.arc.d[1] < -0.9, 'it comes down'); });
+
+test('standing on something both hands close on the sword as they do in flight, in a room without gravity and on the ground of one with it', () => {
+  for (const map of ['cube', 'lab']) { const w = createWorld({ map, battle: 'duel', seats: [0], seed: 3, lines: 'endless', giants: 0 }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a), d = { w, a, b, p: w.pilots[0] };
+    b.ai.think = 1e9; b.ai.cmd = emptyCommand(); a.hand = 'blade'; a.blade = true; a.spin.set(0, 0, 0); a.vel.set(0, -3, 0); a.pos.set(0, map === 'cube' ? -12.5 : -13.4, 4); b.pos.set(0, a.pos.y + 6, -8); for (let i = 0; i < 240 && !(a.contact && a.vel.length() < 0.1); i++) hold(d, 1, {});
+    assert.ok(a.contact, map + ': on the floor'); hold(d, 3, { grab: true, both: true }); assert.ok(twoHands(a), map + ': both hands on it'); hold(d, 1, { grab: true, both: true, slash: true }); assert.ok(a.arc && a.arc.heavy, map + ': the big strike'); hold(d, HEAVY.wind + 2, { grab: true, both: true }); assert.ok(a.vel.z < -1, map + ': and it carries him off his feet'); } });
+
+test('both hands guard wider than one, and a shot or a cut they stop does not knock the guard down', () => {
+  const wide = both => { const d = duel(2); hold(d, 20, { guard: true, grab: both, both }); const at = d.a.pos.clone(); at.x += Math.sin(1.05); at.z -= Math.cos(1.05); return { over: covers(d.a, at), ahead: covers(d.a, d.a.pos.clone().addScaledVector(d.a.aim, 1)), d }; };
+  assert.equal(wide(false).over, false); assert.equal(wide(true).over, true); assert.ok(wide(false).ahead && wide(true).ahead);
+  for (const both of [false, true]) { const { d } = wide(both); guardStops(d.a, d.b, 'shot', d.a.pos.clone()); assert.equal(d.a.guard, both); } });

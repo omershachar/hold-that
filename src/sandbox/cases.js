@@ -10,13 +10,17 @@ const END = 10 * 60 * S; // a staged moment repeats for ten minutes
 // The white room: the dojo, a bare cube 28 m wall to wall, six small boxes in it (battles.DOJO_STARS). Nobody in it but you and men who do nothing by themselves: every `secs` seconds they are whole again and back in
 // their places, so the same thing can be tried over and over. men(k): what the k-th round sets; first: ops of the first round alone; again: of every later one
 // (room: the moments of one room stand together on the remote, under its name; `name` is what it calls each)
-const white = (id, name, look, { arms = 'all', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
-  const title = 'White room: ' + name.toLowerCase(); return { id, title, name, room: 'White room', look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map: 'dojo', team: TEAM, seats: [0], seed: 11, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
+const white = (id, name, look, { arms = 'all', map = 'dojo', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
+  const title = 'White room: ' + name.toLowerCase(); return { id, title, name, room: 'White room', look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map, team: TEAM, seats: [0], seed: 11, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
     ops: every(S, secs * S, END, k => [...(k ? [] : [{ op: 'clear', keep: [0, ...foes] }, { op: 'endless' }, ...first]), ...men(k, foes).map((m, i) => ({ op: 'set', id: foes[i], whole: true, puppet: true, vel: [0, 0, 0], spin: [0, 0, 0], face: [0, 0, 1], ...m })), ...(k ? again : [])]) } }; };
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
 export const CASES = [
-  // space is the main game (2026-12-22): its fights come first, the forest last
+  // space is the main game (2026-12-22): its fights come first, the forest last. The sword is tried in small rooms, where you are at each other at once
+  white('sword-floor', 'Sword, standing', 'Shift puts both hands on the sword. Forward and click: a stab with one hand, a long strike with both.', { arms: 'blades', map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
+    men: () => [{ at: [0, -12.95, 0], hand: 'blade', cmd: { grab: true } }, { at: [-3, -12.95, -1], hand: 'blade', cmd: { grab: true } }, { at: [3, -11.5, -1], hand: 'blade' }] }),
+  fight('sword-small', 'Sword duel, small room', 'Hold the right button to block: with both hands on the sword it stops more and is not knocked down.', { battle: 'duel', map: 'cube', arms: 'blades', diff: 1 }, S),
+  fight('sword-ground', 'Sword duel on the ground', 'The same in a small room with gravity: both hands work while you stand and walk.', { battle: 'duel', map: 'lab', arms: 'blades', diff: 1, giants: 0 }, S),
   fight('duel', 'Sword duel in space', 'Your sword and arm look right as you fly, turn and cut, and a cut lands when you are close enough.', { battle: 'duel', map: 'steel', arms: 'blades', diff: 1 }, S),
   fight('duel-sphere', 'Sword duel in the glass ball', 'The same sword, with stars to push off and nothing square around you.', { battle: 'duel', map: 'sphere', arms: 'blades', diff: 1 }, S),
   fight('army-steel', '40 against 40, Steel Cube', 'It runs smoothly. Grab someone and look around: your own body stays out of the way.', { battle: 0, map: 'steel', diff: 1 }, 10 * S),

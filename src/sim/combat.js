@@ -42,7 +42,7 @@ export function zoneAlong(s, at, d) {
 }
 
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
-const guardCone = o => W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : GUARD.cone; // (two hands on one sword cover a wider front: the brace draft)
+const guardCone = o => W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : o.twoT >= 0 ? GUARD.two : GUARD.cone; // (two hands on one sword cover a wider front: the brace draft)
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
 // There is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. The Drift's claws and a whip still read guards (above)
@@ -54,7 +54,7 @@ export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W
 // `holds`: a plain block that does not knock the guard down (a light swing, with the real swing on: a held guard goes on working against a chain)
 export function guardStops(o, by, kind, at, holds = false) {
   const keen = W.time - o.guardT <= GUARD.window, ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
-  if (!keen && !holds) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
+  if (!keen && !holds && !(o.twoT >= 0)) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
   emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, at: at.toArray() }); return keen;
 }
 

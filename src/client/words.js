@@ -511,6 +511,9 @@ export const WORDS = {
     onRope: 'Let go to fly off',
     holdBody: all(a => a.contact ? `${kbd('grab')} drop it` : `${kbd('push')} throw · ${kbd('grab')} drop`),
     clinch: { key: a => `${kbd('push')} throw off · ${chip(cutKey(a))} cut`, pad: a => `${kbd('push')} throw off · ${cutPad(a)} cut`, touch: a => `${kbd('push')} throw off${cutTouch(a)}` },
+    // the sword out: what Grab does with it, and the two ways to strike forward
+    swordOne: { key: a => `${kbd('grab')} both hands · ${kbd('forward')} + ${chip(cutKey(a))} stab`, pad: a => `${kbd('grab')} both hands · forward + ${cutPad(a)} stab`, touch: () => `${kbd('grab')} both hands` },
+    swordTwo: { key: a => `Both hands · ${kbd('forward')} + ${chip(cutKey(a))} long strike · hold ${chip(FIXED.blade)} block`, pad: a => `Both hands · forward + ${cutPad(a)} long strike`, touch: () => 'Both hands · wider block' },
     noBlade: 'Take a knife off a frozen body',
     inReach: all(() => `${kbd('push')} kick off · ${kbd('grab')} grab`),
     flying: { key: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineL') + kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,

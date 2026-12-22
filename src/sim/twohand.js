@@ -1,19 +1,22 @@
-// Which hands are on the sword, in a room without gravity. A sword takes one hand and a rope takes one, so with the sword out there is one rope at a time:
-// the left hand's leaves the sword where it is; the right hand's passes the sword to the left (swordSide). The command's `both` (the page sends it while Grab is held with the sword out) puts both hands on it in free flight (twoHands), for the heavy strike (HEAVY in constants.js, blade.startArc);
-// a rope then takes its hand off again. In a room with gravity two ropes and a sword go together as they did: they are what keeps you up there.
+// Which hands are on the sword. In a room without gravity a sword takes one hand and a rope takes one, so with the sword out there is one rope at a time:
+// the left hand's leaves the sword where it is; the right hand's passes the sword to the left (swordSide). The command's `both` (the page sends it while Grab is held with the sword out) puts both hands on it (twoHands), flying or with your feet on something, for the heavy strike (HEAVY in constants.js, blade.startArc) and a wider guard (GUARD.two);
+// a rope then takes its hand off again. In a room with gravity two ropes and a sword go together as they did: they are what keeps you up there; both hands close on the sword there with no rope out, and not while one holds you to a trunk or a wall.
 import { W } from './ctx.js';
 import { ropeOn } from './line.js';
+import { GRAV } from './constants.js';
 
 // the sword is out and in a hand
 export const swordOut = s => s.hand === 'blade' && !!s.blade && !s.stowed && !s.zombie && !s.carry;
 // the hand it is in, in world `w`: 1 the right, -1 the left, while the right one holds a rope
 export const swordSide = (w, s) => !w.gravity && ropeOn(s, 1) ? -1 : 1;
 export const twoHands = s => s.twoT >= 0;
-// the sword out in a weightless room and both hands asked for it: Grab does not take hold of a live enemy in reach, he is to be struck (a frozen body, a friend, the steel: it holds as ever; so does any hand with no sword in it)
-export const strikes = (s, c) => !!c.both && !W.gravity && swordOut(s);
+// the sword out and both hands asked for it: Grab does not take hold of a live enemy in reach, he is to be struck (a frozen body, a friend, the steel: it holds as ever; so does any hand with no sword in it)
+export const strikes = (s, c) => !!c.both && swordOut(s);
+// a hand is what keeps you there: a surface too steep to stand on, where there is gravity
+const hanging = s => !!W.gravity && !!s.contact && s.contact.n.y < GRAV.footing;
 // once a tick in applyCommand, after Grab has done what it does to surfaces and bodies: s.twoT, the time both hands closed on it, or -1
 export function twoStep(s, c) {
-  const on = !!c.both && !W.gravity && swordOut(s) && !s.grab && !s.hold && !s.heldBy && !s.block && !s.swing && !s.crawl && !s.absorb && !s.line && !s.line2 && s.mount == null && !s.full && !s.fr.arms;
+  const on = !!c.both && swordOut(s) && !hanging(s) && !s.hold && !s.heldBy && !s.block && !s.swing && !s.line && !s.line2 && s.mount == null && !s.full && !s.fr.arms;
   if (!on) s.twoT = -1; else if (!(s.twoT >= 0)) s.twoT = W.time;
 }
 // may the hand on `side` fire a rope? With the sword out, not while the other hand has one: that hand would have to let the sword go
