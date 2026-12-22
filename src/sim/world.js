@@ -95,8 +95,10 @@ export function sanitizeCommand(raw) {
   return c;
 }
 
+// (the rarer fields of a suit, given one by one after the rest: with more than 128 in one literal the engine makes the slow kind of object at once)
+const SUIT_RARE = ['arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
 export function makeSoldier(w, army, toon, idx) {
-  return {
+  const s = {
     id: w.soldiers.length, army, toon, idx, pilot: null,
     pos: V3(), vel: V3(), q: new THREE.Quaternion(), up: V3(0, 1, 0), fwd: V3(0, 0, -1), aim: V3(0, 0, -1),
     mass: MASS, spin: V3(), bv: V3(), charge: 0, load: 0, hold: null, heldBy: null, holdQ: null,
@@ -111,8 +113,9 @@ export function makeSoldier(w, army, toon, idx) {
     wasGrab: false, wasLine: 0, crawlHeld: null, // what the last command held: an edge is a change from it
     lastSeen: -99, kills: 0, shots: 0, pushes: 0,
     // a bot's brain writes cmd, the same command a pilot sends, and has its own dice, so a person in the next seat changes nobody's luck
-    ai: { level: null, think: 0, cd: 1, target: null, goal: null, cutAt: undefined, folding: undefined, jet: undefined, parry: undefined, letGo: undefined, press: undefined, on: undefined, why: undefined, stuck: undefined, lastD: undefined, looks: undefined, blind: undefined, way: undefined, chain: undefined, refold: undefined, jetting: undefined, jetDir: undefined, aimWhy: undefined, sawT: undefined, lob: undefined, reach: undefined, crowdT: undefined, signedTarget: undefined, brake: undefined, holding: undefined, holdT: undefined, spoil: undefined, nudge: undefined, noWay: undefined, signedStar: undefined, lockLead: undefined, lockHold: undefined, odd: undefined, oddWhy: undefined, clinchT: undefined, swungT0: undefined, heldT0: undefined, guardUp: undefined, chainT0: undefined, chainGo: undefined, followT0: undefined, followGo: undefined, keys: undefined, keysOut: undefined, arrive: 2.4, role: 'hold', star: null, threat: null, threatT: -99, cmd: botCommand(), rng: mulberry(Math.imul((w.seed >>> 0) + w.soldiers.length + 1, 0x9E3779B1)) },
+    ai: { level: null, think: 0, cd: 1, target: null, goal: null, cutAt: undefined, folding: undefined, jet: undefined, parry: undefined, letGo: undefined, press: undefined, on: undefined, why: undefined, stuck: undefined, lastD: undefined, looks: undefined, blind: undefined, way: undefined, chain: undefined, refold: undefined, jetting: undefined, jetDir: undefined, aimWhy: undefined, sawT: undefined, lob: undefined, reach: undefined, crowdT: undefined, signedTarget: undefined, brake: undefined, holding: undefined, holdT: undefined, spoil: undefined, nudge: undefined, noWay: undefined, signedStar: undefined, lockLead: undefined, lockHold: undefined, odd: undefined, oddWhy: undefined, clinchT: undefined, swungT0: undefined, heldT0: undefined, guardUp: undefined, chainT0: undefined, chainGo: undefined, followT0: undefined, followGo: undefined, keys: undefined, keysOut: undefined, pickT: undefined, duck: undefined, spot: undefined, spotStar: undefined, spotT: undefined, duckStar: undefined, wayTo: undefined, wayT: undefined, crate: undefined, waitT: undefined, clinchOn: undefined, clinchFrom: undefined, clinchSeen: undefined, gunGoal: undefined, gunOn: undefined, gunT: undefined, gunAt: undefined, gunErr: undefined, burstT: undefined, huntStar: undefined, hunt: undefined, huntT: undefined, chargeT: undefined, rushT: undefined, lineT: undefined, lineFor: undefined, f: undefined, quarry: undefined, pushSpeed: undefined, job: undefined, quarryKeep: undefined, ballThrow: undefined, retarget: undefined, arrive: 2.4, role: 'hold', star: null, threat: null, threatT: -99, cmd: botCommand(), rng: mulberry(Math.imul((w.seed >>> 0) + w.soldiers.length + 1, 0x9E3779B1)) },
   };
+  for (const k of SUIT_RARE) s[k] = undefined; return s;
 }
 export function makeArmy(w, def, id, side, commander) {
   const a = { id, side, commander, name: def.name, short: def.short || def.name.replace(' Army', ''), color: def.color, soldiers: [], toons: [[], [], [], [], []],

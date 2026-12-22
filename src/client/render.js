@@ -1701,7 +1701,10 @@ export const FP_OFF = V3();
 function ownBodyAt(s, out) { return out.copy(s.rpos || s.pos).add(FP_OFF).addScaledVector(_ownF.set(0, 0, 1).applyQuaternion(s.rq || s.q), -FP_BODY.back).addScaledVector(s.up, -FP_BODY.down); }
 const FP_HIDE = ['head', 'visor', 'gun', ...KNIFE_KEYS], FP_ARM = [['upperR', 'foreR', 'handR', 'fingR'], ['upperL', 'foreL', 'handL', 'fingL']]; // FP_ARM: the body's arm on the view's left, and on its right (the body faces the way you look, so its +X arm, 'R' here, is your left)
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
+// what the page hangs on a suit, given to every one of them as a battle is first drawn, for the reason world.js makeSoldier gives: one kind of object is read fast, a dozen kinds slowly
+const SUIT_KEYS = ['ppos', 'rpos', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'wasReload', 'suit', 'look', 'fxFlag', 'fxGuard', 'fxKick', 'fxKickO', 'fxLine', 'fxPush', 'fxRoll', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow'], suited = new WeakSet();
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
+  if (!suited.has(world)) { suited.add(world); for (const s of world.soldiers) for (const k of SUIT_KEYS) if (s[k] === undefined) s[k] = undefined; }
   mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0; sn = 0;
   drawTick = world.tick;
