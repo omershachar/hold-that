@@ -346,7 +346,7 @@ async function flowChecks({ browser, check, watch }) {
     await page.evaluate(() => { __lag.end = 1000; }); runOut(app, code);
     const ended = await shows(page, 'end', 20000), medals = await page.evaluate(() => __holdthat.state.score.medals.map(m => m[0])); // (the screen shows only the ones won: these are all the battle could give)
     await page.evaluate(() => { __lag.end = 0; });
-    check('flow: an online arena shows arena medals when `end` arrives after the last snapshot', ended && medals.includes('Blade work') && !medals.includes('Gate rule'), { ended, medals });
+    check('flow: an online arena shows arena medals when `end` arrives after the last snapshot', ended && medals.includes('Knife work') && !medals.includes('Gate rule'), { ended, medals });
     await page.context().close(); await app.close();
   }
 

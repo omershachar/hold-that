@@ -44,11 +44,11 @@ export function zoneAlong(s, at, d) {
 // The guard. `d` is the way the thing arriving travels: a guard stops what comes from inside the cone round its owner's look, nothing else
 const guardCone = o => W.brace && o.braceT >= 0 && o.hand === 'blade' ? dcos(dacos(GUARD.cone) * (1 + (BRACE.guard - 1) * braceK(W, o))) : GUARD.cone; // (two hands on one sword cover a wider front: the brace draft)
 export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(o);
-// With the real swing on (the world's `swing`, or TUNE.swing for every world) there is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
-// and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. With the swing off it is the rule above
+// There is one rule for everything, a swing, a thrown blade and a shot: where it lands. A raised guard covers the part of the body within its cone round the way its owner looks,
+// and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. The Drift's claws and a whip still read guards (above)
 const _gc = V3();
 export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > guardCone(o);
-export const stops = (o, d, at) => (W.swing || TUNE.swing > 0) ? covers(o, at) : guards(o, d);
+export const stops = (o, d, at) => covers(o, at);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
 // a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.
 // `holds`: a plain block that does not knock the guard down (a light swing, with the real swing on: a held guard goes on working against a chain)

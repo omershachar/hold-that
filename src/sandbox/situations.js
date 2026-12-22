@@ -49,17 +49,12 @@ const duelInit = (b, H) => { const w = b.world, s = b.player, e = w.soldiers.fin
   for (const m of [s, e]) { m.pos.copy(o); m.vel.set(0, 0, 0); m.spin.set(0, 0, 0); m.grab = false; m.contact = null; m.crawl = null; m.swing = null; m.shieldT = -99; m.blade = true; m.stowed = false; m.hand = 'blade'; }
   const half = dojo ? 6 : 3; s.pos.z += half; e.pos.z -= half; b.P.bodyQ.identity(); b.P.pitch = 0; b.freecam(null);
   e.q.set(0, 1, 0, 0); e.ai.cmd.q = [0, 1, 0, 0]; e.ai.cmd.aim = [0, 0, 1];
-  // the fighting styles (H.styles, from the link; the page changes it while the duel runs) and where the game's own count of your swings stood as the duel opened
-  H.styles = H.styles || null; H.seed = 61; H.botT0 = -2; H.botStyle = 'medium'; H.cuts0 = b.pilot.stats.cuts; H.n0 = { ...b.swings }; if (H.styles) { s.style = H.styles.you; if (H.styles.bot !== 'varies') e.style = H.styles.bot; if (e.ai) e.ai.level = H.styles.level ?? 1; } };
-// Every frame: the styles are put on the two suits again (a swing reads its soldier's style as it starts, so a change takes hold at the next swing, and a thaw cannot lose it),
-// and the bot's level on its brain (ai.level: 0 easier, 1 the owner's own, 2 harder; the rules read it), so a click changes it at once and a thawed or replaced bot keeps it.
-// A bot whose style varies gets its next one after each swing it starts, from dice of the duel's own (seeded, so a restart repeats them)
-const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), st = H.styles, n = b.swings, n0 = H.n0, d = k => n[k] - n0[k], base = `You are ${s ? H.ice(s) : 'out'}; the bot is ${H.ice(e)}, ${s ? s.pos.distanceTo(e.pos).toFixed(0) : '?'} m away. Your cuts that bit: ${b.pilot.stats.cuts - H.cuts0}`;
-  if (!st) return { ok: b.state.mode === 'play' && !!s && !!e, text: base + '.' }; // today's cut: no swing, no style
-  if (s) s.style = st.you; const lv = st.level ?? 1; if (e.ai) e.ai.level = lv;
-  if (st.bot !== 'varies') H.botStyle = e.style = st.bot; else { if (H.botT0 === -2 || (e.arc && e.arc.t0 !== H.botT0)) { H.botT0 = e.arc ? e.arc.t0 : -1; H.seed = (Math.imul(H.seed, 1664525) + 1013904223) >>> 0; H.botStyle = ['fast', 'medium', 'strong'][(H.seed >>> 16) % 3]; } e.style = H.botStyle; }
-  return { ok: b.state.mode === 'play' && !!s && !!e, style: s ? s.style : null, bot: e.style, level: e.ai ? e.ai.level : null, counts: { swings: d('swings'), chains: d('chains'), bites: d('bites'), strong: d('strong'), glances: d('glances'), clashes: d('clashes'), won: d('won') },
-    text: `${base}${d('strong') ? ` (${d('strong')} of them as hard as a whip)` : ''}. Your style: ${st.you}; the bot's: ${e.arc && e.arc.st ? e.arc.st : e.style}${st.bot === 'varies' ? ' (it varies)' : ''}. The bot's level: ${['easy', 'even', 'hard'][lv]}. Swings: ${d('swings')}, ${d('chains')} of them chained. Glanced off: ${d('glances')}. Clashes: ${d('clashes')}${d('clashes') ? `, ${d('won')} won` : ''}.` }; };
+  // where the game's own count of your swings stood as the duel opened (one sword, one swing: no style to pick)
+  H.cuts0 = b.pilot.stats.cuts; H.n0 = { ...b.swings }; };
+// what the duel says while it runs: where the two of you are, and the game's own count of your swings since it opened
+const duelTell = (b, H) => { const s = b.player, e = H.S(H.bot), n = b.swings, n0 = H.n0, d = k => n[k] - n0[k], base = `You are ${s ? H.ice(s) : 'out'}; the bot is ${H.ice(e)}, ${s ? s.pos.distanceTo(e.pos).toFixed(0) : '?'} m away. Your cuts that bit: ${b.pilot.stats.cuts - H.cuts0}`;
+  return { ok: b.state.mode === 'play' && !!s && !!e, level: e.ai ? e.ai.level : null, counts: { swings: d('swings'), chains: d('chains'), bites: d('bites'), strong: d('strong'), glances: d('glances'), clashes: d('clashes'), won: d('won') },
+    text: `${base}${d('strong') ? ` (${d('strong')} of them as hard as a whip)` : ''}. Swings: ${d('swings')}, ${d('chains')} of them chained. Glanced off: ${d('glances')}. Clashes: ${d('clashes')}${d('clashes') ? `, ${d('won')} won` : ''}.` }; };
 
 // The forest: a room with gravity, flown on the two ropes. You stand on the ground at the middle of the room, in the open lane between the trunks (2 m off the room's centre lines, which are drawn on the ground), with a blade in hand.
 // alone: the bot is parked out of the room; else it stands on the ground 20 m in front of you. No score and no clock ends it
@@ -123,10 +118,10 @@ const HUNT_IS = 'The hunt, as the Giants screen starts it: you and three bots ag
 // step 3 of the sandbox moves the page onto the scenes, and init then sends the scene's ops instead of writing the world
 const STAGED = [
   // --- played by you: the real swing, an experiment ---
-  { id: 'duel-swing', group: 'dojo', rank: 1, variants: 'swing', styles: true, play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
-    watch: 'You play this one: click the room and fight. The room is the dojo, made for trying a fight: white, 28 m wall to wall, a grey line every 2 m, six grey blocks to rope to. You start 12 m apart. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. Press again late in a swing and the next follows it at once, back the other way. The style buttons below change how you and the bot swing, without restarting. A frozen suit thaws back at its own end; Restart puts you face to face again.',
+  { id: 'duel-swing', group: 'dojo', rank: 1, variants: 'swing', play: true, fp: true, map: 'dojo', title: 'You against one bot, with blades, in the dojo',
+    watch: 'You play this one: click the room and fight. The room is the dojo, made for trying a fight: white, 28 m wall to wall, a grey line every 2 m, six grey blocks to rope to. You start 12 m apart. Both of you hold a blade and nothing else, and the bot fights as it does in any duel. Try: a cut while standing still; a cut with a movement key held, which picks the way the blade sweeps; a cut at the end of a rope swing; a rope fired into the bot and a cut as it pulls you together; a cut at the same moment as the bot. Press again late in a swing and the next follows it at once, back the other way. A frozen suit thaws back at its own end; Restart puts you face to face again.',
     mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
-  { id: 'duel-swing-big', group: 'dojo', rank: 2, variants: 'swing', styles: true, play: true, fp: true, title: 'The same duel in the big room',
+  { id: 'duel-swing-big', group: 'dojo', rank: 2, variants: 'swing', play: true, fp: true, title: 'The same duel in the big room',
     watch: 'The same fight in the room the game is played in, to compare: you start 6 m apart near the middle, with a star within a rope\u2019s reach. A frozen suit thaws back at its own gate, a long way off; Restart puts you face to face again.',
     mode: 'duel', tick: 60, seconds: 3, init: duelInit, tell: duelTell },
   // --- played by you: the forest, a room with gravity (a second module of the game, in development) ---
@@ -297,7 +292,7 @@ export { SCENES, SCENE };
 export const VARIANTS = {
   swing: { head: 'Experiment', title: 'the real swing', open: 'swing', options: [
     { id: 'today', label: 'Today: the cut lands at once', note: 'What ships: a cut lands the instant you press, on whoever is in front of you and in reach.', set: T => { T.swing = 0; } },
-    { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins. How long the sweep takes, how far round it goes and how many can follow one another is the style, chosen below.', set: T => { T.swing = 1; } },
+    { id: 'swing', label: 'A real swing', note: 'The blade sweeps an arc and hits what it passes through, as hard as it is moving against it: too slow and it only glances off and shoves, fast enough and it cuts like a whip. Two blades that meet clash, and the faster one wins. One sword and one swing for everyone: it winds up for a moment, held where the other side can read it, then sweeps.', set: T => { T.swing = 1; } },
   ] },
   // the giants' fury, as the Giants screen offers it: not a table of the rules but a knob of the game's own tuning panel, so an option carries `knobs`
   // (written through the panel as the battle opens, so the panel shows it; a fury the link carries as fury= is the panel's, and wins)
@@ -319,17 +314,6 @@ export const VARIANTS = {
   ] },
 };
 
-// The fighting styles of the real swing, for a situation with `styles: true`: yours and the bot's, each its own row of buttons, carried in the link
-// as style= and bot=; and the bot's level, a third row, as level=0 or level=2 (nothing for 1). `open` is what a link that does not say gets. A bot that varies takes a new one after each swing. What each style is, is in the rules (STYLES)
-export const STYLE_PICK = {
-  you: { key: 'style', label: 'Your style', open: 'medium', options: ['fast', 'medium', 'strong'] },
-  bot: { key: 'bot', label: 'The bot\u2019s style', open: 'varies', options: ['fast', 'medium', 'strong', 'varies'] },
-  level: { key: 'level', label: 'The bot’s level', open: 1, options: [
-    { id: 0, label: 'Easy', note: 'Easy: it misjudges its distance more, reacts later, and guards and cuts back less often.' },
-    { id: 1, label: 'Even', note: 'Even: the bot you called an even fight. The other two are scaled around it.' },
-    { id: 2, label: 'Hard', note: 'Hard: it judges its distance better, reacts sooner, and guards and cuts back more often.' }] },
-  note: { fast: 'Fast: a short quick sweep, light, up to three in a row.', medium: 'Medium: the swing as it was, up to two in a row.', strong: 'Strong: a long slow sweep past the half turn, heavy, one at a time.', varies: 'Varies: another style after each swing.' },
-};
 
 // The drawer's groups of situations, in the order it shows them, under the section each belongs to. Each situation names its group (`group`)
 // and its place in it (`rank`, simple to complex). The one with `home: true` is what a link that names nothing opens: the forest duel

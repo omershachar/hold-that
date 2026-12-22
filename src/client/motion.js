@@ -84,8 +84,6 @@ export function swingTwist(u, since = -1) {
   if (since >= 0) { const v = since / SWING.after; return v >= 1 ? 0 : SWING.twist * 1.15 * (1 - smooth(v)); }
   u = clamp(u, 0, 1); return SWING.twist * (-1 + 2.15 * smooth(u));
 }
-// the blade after the swing: how much of the swing's last direction is left in it, from 1 at the end to 0; it goes a little past the hand's own line before it settles (a follow-through)
-export function followBlade(since) { const v = since / SWING.after; if (!(v >= 0) || v >= 1) return 0; return (1 - v) * (1 - v) * (1 + 0.6 * Math.sin(v * Math.PI)); }
 // a short kick that dies: a clash's recoil, a guard's brace, a hit in the hand. t: seconds since, dur: how long it lasts. 0 to 1 and back
 export function kick(t, dur) { if (!(t >= 0) || t >= dur) return 0; const u = t / dur; return Math.sin(Math.min(1, u * 4) * Math.PI / 2) * (1 - u) * (1 - u); }
 

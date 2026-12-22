@@ -5,7 +5,7 @@ import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, bi
   GRAV, GIANT, FOREST, GRID, DEEPWOOD, DEV_MAPS, MAPS, STEP, R, H, HX, HY, V3 } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
 
-const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
+const forest = (o = {}) => stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
 const ticks = (w, n, cmd, each) => { const ev = []; for (let i = 0; i < n; i++) { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); if (each && each(i, ev)) break; } return ev; };
 const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
 const inBox = (b, p, m = 0.01) => p.x >= b.min.x - m && p.x <= b.max.x + m && p.y >= b.min.y - m && p.y <= b.max.y + m && p.z >= b.min.z - m && p.z <= b.max.z + m;
@@ -91,7 +91,7 @@ test('a pilot touching the ground leaves a scent that fades after 30 s', () => {
 });
 
 // every odd thing the giants do in a minute of a room where nobody is near them: [tick, kind, giant]
-const oddities = (map, seed, secs = 60) => { const w = createWorld({ map, battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) s.dormant = true; const out = [];
+const oddities = (map, seed, secs = 60) => { const w = createWorld({ giants: true, map, battle: 'duel', seats: [0], seed }); for (const s of w.soldiers) s.dormant = true; const out = [];
   for (let i = 0; i < secs * 60; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'giantSniff' || e.type === 'giantStare' || e.type === 'giantLaugh') out.push([w.tick, e.type, e.giant]); } return { w, out }; };
 test('giants that hunt nobody sniff the ground, stare at nothing and laugh out of nowhere, at times their seed decides', () => {
   const a = oddities('wilds', 7), b = oddities('wilds', 7), c = oddities('wilds', 8);
@@ -108,7 +108,7 @@ test('at fury 0 a giant does nothing odd and fells nothing', () => withG('fury',
 }));
 
 /* ---- the deepwood ---- */
-const deepwood = (o = {}) => createWorld({ map: 'deepwood', battle: 'duel', seats: [0], seed: 7, ...o });
+const deepwood = (o = {}) => createWorld({ giants: true, map: 'deepwood', battle: 'duel', seats: [0], seed: 7, ...o });
 const boxesOf = w => w.stars.map(st => [st.min.toArray(), st.max.toArray(), st.part]);
 test('the deepwood is a dev room with gravity, 2000 m square, built the same from the same seed and another from another', () => {
   assert.equal(Object.hasOwn(MAPS, 'deepwood'), false); assert.ok(DEV_MAPS.deepwood);
@@ -133,7 +133,7 @@ test('every suit in the deepwood starts standing on the ground in a clearing, cl
 });
 
 test('a 4 v 4 of bots in the deepwood replays to the same hash and costs well under a millisecond a tick', () => {
-  const minute = () => { const w = createWorld({ map: 'deepwood', battle: 'tdm', team: 4, pilots: 0, seed: 3 }); for (let i = 0; i < 60; i++) step(w);
+  const minute = () => { const w = createWorld({ giants: true, map: 'deepwood', battle: 'tdm', team: 4, pilots: 0, seed: 3 }); for (let i = 0; i < 60; i++) step(w);
     const t0 = process.hrtime.bigint(); for (let i = 0; i < 20 * 60; i++) step(w); return { hash: stateHash(w), ms: Number(process.hrtime.bigint() - t0) / 1e6 / (20 * 60) }; };
   const a = minute(), b = minute(); assert.equal(a.hash, b.hash); console.log(`# deepwood 4 v 4: ${a.ms.toFixed(3)} ms a tick`);
   assert.ok(a.ms < 5, `${a.ms.toFixed(2)} ms a tick (the budget is 1 ms on a desktop; CI runners are slower)`);

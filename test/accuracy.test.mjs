@@ -31,30 +31,7 @@ test('a tumbling man is hit where he is drawn: upside down, the shot at the head
   const r = fireRay(a, V3(0, -0.8, 0), V3(0, 0, -1)); assert.equal(r.hit, b); assert.equal(r.part, 'head'); assert.ok(b.full); assert.ok(w);
 });
 
-test('a cut made a moment early lands when the man comes into the sweep, once, and one made too early does not', () => {
-  // closing at 14 m/s: `early` ticks before he is in reach
-  const cut = early => { const { w, a, b } = pair(); b.vel.set(0, 0, 14); b.pos.z = -(BLADE.reach + R + 14 * STEP * early); const ev = [];
-    for (let i = 0; i < 40; i++) { setCommand(w, 0, { ...emptyCommand(), ...ahead, slash: i === 0 }); step(w); ev.push(...drainEvents(w)); } return { a, n: ev.filter(e => e.type === 'cut' && e.by === a.id).length, swings: ev.filter(e => e.type === 'slash' && e.id === a.id).length }; };
-  for (const early of [0, 5, 10]) assert.deepEqual([cut(early).n, cut(early).swings], [1, 1], `${early} ticks early`);
-  assert.equal(cut(BLADE.sweep + 8).n, 0);
-});
 
-test('the sweep a cut leaves behind takes a live enemy, and never a frozen body, a friend or a man out of its reach', () => {
-  const run = (fix, at = [0, 0.6, -2.5]) => { const { w, a, b } = pair(12); fix(b, a); let n = 0; for (let i = 0; i < 30; i++) { setCommand(w, 0, { ...emptyCommand(), ...ahead, slash: i === 0 }); step(w); if (i === 3) b.pos.set(...at); n += drainEvents(w).filter(e => e.type === 'cut' || e.type === 'glance').length; } return n; };
-  assert.ok(run(() => { }) > 0, 'a live enemy is taken'); assert.equal(run(b => freezePart(b, 'torso', null)), 0, 'a frozen body is not');
-  assert.equal(run(() => { }, [0, 0, -(BLADE.reach + R + 1)]), 0, 'nor a man out of reach'); assert.equal(run((b, a) => { b.army = a.army; }), 0, 'nor a friend');
-});
-
-// two pilots head on, both pressing `early` ticks before they are in reach; `first`: which of them the world steps first
-function headOn(early, first) {
-  const w = createWorld({ battle: 'duel', versus: true, seats: [0, 1], seed: 3, arms: 'blades' }); bind(w); w.stars.length = 0; const s = w.pilots.map(p => p.soldier), v = 14, gap = BLADE.reach + R + 2 * v * STEP * early;
-  s.forEach((m, i) => { const k = i === first ? 1 : -1; m.grab = false; m.contact = null; m.spin.set(0, 0, 0); m.tq.identity(); m.shieldT = -9; m.pos.set(0, 0, k * gap / 2); m.vel.set(0, 0, -k * v); }); const ev = [];
-  for (let i = 0; i < 25; i++) { s.forEach((m, j) => { const k = j === first ? 1 : -1; setCommand(w, j, { ...emptyCommand(), q: k > 0 ? [0, 0, 0, 1] : [0, 1, 0, 0], aim: [0, 0, -k], slash: i === 0 }); }); step(w); ev.push(...drainEvents(w)); }
-  return { clashes: ev.filter(e => e.type === 'clash').length, cuts: ev.filter(e => e.type === 'cut' || e.type === 'glance').length, out: s.filter(m => m.full || m.fr.arms || m.fr.legs).length };
-}
-test('two early cuts that meet are a clash: neither man wins it by being stepped first', () => {
-  for (const early of [1, 4, 8]) for (const first of [0, 1]) assert.deepEqual(headOn(early, first), { clashes: 1, cuts: 0, out: 0 }, `${early} ticks early, pilot ${first} in front`);
-});
 
 test('a shot that only grazes the ball at a man\'s side is on his arm, from any height, not his head or his legs', () => {
   const { b } = pair(); b.pos.set(0, 0, 0);

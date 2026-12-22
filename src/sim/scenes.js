@@ -33,9 +33,9 @@ export const SCENES = [
     ops: { 59: [{ op: 'bot', at: [4, -2, -3], side: 1, level: null }], 60: [{ op: 'set', id: 1, at: [0, 0, -6], face: [0, 0, 1], frozen: true }, { op: 'set', id: 2, at: [4, -2, -3], face: unit([-0.5, 0.3, 0.8]), frozen: true }, endless] }, // (every op by tick 60, the last the world is played to before a page takes it: a page's own command on a later tick would replace them)
     setup: 'The keys on the screen, the setups and the hologram, from the page.' },
   // --- a battle the title starts, as it starts it, with the clock lifted where the situation lifted it ---
-  { id: 'duel-swing', title: 'You against one bot, with blades, in the dojo', group: 'dojo', world: duelIn('dojo', { arms: 'blades', swing: true }), tick: 60,
+  { id: 'duel-swing', title: 'You against one bot, with blades, in the dojo', group: 'dojo', world: duelIn('dojo', { arms: 'blades' }), tick: 60,
     ops: { 60: [{ op: 'set', id: 0, at: [0, 0, 6], hand: 'blade' }, { op: 'set', id: 1, at: [0, 0, -6], face: [0, 0, 1], hand: 'blade' }, endless] }, setup: 'The styles and the bot\'s level, from the page.' },
-  { id: 'duel-swing-big', title: 'The same duel in the big room', group: 'dojo', world: duelIn(undefined, { arms: 'blades', swing: true }), tick: 60, ops: { 60: [endless] }, setup: 'Where the two start: the clearest spot near the middle, found by the page.' },
+  { id: 'duel-swing-big', title: 'The same duel in the big room', group: 'dojo', world: duelIn(undefined, { arms: 'blades' }), tick: 60, ops: { 60: [endless] }, setup: 'Where the two start: the clearest spot near the middle, found by the page.' },
   { id: 'forest', title: 'The forest: just fly', group: 'forest', world: duelIn('forest'), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'clear', keep: [] }, endless] } },
   { id: 'forest-duel', title: 'The forest: you against one bot', group: 'forest', world: duelIn('forest'), tick: 60,
     ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'set', id: 1, at: [2, -43.93, -18], face: [0, 0, 1] }, endless] } },

@@ -95,13 +95,16 @@ const NEXT = { step: 38, shooting: 0.4, stay: 16, rush: 1.5, home: 42 };
 export const TEAM = { cross: 1, see: 60, cover: 3, wait: 0, gun: 3, regroup: 1, few: 2, join: 35, pincer: 1.6 };
 const _aim = V3(), _from = V3();
 const fit4 = toon => toon.filter(m => isActive(m) && !m.fr.arms).length;
+// whether a squad is landed on its star this tick: as command() counts it, enough of those who can still fly holding on there
+const settledNow = (toon, star) => { const active = toon.filter(m => isActive(m) && !m.fr.legs); return toon.filter(m => m.grab && m.contact && m.contact.star === star).length >= Math.max(1, Math.ceil(active.length * 0.4)); };
 function nextStar(a, T, toon, active, env) {
-  if (a.mind !== 'squad') return bestStar(a, T, toon, active, env); const cur = T.star, c = a.cmd, k = env.k, others = c.toons.map((o, i) => ({ o, n: a.toons[i].length ? fit4(a.toons[i]) : 0 })).filter(x => x.o !== T && x.o.star && x.n);
+  if (a.mind !== 'squad') return bestStar(a, T, toon, active, env); const cur = T.star, c = a.cmd, k = env.k, others = c.toons.map((o, i) => ({ o, i, n: a.toons[i].length ? fit4(a.toons[i]) : 0 })).filter(x => x.o !== T && x.o.star && x.n);
   const crossing = W.time >= (T.wave || 0);
   if (TEAM.regroup && cur && crossing && active.length <= TEAM.few) { let best = null, bd = TEAM.join * k; for (const { o, n } of others) { const d = o.star.c.distanceTo(cur.c); if (n > active.length && d < bd) { bd = d; best = o; } } if (best) { T.why = 'regroup'; return best.star; } }
   if (cur && W.time < (T.coverT || 0)) { T.why = 'covering'; return cur; }
   const st = bestStar(a, T, toon, active, env); if (!TEAM.cross || !cur || st === cur || !st || !crossing) return st;
-  const from = others.filter(x => x.o.settledT && x.n >= TEAM.gun && Math.min(x.o.star.c.distanceTo(st.c), x.o.star.c.distanceTo(cur.c)) < TEAM.see * k).sort((x, y) => x.o.star.c.distanceTo(st.c) - y.o.star.c.distanceTo(st.c))[0];
+  // (a cover is landed now, not when this commander last looked: a squad later in the list has not been looked at yet this step, and may have been knocked off its star since)
+  const from = others.filter(x => x.o.settledT && settledNow(a.toons[x.i], x.o.star) && x.n >= TEAM.gun && Math.min(x.o.star.c.distanceTo(st.c), x.o.star.c.distanceTo(cur.c)) < TEAM.see * k).sort((x, y) => x.o.star.c.distanceTo(st.c) - y.o.star.c.distanceTo(st.c))[0];
   if (from) { from.o.coverT = W.time + TEAM.cover; T.why = 'cross-covered'; return st; }
   if (others.length && T.settledT && W.time - T.settledT < TEAM.wait) { T.why = 'wait-for-cover'; return cur; }
   return st;

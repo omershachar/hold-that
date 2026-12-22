@@ -1,7 +1,7 @@
 // Bots in the forest (src/sim/forestbot.js): they fly on the two ropes and fight with two swords, through the command a pilot sends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT, giantTop } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT, ARC, giantTop } from '../src/sim/index.js';
 import { stillGiants } from './helpers.mjs';
 
 // a forest duel between two bots of the given levels, for `seconds`: what each did, the score and the hash. each(w) runs after every tick
@@ -148,14 +148,14 @@ test('a duel bot on the ground with gas just over dry stands and refills there u
   assert.equal(ropes, 0, 'no rope'); assert.ok(n >= 10 && b.gas > g0 + 0.5 * GRAV.refill * n / 60 && b.gas < BOT_FOREST.rideOff, `gas ${g0.toFixed(2)} -> ${b.gas.toFixed(2)}`);
 });
 
-test('a bot dives at a giant\'s nape with the fast style and fights on in its own style after', () => {
+test('a bot dives at a giant\'s nape and swings at it', () => {
   let dives = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[w.giants.length - 1], [s, ...rest] = w.soldiers, [fx, fz] = g.face;
     for (const h of w.giants) h.still = true; for (const o of rest) { o.dormant = true; o.pos.set(0, -500, 0); }
-    s.ai.level = 2; s.style = 'strong'; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; let st = null;
-    for (let i = 0; i < 240 && !g.down; i++) { const had = !!s.arc; step(w); if (s.arc && !had) st = st || s.arc.st; }
-    if (st) { dives++; assert.equal(st, 'fast', `seed ${seed}: the dive`); } assert.equal(s.style, 'strong', `seed ${seed}: its own style after`);
+    s.ai.level = 2; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; let st = null;
+    for (let i = 0; i < 240 && !g.down; i++) { const had = !!s.arc; step(w); if (s.arc && !had) st = st || s.arc; }
+    if (st) { dives++; assert.equal(st.ticks, ARC.ticks, `seed ${seed}: the dive`); }
   }
   assert.ok(dives >= 3, `${dives} dives`);
 });

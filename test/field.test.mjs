@@ -20,8 +20,8 @@ test('a plan builds a world with gravity, one sword, the real swing and ropes on
     const { battle, opts } = fieldPlan({ map, mode });
     // the menus' own setup (guns, ropes off) comes first, as startBattle spreads it, and the plan's options override it
     const w = createWorld({ battle, seats: [0], arms: 'guns', lines: false, map: opts.map, team: opts.team, ...(opts.arms ? { arms: opts.arms } : {}), lines: opts.lines });
-    assert.ok(w.gravity > 0 && w.map === map, `${map} ${mode}`); assert.equal(w.arms, 'blades'); assert.ok(w.swing && w.lines, `${map} ${mode}`);
-    assert.equal(w.arena, mode); assert.ok(w.giants && w.giants.length > 0, `${map} ${mode} has giants`);
+    assert.ok(w.gravity > 0 && w.map === map, `${map} ${mode}`); assert.equal(w.arms, 'blades'); assert.ok(w.lines, `${map} ${mode}`);
+    assert.equal(w.arena, mode); assert.equal(w.giants.length > 0, mode === 'hunt', `${map} ${mode}: only the hunt has giants`);
     const sides = [0, 1].map(s => w.soldiers.filter(m => m.army.side === s).length);
     assert.deepEqual(sides, mode === 'hunt' ? [4, 0] : mode === 'duel' ? [1, 1] : [4, 4], `${map} ${mode}`);
   }

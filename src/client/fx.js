@@ -63,8 +63,6 @@ export function makeFx(scene) {
     ice(p, c, k = 1) { _c.copy(c).multiplyScalar(1.5); add({ p, c: _c, f: F.burst, w: 0.5 * k, w1: 1.7 * k, life: 0.14 }); add({ p, c, f: F.debris, w: 0.4 * k, w1: 1.5 * k, life: 0.42, a: 0.8, spin: rnd(-1.5, 1.5) });
       for (let i = 0; i < 14 * k; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(rnd(1.5, 6.5)); add({ p, v: _v, c: _c, f: F.streak, kind: LINE, w: 0.07, w1: 0.02, h: 0.1, h1: 0.04, life: rnd(0.25, 0.6), drag: 2.2 }); }
       add({ p, c, f: F.smoke, w: 0.5 * k, w1: 1.7 * k, life: 0.8, a: 0.16, spin: rnd(-0.5, 0.5), solid: 0.4 }); },
-    // a blade landing: kind 0 a cut, 1 a glance, 2 a clash
-    cut(p, c, k = 1, kind = 0) { add({ p, c, f: kind === 2 ? F.flash : F.slash, w: 0.5 * k, w1: 1.6 * k, life: 0.13 }); add({ p, c, f: F.star, w: 0.7 * k, w1: 0.2 * k, life: 0.12 }); if (kind === 2) add({ p, c, f: F.arc, w: 0.6 * k, w1: 1.3 * k, life: 0.12, spin: 6 }); },
     // a freeze grenade: a flash, lightning, a shock ring out to its reach, shards, and a cold cloud that stays a moment
     blast(p, r, c) { _c.copy(c).lerp(WHITE, 0.3).multiplyScalar(1.1); add({ p, c: _c, f: F.glow, w: r * 0.4, w1: r * 1.3, life: 0.11, a: 0.8 }); add({ p, c: _c, f: F.flash, w: r * 0.8, w1: r * 1.9, life: 0.12 }); for (let i = 0; i < 3; i++) add({ p, c: _c, f: F.arc, w: r * 0.7, w1: r * rnd(1.2, 1.8), life: rnd(0.12, 0.28), a: 0.8, spin: rnd(-5, 5) });
       add({ p, c, f: F.ring, w: r * 0.2, w1: r * 2.05, life: 0.4, a: 0.85 }); add({ p, c, f: F.burst, w: r * 0.5, w1: r * 1.7, life: 0.24, a: 0.7 }); _c.multiplyScalar(1.8);

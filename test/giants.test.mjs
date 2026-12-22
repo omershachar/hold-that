@@ -1,11 +1,11 @@
 // A room with gravity, stage 1b: coming in to land on a rope, the two swords, and the practice giants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, STYLES, EYE, STEP, R, V3 } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, stateHash, drainEvents, covers, bind, giantSees, napeNeed, giantTop, grabBody, dropGiant, TORN, GRAV, GIANT, FOREST, GROUND_START, BLADE, ARC, EYE, STEP, R, V3 } from '../src/sim/index.js';
 import { cutArm, giantRage, moveGiant } from '../src/sim/giants.js';
 import { stillBots } from './helpers.mjs';
 
-const forest = (o = {}) => stillBots(createWorld({ map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
+const forest = (o = {}) => stillBots(createWorld({ giants: true, map: 'forest', battle: 'duel', seats: [0], seed: 7, ...o }));
 const FLOOR = FOREST.floor + R, G = GRAV.g;
 const pilotAt = (x, y, z, o) => { const w = forest(o), s = w.pilots[0].soldier; s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; return { w, s }; };
 const ticks = (w, n, cmd, each) => { const ev = []; for (let i = 0; i < n; i++) { const c = emptyCommand(); if (cmd) cmd(c, i); setCommand(w, 0, c); step(w); ev.push(...drainEvents(w)); if (each && each(i, ev)) break; } return ev; };
@@ -31,10 +31,11 @@ test('nearer its anchor than 5 m a rope holds and does not pull', () => {
 /* ---- giants ---- */
 // a pilot hanging in the air behind giant g's neck, `back` metres from the weak spot's outer face, looking at it; own: its speed, sideways. Calm giants (GIANT.fury 0): all of one build, the cut at giantCut
 const withG = (k, v, fn) => { const was = GIANT[k]; GIANT[k] = v; try { return fn(); } finally { GIANT[k] = was; } };
-const behind = (back, o = {}) => withG('fury', 0, () => { const w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back; for (const h of w.giants) h.still = true;
-  s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); if (o.own) s.vel.set(-fz * o.own, 0, fx * o.own); s.grab = false; s.contact = null;
+// (the distances were staged for a 2.5 m reach: the same share of today's. The pilot rises from a jump, at the top of it as the blade reaches the neck: the wind-up and half the sweep)
+const behind = (back, o = {}) => withG('fury', 0, () => { const up = (ARC.wind + ARC.ticks / 2) * STEP, w = forest(o.w), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, far = GIANT.torso[2] / 2 + back * BLADE.knife / 2.5; for (const h of w.giants) h.still = true;
+  s.pos.set(g.pos.x - fx * far, FOREST.floor + GIANT.weakUp - (EYE - ARC.drop) + 0.1 - GRAV.g * up ** 2 / 2, g.pos.z - fz * far); s.vel.set(0, 0, 0); if (o.own) s.vel.set(-fz * o.own, 0, fx * o.own); s.vel.y = GRAV.g * up; s.grab = false; s.contact = null;
   const aim = o.aim || [fx, 0, fz], yaw = Math.atan2(-aim[0], -aim[2]), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-  return { w, s, g, ev: ticks(w, o.ticks || 20, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; if (o.move) c.move = o.move; }) }; });
+  return { w, s, g, ev: ticks(w, (o.ticks || 20) + ARC.wind, (c, i) => { c.aim = aim; c.q = q; c.fire = i === 0; if (o.move) c.move = o.move; }) }; });
 
 test('the forest has 5 giants of about 15 m (13.5 to 16.5, each its own) standing in the lanes, clear of the trunks, the starts and the line between the gates, and the same ones for the same seed', () => {
   for (const seed of [1, 7, 99]) { const w = forest({ seed }), trunks = w.stars.filter(st => st.part === 'trunk'); assert.equal(w.giants.length, FOREST.giants); for (const g of w.giants) assert.ok(g.h >= 15 * (1 - GIANT.vary.height) && g.h <= 15 * (1 + GIANT.vary.height), `${g.h} m`);
@@ -54,16 +55,16 @@ test('a blade through the weak spot faster than giantCut kills the giant, which 
 
 test('a blade through the weak spot slower than giantCut, raised to 200 m/s, only glances, while the rules\' own giantCut drops it at that speed; a blade into its chest from in front strikes it once, does nothing and sweeps on', () => withG('fury', 0, () => {
   assert.ok(GRAV.giantCut < 9); const was = GRAV.giantCut; GRAV.giantCut = 200; let m; try { m = behind(1.5); } finally { GRAV.giantCut = was; } const gl = m.ev.find(e => e.type === 'glance'); assert.ok(gl && gl.giant === 0, JSON.stringify(m.ev.map(e => e.type))); assert.ok(gl.speed > was && gl.speed < 200, `${gl.speed} m/s`); assert.ok(!m.g.down);
-  const c = forest(), s = c.pilots[0].soldier, g = c.giants[0], [fx, fz] = g.face; for (const h of c.giants) h.still = true; s.pos.set(g.pos.x - fx * (GIANT.torso[2] / 2 + 1.3), FOREST.floor + 10.5, g.pos.z - fz * (GIANT.torso[2] / 2 + 1.3)); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
+  const c = forest(), s = c.pilots[0].soldier, g = c.giants[0], [fx, fz] = g.face; for (const h of c.giants) h.still = true; s.pos.set(g.pos.x - fx * (GIANT.torso[2] / 2 + 0.5), FOREST.floor + 10.5, g.pos.z - fz * (GIANT.torso[2] / 2 + 0.5)); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
   let going = null; const yaw = Math.atan2(-fx, -fz), ev = ticks(c, 30, (cm, i) => { cm.aim = [fx, 0, fz]; cm.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; cm.fire = i === 0; }, (i, e) => { if (going == null && e.some(x => x.type === 'giantHit')) going = !!s.arc; }); // (whether the blade was still going on the tick of the blow)
   assert.ok(ev.some(e => e.type === 'giantHit' && e.weak === false && e.giant === 0)); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance')); assert.equal(ev.filter(e => e.type === 'giantHit').length, 1, 'one blow a swing'); assert.ok(going, 'the blade goes on through');
 }));
 
 test('from behind, a swing whose blade crosses the giant\'s head on its way still drops it at the nape; from in front the same swing does not', () => withG('fury', 0, () => {
-  const m = behind(2, { move: [0, 1] }), types = m.ev.map(e => e.type); assert.ok(types.indexOf('giantHit') >= 0 && types.indexOf('giantHit') < types.indexOf('giantDown'), JSON.stringify(types)); assert.ok(m.g.down); // (a sweep from above down: through the head, then the neck)
-  const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, n = g.weak.c, far = GIANT.torso[2] + 1.5; for (const h of w.giants) h.still = true;
-  s.pos.set(n.x + fx * far, n.y - (EYE - ARC.drop), n.z + fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; const yaw = Math.atan2(fx, fz);
-  const ev = ticks(w, 40, (c, i) => { c.aim = [-fx, 0, -fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; }); assert.ok(ev.some(e => e.type === 'giantHit')); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance'), JSON.stringify(ev.map(e => e.type)));
+  const m = behind(2, { move: [0, 1] }), types = m.ev.map(e => e.type); assert.ok(types.includes('giantDown'), JSON.stringify(types)); assert.ok(m.g.down); // (a sweep from above down: the knife is too short to pass through the head first, but the head in its way does not save the nape)
+  const w = forest(), s = w.pilots[0].soldier, g = w.giants[0], [fx, fz] = g.face, n = g.weak.c, far = GIANT.torso[2] + 1.5 * BLADE.knife / 2.5, up = (ARC.wind + ARC.ticks / 2) * STEP; for (const h of w.giants) h.still = true;
+  s.pos.set(n.x + fx * far, n.y - (EYE - ARC.drop) - GRAV.g * up ** 2 / 2, n.z + fz * far); s.vel.set(0, GRAV.g * up, 0); s.grab = false; s.contact = null; const yaw = Math.atan2(fx, fz);
+  const ev = ticks(w, 40, (c, i) => { c.aim = [-fx, 0, -fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; c.move = [0, 1]; }); assert.ok(!g.down && !ev.some(e => e.type === 'giantDown' || e.type === 'glance'), JSON.stringify(ev.map(e => e.type))); // (the knife from in front may meet the face or nothing: it never kills)
 }));
 
 test('after a giant is cut down, a giant within GIANT.rage.r drops any meal and hunts the cutter and is madder than before, one further off is not, and the rage fades back', () => {
@@ -173,7 +174,7 @@ test('at fury 0 the giants are as they always were: a forest and a wilds hunt ha
 }));
 
 test('a mad giant hears a pilot on the move 200 m away and out of its sight, and goes there', () => {
-  const w = stillBots(createWorld({ map: 'wilds', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; g.still = false; s.grab = false;
+  const w = stillBots(createWorld({ giants: true, map: 'wilds', battle: 'duel', seats: [0], seed: 7 })), s = w.pilots[0].soldier, g = w.giants[0]; g.still = false; s.grab = false;
   const p = V3(g.pos.x - g.face[0] * 200, g.pos.y + 30, g.pos.z - g.face[1] * 200); bind(w); s.pos.copy(p); assert.ok(!giantSees(g, s), 'behind it, far off');
   const from = Math.hypot(p.x - g.pos.x, p.z - g.pos.z); ticks(w, 8 * 60, null, () => { s.pos.copy(p); s.vel.set(6, 0, 0); s.contact = null; return false; });
   assert.ok(Math.hypot(p.x - g.pos.x, p.z - g.pos.z) < from - 20, `${from.toFixed(0)} m, then ${Math.hypot(p.x - g.pos.x, p.z - g.pos.z).toFixed(0)} m`);
@@ -280,8 +281,8 @@ test('a mad giant’s grab is final: the pilot’s own sword swung in its fist f
 test('another pilot cutting the nape of a giant while it eats frees the one in its fist, hurt but alive', () => withG('grabShare', 1, () => withG('sidePass', 0, () => {
   const { w, s, g } = awake(), o = w.soldiers.find(x => x !== s); s.pos.copy(ahead(g, -150, 5));
   ticks(w, 300, null, (i, ev) => { o.pos.copy(ahead(g, 6, 10)); o.vel.set(4, 0, 0); o.contact = null; s.vel.set(0, 0, 0); return ev.some(e => e.type === 'giantGrab'); }); assert.ok(o.inHand && g.held === o.id);
-  g.still = true; bind(w); const [fx, fz] = g.face, far = GIANT.torso[2] / 2 * g.kw + 1.5; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1, g.pos.z - fz * far); s.vel.set(0, 0, 0); s.grab = false; s.contact = null;
-  const yaw = Math.atan2(-fx, -fz), ev = ticks(w, 20, (c, i) => { c.aim = [fx, 0, fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; });
+  g.still = true; bind(w); const [fx, fz] = g.face, far = GIANT.torso[2] / 2 * g.kw + 1.5 * BLADE.knife / 2.5, up = (ARC.wind + ARC.ticks / 2) * STEP; s.pos.set(g.pos.x - fx * far, g.weak.c.y - (EYE - ARC.drop) + 0.1 - GRAV.g * up ** 2 / 2, g.pos.z - fz * far); s.vel.set(0, GRAV.g * up, 0); s.grab = false; s.contact = null;
+  const yaw = Math.atan2(-fx, -fz), ev = ticks(w, 20 + ARC.wind, (c, i) => { c.aim = [fx, 0, fz]; c.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; c.fire = i === 0; });
   assert.ok(ev.some(e => e.type === 'giantDown') && ev.some(e => e.type === 'giantFree' && e.id === o.id && e.how === 'nape'), JSON.stringify([...new Set(ev.map(e => e.type))])); assert.ok(!o.full && !o.inHand);
 })));
 
@@ -343,7 +344,7 @@ test('a giant drawn off a body by a pilot hidden behind a trunk and loud now and
 });
 
 test('a pilot in a giant\'s hand moves no faster than GRAV.hard, however far the hand jumps in a tick: in a level-1 forest duel a hand that moves at 178 m/s with a pilot in it flings them at 75 at most', () => {
-  const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 6 }); /* (seed 6 since the snappy swing: seed 3's duel no longer puts anyone in a hand) */ w.soldiers.forEach(s => { s.ai.level = 1; }); let top = 0, held = false, hand = 0;
+  const w = createWorld({ giants: true, map: 'forest', battle: 'duel', pilots: 0, seed: 6 }); /* (seed 6 since the snappy swing: seed 3's duel no longer puts anyone in a hand) */ w.soldiers.forEach(s => { s.ai.level = 1; }); let top = 0, held = false, hand = 0;
   for (let i = 0; i < 600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) { top = Math.max(top, s.vel.length()); held ||= !!s.inHand; } for (const g of w.giants) if (g.held >= 0) for (const a of g.arms) hand = Math.max(hand, a.vel.length()); }
   assert.ok(held, 'someone was in a giant\'s hand'); assert.ok(hand > 150, `the hand moved at ${hand} m/s`); assert.ok(top <= GRAV.hard + 1e-6, `${top} m/s`);
 });

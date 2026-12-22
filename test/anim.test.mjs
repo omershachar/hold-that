@@ -103,7 +103,8 @@ test('a body bumping a member off-centre turns the block: momentum and angular m
   const { w, b, all, lead } = block(8); launchAt(w, [0, 1, 0]); run(w, 0.3, () => cmd(w, {})); const other = w.soldiers.find(s => !all.includes(s) && !s.dormant); clearly(w, all);
   // straight at the centre of the corner member, across the line of flight, so the blow's line misses the block's centre by a good way
   const m = b.members.slice().sort((p, q) => q.off.x + q.off.y - p.off.x - p.off.y)[0].s, across = V3(1, 0, 0);
-  other.ai.think = 9e9; other.army.inert = true; other.vel.copy(b.vel).addScaledVector(across, -8); other.pos.copy(m.pos).addScaledVector(across, 3); other.spin.set(0, 0, 0);
+  // the minds asleep: a bot times its knife every tick (swingFight), whatever its think timer says, so the members forget whom they fought, and the bump is the only blow
+  other.ai.think = 9e9; other.army.inert = true; for (const s of all) s.ai.target = null; other.vel.copy(b.vel).addScaledVector(across, -8); other.pos.copy(m.pos).addScaledVector(across, 3); other.spin.set(0, 0, 0);
   const bodies = [...all, other], L0 = angular(bodies), P0 = momentum(bodies), w0 = b.w.length();
   let bumped = false; for (let i = 0; i < 40 && !bumped; i++) { cmd(w, {}); const p = other.vel.clone(); step(w); if (other.vel.distanceTo(p) > 0.5) bumped = true; }
   assert.ok(bumped, 'they met'); assert.equal(lead.block, b, 'a bump does not break a block');
