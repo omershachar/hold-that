@@ -1,7 +1,7 @@
 // The real swing, an experiment behind TUNE.swing: a cut is a blade that sweeps an arc over time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, TUNE, ARC, BLADE, GUARD } from '../src/sim/index.js';
+import { createWorld, step as step1, setCommand, emptyCommand, drainEvents, stateHash, bind, bladePose, swordOf, lookTicks, TUNE, ARC, BLADE, GUARD } from '../src/sim/index.js';
 // the sweep is timed from the blade leaving: a press steps on through its wind-up
 const step = pastWindup(step1);
 import { run, pastWindup } from './helpers.mjs';
@@ -88,12 +88,13 @@ test('a guard raised just before the blade arrives parries the swing and stagger
   assert.ok(e && e.keen); assert.ok(!frozen(b)); assert.equal(b.guard, true); assert.ok(a.staggerT > w.time && a.slashCd >= GUARD.stagger - 1e-9);
 }));
 
-// (b goes the way the blade sweeps at about its point's speed, 20.5 m/s at BLADE.reach 1.95: it was 24 against the 2.5 m sword's 26) (at [1.9, 30, -3.0] since the pivot is the shoulder, ARC.side right of the body: it was [1.5, 30, -2.8])
+// (b goes the way the blade sweeps, near the hand, where the blade first meets it in the slow early part of the release's ease-in: staged on the curve (swingAngle), b at [1, 30, -0.8] going 12 m/s; 8 and 16 glance too.
+// It was [1.9, 30, -3.0] at 21.6 m/s near the point, when the blade swept at an even pace)
 test('a touch too slow to bite only shoves, and does not trouble a guard', swinging(() => {
   for (const guard of [false, true]) {
-    const { w, a, b } = duel([1.9, 30, -3.0]); closer(a, b); b.vel.set(-21.6, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, other = false; // it is going the way the blade is, nearly as fast
-    for (let i = 0; i < ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if (e.type === 'glance') glance = e; if (e.type === 'cut' || e.type === 'guard') other = true; } }
-    assert.ok(glance && glance.id === b.id && glance.speed < ARC.weak, `glance: ${glance && glance.speed}`); assert.equal(other, false); assert.ok(!frozen(b)); assert.equal(b.guard, guard); assert.equal(a.arc, null);
+    const { w, a, b } = duel([1, 30, -0.8]); b.vel.set(-12, 0, 0); b.ai.cmd.guard = guard; cmd(w, { slash: true }); let glance = null, at = -1, t0 = -1, other = false; // it is going the way the blade is, nearly as fast
+    for (let i = 0; i < ARC.ticks + 2; i++) { step(w); if (t0 < 0 && a.arc) t0 = a.arc.t0; for (const e of drainEvents(w)) { if (e.type === 'glance') { glance = e; at = w.tick - t0; } if (e.type === 'cut' || e.type === 'guard') other = true; } }
+    assert.ok(glance && glance.id === b.id && glance.speed < ARC.weak, `glance: ${glance && glance.speed}`); assert.ok(at >= 0 && at < lookTicks(), `in the release's slow first half: ${at}`); assert.equal(other, false); assert.ok(!frozen(b)); assert.equal(b.guard, guard); assert.equal(a.arc, null);
   }
 }));
 

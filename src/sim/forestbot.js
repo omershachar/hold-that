@@ -17,7 +17,6 @@ import { swingFight, faceBody, swingLevel, sweepKeys, BOT_SWING } from './ai.js'
 import { lookTicks, chainOpen, fromShoulder } from './blade.js';
 import { isBig, keepIn } from './bigmaps.js';
 import { giantTop } from './giants.js';
-import { swingTicks } from './mind/sword.js';
 import { anchorOf } from './gravity.js';
 
 /* Three numbers in a row are by level (ai.level, or the world's difficulty), easiest first, as BOT_SWING's.
@@ -27,14 +26,14 @@ import { anchorOf } from './gravity.js';
    low: seconds of gas at which it comes down to refill; full: what it waits for. engage: metres inside which the one it fights is where it goes. pass: metres off the one it fights it wants a rope's pull to carry it.
    walk: metres inside which, on footing with them no more than lowFoe metres off the ground, it walks at them; jump: inside this it jumps at them, jumpUp metres up a metre away. aside: metres a trunk must be off the way it flies.
    most speed: fast, m/s past which it lets go of what pulls it on and ties a rope behind to brake; slow, what it brakes down to.
-   The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; passAt: the share of its swing's time before the crossing that it presses, in a pass at a pilot (earlier is the better bot's: its blade is out first); at: the same against a giant's nape; early: ticks its timing is off by, at most;
+   The pass: lookAhead, seconds ahead it plans the crossing for; miss: metres off them it steers the crossing to, on the jets; passAt: how far across its arc (a share of ARC.angle, timed on the release's curve by blade.lookTicks) the blade is at the crossing it presses for, in a pass at a pilot (later is the better bot's: its blade is out first); at: the same against a giant's nape (0: where the arc begins to cut, which is where a dive's blade meets it); early: ticks its timing is off by, at most;
    pick: the boxes looked along for a rope, at most; retry: ticks it waits after finding none; sense: ticks between looks along its flight for what it will meet.
    legsUnder: m/s of closing under which a pass is too slow to freeze the whole suit and goes for the legs, legsAt metres under their middle, since only the legs freeze short of deciding.
    commit: the chance it steers the jets onto the crossing at all; feint: the chance, once a pass, that it lets go late and ties on elsewhere.
    Against mad giants (giantPlan; wary 0 is the careless bot, which flies as if they were trunks): mind, metres over the ground inside which a giant is minded; perch: metres over a giant's head it keeps near one;
    back: metres behind a giant's look it waits; strike: metres off the nape inside which it dives; behind: how far behind the look it must be to dive (the cosine off it, 1 straight behind);
    rescue: the chance it goes for the giant holding a teammate, when it is the nearest; flee: metres past a giant's arm inside which one that has seen it is fled; seen: seconds a giant's sight of it counts;
-   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside the 1.95 m reach: the blade, from the hand 0.75 m out, meets the nape with its far half); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; high: metres over the nape the hand may be foreseen at mid-swing when it presses (the fall through the wind-up is the least sure part of it); sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
+   cross: m/s it brakes the dive to as it passes the nape (slower is surer: the blade must pass between its shoulders and its head); cut: metres behind the nape the swing's hand passes (inside the 1.95 m reach: the blade, from the hand 0.75 m out, meets the nape with its far half); inside: metres short of the sword's point that the nape must be, mid-swing, for the swing to go; high: metres over the nape the hand may be foreseen at mid-swing when it presses (the fall through the wind-up is the least sure part of it: since the 18-tick wind-up, the foresight puts the hand metres over the nape when the blade meets it); sag: how much nearer the giant the dive is aimed, a share of how far off it is; strikeFor: seconds a dive is given before it is given up
    The look: turn, degrees a second it turns at most, as a pilot's does; a rope goes out only where it looks, so a key is pressed once the look is on the rope's point. wantFor: seconds a point it turns to is kept
    The perch (roost 1: it picks one; the hunt only, not in the big rooms): a trunk's side or a bough over a giant's reach (giantTop, `over` m higher), off the giant's way ahead: its path is `ahead` m along its body's heading,
    and a perch `side` m off that path is the best (one on the path is under its feet, one far off out of a dive). `trip`: how much a metre the bot must fly to it counts against one, a share of a metre off the best side;
@@ -50,8 +49,8 @@ import { anchorOf } from './gravity.js';
    The chain: `chain`, the chance that after a swing that landed it presses the next within ARC.grace, if they are still within the sword's reach `chainLead` s on (ai.swingFight's own follow-up rolls first) */
 export const BOT_FOREST = { pick: 8, retry: 6, sense: 3, cruise: [20, 24, 26], above: 6, least: 14, most: GRAV.rope - 3, release: [10, 15, 16], misjudge: [4, 1.5, 0.5], lead: 4, hold: 1.8, top: [32, 30, 30],
   brake: [2, 3, 4], late: [0.15, 0.05, 0], lateFor: 0.25, tuck: [6, 3, 1], low: [2, 3, 3.5], full: [7, 8.5, 9], engage: 40, pass: 1.5, walk: 24, jump: 9, jumpUp: 0.25, lowFoe: 4, aside: 3,
-  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0.45, passAt: [0.45, 0.6, 0.7], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0.1, 0.1, 0.1], wide: 6,
-  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.5, sag: 0.12, strikeFor: 2.5, inside: 0.1, high: 0.2, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
+  fast: [46, 42, 40], slow: [34, 32, 30], lookAhead: 2, miss: [1.8, 0.9, 0.6], at: 0, passAt: [0.45, 0.6, 0.85], early: [5, 2, 1], commit: [0.5, 0.9, 1], feint: [0.1, 0.1, 0.1], wide: 6,
+  wary: [0, 1, 1], mind: 90, perch: [0, 5, 7], back: 10, strike: [0, 24, 28], behind: [1, 0.3, 0.1], rescue: [0, 0.5, 1], flee: 14, seen: 1, cross: [14, 11, 10], cut: 1.5, sag: 0.12, strikeFor: 2.5, inside: 0.1, high: 3, legsUnder: 25, legsAt: 0.5, keepUnder: 2, keepFor: [0.6, 1, 1.2], safe: [34, 33, 32], react: 0.2, free: [32, 31, 30], lame: 12,
   turn: [400, 500, 600], wantFor: 0.6, upRefill: [1, 1, 1], upLow: 5, upOver: 4, dry: 0.5, rideOff: 2.5, jetIn: 1.5, roost: [0, 1, 1], over: 1.5, ahead: 24, side: 11, trip: 0.15, repick: 1, stay: 12, front: 5, ropeOff: 3,
   reel: [0.15, 0.3, 1], reelFar: 22, reelCone: 0.8, round: 6, reelGas: 3, dash: [0, 0.2, 1], dodge: [0, 0.5, 0.5], dashOver: 1, dashFrom: 0.3, dashKeep: 2.5, dashSafe: 1, shape: [0, 0.6, 1], chopOver: 1.5, shapeWith: 0.3, chain: [0, 0.5, 1], chainLead: 0.1 };
 
@@ -237,7 +236,7 @@ function reelOf(s, t, B) { if (s.gas < B.reelGas) return 0; const l = s.line && 
   _u.copy(s.vel).addScaledVector(_v, -s.vel.dot(_v)); return _u.dot(_p) > 0 && _u.lengthSq() > 25 ? -1 : 0; } // (moving round toward them at 5 m/s or more: the swing gets there)
 // the keys for a cut shaped to how it comes in, at the middle of the swing (blade.startArc reads them): over them by `chopOver` m the chop (W), under them the rising cut (S), else a level slash. The sweep it had (sweepKeys:
 // the edge leads its flight past them, so the two speeds add) is only squared to the shape whose way it already went, by `shapeWith` of the keys at least: a chop across its flight would add nothing. Drifting together, the shape alone
-function shapeKeys(s, t, k, c) { const at = (ARC.wind + swingTicks(s) * T.passAt[k]) * STEP, dy = s.pos.y + s.vel.y * at - t.pos.y - t.vel.y * at, still = _v.subVectors(t.vel, s.vel).lengthSq() < BOT_SWING.drift * BOT_SWING.drift, x = c.move[0], y = c.move[1];
+function shapeKeys(s, t, k, c) { const at = (ARC.wind + lookTicks(T.passAt[k])) * STEP, dy = s.pos.y + s.vel.y * at - t.pos.y - t.vel.y * at, still = _v.subVectors(t.vel, s.vel).lengthSq() < BOT_SWING.drift * BOT_SWING.drift, x = c.move[0], y = c.move[1];
   if (dy > T.chopOver) { if (still || y > T.shapeWith) { c.move[0] = 0; c.move[1] = 1; } } else if (dy < -T.chopOver) { if (still || y < -T.shapeWith) { c.move[0] = 0; c.move[1] = -1; } }
   else if (Math.abs(y) < Math.abs(x)) { c.move[0] = x < 0 ? -1 : 1; c.move[1] = 0; } }
 /* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.
@@ -368,14 +367,14 @@ function strikeRope(s, F, g) {
 }
 function strikeCut(s, g, k, F, dt) {
   const B = T, c = s.ai.cmd, n = g.weak.c, st = F.strike; if (s.arc || s.slashCd > 0) return;
-  const gy = s.pos.y + EYE - ARC.drop, vy = s.vel.y, at = (ARC.wind + swingTicks(s) * B.at) * STEP; // (the hand's height, and when in the swing the blade is across the nape)
+  const gy = s.pos.y + EYE - ARC.drop, vy = s.vel.y, at = (ARC.wind + lookTicks(B.at)) * STEP; // (the hand's height, and when in the swing the blade is across the nape)
   if (gy < n.y - 0.6) { if (st.rope) st.done = true; return; } // under it: missed
   const ts = vy < -0.5 ? (gy - n.y) / -vy : Infinity;
   // the jets steer where it will be when the hand is level with the nape onto the point it is to pass there
   if (!s.contact && s.trim > 0 && ts > 0.1 && ts < 1.5) { strikeAt(g, _p); _rv.set(_p.x - s.pos.x - s.vel.x * ts, 0, _p.z - s.pos.z - s.vel.z * ts); const e = _rv.length();
     if (e > 0.3) { _rv.divideScalar(e); c.trim = true; c.aim[0] = _rv.x; c.aim[1] = 0; c.aim[2] = _rv.z; c.move[0] = 0; c.move[1] = Math.min(1, 2 * e / (ts * ts * GRAV.air)); } }
   // the blade is across the nape mid-swing: pressed the first tick the hand will be level with it then (falling, braked or not: the speed's change since the last tick goes on)
-  const mid = (ARC.wind + lookTicks()) * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
+  const mid = (ARC.wind + lookTicks(B.at)) * STEP, ay = st.vy0 != null ? (vy - st.vy0) / dt : 0, hy = gy - (-vy > B.cross[k] ? braked(-vy, B.cross[k], mid) : -vy * mid - 0.5 * ay * mid * mid) - st.off * vy; st.vy0 = vy; // (a fall faster than `cross` is braked to it on the way: the long swing's half is long enough for the brake to matter)
   _m.set(n.x - s.pos.x - s.vel.x * mid, 0, n.z - s.pos.z - s.vel.z * mid); fromShoulder(s, _m); const hd = _m.length();
   if (hd > swordOf(W) - B.inside || hd < 0.8 || at < 0) return;
   if ((vy < -0.5 && hy <= n.y + B.high && hy > n.y - 0.6) || (Math.abs(gy - n.y) < 0.15 && Math.abs(vy) < 2)) { _m.divideScalar(hd); c.aim[0] = _m.x; c.aim[1] = 0; c.aim[2] = _m.z; c.trim = false; c.move[0] = c.move[1] = 0; c.fire = true; c.slash = false; c.guard = false; F.tap = 0; st.swung = true; }
@@ -407,9 +406,9 @@ function pass(s, t, k, F, dt) {
     _m.multiplyScalar(1 - B.miss[k] / miss); const need = _m.length() / Math.max(ts, 0.15); _m.normalize();
     c.trim = true; c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = 0; c.move[1] = Math.min(1, need / (GRAV.air * dt));
   }
-  const ticks = swingTicks(s), at = (ARC.wind + ticks * B.passAt[k]) * STEP;
+  const across = lookTicks(B.passAt[k]), at = (ARC.wind + across) * STEP;
   // its own swing winding up: the look follows where they will be when the blade is across them (the swing goes along the look of its release)
-  if (s.arc && !s.arc.out && !F.firedNow) { const rem = (s.arc.t0 - W.tick + ticks * B.passAt[k]) * STEP; _m.copy(t.pos).addScaledVector(_rv, rem).sub(s.pos); _m.y -= EYE - ARC.drop; if (vv < B.legsUnder * B.legsUnder) _m.addScaledVector(t.up, -B.legsAt); _m.normalize(); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; return; }
+  if (s.arc && !s.arc.out && !F.firedNow) { const rem = (s.arc.t0 - W.tick + across) * STEP; _m.copy(t.pos).addScaledVector(_rv, rem).sub(s.pos); _m.y -= EYE - ARC.drop; if (vv < B.legsUnder * B.legsUnder) _m.addScaledVector(t.up, -B.legsAt); _m.normalize(); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; return; }
   if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordOf(W) + 2 * R) return;
   if (F.slashT !== F.passT) { F.slashT = F.passT; F.off = rand(-1, 1) * B.early[k] * STEP; }
   if (Math.abs(ts - at - F.off) > dt) return;

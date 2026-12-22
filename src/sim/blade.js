@@ -115,8 +115,8 @@ const _g = V3(), _bd = V3(), _g2 = V3(), _bd2 = V3(), _t = V3(), _u = V3(), _c =
 const angOf = a => a.ang ?? ARC.angle * Math.PI / 180, ticksOf = a => a.ticks ?? ARC.ticks;
 // how many ticks a swing is in the air: its sweep
 export const arcTicks = a => ticksOf(a);
-// ticks from the blade leaving until it lies along the look (the arc's middle), on the release's ease-in
-export const lookTicks = () => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * dpow((ang / 2 + b) / (ang + b), 1 / ARC.ease); };
+// ticks from the blade leaving until it is `share` of the way across the arc (0: its start, where it begins to cut; the default, its middle, along the look), on the release's ease-in: what a bot times its press by
+export const lookTicks = (share = 0.5) => { const ang = ARC.angle, b = ARC.back; return ARC.ticks * dpow((share * ang + b) / (ang + b), 1 / ARC.ease); };
 // The swing's whole motion as one curve, the way animated melee swings are made (anticipation, slow-in and slow-out, follow-through): the angle in the arc's plane (radians from the arc's start, the arc's middle
 // lying along the look) `e` ticks after the blade leaves (t0; a fraction is fine, negative in the wind-up), with its phase:
 //   wind-up (e < 0): from the rest pose (the arc's middle) it eases out and in to ARC.back degrees behind the arc's start, the blade drawn back past the shoulder on the side the swing comes from, and holds there the last ARC.hold ticks;
