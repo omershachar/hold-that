@@ -142,3 +142,8 @@ test('in the ground duel the enemy keeps its feet: it walks at a person\'s pace,
   for (let i = 0; i < 60 * 60; i++) { Object.assign(w.pilots[0].cmd, emptyCommand(), { q: [0, 0, 0, 1], aim: [0, 0, -1], grab: true }); step(w); fast = Math.max(fast, Math.hypot(o.vel.x, o.vel.z)); high = Math.max(high, o.pos.y - me.pos.y); if (o.pos.distanceTo(me.pos) < 4) near++; if (o.arc) ways.add(o.arc.t0); for (const e of drainEvents(w)) if (e.type === 'slash' && e.id === o.id) cuts++; }
   assert.ok(cuts > 5 && near > 600, `${cuts} cuts, ${near} ticks near`); assert.ok(fast < 13, `${fast} m/s`); assert.ok(high < 1.5, `${high} m up`); assert.ok(ways.size > 5);
 });
+
+test('a stab bites from anywhere inside its reach, standing still, coming in, or chest to chest; a cut with no flight behind it still only knocks him back', () => {
+  for (const both of [{}, { grab: true, both: true }]) for (const vz of [0, -3]) for (let at = 0.9; at < 2.65; at += 0.2) { const r = stabAt(at, 0, both, d => { d.a.vel.set(0, 0, vz); }); assert.equal(cutsOf(r).length, 1, `${at.toFixed(1)} m, ${vz} m/s, ${both.both ? 'two hands' : 'one hand'}`); }
+  const d = duel(1.6); d.b.pos.y = 30; d.a.vel.set(0, 0, 0); assert.equal(hold(d, 25, { slash: true }).filter(e => e.type === 'cut' && e.by === d.a.id).length, 0);
+});
