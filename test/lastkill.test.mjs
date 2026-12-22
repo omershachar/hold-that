@@ -54,8 +54,8 @@ test('the replay is a world of its own that goes where the battle went: at the h
 });
 
 test('a freeze long before the end is still shown: a battle that goes on more than ten seconds without another keeps the seconds round that freeze, and calls it the last freeze, not the final one', () => {
-  // (one bot a side on Steel, seed 2: one suit is put out at about 50 s, and nobody else for the next 100)
-  const w = createWorld({ battle: 'tdm', team: 1, seats: [0], seed: 2, map: 'steel' }), R = makeRecord(); recordBegin(R, w, ownConfig(w)); let outs = 0;
+  // (one bot a side on Steel, seed 3: one suit is put out at about 50 s, and nobody else for the next 30)
+  const w = createWorld({ battle: 'tdm', team: 1, seats: [0], seed: 3, map: 'steel' }), R = makeRecord(); recordBegin(R, w, ownConfig(w)); let outs = 0;
   const tick = () => { step(w); const ev = drainEvents(w); outs += ev.filter(e => e.type === 'out').length; recordEvents(R, ev, w); recordTick(R, w); };
   for (let i = 0; i < 6000 && !R.kill; i++) tick(); const k = R.kill; assert.ok(k, 'a suit is put out');
   outs = 0; for (let i = 0; i < 660; i++) tick(); assert.equal(outs, 0, 'nobody else is put out'); assert.equal(R.kill, k);
