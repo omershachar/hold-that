@@ -1,5 +1,5 @@
 // The real swing: when a bot starts a cut, which way, and when it guards
-import { GRAV, R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, STEP, dsin, dcos, sq, STAB } from '../constants.js';
+import { V3, GRAV, R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, STEP, dsin, dcos, sq, STAB } from '../constants.js';
 import { W, rand } from '../ctx.js';
 import { isActive, sideOf } from '../combat.js';
 import { chainOpen, arcTicks } from '../blade.js';
@@ -55,8 +55,11 @@ function stabs(s, k) {
   const quick = W.time - s.riposteT <= STAB.riposte, key = quick ? s.riposteT : a.holding ? a.heldT0 : null; if (key == null || a.stabKey === key || (!quick && t.guard)) return false;
   _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg).addScaledVector(_sd, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP); const d = _sp.length(); if (d < 1e-6 || d > swordOf(W) + STAB.out / 2 + (W.crouch ? 0.2 : R * 0.6)) return false;
   a.stabKey = key; if (rand() >= BOT_SWING[quick ? 'riposte' : 'poke'][k]) return false;
-  setAim(c, _sp.divideScalar(d)); c.guard = c.thrust = c.slash = true; a.guardUp = true; a.holding = false; a.parry = null; return true;
+  setAim(c, chest(s, t, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP, _sp.divideScalar(d))); c.guard = c.thrust = c.slash = true; a.guardUp = true; a.holding = false; a.parry = null; return true;
 }
+// where it looks as it cuts: from the eye to the middle of the chest, where they will be in `t` seconds. (A blade lands on the part under the look: at the hips, where a body's own middle is, it is mostly the legs that freeze, and a man with frozen legs fights on.) Only today's worlds: an old recording's bots look where they looked
+const CHEST = 0.25, _ch = V3();
+function chest(s, o, t, plain) { return W.crouch ? _ch.subVectors(o.vel, s.vel).multiplyScalar(t).add(o.pos).addScaledVector(o.up, CHEST * (o.scale || 1)).sub(s.pos).addScaledVector(s.up, -EYE).normalize() : plain; }
 export function swingFight(s) {
   s.ai.cmd.thrust = false; const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + (W.crouch ? 0.3 : R)) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
@@ -89,13 +92,13 @@ export function swingFight(s) {
   const g = s.hold ? s.holdS : s.heldBy ? s.heldBy.holdS : null;
   const ar = s.arc; if (ar && BOT_SWING.chain[k] > 0 && !ar.q && W.tick - ar.t0 >= ARC.chainFrom * arcTicks(ar)) {
     if (a.chainT0 !== ar.t0) { a.chainT0 = ar.t0; a.chainGo = rand() < BOT_SWING.chain[k]; }
-    if (a.chainGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } }
+    if (a.chainGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.chainGo = false; _sp.divideScalar(d); setAim(c, chest(s, t, ahead(s), _sp)); c.slash = true; } }
     return;
   }
   // its swing landed before the late part: the moment after is as good, on a roll of its own
   if (!ar && BOT_SWING.follow[k] > 0 && chainOpen(s)) { const t0 = s.arcEnd.a.t0;
     if (a.followT0 !== t0) { a.followT0 = t0; a.followGo = rand() < BOT_SWING.follow[k]; }
-    if (a.followGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, _sp); c.slash = true; } return; }
+    if (a.followGo) { _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d > 1e-6 && d < BOT_SWING.far[k] * sk + BOT_SWING.pad) { a.followGo = false; _sp.divideScalar(d); setAim(c, chest(s, t, ahead(s), _sp)); c.slash = true; } return; }
   }
   if (s.arc || s.slashCd > 0 || s.staggerT > W.time || a.guardUp || (g && !(s.hold || s.heldBy).full && W.time - g.t < 1.5)) return;
   _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d < 1e-6) return;
@@ -103,5 +106,5 @@ export function swingFight(s) {
   if (d > a.reach) { a.crowdT = null; return; }
   if (d < BOT_SWING.near[k] * sk) { if (a.crowdT == null) a.crowdT = W.time + BOT_SWING.crowd[k] + rand(BOT_SWING.crowdVar); if (W.time < a.crowdT) return; }
   _sp.divideScalar(d); _sd.addScaledVector(_sp, -_sd.dot(_sp)); // what is left is their drift across the look
-  setAim(c, _sp); sweepKeys(s, _sp, _sd.lengthSq() > BOT_SWING.drift * BOT_SWING.drift ? _sd : null); c.slash = true; a.reach = null; a.crowdT = null;
+  const look = chest(s, t, ahead(s), _sp); setAim(c, look); sweepKeys(s, look, _sd.lengthSq() > BOT_SWING.drift * BOT_SWING.drift ? _sd : null); c.slash = true; a.reach = null; a.crowdT = null;
 }

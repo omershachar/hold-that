@@ -128,3 +128,10 @@ test('over twenty-four dojo duels two bots clash blades in at least four, and mo
   }
   assert.ok(withClash >= 4, `a clash in ${withClash} of ${n}`); assert.ok(byScore >= 16, `${byScore} of ${n} ended by score`);
 }));
+
+test('in today\'s worlds bots cut at the chest: in a team fight with blades well under half of the cuts land on legs', () => {
+  let legs = 0, n = 0;
+  for (let seed = 1; seed <= 4; seed++) { const w = createWorld({ battle: 'tdm', map: 'sphere', team: 8, arms: 'blades', seats: [], seed, mind: 'new', crouch: true }); w.def = { ...w.def, timeLimit: Infinity, scoreTo: Infinity };
+    for (let i = 0; i < 60 * 60; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'cut') { n++; if (e.part === 'legs') legs++; } } }
+  assert.ok(n > 20, `${n} cuts`); assert.ok(legs < n * 0.5, `${legs} of ${n} on the legs`);
+});
