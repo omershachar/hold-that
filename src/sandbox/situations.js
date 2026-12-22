@@ -195,7 +195,7 @@ const STAGED = [
       H.cam(H.v(o.x + 0.4, o.y + 0.5, o.z + 3.9 + t * 0.4), H.v(o.x, o.y + 0.1, o.z));
       if (go || i === 110) return { i, d: +d.toFixed(2), Av: +A.vel.x.toFixed(2), Bv: +B.vel.x.toFixed(2), clashT: A.clashT }; },
     tell: clashTell },
-  { id: 'clash-late', group: 'clashes', rank: 2, variants: 'clash', title: 'Two blades, one a moment late', watch: 'The left suit cuts a tenth of a second after the right one. Today that is no clash: the first cut simply lands. Switch the option above to see what each other rule would do with the same moment.',
+  { id: 'clash-late', group: 'clashes', rank: 2, variants: 'clash', title: 'Two blades, one a moment late', watch: 'The left suit cuts a tenth of a second after the right one. Today that is no clash: the blades miss each other, and the cut that arrives in reach lands. Switch the option above to see what each other rule would do with the same moment.',
     mode: 'tdm', tick: 60, seconds: 3.7, init: clashInit,
     frame: (b, H, i, t) => { const A = H.S(6), B = H.S(1), ca = A.ai.cmd, cb = B.ai.cmd, o = H.o, d = A.pos.distanceTo(B.pos);
       const go = H.done < 0 && d <= 2.3 && i > 10; if (go) H.done = i; ca.slash = go; cb.slash = H.done >= 0 && i === H.done + 3;
@@ -267,14 +267,14 @@ const STAGED = [
     mode: 'tdm', tick: 186, seconds: 4.4,
     frame: (b, H, i, t) => { const s = H.S(2), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -5).add(H.v(0.8, 1.5, 0)), p.clone().addScaledVector(d, 2), 0.2); },
     tell: (b, H) => ({ ok: b.world.tick >= 186 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle.` }) },
-  { id: 'battle-blades', group: 'battles', rank: 3, advert: 'melee', title: 'Bots fighting with blades', watch: 'Forty-six seconds into the same battle: a close fight with blades between bots, circled by the camera. It takes a moment to open, because the battle is played out up to here first.',
-    mode: 'tdm', tick: 2788, seconds: 4.4,
+  { id: 'battle-blades', group: 'battles', rank: 3, advert: 'melee', title: 'Bots fighting with blades', watch: 'Eighteen seconds into the same battle: a close fight with blades between bots, circled by the camera. It takes a moment to open, because the battle is played out up to here first.',
+    mode: 'tdm', tick: 1060, seconds: 4.4,
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), a = 2.3 + t * 0.35; H.ease(p.clone().add(H.v(Math.cos(a) * 4.2, 1.1, Math.sin(a) * 4.2)), p, 0.3); },
-    tell: (b, H) => ({ ok: b.world.tick >= 2788 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
-  { id: 'battle-gun', group: 'battles', rank: 2, advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'Thirty-nine seconds into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
-    mode: 'tdm', tick: 2338, seconds: 2.9,
+    tell: (b, H) => ({ ok: b.world.tick >= 1060 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },
+  { id: 'battle-gun', group: 'battles', rank: 2, advert: 'gunfreeze', title: 'A bot is shot in a real battle', watch: 'A minute into the same battle, following one soldier as shots come in. It takes a moment to open, because the battle is played out up to here first.',
+    mode: 'tdm', tick: 3640, seconds: 2.9,
     frame: (b, H, i, t) => { const s = H.S(1), p = H.at(s), d = s.vel.length() > 0.5 ? s.vel.clone().normalize() : s.fwd.clone(); H.ease(p.clone().addScaledVector(d, -4.5).add(H.v(1.2, 1.3, 0)), p, 0.25); },
-    tell: (b, H) => ({ ok: b.world.tick >= 2338 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },  // the Steel Cube with bots in it, for render-probe and for judging the cube's look
+    tell: (b, H) => ({ ok: b.world.tick >= 3640 && b.state.mode === 'play', text: `${b.world.time.toFixed(1)} seconds into the battle. The followed soldier is ${H.ice(H.S(1))}.` }) },  // the Steel Cube with bots in it, for render-probe and for judging the cube's look
   { id: 'steel-watch', group: 'battles', rank: 4, play: true, fp: true, map: 'steel', watchOnly: true, title: 'The Steel Cube: watch four bots against four',
     watch: 'Four bots a side fight in the Steel Cube and you watch with the game\'s own camera (the arrow keys change whom).',
     mode: 'tdm', tick: 60, seconds: 3, init: (b, H) => { const w = b.world, keep = [0, 1].flatMap(side => w.soldiers.filter(m => m !== b.player && m.ai && m.army.side === side).slice(0, 4).map(m => m.id));

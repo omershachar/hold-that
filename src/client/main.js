@@ -294,7 +294,7 @@ function endBattle(how, byId) {
   state.score = state.watching ? null : world.arena ? arenaScore(result, how) : computeScore(result, how);
   if (campaign) saveStanding(state.battle, state.score, result, how);
   if (state.giantsGame) saveArenaStanding(giantsBestKey(GI.pick || giantsSel), state.score, result, 'giantsBest'); // the giants' game keeps its bests apart, under the fight that was played (not what its menu has been turned to since)
-  else if (world.arena && !state.online && !JUMP) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map, world.cfgGiants !== false) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
+  else if (world.arena && !state.online && !JUMP) saveArenaStanding(gravOn() ? fieldBestKey(state.battle, world.map, !!(world.giants && world.giants.length)) : state.battle, state.score, result); // a fight in a room with gravity keeps its own best, apart from the weightless arena's
   if (state.watching) Music.setMode('end'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'end' : 'low'); } // 'title' is the title alone: it has the far-away battle in it
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');

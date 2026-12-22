@@ -225,3 +225,11 @@ test('weightless, a held rope stays on: ten seconds of holding, a guard, a cut a
   a.vel.set(-30, 0, 0); hold(w, null, 0.3, { line: 1 }); assert.ok(a.line, 'a kick out past its length pays it out');
   hold(w, null, 0.2, {}); assert.ok(!a.line, 'letting go takes it');
 });
+
+test('a cut frees you: along your own rope, and along one an enemy has on you, with the sword every battle has', () => {
+  for (const own of [true, false]) { const w = createWorld({ battle: 'tdm', map: 'steel', seats: [0], seed: 3, crouch: true, lines: true }), s = w.pilots[0].soldier, o = w.soldiers.find(x => x.army !== s.army);
+    const go = m => { setCommand(w, 0, { ...emptyCommand(), aim: [0, 0, -1], q: [0, 1, 0, 0], ...m }); step(w); }; for (let i = 0; i < 90; i++) go({});
+    w.stars = []; w.cover = []; for (const x of w.soldiers) if (x !== s) { x.pos.set(30, 40, x.id * 2 - 20); x.dormant = true; } s.pos.set(0, 0, -30); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.lines = 2; go({}); s.pos.set(0, 0, -30); s.vel.set(0, 0, 0);
+    if (own) { go({ line: 1 }); assert.ok(s.line); } else { o.dormant = false; o.pos.set(0, 0, -44); o.vel.set(0, 0, 0); o.ai.think = 99; o.ai.lineFor = 99; o.ai.cmd.line = 1; o.wasLine = 1; o.line = { side: 1, at: s.pos.clone(), body: s, r: 14, u: 0, t: 0, v0: 0 }; s.hookedBy = o; }
+    const line = own ? 1 : 0; for (let i = 0; i < 6; i++) go({ line, slash: i === 0 }); assert.equal(own ? s.line : o.line, null, own ? 'his own' : 'the enemy\'s'); assert.equal(w.pilots[0].stats.ropeCuts, 1); }
+});

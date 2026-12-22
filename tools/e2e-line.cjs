@@ -99,10 +99,10 @@ async function lineChecks({ browser, url, check, watch }) {
   await enter(); await B(() => { const s = __holdthat.player; s.vel.set(0, 20, 0); }); await page.keyboard.down('KeyE'); await step(20); const fast = await B(() => __holdthat.player.vel.length()); await page.keyboard.up('KeyE'); await step(1); const w1 = await line(); await frames(page, 3);
   const chip = await B(() => { const c = document.getElementById('whipchip'); return { hidden: c.hidden, text: c.textContent }; });
   check('whip: letting go of a line faster than the whip\'s speed with a blade on you puts it on, as the sim counts it, and the chip counts it down', w1.whip && w1.whips === 1 && !w1.on && fast >= WHIP.min && !chip.hidden && /Whip\s*[01]\.\d/.test(chip.text), { fast, min: WHIP.min, w1, chip });
-  const tgt = await B(() => { const b = __holdthat, me = b.player, o = b.world.soldiers.find(s => s.army !== me.army); o.dormant = false; o.shieldT = -9; o.armor = 1; o.fr.arms = true; o.pos.copy(me.pos); o.pos.z -= 3; o.vel.copy(me.vel); o.ai.think = 99; b.P.dragLook = true; return o.id; });
-  await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await step(2);
-  const cut = await B(id => { const b = __holdthat, o = b.world.soldiers[id]; return { full: o.full, whipCuts: b.pilot.stats.whipCuts, whip: !!b.player.whip }; }, tgt); await frames(page, 2); const chipGone = await B(() => document.getElementById('whipchip').hidden);
-  check('whip: a real right click lands it through frozen arms and a plate, spends it, and the chip is gone', cut.full && cut.whipCuts === 1 && !cut.whip && chipGone, { cut, chipGone });
+  const tgt = await B(() => { const b = __holdthat, me = b.player, o = b.world.soldiers.find(s => s.army !== me.army); o.dormant = false; o.shieldT = -9; o.armor = 0; o.up.set(0, 1, 0); o.fwd.set(0, 0, 1); o.q.identity(); o.ai.cmd.q = [0, 0, 0, 1]; o.ai.cmd.aim = [0, 0, 1]; o.grab = false; o.contact = null; /* (upright and facing: the blade meets the body it is drawn as) */ o.pos.copy(me.pos); o.pos.z -= 1.6; o.vel.copy(me.vel); o.ai.think = 99; b.P.dragLook = true; return o.id; });
+  await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await step(12);
+  const cut = await B(id => { const b = __holdthat, o = b.world.soldiers[id]; return { frozen: o.full || Object.values(o.fr).some(Boolean), cuts: b.pilot.stats.cuts, whip: !!b.player.whip }; }, tgt); await frames(page, 2); const chipGone = await B(() => document.getElementById('whipchip').hidden);
+  check('whip: a real right click swings out of it, the cut lands and freezes, the whip is spent and the chip is gone', cut.frozen && cut.cuts === 1 && !cut.whip && chipGone, { cut, chipGone });
 
   /* ---------- the sounds and the tell run with nothing thrown ---------- */
   // the grab's two sounds are played here too, so e2e-grab need not play them

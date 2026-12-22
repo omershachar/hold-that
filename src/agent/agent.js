@@ -122,7 +122,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     crate: hasCrates(w) && crateAt(w, side) ? (() => { const c = crateAt(w, side), b = bearing(view, eye, c); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(c)), in_reach: atCrate(w, s) }; })() : null,
     // mines, in a battle with them: how many you carry, and the ones you laid, where and whether your signal would set them off
     ...(w.minesOn && { mines: { carried: s.mines, laid: (w.mines || []).filter(m => m.owner === s.id).map(m => { const b = bearing(view, eye, m.pos); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(m.pos)), armed: w.time - m.t >= MINE.arm - 1e-9 }; }) } }),
-    whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
+    whip: s.whip ? `${round(s.whip.until - w.time)} s: you fly at rope speed, and a cut lands as hard as you are moving. Fixed line, no jets` : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';
   else if (out) you.takeover = canTakeover(w, pilotId) ? `ready: Space jumps you into ${label(takeoverCandidates(w, pilotId)[0])}` : 'not yet';

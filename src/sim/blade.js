@@ -205,7 +205,8 @@ function releaseArc(s) { const a = s.arc; a.out = true;
     a.a = [aim.x, aim.y, aim.z]; a.d = [_t.x, _t.y, _t.z]; a.l = a.a; if (a.stab || W.crouch) stabLine(s, a); }
   if (a.heavy) { if (s.contact) { s.grab = false; s.crawl = null; s.pushCd = Math.max(s.pushCd, HEAVY.off); } if (!s.hold && !s.heldBy) jets(s, a, HEAVY.lunge); }
   if (a.stab && !s.contact && !s.hold && !s.heldBy) jets(s, a, a.two ? STAB.lungeTwo : STAB.lunge); // (the suit's jets go with the blow, and a strike made standing carries him off his feet: whatever he stood on is let go for HEAVY.off)
-  _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R); if (W.mines && W.mines.length) cutMines(s, _u, swordOf(W)); // (a mine in the knife's way goes off, as it did under the press-cut)
+  if (W.crouch) _u.copy(s.aim); else _u.fromArray(a.a); // (ropes and mines are measured from the eye, so along the look: the swing's own line starts at the shoulder and leans in)
+  const ropes = cutRopes(s, _u, swordOf(W) + R); if (W.mines && W.mines.length) cutMines(s, _u, swordOf(W)); // (a mine in the knife's way goes off, as it did under the press-cut)
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: a.stab ? 0 : Math.round(angOf(a) * 180 / Math.PI), chain: a.n, ...(a.heavy ? { heavy: true } : {}), ...(a.stab ? { stab: true } : {}) }); }
 // a stab's line, and a cut's (touch.js): from the sword's shoulder to where the look is STAB.meet (TOUCH.meet) ahead of the eye, and its `d` square to that, so the blade goes through what is under the crosshair and not beside it
 function stabLine(s, a, far = a.stab ? STAB.meet : TOUCH.meet) { const x = a.a[0], y = a.a[1], z = a.a[2]; eyeOf(s, _c); _c.x += x * far; _c.y += y * far; _c.z += z * far; poseAt(s, angOf(a) / 2, _g, _bd, a); _c.sub(_g).normalize(); a.a = [_c.x, _c.y, _c.z];
