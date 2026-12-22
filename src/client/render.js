@@ -923,9 +923,14 @@ const vmRig = new THREE.Group(); viewModel.add(vmRig);
 const vmOn = (r, sc, cam, geo, mat) => { const u = mat && mat.userData.vmDepth; if (u) { u.value = 1; mat.uniformsNeedUpdate = true; } };
 const vmOff = (r, sc, cam, geo, mat) => { const u = mat && mat.userData.vmDepth; if (u) { u.value = 0; mat.uniformsNeedUpdate = true; } };
 const vmDepthMats = new WeakSet(), vmDepthMeshes = new WeakSet();
+/* the view model's own lens, as games give their first-person arms a camera of their own with a narrower field of view: the arm is seen from further back (d metres behind the eye) through a
+   narrower lens, so what sits at the hand's resting depth (at, metres) keeps its place and size on the screen while what comes close to the eye (a forearm raised over the head for a cut) is no longer
+   blown up across the screen, and the whole view model is drawn k times its size. A point at the eye or behind it (the shoulder) would come into the middle of such a lens: it is pushed out
+   as the original picture does (c: by 1 + c / (depth + 0.1)^2), so the upper arm still leaves the screen at its edge. Only the picture changes: the pose, and the world positions read from it (a sign's hand), are as before */
+export const VM_LENS = { value: new THREE.Vector4(1.5, 0.6, 0.62, 0.01) };
 function vmDepthMat(m) {
   if (!m || vmDepthMats.has(m)) return; vmDepthMats.add(m); if (m.isShaderMaterial) return; const u = m.userData.vmDepth = { value: 0 }, was = m.onBeforeCompile, key = m.customProgramCacheKey;
-  m.onBeforeCompile = function (sh, r) { if (was) was.call(this, sh, r); sh.uniforms.vmDepth = u; sh.vertexShader = 'uniform float vmDepth;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z = mix(gl_Position.z, gl_Position.z * 0.06 - 0.94 * gl_Position.w, vmDepth);'); };
+  m.onBeforeCompile = function (sh, r) { if (was) was.call(this, sh, r); sh.uniforms.vmDepth = u; sh.uniforms.vmLens = VM_LENS; sh.vertexShader = 'uniform float vmDepth;\nuniform vec4 vmLens;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  if (vmDepth > 0.5) { float vmH = max(0.03, 0.1 - mvPosition.z); gl_Position = projectionMatrix * vec4(mvPosition.xy * vmLens.z * (vmLens.y + vmLens.x) / vmLens.y * (1.0 + vmLens.w / (vmH * vmH)), mvPosition.z - vmLens.x, 1.0); }\n  gl_Position.z = mix(gl_Position.z, gl_Position.z * 0.06 - 0.94 * gl_Position.w, vmDepth);'); };
   m.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|vmDepth'; }; m.needsUpdate = true;
 }
 // every mesh of the view model, the ones made later and the materials swapped in too (a WeakSet each: a frame's walk only looks)
