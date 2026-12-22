@@ -34,8 +34,9 @@ test('A world with a pilot in it, with gravity, or with the Drift has no star', 
 });
 
 test('In a world with a star the grenadier bots throw grenades, and in a world without one no bot does', () => {
-  assert.equal(run(base, 1800).evs.filter(e => e.type === 'grenade').length, 0);
-  const { w, evs } = run({ ...base, star: true }, 1800); assert.ok(evs.some(e => e.type === 'grenade' && e.id !== w.star));
+  // (a minute: under the knife the first grenadier's throw on this seed comes at 51 s)
+  assert.equal(run(base, 3600).evs.filter(e => e.type === 'grenade').length, 0);
+  const { w, evs } = run({ ...base, star: true }, 3600); assert.ok(evs.some(e => e.type === 'grenade' && e.id !== w.star));
 });
 
 test('The star is a sniper: in a minute it fires the rifle far more than the gun, launches again and again, and each landing is a perch moment', () => {
