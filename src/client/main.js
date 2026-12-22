@@ -65,7 +65,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  setBlade, drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { makeMenuBack, menuShot } from './menuback.js';
 import { placeCrates } from './cratedraw.js';
@@ -202,7 +202,7 @@ function startBattle(n, opts = {}) {
   REEL.on = !!opts.attract && !!opts.world && Number.isInteger(opts.reel); REEL.next = null; REEL.shot = null; if (REEL.on) { REEL.i = opts.reel; REEL.start = world.tick; REEL.rig.fresh = true; } else reelLensOff();
   PAST.tale = PAST.cfg && !state.online && !state.attract && !state.training && !world.gravity ? makeTale(PAST.cfg) : null; PAST.cfg = null;
   lkBegin(opts);
-  if (!SBX.scene) dressAll(); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
+  if (!SBX.scene) dressAll(); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setBlade(world); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars, world.giants); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));

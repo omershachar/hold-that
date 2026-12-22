@@ -242,7 +242,9 @@ export const INERTIA = 0.4 * R * R;       // moment of inertia per kg (a solid s
 export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2.2, claws: 1.95, knife: 1.15, len: 0.4, cone: 0.62, cd: 0.55, speed: 26, mass: 5, shove: 1.6, life: 6, catchCone: 0.25, sweep: 15, windup: 0 }; // catchCone: how squarely free hands must face a throw to stop it (the cosine). sweep: ticks after a cut that met nobody in which the blade, still drawn sweeping (260 ms), cuts an enemy who comes into it (blade.followCut)
 // knife: metres from the shoulder (the rules' grip) to the point, the one melee blade everyone fights with; len: the blade itself, hilt to point, the length the rules hit with and the page draws: the hand is knife - len (0.75, an arm) out from the shoulder. claws: how far the Drift's claws reach (not a blade: they rake on the press)
 // how far the blade reaches, from the grip to the point: the long knife (the owner, 2026-12-22: one weapon for everyone), BLADE.knife in every room and battle. It takes the world so callers need not change if a room ever has its own again
-export const swordOf = () => BLADE.knife;
+// a world may carry its own blade length (`blade`, metres hand to point: the test room's options); the arm, shoulder to hand, is the same for all
+export const bladeOf = w => w && w.blade > 0 ? w.blade : BLADE.len;
+export const swordOf = w => BLADE.knife - BLADE.len + bladeOf(w);
 // how far a whip reaches in world `w`: WHIP.reach, past the knife's own length
 // a full push in world `w` as a share of PUSH_MAX (GRAV.jump's under gravity), the rope's reach and the trim's m/s2: a room with gravity has its own, every other room the tables' as they were
 export const pushOf = w => w && w.gravity > 0 ? GRAV.jump / PUSH_MAX : 1;

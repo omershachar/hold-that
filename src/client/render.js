@@ -1060,7 +1060,7 @@ const KNIFE_PARTS = [
   [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.012), atZ(new RoundedBoxGeometry(0.05, 0.12, 0.03, 2, 0.01), -0.163, 0, 0.008)]), knifeGrip, 'fixed'],
   [KNIFE_BODY, knifeSteel, 'body'], [KNIFE_EDGE, edgeMat, 'body'], [KNIFE_FULLER, knifeGroove, 'body'], [KNIFE_TIP, knifeSteel, 'tip'], [KNIFE_TIP_EDGE, edgeMat, 'tip']];
 // how far the glove is from the point, in metres: the rules' blade (BLADE.len, hand to point), the one length every view draws; KNIFE_U is that in the glove's units past the guard (a glove unit is 0.75 m)
-const KNIFE_REACH = BLADE.len, KNIFE_U = KNIFE_REACH / 0.75 - VM_GRIP;
+let KNIFE_REACH = BLADE.len, KNIFE_U = KNIFE_REACH / 0.75 - VM_GRIP;
 // the body's stretch and the tip's place for a blade u glove units past the guard (the body is modelled 0.72 long round z 0, the tip round z 0)
 const knifeBodyZ = u => -VM_GRIP - (u - 0.14) / 2, knifeBodyS = u => Math.max(0.01, u - 0.14) / 0.72, knifeTipZ = u => -VM_GRIP - u + 0.07;
 // a sword as meshes, for a hand of the view model or a loose one
@@ -1528,7 +1528,9 @@ const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 const ARC_HAND = BLADE.knife - BLADE.len; // the hand, metres from the rules' grip (the shoulder) along the blade: the arm (0.75), so the hand to the point is the knife, BLADE.len
 const ARC_MED = ARC.angle * Math.PI / 180;
 // how long a swinging blade is, shoulder to point: the long knife (BLADE.knife), one length in every room, every view and every world, old recordings too
-const bladeLen = BLADE.knife;
+let bladeLen = BLADE.knife;
+// a world's own blade (the test room's options): every view draws the length the rules cut with
+export function setBlade(w) { const b = w && w.blade > 0 ? w.blade : BLADE.len; KNIFE_REACH = b; KNIFE_U = b / 0.75 - VM_GRIP; bladeLen = ARC_HAND + b; }
 // a pilot's speed streaks (three a pilot going fast)
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();

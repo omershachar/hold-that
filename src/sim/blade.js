@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
+import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq } from './constants.js';
 import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
@@ -195,7 +195,7 @@ function releaseArc(s) { const a = s.arc; a.out = true;
 function countering(s) { for (const o of W.soldiers) { const a = o.arc; if (!a || a.out || !(a.w0 < W.tick) || o === s || o.army.side === s.army.side) continue; _c.subVectors(s.pos, o.pos); const d = _c.length();
   if (d <= R + swordOf(W) + ARC.counterPad && _c.x * a.a[0] + _c.y * a.a[1] + _c.z * a.a[2] >= ARC.counterCone * d) return true; } return false; }
 // metres from the rules' grip (the shoulder) to the hand, where the blade starts: the arm
-const handOf = () => Math.max(0, swordOf(W) - BLADE.len);
+const handOf = () => Math.max(0, swordOf(W) - bladeOf(W));
 // whether a press now would go on from the swing that just landed (a bot asks before it presses)
 export const chainOpen = s => !!s.arcEnd && !s.arc && W.time - s.arcEnd.t <= ARC.grace + 1e-9;
 // the swing is over. `go`: it ran its arc or landed, so a remembered press starts the next (arcsStep does, when everything this tick has landed) and there is no wait. `hit`: it landed, so an early press counts too,
@@ -216,7 +216,7 @@ function bladeGap(p, d1, q, d2, len) {
 // poses tested between the last tick and this one: ARC.samples, or under gravity enough that the point moves no more than ARC.gap between two
 const samplesOf = () => ARC.samples;
 function arcsMeet(s, o, dt) {
-  const len = BLADE.len, hd = handOf(), N = Math.max(samplesOf(s.arc, len), samplesOf(o.arc, len));
+  const len = bladeOf(W), hd = handOf(), N = Math.max(samplesOf(s.arc, len), samplesOf(o.arc, len));
   for (let k = 1; k <= N; k++) {
     const ps = poseAt(s, thAt(s.arc, k, N, dt), _g, _bd), ws = _rate[0], po = poseAt(o, thAt(o.arc, k, N, dt), _g2, _bd2), wo = _rate[0];
     _g.addScaledVector(_bd, hd); _g2.addScaledVector(_bd2, hd); // (the blades, hand to point)
@@ -307,7 +307,7 @@ function arcGiant(s, dt) {
       if (!weak && (_g.x - g.pos.x) * g.face[0] + (_g.z - g.pos.z) * g.face[1] > 0) { const sw = swordOf(W); _s0.copy(_g).addScaledVector(_bd, sw * 0.8); _s1.copy(_g).addScaledVector(_bd, sw); const e = eyeHit(g, _s0, _s1);
         if (e >= 0) { const sp = bladeVel(s, ph, sw, dt, _still, _vr, wr).length(); if (sp >= GRAV.giantCut) { endArc(s, null, true, true); blindEye(g, e, s, _s1); return; } } }
       if (!weak) for (let j = 0; j < 2; j++) { if (g.arms[j].off > W.time) continue; const th = armOf(g, j, _s0, _s1), sw = swordOf(W);
-        for (let m = 1; m <= 4; m++) { const r = handOf() + BLADE.len * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
+        for (let m = 1; m <= 4; m++) { const r = handOf() + bladeOf(W) * m / 4; _bp.copy(_g).addScaledVector(_bd, r); if (segDist3(_bp, _s0, _s1) > th + 0.15) continue;
           const sp = bladeVel(s, ph, r, dt, g.arms[j].vel, _vr, wr).length(); endArc(s, null, true, true);
           if (sp >= GRAV.giantCut) cutArm(g, j, s, sp); else { emit('glance', { id: -1, giant: g.i, arm: j, by: s.id, speed: sp, at: _bp.toArray() }); hurtGiant(g, s, 'arm'); }
           heardBlow(g, s); return; } }
