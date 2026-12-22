@@ -1138,7 +1138,7 @@ const VM_REST = { p: V3(-0.3, -0.31, -0.62), r: V3(0.12, 0.15, 0.35) };
    each seen from the eye. The body's frame (X its left, Y up, Z ahead, from its middle) is the view's with X and Z turned round and the eye EYE up. Only one thing is the view's own, as games do with
    a view model's angle of view: what lies outside the view is drawn in toward its edge (vmSqueeze), at the same distance from the eye, so a wind-up over the shoulder is seen at the edge it comes from.
    The forearm comes to the glove from below and behind it (VM_ELBOW: the way to the elbow from the glove), so the sleeve trails down out of the view and never points at the eye */
-const VM_ELBOW = V3(0.12, -0.6, 0.55), vmSw = { h: V3(), d: V3(), t: V3(), q: new THREE.Quaternion(), on: false }, _vsE = V3(), _vsQ = new THREE.Quaternion();
+const VM_ELBOW = V3(0.12, -0.6, 0.55), vmSw = { h: V3(), d: V3(), t: V3(), q: new THREE.Quaternion(), on: false, swing: false }, _vsE = V3(), _vsQ = new THREE.Quaternion();
 function vmSqueeze(p) {
   const z = Math.max(0.05, -p.z), hv = camera.fov * Math.PI / 360, hh = Math.atan(Math.tan(hv) * camera.aspect), ex = hh * 0.86, ey = hv * 0.86, d = p.length();
   const bx = ex * Math.tanh(Math.atan2(p.x, z) / ex), by = ey * Math.tanh(Math.atan2(p.y, z) / ey); return p.set(Math.tan(bx), Math.tan(by), -1).normalize().multiplyScalar(d);
@@ -1215,7 +1215,7 @@ export function updateViewModel(o, dt) {
     vmRig.updateWorldMatrix(true, false);
     // the sword hand: the body's own pose seen from the eye (vmSwordPose), in a swing (the glove rides the blade drawn in the room) and at rest
     const swing = !!o.me && !!o.blade && arcPose(o.me, o.me.rpos || o.me.pos), rest = bladeL && !o.guard && !reaching && !bblade && !o.zombie && us >= 1 && ut >= 1 && gj <= 0;
-    vmSw.on = swing || rest; if (swing) snap = true;
+    vmSw.on = swing || rest; vmSw.swing = swing; if (swing) snap = true;
     const kk = snap ? Math.min(1, dt * 40) : k;
     if (vmSw.on) { vmSwordPose(swing); vmLeft.position.lerp(vmSw.h, kk); vmLeft.quaternion.slerp(vmSw.q, kk); }
     else { vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk); }
@@ -1230,7 +1230,7 @@ export function updateViewModel(o, dt) {
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
   const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
   vmLeftF.rotation.x += ((bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
-  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out;
+  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out && !(bladeL && vmSw.swing && !o.frozen); // a one-handed swing: the free hand is out of the view (as Mordhau's), never a glove floating without its arm
   vmSignStep(o, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.reach * bk)); // one sword in every room, drawn as the dojo's
