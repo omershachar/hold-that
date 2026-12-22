@@ -64,7 +64,7 @@ import { probeServer } from './net.js';
 import { pressLine, letGoLine, ownMove, SAY } from '../net/protocol.js';
 import { Audio, Music } from './audio.js';
 import {
-  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
+  canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, warmAhead, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
   setBlade, drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, throwBack, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
@@ -2588,7 +2588,7 @@ function reelAhead(gap) {
   if (!R.next) {
     if (R.done + (c.to - R.start) >= REEL_SECONDS * 60) { if (over) reelEnd(); return; } // the clip that is on when the three minutes pass plays out, and the ordinary battle follows it
     // (made in this frame, stepped from the next; a room with flags where this one has none, or the other way, has its materials built now, in the background, not at the cut)
-    const i = (R.i + 1) % R.clips.length; R.next = { i, world: clipWorld(R.clips[i]), ready: false }; if (!!R.next.world.flags !== !!world.flags) { const t0 = performance.now(), n = renderer.info.programs ? renderer.info.programs.length : 0; warmScene(camera, !!R.next.world.flags).then(() => { R.times.warm = { clip: i, ms: +(performance.now() - t0).toFixed(0), programs: [n, renderer.info.programs ? renderer.info.programs.length : 0] }; }); } return;
+    const i = (R.i + 1) % R.clips.length; R.next = { i, world: clipWorld(R.clips[i]), ready: false }; if (!!R.next.world.flags !== !!world.flags) { const t0 = performance.now(), n = renderer.info.programs ? renderer.info.programs.length : 0; const nx = R.next; warmAhead(camera, !!nx.world.flags, () => R.next === nx).then(() => { R.times.warm = { clip: i, ms: +(performance.now() - t0).toFixed(0), programs: [n, renderer.info.programs ? renderer.info.programs.length : 0] }; }); } return;
   }
   const n = R.next, k = isTouch ? 1 : 0; if (!n.ready) n.ready = catchUp(n.world, R.clips[n.i].from, { ticks: gap > 0.02 ? REEL_SLICE[k] / 4 : REEL_SLICE[k], ms: REEL_MS[k], now: () => performance.now() });
   if (over && n.ready) { R.done += R.on ? world.tick - R.start : 0; reelShow(n.i, n.world); }

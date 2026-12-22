@@ -2341,6 +2341,23 @@ export function warmScene(cam, flags = false) {
     if (parallel) look(); else setTimeout(look, 10);
   });
 }
+// The same for a room that is only coming (the reel's next clip), while this one plays on: one new program at a time, with a rest between them. Asked for all at once they hold up the driver, and the picture with it, for more than half a second.
+// Resolves when all are asked for, or when `on` says the room it was for has come or gone, or the scene is warmed whole
+const WARM_REST = 60;
+export function warmAhead(cam, flags, on) {
+  const list = [], gen = warmGen; scene.traverse(o => { if (o.material && (o.isMesh || o.isPoints || o.isLine || o.isSprite)) list.push(o); });
+  const count = () => renderer.info.programs ? renderer.info.programs.length : 0; let i = 0;
+  return new Promise(resolve => {
+    const some = () => {
+      if (gen !== warmGen || !on()) { resolve(false); return; }
+      const was = renderer.getRenderTarget(), vis = flagVis.map(v => [v.g.visible, v.home.visible]), n = count(), t0 = performance.now(); for (const v of flagVis) v.g.visible = v.home.visible = !!flags;
+      try { if (composer.comic || useBloom() && bloom.strength > 0) renderer.setRenderTarget(composer.target); while (i < list.length && count() === n && performance.now() - t0 < 2) { const o = list[i++]; renderer.compile({ traverse: f => f(o), traverseVisible() { } }, cam, scene); } } catch { i = list.length; }
+      renderer.setRenderTarget(was); flagVis.forEach((v, k) => { v.g.visible = vis[k][0]; v.home.visible = vis[k][1]; });
+      if (i < list.length) setTimeout(some, WARM_REST); else resolve(true);
+    };
+    some();
+  });
+}
 // own: the soldier whose eyes the camera is. The flag he carries is the one in his first-person hand; the one in the room, with its lamp, is not drawn for him: his own body is not
 // posed in his eyes, so it would sit on his eye, its cloth through the camera and its lamp lighting his own gloves and gun. Every other camera sees it on him
 export function renderFlags(world, own = null) {
