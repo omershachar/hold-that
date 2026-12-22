@@ -1166,7 +1166,9 @@ const _faS = V3(), _faP = V3(), _faW = V3(), _faE = V3(), _faH = V3(), _faD = V3
 // your own shoulder in the rig's frame (side 0 the view's left): the drawn body's, wherever you look; and the way its elbow hangs, out, down and a little back, which is the body's too
 function vmShoulder(me, side, out, pole) {
   const sx = side ? -1 : 1; vmRig.updateWorldMatrix(true, false); ownBodyAt(me, _vfF); out.copy(SHOULDER[side ? 0 : 1]).applyQuaternion(me.rq || me.q).add(_vfF); vmRig.worldToLocal(out);
-  vmRig.getWorldQuaternion(_vsQ).invert(); pole.set(VM_POLE.x * sx, VM_POLE.y, VM_POLE.z).normalize().applyQuaternion(me.rq || me.q).applyQuaternion(_vsQ); }
+  vmRig.getWorldQuaternion(_vsQ).invert(); pole.set(VM_POLE.x * sx, VM_POLE.y, VM_POLE.z).normalize().applyQuaternion(me.rq || me.q).applyQuaternion(_vsQ);
+  // looking up, the body's shoulder is out of sight and an arm from it to a hand before your eye goes through the eye: it hangs from where the shoulder is when you look level, under the view
+  const u = clamp(camera.getWorldDirection(_vsd).dot(me.up) / 0.4, 0, 1); if (u > 0) { const S = SHOULDER[side ? 0 : 1], x = side ? 1 : -1; out.lerp(_vsd.set(x * Math.abs(S.x), S.y - FP_BODY.down - EYE, FP_BODY.back - S.z), u); pole.lerp(_vsd.set(0.8 * x, -1, 0.25).normalize(), u).normalize(); } }
 // the arm of one side to the wrist at local point w of object src (null: no arm). me: the soldier whose own shoulder it hangs from, or null for the gun's. k: how thick
 function vmArmTo(side, src, w, k = 1, me = null) {
   const A = vmArmSets[side]; if (!src) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
@@ -1211,9 +1213,9 @@ function vmCutPose(t, d, p) {
   // the widest of it stays in the view, both ways: past `turn` radians to a side the point slows and stops by the edge
   { const az = Math.atan2(t.x, -t.z), w = Math.abs(az), T = az > 0 ? S.right : S.left; if (w > S.turn) { const n = (S.turn + (T - S.turn) * (1 - Math.exp(-(w - S.turn) / (T - S.turn)))) * Math.sign(az), f = Math.hypot(t.x, t.z); t.x = f * Math.sin(n); t.z = -f * Math.cos(n); } }
   t.x -= S.arch * arch * Math.abs(d.y);
-  const dn = clamp(-t.y / 0.45, 0, 1) * Math.abs(d.y), side = Math.max(0, d.y < 0 ? d.x : -d.x), over = Math.max(0, 1 - 1.6 * side); t.x -= S.across * dn * over * clamp((t.x + 0.75) / 0.6, 0, 1); t.normalize();
+  const dn = clamp(-t.y / 0.45, 0, 1) * Math.abs(d.y), side = Math.max(0, d.y < 0 ? d.x : -d.x), right = side > 0.45; t.x += right ? S.across * 0.5 * dn : -S.across * dn * clamp((t.x + 0.75) / 0.6, 0, 1); t.normalize(); // (one or the other, whole: half of each left the blade pointing straight away, behind the fist)
   // the arm swings it: the hand goes round the shoulder the way the blade goes, from one side of the view to the other, farthest from you in the middle. (It used to stay where it was and the blade turned about the wrist, like a wiper)
-  const s = Math.sin(p * Math.PI / 2); vmSw.h.copy(S.h); vmSw.h.x += d.x * s * (d.x * s > 0 ? 0.8 : 1) * S.wide - S.inward * dn * Math.min(1, 1.4 * side); vmSw.h.y = Math.max(S.least, vmSw.h.y + d.y * s * S.tall) + S.up * dn; vmSw.h.z -= S.out * arch;
+  const s = Math.sin(p * Math.PI / 2); vmSw.h.copy(S.h); vmSw.h.x += d.x * s * (d.x * s > 0 ? 0.8 : 1) * S.wide - (right ? S.inward * dn : 0); vmSw.h.y = Math.max(S.least, vmSw.h.y + d.y * s * S.tall) + S.up * dn; vmSw.h.z -= S.out * arch;
   // the point: on its line from the eye, a blade's length from the hand
   const b = t.dot(vmSw.h), q = b * b - vmSw.h.lengthSq() + KNIFE_REACH * KNIFE_REACH; vmSw.d.copy(t).multiplyScalar(b + Math.sqrt(Math.max(0, q))).sub(vmSw.h).normalize(); vmSw.e.copy(d);
 }
