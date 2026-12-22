@@ -16,7 +16,7 @@ import { deepwoodLayout } from './deepwood.js';
 import { huntSpots, startHunt, nearStarts } from './bigmaps.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
+import { physicsStep, nearestSurface, isKick, push, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
@@ -85,7 +85,7 @@ export function sanitizeCommand(raw) {
   c.aim = unitVec(raw.aim, c.aim);
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
-  if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick };
+  if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick, body: !!raw.push.body };
   c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0; c.style = raw.style === 1 || raw.style === 2 || raw.style === 3 ? raw.style : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && Object.hasOwn(LOADOUTS, raw.arm)) c.arm = raw.arm;
@@ -509,6 +509,7 @@ function firePush(p, s, pw) {
   if (s.block) {
     if (s.block.lead === s && s.contact) { launch(s.block, _v, speed); ok = true; } else return true; // in a block the leader's legs are the block's; nobody else's count
   } else if (s.heldBy) { const by = s.heldBy; releaseBody(by); ok = pushOffBody(s, by, _v, speed); } // break a hold by shoving off whoever has you
+  else if (pw.body && !s.swing && !s.absorb && kickTarget(s, _v)) ok = kickOff(s, kickTarget(s, _v), _v, speed); // a body in front of you, your foot on something: he goes, you stay. (Only a push that says so, `body`: the page's and an agent's do. A bot pushes to get somewhere, steer.js, and in a crowd it would kick its own squad about instead)
   else if (s.swing) { nearestSurface(s.pos, _n, R); ok = kickThrough(s, _v, speed, _n); }
   else if (s.absorb) ok = kickThrough(s, _v, speed, _n.copy(s.absorb.n));
   else if (s.hold && !s.contact) ok = pushOffBody(s, s.hold, _v, speed); // throw what you hold: you go the other way
@@ -653,6 +654,7 @@ export function probe(w, origin, dir, pilotId = 0) { bind(w); const p = w.pilots
 export function pushSource(w, pilotId) {
   bind(w); const p = w.pilots[pilotId]; if (!p) return null; const s = p.soldier;
   if (s.full || s.fr.legs) return null;
+  const at = !s.swing && !s.absorb && s.aim ? kickTarget(s, s.aim) : null; if (at) return { kind: 'body', n: _v3.subVectors(s.pos, at.pos).normalize().clone(), share: 0, other: at, kick: true }; // (he goes and you stay)
   if (s.contact) return { kind: s.contact.kind, n: s.contact.n, share: 1 };
   const o = bodyInReach(s); if (!o) return null;
   return { kind: 'body', n: _v3.subVectors(s.pos, o.pos).normalize().clone(), share: pushShare(s, o), other: o };

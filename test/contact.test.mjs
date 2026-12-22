@@ -95,6 +95,14 @@ test('a kick off a floating body costs them what it gives you, on any rule: mome
   assert.ok(a.vel.clone().multiplyScalar(a.mass).addScaledVector(b.vel, b.mass).distanceTo(P) < 1e-6);
 });
 
+test('with a foot on a surface and a body in front of you, a push kicks him along your look and you stay; looking elsewhere it is the push it always was; a longer charge kicks harder', () => {
+  const go = (aim, power, frozen, body = true) => { const { w, a, b } = clear(); a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); b.pos.set(0, 0, -1.4); b.vel.set(0, 0, 0); if (frozen) b.full = true; star(w, 0, 0, 3 + R, 3); b.ai.think = 99; b.dormant = false; for (let i = 0; i < 3; i++) { b.pos.set(0, 0, -1.4); b.vel.set(0, 0, 0); cmd(w, { ...look, aim }); step(w); } assert.ok(a.contact, 'on the star'); b.pos.set(0, 0, -1.4);
+    cmd(w, { ...look, aim, push: { dir: aim, power, body } }); step(w); return { a, b }; };
+  for (const frozen of [false, true]) { const tap = go([0, 0, -1], 0, frozen), full = go([0, 0, -1], 1, frozen); assert.ok(tap.b.vel.z < -PUSH_MIN * 0.8, `${tap.b.vel.z}`); assert.ok(full.b.vel.z < tap.b.vel.z - 3, 'harder'); assert.ok(full.a.vel.length() < 0.5, 'you stay'); }
+  const plain = go([0, 0, -1], 1, true, false); assert.ok(plain.a.vel.z < -3, 'a push that does not say so is a push');
+  const past = go([1, 0, -0.1], 0.5, true); assert.ok(past.a.vel.x > 3, 'a push past him is a push'); assert.ok(Math.abs(past.b.vel.x) < 0.5);
+});
+
 test('a grab at low speed just stops you, wherever the hand closes: past a corner, along a wall, head on', () => {
   for (const speed of [2, 4, SWING.min]) for (const off of [1, 6.5, 7.2]) { const { w, a } = clear(); star(w, 0, 0, 0, 6); a.pos.set(off, 0, 12); a.vel.set(0, 0, -speed); let at = -1; for (let i = 0; i < 12 / STEP && at < 0; i++) { cmd(w, { ...look, grab: true }); step(w); if (a.grab) at = i; } assert.ok(at >= 0, `${speed} m/s, ${off} m off: stopped`); cmd(w, { ...look, grab: true }); step(w); assert.equal(a.vel.length(), 0, 'dead still'); }
 });

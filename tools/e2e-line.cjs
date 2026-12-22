@@ -44,6 +44,9 @@ async function lineChecks({ browser, url, check, watch }) {
   check('rope: real Q, a real turn and real E give two ropes, one a hand, on different anchors, and two ribbons on the screen', two.length === 2 && two[0].side === -1 && two[1].side === 1 && apart(two[0].at, two[1].at) > 3 && spent.lines === 0 && spent.stats === 2 && drawn === 2, { two, spent, drawn });
   await page.keyboard.up('KeyQ'); await step(1); const left = await ropes();
   await page.keyboard.up('KeyE'); await step(1); const lastOff = !(await line()).on;
+  // the Ropes experiment adds the mouse; it once took Q and E away from anyone with a weapon in hand, in every battle of his own
+  await B(() => { __holdthat.SET.exp = { ropes: true }; }); await enter(); await page.keyboard.down('KeyQ'); await step(1); const expRopes = await ropes(), armed = await B(() => __holdthat.player.hand); await page.keyboard.up('KeyQ'); await step(1); await B(() => { __holdthat.SET.exp = {}; });
+  check('rope: with the Ropes experiment on and a weapon in hand, Q still fires a rope', !!armed && expRopes.length === 1, { armed, expRopes });
   await enter(); await page.keyboard.down('KeyE'); await step(1); await page.keyboard.down('KeyQ'); await step(1); await page.keyboard.up('KeyE'); await step(1); const other = await ropes(); await page.keyboard.up('KeyQ'); await step(1);
   check('rope: lifting Q lets go of its rope and leaves the other where it was, lifting that one lets go, and the other way round E, Q, lift E leaves Q', left.length === 1 && left[0].side === 1 && apart(left[0].at, two[1].at) < 1e-3 && lastOff && other.length === 1 && other[0].side === -1, { left, lastOff, other });
 

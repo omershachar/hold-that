@@ -652,6 +652,23 @@ export function pushOffBody(s, other, dir, speed) {
   return true;
 }
 
+// with a foot on something, the body in reach that a push along dir would go into: the legs meet him before they meet the air, so it is a kick at him and not a jump. Not the one in your own hands: a push carries him along
+export const KICK_CONE = 0.8; // how nearly you must look at him: the cosine
+export function kickTarget(s, dir) {
+  if (!s.contact || s.hold || s.block || s.full || s.fr.legs) return null; const o = bodyInReach(s); if (!o) return null;
+  _t.subVectors(o.pos, s.pos); const d = _t.length(), l = dir.length(); return d > 1e-6 && l > 1e-6 && _t.dot(dir) / (d * l) >= KICK_CONE ? o : null;
+}
+// that kick: the surface behind you takes your half, so all the legs have goes into him, along your look, and you stay where you are. It tears a hand off what it holds, and a live one reels
+export function kickOff(s, other, dir, speed) {
+  if (other.heldBy) releaseBody(other.heldBy);
+  _ld.copy(dir).normalize(); legsExit(other.vel, _ld, speed * Math.min(1, s.mass / other.mass) * pushOf(W), _v2).sub(other.vel); const gain = _v2.length();
+  other.grab = false; other.crawl = null; other.absorb = null; other.swing = null; other.contact = null; other.vel.add(_v2);
+  _j.copy(_v2).multiplyScalar(other.mass); _t.subVectors(s.pos, other.pos); if (gain > 1e-6) _t.addScaledVector(_v2, -_t.dot(_v2) / (gain * gain)); if (_t.lengthSq() > 0.36) _t.setLength(0.6); addSpin(other, _t, _j);
+  if (!other.full && !other.orb) other.staggerT = W.time + HOLD.stagger; noteBump(other);
+  s.pushCd = 0.35; const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.kicks++;
+  emit('push', { id: s.id, speed: gain, off: other.id }); return true;
+}
+
 // which way a move intent goes on a surface of normal n: the axes of W and of D, unit and along it. W goes where you look, projected onto the surface; looking (nearly) straight into or
 // away from it, W goes toward the top of the screen instead (the view's up, pitch included), which is where a person expects "forward" to be. D agrees with the body's right
 export const FACE_ON = 0.3;
