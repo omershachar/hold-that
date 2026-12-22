@@ -16,6 +16,17 @@ const white = (id, name, look, { arms = 'all', n = 3, secs = 6, first = [], agai
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
 export const CASES = [
+  // space is the main game (2026-12-22): its fights come first, the forest last
+  fight('duel', 'Sword duel in space', 'Your sword and arm look right as you fly, turn and cut, and a cut lands when you are close enough.', { battle: 'duel', map: 'steel', arms: 'blades', diff: 1 }, S),
+  fight('duel-sphere', 'Sword duel in the glass ball', 'The same sword, with stars to push off and nothing square around you.', { battle: 'duel', map: 'sphere', arms: 'blades', diff: 1 }, S),
+  fight('army-steel', '40 against 40, Steel Cube', 'It runs smoothly. Grab someone and look around: your own body stays out of the way.', { battle: 0, map: 'steel', diff: 1 }, 10 * S),
+  fight('army', '40 against 40', 'It runs smoothly, and the sound stays clear in the middle of the fight.', { battle: 0, map: 'sphere', diff: 1 }, 10 * S),
+  fight('team', 'Team fight, 4 against 4', 'Both sides keep their fighters: a frozen bot is back after 20 seconds.', { battle: 'tdm', map: 'sphere', diff: 1, team: 4 }, 8 * S),
+  fight('hull', 'The Hull', 'The gun on the tower throws men off the ship. So does the enemy\'s, with you.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
+  fight('dojo-sword', 'Sword duel in the white room', 'The sword you liked, unchanged: the one every room now has.', { battle: 'duel', map: 'dojo', arms: 'blades', diff: 1 }, S),
+  // one sword for everyone (2026-12-21): the same blade and swing in the forest as in the white room, landing from all eight ways
+  fight('forest-sword', 'Sword duel in the forest', 'The same sword as in the white room: one blade, its length and swing, and a cut lands from any of the eight ways.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1 }, S),
+  fight('blade-100', 'Knife C: 1 m blade', 'Reach 1.75 m: close to the old sword (1.2 m, 1.95).', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1, blade: 1.0 }, S),
   white('watch', 'Talk to the watch', 'Hold the mouse wheel down and talk, then let go. Keep shooting and moving while you talk.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
   white('mg', 'Machine gun', 'A short burst throws a man across the room. The one holding the floor goes too, once he is frozen.', { guns: [{ pos: [5, -14, 11], up: [0, 1, 0] }], secs: 5, first: [you([5, -13, 11.7], { gun: 0 })],
     men: () => [{ at: [1, -8, 0] }, { at: [7, -6, -3] }, { at: [4, -13.45, -3], cmd: { grab: true } }] }),
@@ -28,13 +39,5 @@ export const CASES = [
   white('sword', 'Cut as he arrives', 'Click a little early: the cut still lands if he enters the swing. "Missed" shows only when it really missed.', { arms: 'blades', n: 1, secs: 4,
     // from ahead and a little to one side; you are put back in your place with him
     first: [you([0, 0, 8], { hand: 'blade' })], again: [{ op: 'set', id: 0, at: [0, 0, 8], spin: [0, 0, 0] }], men: k => [{ at: [[-1.2, 0, 1.2][k % 3], 0, -12], vel: [[0.6, 0, -0.6][k % 3], 0, 11], hand: 'blade' }] }),
-  fight('army', '40 against 40', 'It runs smoothly, and the sound stays clear in the middle of the fight.', { battle: 0, map: 'sphere', diff: 1 }, 10 * S),
-  fight('team', 'Team fight, 4 against 4', 'Both sides keep their fighters: a frozen bot is back after 20 seconds.', { battle: 'tdm', map: 'sphere', diff: 1, team: 4 }, 8 * S),
-  fight('duel', 'Sword duel against a bot', 'Cuts land when you are close enough, and two cuts that meet clash.', { battle: 'duel', map: 'steel', arms: 'blades', diff: 1 }, S),
-  // one sword for everyone (2026-12-21): the same blade and swing in the forest as in the white room, landing from all eight ways
-  fight('forest-sword', 'Sword duel in the forest', 'The same sword as in the white room: one blade, its length and swing, and a cut lands from any of the eight ways.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1 }, S),
-  fight('dojo-sword', 'Sword duel in the white room', 'The sword you liked, unchanged: the one every room now has.', { battle: 'duel', map: 'dojo', arms: 'blades', diff: 1 }, S),
-  fight('blade-100', 'Knife C: 1 m blade', 'Reach 1.75 m: close to the old sword (1.2 m, 1.95).', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1, blade: 1.0 }, S),
-  fight('hull', 'The Hull', 'The gun on the tower throws men off the ship. So does the enemy\'s, with you.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
 ];
 export const caseById = id => CASES.find(c => c.id === id) || null;
