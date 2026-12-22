@@ -1159,11 +1159,33 @@ const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = vm
   const gg = new THREE.CylinderGeometry(0.05, 0.066, 0.075, 16), c = vmReg(new THREE.Mesh(gg, vmGloveMat), gg, vmGloveMat); c.position.y = -0.04; cuff.add(c);
   const b = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.018, 16), vmSleeveMat); b.position.y = -0.012; cuff.add(b); }
 vmFist.scale.setScalar(1.25);
-const _vfS = V3(), _vfF = V3(), VM_FIST_SHOULDER = V3(0.5, -1.3, -0.15), VM_FIST_Z = V3(0, 0, 1);
+const _vfS = V3(), _vfF = V3(), VM_FIST_SHOULDER = V3(0.62, -1.05, 0.02), VM_FIST_Z = V3(0, 0, 1);
 // turn the fist about the blade so its wrist points down and out to the right, below the view's corner (the rig's frame), the way a forearm leaves a first-person view: seen from the side, never end on
 function vmFistTurn() {
   vmBlade.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmBlade.worldToLocal(vmRig.localToWorld(_vfS.copy(VM_FIST_SHOULDER)));
   _vfF.set(_vfS.x, _vfS.y, 0); if (_vfF.lengthSq() < 1e-8) return; vmFist.rotation.set(0, 0, Math.atan2(_vfF.x, -_vfF.y));
+}
+/* the knife arm, whole: a forearm and an upper arm in the suit's sleeve from the gauntlet (vmFist's cuff) down and back to a shoulder below and right of the view, the elbow bent out and down
+   (rig.js solveArm, the bodies' own). Never a bare tube: the sleeve is turned from a profile with folds bunched at the wrist and the elbow, a seam of the army's band near the shoulder, an elbow pad */
+const vmFold = (r0, r1, folds, n = 40) => { const P = []; for (let i = 0; i <= n; i++) { const t = i / n; let r = r0 + (r1 - r0) * t; for (const [c, w, a] of folds) { const u = (t - c) / w; r += a * Math.exp(-u * u); } P.push(new THREE.Vector2(r, t)); } return new THREE.LatheGeometry(P, 18); };
+const VM_FA = { shoulder: V3(0.62, -1.05, 0.02), pole: V3(0.9, -0.5, 0.35), upper: 0.5, fore: 0.46, wrist: V3(0, -0.12, 0.02) };
+const vmFistArmSet = (() => { const part = (geo, mat = vmSleeveMat) => { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat === vmSleeveMat ? vmSuitMat : mat); m.visible = false; vmRig.add(m); return m; };
+  // forearm: elbow at 0, wrist at 1, narrower at the wrist and bunched there in three folds; upper arm: shoulder at 0, elbow at 1, fuller, two soft folds
+  const fore = part(vmFold(0.072, 0.056, [[0.97, 0.035, 0.012], [0.88, 0.04, 0.01], [0.78, 0.05, 0.008], [0.45, 0.08, 0.005], [0.08, 0.06, 0.008]]));
+  const up = part(vmFold(0.092, 0.078, [[0.3, 0.08, 0.006], [0.92, 0.05, 0.01]]));
+  const el = part(new THREE.SphereGeometry(0.078, 16, 12)), pad = part(new RoundedBoxGeometry(0.13, 0.05, 0.15, 2, 0.02), vmGloveMat);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.094, 0.045, 18, 1, true), vmBandMat); band.position.y = 0.4; band.visible = false; up.add(band); VM_BANDS.push(band); // (a child of the upper arm: shown with it, in the operator's look)
+  return { fore, up, el, pad, band }; })();
+const _faW = V3(), _faE = V3(), _faH = V3(), _faD = V3();
+function vmFistArm(show) {
+  const A = vmFistArmSet; if (!show) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
+  vmFist.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(vmFist.localToWorld(_faW.copy(VM_FA.wrist)));
+  const S = VM_FA.shoulder, d = _faW.distanceTo(S), st = Math.max(1, d / (VM_FA.upper + VM_FA.fore - 0.004));
+  solveArm(S, _faW, VM_FA.pole, VM_FA.upper * st, VM_FA.fore * st, _faE, _faH);
+  vmBone(A.up, S, _faE); vmBone(A.fore, _faE, _faW); A.el.position.copy(_faE); A.el.visible = true;
+  // the pad rides the outside of the elbow, square to the forearm
+  _faD.subVectors(_faE, S).normalize(); A.pad.position.copy(_faE).addScaledVector(VM_FA.pole, 0.055); A.pad.quaternion.setFromUnitVectors(VM_Y, _faD); A.pad.visible = true;
+  A.band.scale.y = 1 / Math.max(0.01, A.up.scale.y);
 }
 // the carried flag in your own hand: the pole leans out to the left and the cloth flies on its far side, so the flag stays in the corner of the view and the middle is clear
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
@@ -1293,7 +1315,7 @@ export function updateViewModel(o, dt) {
   { const g = vmGun.position; _me.set(mv[3] * (1 - 0.5 * am), mv[4], mv[5]); vmMove.quaternion.setFromEuler(_me); if (am > 0) { vmMove.quaternion.multiply(_mq2.identity().slerp(_mgq.copy(vmGun.quaternion).invert(), am)); mv[0] += (VM_SIGHT.x - g.x) * am; mv[1] += (VM_SIGHT.y - g.y) * am; mv[2] += (VM_SIGHT.z - g.z) * am; }
     vmMove.position.copy(g).applyQuaternion(vmMove.quaternion).negate().add(g); vmMove.position.x += mv[0]; vmMove.position.y += mv[1]; vmMove.position.z += mv[2]; }
   for (const [m, at] of vmCounter) m.position.set(at.x - 0.085 * am, at.y - 0.045 * am, at.z);
-  vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && (hand === 'gun' || hand === 'm24' || hand === 'grenade');
+  vmGun.visible = !o.zombie && !o.out && !o.frozen && !o.scoped && o.hand !== 'blade' && (hand === 'gun' || hand === 'm24' || hand === 'grenade');
   vmFlash.visible = hand === 'gun'; vmRifle.visible = hand === 'm24'; vmNade.visible = hand === 'grenade'; vmNadeOne.visible = !mover.let;
   if (vmRifle.visible) { const w = 1 - (o.bolt || 0), lift = w <= 0 || w >= 1 ? 0 : Math.min(1, w / 0.15, (1 - w) / 0.15), back = w < 0.2 || w > 0.8 ? 0 : Math.sin(Math.PI * (w - 0.2) / 0.6); vmBolt.rotation.z = lift * 1.1; vmBolt.position.z = vmBoltZ + back * 0.1; }
   if (vmNade.visible) { vmNadeLamp.material.color.copy(NADE_LAMP).multiplyScalar(0.75 + 0.25 * Math.sin(t * 3)); }
@@ -1318,6 +1340,7 @@ export function updateViewModel(o, dt) {
   // the other hand has no part in a knife held at rest or in a cut, nor in standing on a floor: out of the view unless both hands are on the knife (the brace)
   if (fist && !bblade) vmRight.visible = false;
   if (swordTurn) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(vmFlatQ(vmSw.d, vmLeft.position))); // the wrist bends: the blade keeps the rules' way, the fist turns with the forearm
+  if (fist) vmFistTurn(); vmFistArm(fist && show && vmLeft.visible);
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 /* your own change of magazine (magpose.js has when, the rules' stages): the weapon comes up and turns its underside to you, the left hand takes the old magazine to the belt or the wrist throws it out,
@@ -1663,6 +1686,8 @@ function magsOf(s, rig, pos, q, sc, A) {
 const _mw = V3(), _camB = V3(), BELT_NEAR = 15, BELT_FADE = 3;
 /* a suit not drawn (out of view, asleep, your own) has every part written hidden once, not every frame: HID[i] is the frame it was, for the world it was (another world, or a part
    count changed, writes them all again) */
+const FP_BODY = { back: 0.24, down: 0.06 }, _ownP = V3(), _ownF = V3();
+const FP_HIDE = ['head', 'visor', 'upperL', 'upperR', 'foreL', 'foreR', 'handL', 'handR', 'fingL', 'fingR', 'gun', ...KNIFE_KEYS];
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
@@ -1686,8 +1711,10 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
     if (limp) { if (A.downT < 0) A.downT = now; const c = collapse((now - A.downT) / 1000); q = _lean.copy(q).multiply(_lq.setFromAxisAngle(X_AXIS, 0.34 + c * (COLLAPSE.lean - 0.34))); if (g > 0) pos = _la2.copy(pos).addScaledVector(Y_AXIS, -c * COLLAPSE.drop); }
     else A.downT = -1;
     const wasHid = (s === hide || s.dormant) && hidden(i); // (written hidden the frame before: nothing to write again)
-    if (op && (s === hide || s.dormant || s.orb)) { if (!wasHid) kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
-    if (s === hide || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; } // your own swing: the view model's one sword turns along the rules' pose (updateViewModel), nothing is drawn for it in the room
+    if (op && (s === hide || s.dormant || s.orb)) { if (!wasHid && s !== hide) kitHide(i); if (s === hide && !viewModel.visible && !wasHid) kitHide(i); if (s === hide) { vmSleeveC.copy(CAMO_C[((s.army.side | 0) % 2 + 2) % 2].cloth); vmBandMat.color.copy(colorOf(s.army)).multiplyScalar(LIGHT.glow * LIGHT.fp); } } // your own: the first-person sleeves' camo and band
+    const own = s === hide && !s.dormant && viewModel.visible && !s.orb && !(s.look && lookReady(s.look)); // your own body in first person: drawn, but for what the view model draws (FP_HIDE)
+    if ((s === hide && !own) || s.dormant) { if (!wasHid) for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE); continue; }
+    if (own) pos = _ownP.copy(pos).addScaledVector(_ownF.set(0, 0, 1).applyQuaternion(s.rq), -FP_BODY.back).addScaledVector(s.up, -FP_BODY.down); // set back under the eye, as first-person games draw a body: what is under the eye is the chest's front and the legs, not the inside of the shoulders // your own swing: the view model's one sword turns along the rules' pose (updateViewModel), nothing is drawn for it in the room
     if (s.orb) { // a target: no body, one sphere that turns
       HID[i] = 0;
       for (const k of ALL) partMeshes[k].setMatrixAt(i, HIDE);
@@ -1824,7 +1851,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
       } else partMeshes.gun.setMatrixAt(i, HIDE);
       if (side === 1 && !s.zombie) magsOf(s, rig, pos, q, sc, A);
     }
-    swingFx(s, pos, A, now); // the swing's path
+    if (own) for (const k of FP_HIDE) partMeshes[k].setMatrixAt(i, HIDE); // looking down you see your chest, belt and legs; the head is the eye, the arms and what they hold are the view model's
+    if (!own) swingFx(s, pos, A, now); // the swing's path (yours is the view model's)
     if (pl && !s.full && dt > 0) { // flight: gas off the canister's nozzle while a rope pulls (a burst as one fires), and a streak behind a pilot going faster than 30 m/s
       const fired = s.fxLine ? Math.max(s.fxLine[0], s.fxLine[1]) : -1e9, burst = now - fired < 120 && A.puffT !== fired;
       if (burst || (s.pulling > 0 && Math.random() < dt * 22 * s.pulling)) { if (burst) A.puffT = fired; _v.copy(PILOT.nozzle).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.set(0, -2.2, -0.6).applyQuaternion(q).addScaledVector(s.vel, 0.35); emit(_v, _v2, PUFF, burst ? 0.3 : 0.22, burst ? 0.6 : 0.45, burst ? 7 : 1, burst ? 1.1 : 0.45); }
@@ -1832,11 +1860,11 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
         for (const o of STREAK) { _v.copy(o).multiplyScalar(sc).applyQuaternion(q).add(pos); _v2.copy(_v).addScaledVector(_wd, -0.35); _v3.copy(_v).addScaledVector(_wd, -0.35 - len);
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
     if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : op ? camoC : col);
-    if (op) kitDraw(s, i, pos, sc, armyCol, fz, now / 1000);
+    if (op) { kitDraw(s, i, pos, sc, armyCol, fz, now / 1000); if (own) for (const k of ['helmet', 'elbowL', 'elbowR']) KIT[k].setMatrixAt(i, HIDE); }
     if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
       _v.copy(pos).addScaledVector(s.up, _mk.lift); _s.setScalar(_mk.size); markFill.setMatrixAt(mi, _m4.compose(_v, _camQ, _s)); markFill.setColorAt(mi, _c.copy(armyCol).multiplyScalar(1.15));
       _s.multiplyScalar(1.5); markEdge.setMatrixAt(mi++, _m4.compose(_v, _camQ, _s)); }
-    if (allySide != null && s.army.side === allySide && !s.full && !s.disabled) {
+    if (allySide != null && s.army.side === allySide && !s.full && !s.disabled && !own) {
       const sel = selected === 'all' || selected === s.toon;
       _v.copy(pos).addScaledVector(s.up, 1.55); _bq.setFromAxisAngle(s.up, spin + s.idx); _s.setScalar(sel ? 1.25 : 0.8);
       _m4.compose(_v, _bq, _s); beaconMesh.setMatrixAt(bi, _m4);
