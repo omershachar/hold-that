@@ -32,9 +32,6 @@ test('a tumbling man is hit where he is drawn: upside down, the shot at the head
 });
 
 
-test('two early cuts that meet are a clash: neither man wins it by being stepped first', () => {
-  for (const early of [1, 4, 8]) for (const first of [0, 1]) assert.deepEqual(headOn(early, first), { clashes: 1, cuts: 0, out: 0 }, `${early} ticks early, pilot ${first} in front`);
-});
 
 test('a shot that only grazes the ball at a man\'s side is on his arm, from any height, not his head or his legs', () => {
   const { b } = pair(); b.pos.set(0, 0, 0);

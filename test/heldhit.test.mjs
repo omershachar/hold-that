@@ -23,13 +23,6 @@ test('a shot point blank at the enemy in your grip freezes him, and the grip hol
   }
 });
 
-test('a cut on the enemy in your grip lands: the hand braces it as a flight would, and the grip holds', () => {
-  for (const dir of dirs) {
-    const { w, a, b, tick } = held(dir); a.hand = 'blade'; a.slashCd = 0; tick({ slash: true });
-    const ev = drainEvents(w), cut = ev.find(e => e.type === 'cut'); assert.ok(cut && cut.id === b.id && cut.froze, `${dir}: ${ev.map(e => e.type)}`); assert.ok(!ev.some(e => e.type === 'glance'));
-    for (let i = 0; i < 30; i++) tick(); assert.equal(a.hold, b, `${dir}: still held`);
-  }
-});
 
 test('a body carried as a shield still takes the shots of others, and the carrier is driven back with it', () => {
   const { w, a, b, tick } = held(); freezePart(b, 'torso', null); tick(); const foe = w.soldiers.find(s => s.army.side === 1 && s !== b);

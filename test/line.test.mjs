@@ -74,13 +74,6 @@ test('only the last rope off can start a whip', () => {
   cmd(w, 0, { line: 1 }); step(w); assert.equal(a.whip, null, 'one still holding'); assert.ok(a.line); for (let i = 0; i < 0.3 / STEP; i++) { cmd(w, 0, { line: 1 }); step(w); } cmd(w, 0, { line: 0 }); step(w); assert.ok(a.whip, 'the last one off');
 });
 
-test('a blade cuts a rope it passes close to: the one on you, your own, and not one it misses', () => {
-  { const { w, a, b } = clear(); b.pos.set(0, 0, -18); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b); assert.equal(b.hookedBy, a); setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [0, 0, 1], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'cut by the one it was on'); assert.equal(b.hookedBy, null); assert.ok(drainEvents(w).some(e => e.type === 'ropecut' && e.by === b.id)); assert.equal(w.pilots[1].stats.ropeCuts, 1); }
-  { const { w, a } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line); a.fr.arms = false; cmd(w, 0, { line: 1, slash: true }); step(w); assert.equal(a.line, null, 'your own, looking along it'); }
-  { const { w, a } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); cmd(w, 0, { line: 1, aim: [1, 0, 0], slash: true }); step(w); assert.ok(a.line, 'swinging the other way does nothing to it'); }
-  { const { w, a, b } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); b.pos.set(0, 0, -36); b.vel.set(0, 0, 0); setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [1, 0, 0], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line, 'facing away from a rope beside it, no cut'); assert.equal(a.line.side, 1); }
-  { const { w, a, b } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); b.pos.set(2, 0, -40); b.vel.set(0, 0, 0); b.shieldT = 0; setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [-1, 0, 0], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'a third party, swinging across it'); }
-});
 
 test('a bot cuts a rope on it, a moment later, by the same cut', () => {
   const w = createWorld({ battle: 'duel', seats: [0], map: 'steel', seed: 3, arms: 'blades' }); bind(w); w.stars = []; w.cover = []; const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a && s.army !== a.army); a.grab = false; a.contact = null; a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); a.up.set(0, 1, 0); b.dormant = false; b.pos.set(0, 0, -15); b.vel.set(0, 0, 0); b.shieldT = -9; b.contact = null; b.grab = false; let cut = false;

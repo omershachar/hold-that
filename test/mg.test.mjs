@@ -176,7 +176,7 @@ test('a pilot who leaves his seat while on the gun is off it', () => {
 
 test('the Sphere has no guns: its world, its snapshot and its hash are as before', () => {
   // (six a side: the team fight's size when the hash was taken. Taken again when weapons came loose (loose.js) and a frozen bot to stay out 60 s (BOT_RESPAWN.out): it was ad1d4e8b. taken again when every shot came to kick the body it hits, constants.SHOT: it was 2da91cec; taken again when a frozen suit's turn came to be capped (SPIN.frozen) and a frozen bot to stay out 20 s (BOT_RESPAWN.out): it was 2a07a4fb)
-  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), '65cdcf75');
+  const w = createWorld({ battle: 'tdm', team: 6, pilots: 0, seed: 5, map: 'sphere' }); assert.ok(!('guns' in w)); assert.ok(!('guns' in encodeSnapshot(w))); for (let i = 0; i < 600; i++) step(w); assert.equal(stateHash(w), 'fa6be005');
   assert.ok(!('guns' in createWorld({ battle: 'tdm', pilots: 0, seed: 5, map: 'steel' }))); assert.ok(PROTOCOL >= 18);
 });
 

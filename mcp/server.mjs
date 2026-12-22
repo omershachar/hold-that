@@ -164,7 +164,7 @@ export function buildServer() {
     return { did: hand === 'grenade' ? `threw ${had - (me().grenades || 0)}: ${me().grenades || 0} left` : hand === 'blade' ? `cut ${shots}` : `fired ${shots}` };
   });
 
-  tool('slash', 'Cut with the ice blade where you look (the Drift: claw). The long knife, in every battle: a short wind-up, then the blade sweeps through a short arc (1.15 m from your shoulder to its point) and cuts what it meets on the way if it is moving fast enough against it. The Drift's claws land at once.', {}, async () => {
+  tool('slash', 'Cut with the ice blade where you look (the Drift: claw). The long knife, in every battle: a short wind-up, then the blade sweeps through a short arc (1.15 m from your shoulder to its point) and cuts what it meets on the way if it is moving fast enough against it. Claws (the Drift) land at once.', {}, async () => {
     need(); S.view.edges.slash = true; await S.act(); return { did: 'cut' };
   });
   tool('guard', 'Hold the ice blade up in front of you (on), or lower it (off). It draws the blade if it is on your back. While it is up it stops shots, cuts and thrown blades that come from within about 50 degrees of where you look, and nothing from behind; you cannot cut, shoot or throw (slash, fire and throw_blade lower it for themselves). Timing is the skill: in the first 0.2 s after it goes up, a shot is sent back along your look (so look at the shooter) and a cutter is staggered for 0.75 s. That first moment only opens if the guard was down for 0.6 s before. A block after it knocks the blade down for 0.6 s.', { on: z.boolean().default(true) }, async ({ on }) => {

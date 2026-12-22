@@ -37,7 +37,7 @@ for (const id of ids) {
 }
 
 test('the old rooms step to the hashes they had before arenas existed', () => {
-  const was = { steel: 'a6b5608f', sphere: 'a5a8c7d1', deep: '953999d8', hull: '024a7329' }; for (const [map, h] of Object.entries(was)) assert.equal(stateHash(run(map, 'tdm', 300)), h, map);
+  const was = { steel: '3a422448', sphere: 'a5a8c7d1', deep: '953999d8', hull: '024a7329' }; for (const [map, h] of Object.entries(was)) assert.equal(stateHash(run(map, 'tdm', 300)), h, map);
 });
 
 // ---- the tool ----

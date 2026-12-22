@@ -6,6 +6,8 @@ import { run } from './helpers.mjs';
 
 const dojo = (o = {}) => createWorld({ map: 'dojo', battle: 'duel', pilots: 0, arms: 'blades', seed: 7, ...o });
 const swinging = fn => () => { const was = TUNE.swing; TUNE.swing = 1; try { fn(); } finally { TUNE.swing = was; } };
+// the scenes were staged for the 1.95 m sword: their distances are scaled by what the knife reaches to a body's middle against it, as the bots' own are (BOT_SWING.ref)
+const K = (BLADE.knife + R) / (BOT_SWING.ref + R);
 // two bots in the open in the middle of the dojo, `gap` metres apart on z, at rest, out of their moment of grace; `still` has no mind of its own
 function pair(o, gap, still = true) {
   const w = dojo(o); bind(w); const [a, b] = w.soldiers;
@@ -17,9 +19,10 @@ function until(w, type, ticks) { for (let i = 0; i < ticks; i++) { step(w); cons
 
 test('a bot closing on its target starts its swing before the target is in reach, and the blade lands', swinging(() => {
   const { w, a, b } = pair({}, 8.5); a.vel.set(0, 0, -14);
-  const press = until(w, 'slash', 90); assert.ok(press && press.arc && press.id === a.id, 'it swung');
+  // the press is the wind-up's start (strikeWindup); the blade leaves ARC.wind ticks later
+  const press = until(w, 'strikeWindup', 90); assert.ok(press && press.id === a.id, 'it swung');
   const gap = a.pos.distanceTo(b.pos) - R; assert.ok(gap > BLADE.knife, `pressed ${gap.toFixed(2)} m from the body`);
-  const cut = until(w, 'cut', ARC.ticks); assert.ok(cut && cut.id === b.id, 'and cut it');
+  const cut = until(w, 'cut', ARC.wind + ARC.ticks + 2); assert.ok(cut && cut.id === b.id, 'and cut it');
 }));
 
 test('a bot does not swing at a target that is out of reach and not closing', swinging(() => {
@@ -28,8 +31,8 @@ test('a bot does not swing at a target that is out of reach and not closing', sw
 }));
 
 test('a bot sweeps its blade the way its target is drifting, and more than one way at a target that is still', swinging(() => {
-  for (const x of [-3, 3]) { const { w, b } = pair({}, 1.6); b.vel.set(x, 0, 0); const e = until(w, 'slash', 30); assert.ok(e && e.sweep[0] * x > 0.5, `drifting ${x}: swept ${e && e.sweep}`); }
-  const ways = new Set(); for (let seed = 1; seed <= 6; seed++) { const e = until(pair({ seed }, 1.7).w, 'slash', 30); ways.add(e.sweep.map(v => Math.round(v * 10)).join()); }
+  for (const x of [-3, 3]) { const { w, b } = pair({}, 1.6 * K); b.vel.set(x, 0, 0); const e = until(w, 'slash', 30); assert.ok(e && e.sweep[0] * x > 0.5, `drifting ${x}: swept ${e && e.sweep}`); }
+  const ways = new Set(); for (let seed = 1; seed <= 6; seed++) { const e = until(pair({ seed }, 0.8 * K).w, 'slash', 60); ways.add(e.sweep.map(v => Math.round(v * 10)).join()); }
   assert.ok(ways.size > 1, `${ways.size} sweeps in six`);
 }));
 
@@ -37,7 +40,7 @@ test('a bot sometimes parries a swing coming at it, and at the default difficult
   let cuts = 0, guards = 0; const n = 30;
   for (let seed = 1; seed <= n; seed++) {
     const w = dojo({ pilots: undefined, seats: [0], seed }); bind(w); const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a);
-    a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.3); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.slashCd = 0.45; b.ai.target = a; b.ai.think = 0.2; // its own blade is between swings
+    a.pos.set(0, 0, 0); b.pos.set(0, 0, -2.3 * K); for (const s of [a, b]) { s.vel.set(0, 0, 0); s.shieldT = -1; } b.slashCd = 0.45; b.ai.target = a; b.ai.think = 0.2; // its own blade is between swings
     const c = emptyCommand(); c.aim = [0, 0, -1]; c.q = [0, 1, 0, 0]; c.slash = true; setCommand(w, 0, c);
     for (let i = 0; i < ARC.wind + ARC.ticks + 2; i++) { step(w); for (const e of drainEvents(w)) { if ((e.type === 'cut' || e.type === 'stagger') && e.id === b.id) cuts++; /* (a cut from a standstill reels the body: ARC.fly) */ if (e.type === 'guard' && e.id === b.id) guards++; } }
     assert.equal(b.ai.cmd.guard, false, 'the guard is down once the swing is over');
@@ -56,9 +59,9 @@ test('a bot sometimes cuts back into a swing coming at it, sweeping the way that
   assert.ok(answers > 0 && answers < n / 2, `${answers} answered of ${n}`);
 }));
 
-// the distance a bot judged its reach to be, the first time it looked at a target too far to cut: its level's `far`, off by at most its level's `misjudge`
+// the distance a bot judged its reach to be, the first time it looked at a target too far to cut: its level's `far`, scaled to the knife (K), off by at most its level's `misjudge`
 const judged = (o, level) => { const { w, a } = pair(o, 6); a.ai.level = level; step(w); return a.ai.reach; };
-const inBand = (reach, k) => Math.abs(reach - BOT_SWING.far[k]) <= BOT_SWING.misjudge[k] + 1e-9;
+const inBand = (reach, k) => Math.abs(reach - BOT_SWING.far[k] * K) <= BOT_SWING.misjudge[k] + 1e-9;
 
 test('a bot whose own level is set judges its reach by that level\'s numbers, whatever the world\'s difficulty', swinging(() => {
   assert.ok(BOT_SWING.far[2] - BOT_SWING.misjudge[2] > BOT_SWING.far[1] + BOT_SWING.misjudge[1], 'the two bands do not meet');
@@ -71,9 +74,9 @@ test('a bot with no level of its own takes the world\'s difficulty', swinging(()
 }));
 
 test('a bot late in its swing presses again for the next when its target is still in reach', swinging(() => {
-  const { w, a, b } = pair({}, 3.2); a.ai.level = 2; assert.equal(BOT_SWING.chain[2], 1); // (level 2 chains every time)
+  const { w, a, b } = pair({}, 2.6 * K); a.ai.level = 2; assert.equal(BOT_SWING.chain[2], 1); // (level 2 chains every time)
   const first = until(w, 'slash', 60); assert.ok(first && first.chain === 0, 'it swung');
-  b.pos.copy(a.pos).add(V3().fromArray(first.aim).cross(V3().fromArray(first.sweep)).multiplyScalar(2.5)); // the target steps out of the blade's plane: the swing misses, and it is still close
+  b.pos.copy(a.pos).add(V3().fromArray(first.aim).cross(V3().fromArray(first.sweep)).multiplyScalar(2.5 * K)); // the target steps out of the blade's plane: the swing misses, and it is still close
   const next = until(w, 'slash', ARC.ticks + 2); assert.ok(next && next.id === a.id && next.chain === 1, 'a second swing followed the first with no wait');
 }));
 
@@ -102,7 +105,7 @@ test('over six dojo duels bots at the middle level chain at least a few swings',
 
 test('a bot holding a surface swings without its sweep keys starting a crawl', swinging(() => {
   const { w, a, b } = pair({}, 2); a.pos.set(6, 6, 14 - R - 0.1); a.vel.set(0, 0, 1); a.grab = true; a.ai.think = 1e9; a.ai.target = b; b.pos.set(6, 6, 50); let swung = false, crawled = false;
-  for (let i = 0; i < 30; i++) step(w); assert.ok(a.contact, 'it holds the wall'); b.pos.set(6, 6, 14 - R - 1.9); drainEvents(w);
+  for (let i = 0; i < 30; i++) step(w); assert.ok(a.contact, 'it holds the wall'); b.pos.set(6, 6, 14 - R - 1.9 * K); drainEvents(w);
   for (let i = 0; i < 90; i++) { step(w); if (drainEvents(w).some(e => e.type === 'slash' && e.id === a.id)) swung = !!a.contact; if (a.crawl) crawled = true; }
   assert.ok(swung, 'it swung with a hand on the wall'); assert.equal(crawled, false);
 }));

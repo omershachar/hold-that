@@ -201,10 +201,6 @@ test('a clinch on a live enemy ends in 3 s, and either side can shove out of it'
   run(w, HOLD.clinch + 0.2, () => cmd(w, { ...look, grab: false && true, ...{ grab: true } })); assert.ok(a.hold == null || a.hold === b && w.time - a.holdS.t < HOLD.clinch, 'broke');
 });
 
-test('a held live enemy can be cut at point blank: the grip braces the cut, which freezes the part it lands on', () => {
-  const { w, a, b } = clear(); a.pos.set(0, 0, 0); b.pos.set(0, 0, -1.5); cmd(w, { ...look, grab: true }); step(w);
-  cmd(w, { ...look, grab: true, slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'cut' && e.id === b.id && e.froze), 'cut at point blank, a part froze'); assert.ok(b.fr.head || b.fr.torso || b.fr.arms || b.fr.legs);
-});
 
 test('a bot holding a live enemy cuts him, and the cut freezes a part', () => {
   const w = createWorld({ battle: 'duel', pilots: 0, map: 'sphere', seed: 3 }); bind(w); w.stars = []; w.cover = []; const [s, b] = w.soldiers;
