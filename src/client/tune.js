@@ -19,7 +19,6 @@ export const CARDS = [
   { id: 'ropes', title: 'Ropes', what: 'How hard the two ropes pull you, how far they reach and how soon a hand fires again.' },
   { id: 'gas', title: 'Gas', what: 'The tank a rope\'s pull burns, and how fast it fills again while you stand.' },
   { id: 'hurt', title: 'Getting hurt', what: 'How fast you may hit the ground or a trunk before it hurts: drag the three marks.' },
-  { id: 'roll', title: 'Rolling', what: 'Tuck just before you land and you roll: how wide that moment is, and what the roll saves.' },
   { id: 'swords', title: 'Swords', what: 'How long a sword is here, what makes a cut bite or decide, and how fast a cut must be to drop a giant.' },
   { id: 'tuck', title: 'Leg shield', what: 'Legs tucked up in front of you take what lands on them, and frozen they are a shield: how much they cover; and every hit kicks you: how hard, and how much it spins you.' },
   { id: 'giants', title: 'Giants', what: 'How mad the giants are, and the numbers that change a fight with one most. All but how many act at once; how many is from the next battle.' },
@@ -52,17 +51,6 @@ export const KNOBS = [
   K('hurt', 'hurtLegs', 'Legs hurt from', 12, 60, 0.5, 'm/s'),
   K('hurt', 'hurtFull', 'Down from', 20, 80, 0.5, 'm/s'),
   K('hurt', 'stagger', 'A stagger lasts', 0, 90, 1, 's60'),
-  K('roll', 'rollBefore', 'Tuck this early before landing still rolls', 3, 30, 1, 's60'),
-  K('roll', 'rollAfter', 'Tuck this late after landing still rolls', 0, 10, 1, 's60'),
-  K('roll', 'rollKeep', 'Speed along the ground a roll keeps', 0.4, 1, 0.05, '%'),
-  K('roll', 'rollMost', 'Too fast to roll from', 28, 60, 1, 'm/s'),
-  M('roll', 'rollLock', 'A Tuck that met nothing locks the roll for', 0, 90, 1, 's60'),
-  M('roll', 'rollTicks', 'A roll lasts', 6, 40, 1, 's60'),
-  M('roll', 'rollBurst', 'The burst of an air or ground roll', 0.5, 15, 0.5, 'm/s'), // not down to 0: a ground roll takes rollGround / rollBurst seconds, and at 0 it never ends
-  M('roll', 'rollR', 'Body size in an air roll', 0.3, 1.05, 0.05, 'm'),
-  M('roll', 'rollSmall', 'The body stays that small for', 0, 30, 1, 's60'),
-  M('roll', 'rollCd', 'Wait between two bursts', 0, 6, 0.25, 's'),
-  M('roll', 'rollGround', 'A ground roll goes', 1, 10, 0.5, 'm'),
   K('swords', 'giantCut', 'A cut this fast through a giant\'s neck drops it', 2, 30, 0.5, 'm/s'),
   // the two clash rules of the open decision (#108), off at 0 as the rules have them: here so the owner can switch each on and feel it in a duel
   { ...K('swords', 'clashWindow', 'Two cuts this close together clash', 0, 15, 1, 's60', 'TUNE.clashWindow'), zero: 'Off' },
@@ -202,8 +190,6 @@ export const HURT_TOP = 50;
 export function hurtFalls(vals, terminal = 60) { return FALLS.map(h => { const f = fall(h, vals.g, terminal); return { h, v: f.v, tier: tierAt(f.v, vals) }; }); }
 export function hurtSay(vals, terminal = 60) { const fs = hurtFalls(vals, terminal);
   return { falls: fs, text: `${fs.map(f => `${f.h} m: ${TIER_WORD[f.tier].toLowerCase()}`).join(' · ')}. A stagger lasts ${trim(vals.stagger / 60, 2)} s.` }; }
-export function rollSay(vals) { const win = (vals.rollBefore + vals.rollAfter) / 60, most = vals.rollMost * vals.rollMost / (2 * vals.g);
-  return { win, text: `Tuck in a window of ${win.toFixed(2)} s round the landing; a roll keeps ${Math.round(vals.rollKeep * 100)}% of your speed and saves no landing from ${vals.rollMost} m/s up (a fall of ${most.toFixed(0)} m).` }; }
 // a soldier stands about 2.1 m tall (twice the rules' radius R, 1.05 m): the fall card's meter puts a jump beside it
 export const BODY = 2.1;
 // the swords card: what a giant's neck needs, and the clash rules when one is on
@@ -241,9 +227,6 @@ export const DOES = {
   gas: 'How long the ropes can pull before the tank is empty.', refill: 'How fast gas comes back while you stand on something.',
   hurt: 'Land faster than this and you stagger.', hurtLegs: 'Land faster than this and your legs are hurt.', hurtFull: 'Land faster than this and you are down.',
   stagger: 'A hard landing leaves you unable to rope, push or cut this long.',
-  rollBefore: 'Tuck this soon before landing and you still roll.', rollAfter: 'Tuck this late after landing and you still roll.', rollKeep: 'The speed along the ground you keep out of a roll.',
-  rollMost: 'From this speed a landing is too hard to roll out of.', rollLock: 'A Tuck that rolled nothing waits this long before the next.', rollTicks: 'How long a roll lasts.',
-  rollBurst: 'The push a roll gives in the air or on the ground.', rollR: 'How small you curl in an air roll.', rollSmall: 'How long you stay curled up.', rollCd: 'The wait between two roll bursts.', rollGround: 'How far a roll carries you along the ground.',
   giantCut: 'A slower cut through the neck does not drop a giant.',
   clashWindow: 'A cut that meets the other\'s cut made this soon before it clashes: blades part, nobody freezes.', cutWindup: 'Your cut is on its way this long before it lands, and two cuts on their way clash.',
   tuckCone: 'The angle round the tucked legs in which a hit is theirs. Wider covers more of you.', shotKick: 'The speed one hit gives you, along the shot.', shotMg: 'Each machine gun bullet; it fires 14 a second.', shotM24: 'The speed an M24 hit gives you.',
@@ -273,7 +256,7 @@ export function knobTicks(k) { if (!TICKED.includes(k.key)) return [];
 export const dropFor = (v, g, terminal = 60) => v >= terminal ? Infinity : v * v / (2 * g);
 // the giants' three furies as cards
 export const FURY_CARDS = [{ v: 0, word: 'Calm', line: 'Walk, swat, grab' }, { v: 1, word: 'Hungry', line: 'Sprint, eat, fell trees' }, { v: 2, word: 'Nightmare', line: 'Faster, keener, crueller' }];
-export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, roll: rollSay, swords: swordSay, tuck: tuckSay, giants: giantSay, bots: botSay };
+export const SAY = { fall: fallSay, ropes: ropeSay, gas: gasSay, hurt: hurtSay, swords: swordSay, tuck: tuckSay, giants: giantSay, bots: botSay };
 
 // --- whole sets: the rules' own and three to start from. A preset names only what it changes ---
 // a card's own presets where the whole set's mean nothing to it (the bots: which side is stronger)
@@ -285,11 +268,11 @@ export const CARD_PRESETS = { bots: [
 export const PRESETS = [
   { id: 'built', label: 'As built', note: 'The rules\' own numbers.', vals: {} },
   { id: 'floaty', label: 'Floaty', note: 'Half the gravity, softer ropes, a bigger tank, and you may land harder.',
-    vals: { g: 7, air: 12, pull: 45, kick: 9, soft: 45, gas: 15, hurt: 32, hurtLegs: 46, hurtFull: 62, rollBefore: 18 } },
+    vals: { g: 7, air: 12, pull: 45, kick: 9, soft: 45, gas: 15, hurt: 32, hurtLegs: 46, hurtFull: 62 } },
   { id: 'classic', label: 'Classic', note: 'The rules before 2 December: Earth\'s gravity, a 4 m/s walk, gentler ropes that reach 45 m.',
     vals: { g: 9.81, jump: 15, walk: 4, air: 6, pull: 40, kick: 8, soft: 45, rope: 45, refire: 0.35, power: 1200, pullMost: 50, hard: 60, gas: 10, refill: 3, hurt: 16, hurtLegs: 24, hurtFull: 32, giantCut: 12 } },
-  { id: 'brutal', label: 'Brutal', note: 'Heavier gravity, landings hurt sooner and longer, a small tank, a tight roll and harder bots.',
-    vals: { g: 18, hurt: 14, hurtLegs: 22, hurtFull: 32, stagger: 45, rollBefore: 8, rollKeep: 0.7, gas: 5, refill: 3, botsC: 2 } },
+  { id: 'brutal', label: 'Brutal', note: 'Heavier gravity, landings hurt sooner and longer, a small tank and harder bots.',
+    vals: { g: 18, hurt: 14, hurtLegs: 22, hurtFull: 32, stagger: 45, gas: 5, refill: 3, botsC: 2 } },
 ];
 // a preset put on the set `vals`: the whole set, or one card only (its numbers become the preset's, the rest stay as they were)
 export function applyPreset(vals, id, card = null) {

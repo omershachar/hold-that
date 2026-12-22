@@ -16,3 +16,10 @@ export function flickOf(b, t) {
 }
 // the move a command carries on the tick of a swing's press: the flick's way, else the keys'
 export const swingMove = (move, flick) => flick ? [flick[0], flick[1]] : move;
+// With the guard up the same hand turns the blade: a flick to a side holds it upright against cuts from the sides, a flick up or down lays it level against cuts from above and below, and the ways between lie between.
+// The nearest of the eight ways, or null when the hand has not gone `min` px in the time (more than a press asks: with the guard up the mouse also follows him)
+export const GUARD_FLICK = 30;
+export function guardFlick(b, t, min = GUARD_FLICK) {
+  let x = 0, y = 0; for (const [dx, dy, at] of b.s) if (t - at <= FLICK.ms) { x += dx; y += dy; }
+  if (Math.hypot(x, y) < min) return null; const g = Math.round(Math.atan2(-y, x) / (Math.PI / 4)) * Math.PI / 4; return [Math.cos(g), Math.sin(g)].map(v => Math.abs(v) < 1e-9 ? 0 : v);
+}

@@ -49,7 +49,9 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
-export const GRAV = { g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
+// fight: the most a walk goes with the guard up or both hands on the sword, m/s. WALK_IN: a room with a walk of its own: the lab is 60 m across, and at the forest's 12.5 two swordsmen meet before either can lift a guard
+export const WALK_IN = { lab: 6 };
+export const GRAV = { fight: 4, g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   air: 17, jump: 11, rope: 60,
   kick: 12, pull: 60, power: 2000, pullMost: 70, soft: 55, hard: 75, breakG: 600, refire: 0.2, miss: 0.3, gas: 11.5, refill: 7.5, perch: 22.5, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 25, hurtLegs: 36.5, hurtFull: 50, stagger: 30, jumpUp: 0.72,
@@ -253,7 +255,9 @@ export const trimAccOf = w => w && w.gravity > 0 ? GRAV.air : TRIM.acc;
 export const whipOf = () => WHIP.reach;
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
-export const GUARD = { cone: 0.64, two: 0.34, window: 0.2, drop: 0.6, stagger: 0.75 }; // (two: the cone with both hands on the sword, 70 degrees to each side of the look where one hand has 50; and nothing it stops knocks it down)
+// line: how near the blade must lie across the way a cut sweeps to stop it squarely (the cosine between the side the guard faces and the sweep, about 40 deg: four ways of holding it cover them all). A square block with
+// both hands holds. Any other stops the blow and is knocked aside for `knock` seconds; one struck by a flying enemy (ARC.strong) reels its owner for `reel` too. touch: m/s of the blade under which it only rests on the guard and shoves. bounce: the wait any block costs the one who struck it
+export const GUARD = { cone: 0.64, two: 0.34, window: 0.2, drop: 0.6, stagger: 0.75, line: 0.76, knock: 1, touch: 0.8, reel: 0.5, bounce: 0.5 }; // (two: the cone with both hands on the sword, 70 degrees to each side of the look where one hand has 50; and nothing it stops knocks it down)
 // the swing, every melee cut there is: a blade swordOf(world) long (BLADE.knife, in every room) that sweeps `angle` degrees in `ticks` ticks, centred on the look at the press, and hits what it passes through as hard as it is moving against it.
 // ticks, angle and cd: the one swing, quick and short (it was the fast of three styles until the owner kept only it, 2026-12-22). weight multiplies the blade's speed where the bite (weak) or a clash is decided, and the shove: a light blade bites like a slower heavy one. chain: how many swings can follow one another. drop: the grip, metres below the eye. samples: poses tested between two ticks. weak: the speed (m/s) of the blade against the body where a shove becomes a cut (two suits at rest: 8.1 m/s for each metre from the grip). strong: the speed of the two suits against each other where a cut becomes a whip's (as WHIP.min: the arc's own speed does not count, or every swing made while closing went through a guard).
 // gap: in a room with gravity, at most this many metres the point moves between two poses tested (more samples on the fast part of a sweep). shove: the share of that speed both bodies get. thick: how near two blades must pass to clash. even: the share by which the faster blade must lead to win the clash. cd: seconds after the swing before the next. dead: a move input smaller than this picks no sweep

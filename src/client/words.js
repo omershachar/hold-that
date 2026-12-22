@@ -177,6 +177,8 @@ export const WORDS = {
     grav: { tag: { final: 'Final blow', last: 'Last blow' }, line: a => !a.by ? `${a.who} went down` : `${a.by} put ${a.who} down`, watch: 'Watch the last blow' },
     with: { gun: 'Flash gun', m24: 'M24', mg: 'Machine gun', blade: 'Knife', thrown: 'Thrown knife', grenade: 'Grenade', back: 'Their own shot, sent back' },
     skip: { key: 'Any key: skip', pad: 'Any button: skip', touch: 'Tap: skip' },
+    quick: { key: 'Space: pause · any other key: back', pad: 'Any button: back', touch: 'Tap: pause' },
+    studio: { play: 'Play', pause: 'Pause', prev: 'One step back', next: 'One step on', close: 'Back to the fight', where: 'Where in the replay', look: 'Drag to look round · wheel to come nearer', note: 'What is wrong here?', send: 'Send', sending: 'Sending', sent: 'Sent, with this picture', failed: 'It did not arrive. Send it again' },
     none: 'Nothing to replay yet', online: 'Replay works in your own battles only', watch: 'Watch the last freeze', again: 'Watch again', save: 'Save the clip', saving: 'Making the clip', share: 'Share the clip', saved: 'Clip saved', cut: 'No clip. The game left the screen', failed: 'No clip. This browser cannot record',
     local: 'Made on this device. Nothing is uploaded.',
   },
@@ -460,20 +462,19 @@ export const WORDS = {
     hints: {
       stun: 'Staggered',
       rope: a => a.gas ? 'Let go to fly on' : 'Gas empty · land to refill',
-      air: { key: () => `${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} roll on landing`, pad: () => `${kbd('lineR')} rope · ${kbd('tuck')} roll on landing`, touch: () => `${kbd('lineL')} rope · ${kbd('tuck')} roll on landing` },
+      air: { key: () => `${kbd('lineL') + kbd('lineR')} rope`, pad: () => `${kbd('lineR')} rope`, touch: () => `${kbd('lineL')} rope` },
       hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off`),
       lean: all(() => `${kbd('grab')} hold on`),
       // legs hurt: no jump and no roll, a slower walk; the ropes still work
       hurtGround: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },
       hurtAir: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },
-      ground: { key: () => `${kbd('push')} jump · ${kbd('lineL') + kbd('lineR')} rope · ${kbd('tuck')} roll`, pad: () => `${kbd('push')} jump · ${kbd('lineR')} rope · ${kbd('tuck')} roll`, touch: () => `${kbd('push')} jump · ${kbd('lineL')} rope · ${kbd('tuck')} roll` },
+      ground: { key: () => `${kbd('push')} jump · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `${kbd('push')} jump · ${kbd('lineR')} rope`, touch: () => `${kbd('push')} jump · ${kbd('lineL')} rope` },
     },
     // the lessons (coach.js): the hint line's words the first time a moment needs one, until the player has done it
     // rush: Grab held within GRAV.landFrom of a rope's anchor brakes the flight to GRAV.landSpeed, under the first impact, and a hand catches that (gravity.js ropePull);
     // shown only when that holds now (coach.js ropeRush: gas, arms free, no stagger, under brakeMost). hard: shown after a stagger only (legs whole, so Tuck works). Tuck pressed GRAV.rollBefore ticks before the contact or rollAfter after takes one tier off, under rollMost (gravity.js settle). hang: the hold hint, and a perch fills the tank at GRAV.perch
     lessons: {
       rush: all(() => `Hold ${kbd('grab')} before the trunk to hang on`),
-      hard: all(() => `${kbd('tuck')} just before landing to roll`),
       hang: all(() => `${kbdMove()} climb · trees refill your gas`),
     },
   },
@@ -502,8 +503,8 @@ export const WORDS = {
     blockRank: all(() => `${kbd('grab')} let go`),
     swing: all(() => `${kbd('grab')} release · ${kbd('push')} kick off`),
     landing: all(() => `${kbd('push')} kick on · ${kbd('grab')} brake`),
-    guard: { key: () => `Guard up · ${chip(FIXED.fire)} cut`, pad: () => `Guard up · ${kbd('fire')} cut`, touch: () => `Guard up · ${chip('Cut')} cut` },
-    knocked: 'Knife knocked down',
+    guard: { key: () => `Mouse turns the blade · ${kbd('grab')} both hands`, pad: () => `Guard up · ${kbd('fire')} cut`, touch: () => `Guard up · ${chip('Cut')} cut` },
+    knocked: 'Knocked aside',
     whip: { key: a => `Whip on · ${chip(cutKey(a))} cut`, pad: a => `Whip on · ${cutPad(a)} cut`, touch: a => `Whip on${cutTouch(a)}` },
     // the same moment with the real swing on (an experiment): the whip promises nothing, the speed you meet them at does
     whipSwing: { key: a => `Whip on · ${chip(cutKey(a))} swing fast`, pad: a => `Whip on · ${cutPad(a)} swing fast`, touch: a => `Whip on${cutTouch(a)}` },
@@ -554,7 +555,7 @@ export const WORDS = {
 /* The key card (Help), and the one list of what a player can do: every action once, with the two or three words that say what it does.
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
-   A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, rolls, orders), name (its row in Settings > Keys), does (the card's words),
+   A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, orders), name (its row in Settings > Keys), does (the card's words),
    grav (the same in a room with gravity), if (shown only when the battle has it: ropes, knife, swap, scope, roll, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
 export const KEYCARD = [
   ['Move', [
@@ -562,10 +563,9 @@ export const KEYCARD = [
     { id: 'move', does: 'crawl · steer in air', grav: 'walk · climb' },
     { id: 'push', name: 'Push', does: 'push off · kick', grav: 'jump' },
     { id: 'grab', name: 'Grab', does: 'grab · brake · swing', grav: 'hold on' },
-    { id: 'tuck', name: 'Tuck', does: 'knees up', grav: 'roll a landing' },
+    { id: 'tuck', name: 'Tuck', does: 'knees up' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
     { id: 'setdown', name: 'Upright', does: 'turn upright', if: 'roll' },
-    { id: 'rolls', does: 'roll the view', if: 'roll' },
   ]],
   ['Weapons', [
     { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
@@ -606,14 +606,14 @@ export const KEYCARD = [
     { id: 'netstat', does: 'network readout', if: 'online' },
   ]],
 ];
-// the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes, the two rolls
-const KEY_NAMES = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right', rollL: 'Roll left', rollR: 'Roll right',
+// the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes
+const KEY_NAMES = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right',
   reload: 'Reload', slot1: 'Weapon 1 · gun', slot2: 'Weapon 2 · knife', slot3: 'Weapon 3 · M24', slot4: 'Weapon 4 · grenades', squad1: 'Squad 1', squad2: 'Squad 2', squad3: 'Squad 3', squad4: 'Squad 4', squad5: 'Squad 5', squadAll: 'All squads' };
 export const keyLabel = id => KEY_NAMES[id] || KEYCARD.flatMap(([, rows]) => rows).find(r => r.id === id)?.name;
 // several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button, only a keyboard has the weapons' numbers and a key a squad.
 // a.slots: the numbers this battle's arms answer to (the places in the rules' SLOTS that are carried), all four when not told
 // a.watch: the watch is worn, and the wheel held talks to it; without it F5 opens the Tell us form
-const TOGETHER = { watch: (f, a) => f === 'key' ? chip(a.watch ? FIXED.watch : FIXED.tell) : '', move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), rolls: f => f === 'key' ? kbd('rollL') + kbd('rollR') : '', orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
+const TOGETHER = { watch: (f, a) => f === 'key' ? chip(a.watch ? FIXED.watch : FIXED.tell) : '', move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
   slots: (f, a) => f === 'key' ? (a.slots || [1, 2, 3, 4]).map(n => kbd(`slot${n}`)).join('') : '', toons: f => f === 'key' ? chip(squadKeys()) : kbd('toons') };
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)

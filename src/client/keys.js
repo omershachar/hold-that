@@ -6,7 +6,7 @@ export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
     ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
     ['lineL', 'Rope, left hand (hold)', 'KeyQ'], ['lineR', 'Rope, right hand (hold)', 'KeyE'],
-    ['setdown', 'Turn upright: your feet to the floor, your eyes where they were (with the guard held: throw the knife)', 'Semicolon'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
+    ['setdown', 'Turn upright: your feet to the floor, your eyes where they were (with the guard held: throw the knife)', 'Semicolon'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['use', 'Use: your weapons back at your crate, or the machine gun within reach', 'KeyF'],
     ['slot1', 'Weapon 1: the gun, where you carry one', 'Digit1'], ['slot2', 'Weapon 2: the knife, where you carry one', 'Digit2'], ['slot3', 'Weapon 3: the M24, where you carry one', 'Digit3'], ['slot4', 'Weapon 4: the grenades, where you carry any', 'Digit4'],
     ['reload', 'Reload: a tap puts your fullest magazine in, a second tap drops the old one (faster), held on it tops your magazines up', 'KeyR'], ['last', 'Last weapon: the one you held before this one', 'Tab'], ['nade', 'Throw a grenade, without changing weapons', 'KeyG'], ['lay', 'Lay a mine on the surface you touch (a battle with mines)', 'KeyU'], ['detonate', 'Set off every mine you laid, wherever you are', 'KeyI'], ['throw', 'Throw the blade', 'KeyT']]],
@@ -20,13 +20,13 @@ export const ACTIONS = [
 // the weapons by number, in the order of the rules' SLOTS (the command's `slot` is the place, from 1), and the squads your orders go to, the last of them every squad
 export const SLOT_ACTIONS = ['slot1', 'slot2', 'slot3', 'slot4'];
 export const SQUAD_ACTIONS = ['squad1', 'squad2', 'squad3', 'squad4', 'squad5', 'squadAll'];
-// Set down and the two roll keys: a setting, off unless asked for. Off, they are listed nowhere, cannot be bound and their keys do nothing
-export const ROLL_ACTIONS = ['setdown', 'rollL', 'rollR'];
+// Set down: a setting. Off, they are listed nowhere, cannot be bound and their keys do nothing
+export const ROLL_ACTIONS = ['setdown'];
 // Hold to speak an order: listed and bindable only with Voice orders on
 export const VOICE_ACTIONS = ['talk'];
 export const actionsFor = (rollOn, voiceOn) => { const off = [...(rollOn ? [] : ROLL_ACTIONS), ...(voiceOn ? [] : VOICE_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, list]) => list.map(([id, , code]) => [id, code])));
-// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key.
+// a keymap saved before an action existed. Anything else a person chose stays, and a new action it is in the way of takes a free key.
 // An action that is gone (freezing your own legs was on F) is dropped from a saved map, so its key is free again
 const SPARE = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyJ', 'KeyK', 'KeyN', 'KeyF', 'Minus', 'Equal', 'Backslash', 'Slash', 'Backquote', 'F6', 'F7', 'F8', 'F9', 'F10', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Delete'];
 /* KEYS_V: the key map's version, saved beside it. 2: the weapons took the numbers and Tab (1 to 4 put a weapon in your hand, Tab the one before it), the action came (F),
@@ -42,7 +42,6 @@ export const BROWSER_KEYS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight
 export function settleKeys(saved, v = KEYS_V) {
   const kept = { ...saved }; if (v < 2 && kept.map === 'Tab') delete kept.map; if (v < 3 && (kept.nade ?? 'KeyV') === 'KeyV' && (kept.gate ?? 'KeyG') === 'KeyG' && !Object.keys(kept).some(id => id !== 'nade' && id in DEFAULTS && kept[id] === 'KeyV')) { delete kept.nade; delete kept.gate; } if (v < 4 && kept.setdown === 'KeyR' && !Object.keys(kept).some(id => id !== 'setdown' && kept[id] === 'Semicolon')) delete kept.setdown;
   for (const id in kept) if (!(id in DEFAULTS) || BROWSER_KEYS.includes(kept[id])) delete kept[id];
-  if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
   const out = { ...kept }, used = new Set(Object.values(kept));
   for (const id in DEFAULTS) if (!(id in kept)) { const code = !used.has(DEFAULTS[id]) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
   return out;

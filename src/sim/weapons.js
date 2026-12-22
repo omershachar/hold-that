@@ -90,13 +90,14 @@ export const WEAPONS = {
 export function issueLoadout(s, w = W, id = null) {
   s.kit = s.kitL = null;
   if (w.star === s.id) s.arms = w.starArms; // (the star keeps its own arms through every issue)
-  else if (w.own && w.own[s.id]) { s.arms = w.own[s.id]; s.armsT = w.time; } // (a sandbox's `own`: one suit's loadout, at every issue)
+  else if (w.ownArms && w.ownArms[s.id]) { s.arms = w.ownArms[s.id].arms; s.armsT = w.time; } // (a sandbox's `own`: one suit's loadout and what is in its hand, at every issue)
   else if (id) { s.arms = id; s.armsT = w.time; }
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
   else if (s.arms) s.arms = null;
   const L = loadoutOf(w, s);
   s.blade = !s.zombie && L.carries.includes('blade');
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
+  { const h = w.ownArms && w.ownArms[s.id] && w.ownArms[s.id].hand; if (h && !s.zombie && L.carries.includes(h)) s.hand = h; }
   s.grenades = s.zombie ? 0 : L.grenades || 0; if (s.zombie) s.am = null; else issueAmmo(s, L.carries, w);
   // mines (a battle's `mines`, mine.js): MINE.carry, less the ones he laid that are still in the room
   s.mines = w.minesOn && !s.zombie ? Math.max(0, MINE.carry - (w.mines || []).reduce((k, m) => k + (m.owner === s.id), 0)) : 0;

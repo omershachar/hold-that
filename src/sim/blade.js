@@ -17,7 +17,7 @@ import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
 import { rayEnv, nearestSurface, applyImpulse, anchored, capSpin } from './physics.js';
-import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, stops, guardStops, drawnQ, rayHits } from './combat.js';
+import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, coversCut, stops, guardStops, guardHolds, drawnQ, rayHits } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
 const MAX_STUCK = 30;
@@ -266,28 +266,32 @@ function arcHit(s, dt) {
     const ex = -dsin(ph), ey = dcos(ph), vl = vr.length(), edge = a.stab ? 1 : vl > 1e-9 ? Math.min(1, Math.abs(vr.x * (ex * a.a[0] + ey * a.d[0]) + vr.y * (ex * a.a[1] + ey * a.d[1]) + vr.z * (ex * a.a[2] + ey * a.d[2])) / vl) : 1; vr.multiplyScalar(a.wt);
     // where the guard is asked: the point where the blade goes into the body when it is deepest in, which is on the side of the body the hand is on, however the blade swept there.
     // The guard is read as it stands now, before anything lands: two blades on one guard in a tick both meet it
-    _c.copy(_w).addScaledVector(_u, -_u.dot(_w)); if (flat > 1e-6) _c.multiplyScalar(Math.max(0, flat - deep) / flat); if (a.stab) _c.copy(_bd).multiplyScalar(Math.max(0, bm - deep)); _c.add(_g); const stop = covers(best, _c);
+    _c.copy(_w).addScaledVector(_u, -_u.dot(_w)); if (flat > 1e-6) _c.multiplyScalar(Math.max(0, flat - deep) / flat); if (a.stab) _c.copy(_bd).multiplyScalar(Math.max(0, bm - deep)); _c.add(_g); const stop = coversCut(best, s, _c);
     // a heavy blow is true when it was aimed so: the body's middle by the line of the look as the blade left (HEAVY.true)
     let perfect = false; if (a.heavy) { eyeOf(s, _e); _d.subVectors(best.pos, _e); const al = _d.x * a.a[0] + _d.y * a.a[1] + _d.z * a.a[2]; perfect = al > 0 && _d.lengthSq() - al * al <= sq(HEAVY.true); }
-    return { s, o: best, vr, sp, raw, close, edge, heavy: !!a.heavy, perfect, stop, keen: stop && W.time - best.guardT <= GUARD.window, at, dir: _bd.clone(), look: a.kind === 3 ? V3().fromArray(a.a) : null }; // vr and sp carry the blade's weight, for the bite and the shove
+    return { s, o: best, vr, sp, raw, close, edge, heavy: !!a.heavy, perfect, stop, keen: stop && W.time - best.guardT <= GUARD.window, sweep: a.stab ? V3().fromArray(a.a) : V3().fromArray(a.d), at, dir: _bd.clone(), look: a.kind === 3 ? V3().fromArray(a.a) : null }; // vr and sp carry the blade's weight, for the bite and the shove
   }
   return null;
 }
 function arcLands(h) {
   const { s, o, vr, sp, at, dir } = h, angle = dacos(h.edge) * 180 / Math.PI;
   // one rule in every room (the dojo's): the blade's speed against the body bites (ARC.weak), the flight of the two suits makes the whip's band (ARC.strong), and a bite with no flight behind it (ARC.fly) only reels
-  const weak = !h.heavy && sp < ARC.weak, whip = h.raw >= ARC.strong, strong = whip || h.perfect;
+  const weak = !h.heavy && sp < (h.stop ? GUARD.touch : ARC.weak), whip = h.raw >= ARC.strong, strong = whip || h.perfect;
   _r.subVectors(at, o.pos); if (_r.length() > R * 0.9) _r.setLength(R * 0.9); at.copy(o.pos).add(_r);
   // a bite with no flight behind it (ARC.fly: standing, and not holding the foe: braced) reels the body wherever it lands
   const zone = zoneOf(o, at), reel = !weak && !strong && !h.heavy && !h.stop && h.close < ARC.fly && !braced(s, o), stagger = ARC.stagger;
-  endArc(s, null, weak || whip || !h.stop || !h.keen, true); // a parry chains nothing; a plain block is a blade that landed
+  const held = h.stop && guardHolds(o, h.sweep); endArc(s, null, !h.stop, true); // a stopped blade chains nothing
   // both are shoved by a share of the speed the blade had against the body: the body the way the blade was going, the cutter back, unless it is holding the room
   _vr.copy(vr).multiplyScalar(ARC.shove * s.mass * (h.perfect ? HEAVY.trueShove : h.heavy ? HEAVY.shove : 1)); if (h.look) { const l = _vr.length(); _vr.copy(h.look).multiplyScalar(l); } // (the long strike from above drives him away and you back, not him into the floor and you to the ceiling)
   if (weak) { applyImpulse(o, _vr, _r); if (!anchored(s)) applyImpulse(s, _vr.negate(), null); emit('glance', { id: o.id, by: s.id, speed: sp, angle, at: at.toArray() }); return; } // too slow to bite, or to trouble a guard: a shove
-  // a raised guard stops it as it stops a cut today, whether the blade is travelling into the guard or lying across it; only the hardest goes through
-  if (!whip && h.stop) {
-    _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.copy(dir); partBlades(s, o, _u.normalize());
-    guardStops(o, s, 'cut', at, true); if (h.keen) { /* (a light swing leaves a held guard up: it goes on working against a chain) */ s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); }
+  // a raised guard stops whatever lands inside its cover, however fast: the sword is in the way. What it costs its owner is combat.guardStops': nothing for both hands square across the cut, the guard for a second for anything less,
+  // and from a flying enemy (whip) the blow's shove and a moment's reel with it
+  if (h.stop) {
+    _u.subVectors(o.pos, s.pos); if (_u.lengthSq() < 1e-9) _u.copy(dir); partBlades(s, o, _u.normalize()); if (whip) applyImpulse(o, _vr, null);
+    guardStops(o, s, 'cut', at, h.sweep);
+    if (h.keen) { s.staggerT = W.time + GUARD.stagger; s.slashCd = Math.max(s.slashCd, GUARD.stagger); }
+    else s.slashCd = Math.max(s.slashCd, GUARD.bounce); // (it rings off: his next cut waits, so a guard knocked aside still bought its owner a step back)
+    if (!h.keen && !held && whip) { o.staggerT = Math.max(o.staggerT, W.time + GUARD.reel); emit('stagger', { id: o.id, by: s.id, t: GUARD.reel }); }
     return;
   }
   if (strong) o.armor = 0; // as a whip: nothing absorbs it

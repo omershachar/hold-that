@@ -91,46 +91,6 @@ test('a stagger lasts 30 ticks: no rope, no push and no cut in it, and the ropes
   ev = ticks(w, 3, c => { c.push = { dir: [0, 1, 0], power: 1 }; }); assert.ok(ev.some(e => e.type === 'push'), 'and after it the legs work');
 });
 
-test('a Tuck press up to 12 ticks before a landing, or 8 after, makes it one tier less and keeps 85% of the speed along the ground; a press outside that does neither, and locks the roll', () => {
-  const V = (GRAV.hurtLegs + GRAV.hurtFull) / 2; // (a landing that freezes the legs, under rollMost)
-  const fall = press => into('ground', V, { along: 10, press, ticks: 24, each: (s, i) => { if (i === fall.at) fall.vx = s.vel.x; } }); fall.at = 99;
-  let m = fall(null); assert.equal(m.impact.tier, 'legs'); assert.ok(m.s.fr.legs); assert.equal(m.rolls.length, 0);
-  // the landing is on the first tick, so presses before it are staged by starting higher: a fall of k ticks more
-  const high = (k, press) => { const w = forest(), s = w.pilots[0].soldier; s.grab = false; s.contact = null; let y = FLOOR + V * STEP * 0.5, vy = -(V - G * STEP); for (let i = 0; i < k; i++) { y -= vy * STEP; vy += G * STEP; } s.pos.set(0, y, 0); s.vel.set(10, vy, 0); let vx = 0;
-    const ev = ticks(w, k + 16, (c, i) => { c.tuck = [].concat(press).includes(i); }, i => { if (i === k + 10) vx = s.vel.x; }); return { s, vx, impact: ev.find(e => e.type === 'impact'), rolls: ev.filter(e => e.type === 'roll') }; };
-  for (const before of [12, 1]) { m = high(20, 20 - before); assert.equal(m.impact.tier, 'stagger', `${before} ticks before`); assert.ok(m.impact.rolled && !m.s.fr.legs); assert.equal(m.rolls[0].kind, 'land'); near(m.vx, 10 * GRAV.rollKeep, 1e-6, 'along the ground'); }
-  m = high(20, 28); assert.equal(m.impact.tier, 'stagger', '8 ticks after'); assert.ok(!m.s.fr.legs); near(m.vx, 10 * GRAV.rollKeep, 1e-6);
-  m = high(20, 29); assert.equal(m.impact.tier, 'legs', '9 ticks after is too late'); assert.ok(m.s.fr.legs);
-  m = high(20, 7); assert.equal(m.impact.tier, 'legs', '13 ticks before is too early'); assert.equal(m.rolls.length, 0);
-  m = high(20, [7, 15]); assert.equal(m.impact.tier, 'legs', 'and the press after it, inside the window, is locked out'); assert.ok(m.s.fr.legs);
-  m = into('trunk', GRAV.rollMost + 1, { press: 1, ticks: 8 }); assert.equal(m.impact.tier, 'full', 'at rollMost m/s a roll does nothing'); assert.ok(m.s.full && !m.impact.rolled);
-  m = into('trunk', V, { along: -10, press: 2, ticks: 6 }); assert.equal(m.impact.tier, 'stagger'); near(m.s.vel.x, 0, 1e-6, 'off a trunk it leaves along it'); assert.ok(m.s.vel.y < -8 && !m.s.grab);
-});
-
-test('an air roll is a 6 m/s burst along the move keys with a 0.7 m body for 12 ticks, once every 2 s, and with no move key the press moves nobody', () => {
-  const { w, s } = pilotAt(0, 30, 0); let ev = ticks(w, 1, c => { c.tuck = true; c.trim = false; c.move = [1, 0]; });
-  near(s.vel.x, GRAV.rollBurst, 1e-9); assert.equal(ev.find(e => e.type === 'roll').kind, 'air'); assert.equal(hitR(w, s), GRAV.rollR);
-  const grazes = () => !!probe(w, V3(s.pos.x + 0.9, s.pos.y, s.pos.z + 10), V3(0, 0, -1), 99).hit; assert.equal(grazes(), false, 'a shot 0.9 m off the centre passes');
-  ticks(w, 11); assert.equal(hitR(w, s), GRAV.rollR); ticks(w, 1); assert.equal(hitR(w, s), R); assert.equal(grazes(), true, 'and after 12 ticks it hits');
-  s.gas = 0; const vx = s.vel.x; ev = ticks(w, 60, (c, i) => { c.tuck = i > 50; c.trim = false; c.move = [1, 0]; }); assert.equal(ev.filter(e => e.type === 'roll').length, 0, 'not again inside 2 s (with no gas for a dash)'); assert.equal(s.vel.x, vx);
-  ev = ticks(w, 100, (c, i) => { c.tuck = i > 90; c.trim = false; c.move = [1, 0]; }); assert.equal(ev.filter(e => e.type === 'roll').length, 1, 'and again after it');
-  const m = pilotAt(0, 30, 0); ev = ticks(m.w, 2, c => { c.tuck = true; }); assert.equal(ev.length, 0); assert.equal(m.s.vel.x, 0);
-});
-
-test('a Tuck press in the air while the roll waits is a dash: the same burst for GRAV.dashGas of gas, kept from hammering by rollLock, and with too little gas nothing', () => {
-  const { w, s } = pilotAt(0, 30, 0), press = (n, at) => ticks(w, n, (c, i) => { c.tuck = i === at; c.trim = false; c.move = [0.6, 0]; }).filter(e => e.type === 'roll');
-  assert.equal(press(1, 0)[0].kind, 'air'); const gas = s.gas;
-  let vx = s.vel.x, ev = press(GRAV.rollLock + 1, GRAV.rollLock); assert.deepEqual(ev.map(e => e.kind), ['dash']); near(s.vel.x - vx, GRAV.rollBurst, 1e-9); near(gas - s.gas, GRAV.dashGas, 1e-9);
-  vx = s.vel.x; ev = press(GRAV.rollLock, 10); assert.equal(ev.length, 0, 'a press inside rollLock'); assert.equal(s.vel.x, vx);
-  s.gas = GRAV.dashGas * 0.9; vx = s.vel.x; ev = press(GRAV.rollLock + 1, GRAV.rollLock); assert.equal(ev.length, 0, 'too little gas'); assert.equal(s.vel.x, vx); assert.equal(s.gas, GRAV.dashGas * 0.9);
-});
-
-test('a roll on the ground goes 4 m along the move keys and ends standing', () => {
-  const { w, s } = pilotAt(0, FLOOR, 0); ticks(w, 30); const from = s.pos.clone();
-  const ev = ticks(w, 90, (c, i) => { c.tuck = i === 0; c.move = i === 0 ? [0, 1] : [0, 0]; }); assert.equal(ev.find(e => e.type === 'roll').kind, 'ground');
-  near(from.z - s.pos.z, GRAV.rollGround, 0.25, 'metres along the look'); assert.ok(s.grab && s.vel.length() === 0 && Math.abs(s.pos.y - FLOOR) < 0.05);
-});
-
 test('touching a trunk holds nobody by itself: Grab held holds an arrival under 25 m/s, and from 25 m/s the impact is taken and Grab holds nobody', () => {
   let m = into('trunk', 1, { ticks: 120 }); assert.ok(!m.s.grab && m.s.pos.y < FLOOR + 20, `a slow touch with no Grab falls: ${m.s.pos.y - FLOOR} m up`);
   m = into('trunk', 8, { ticks: 120 }); assert.ok(!m.s.grab && m.s.pos.y < FLOOR + 20);
@@ -212,13 +172,6 @@ test('a bot holding Tuck in the forest rolls nowhere and stands unhurt for 60 s'
   const w = forest({ seats: undefined, pilots: 0 }); for (const s of w.soldiers) s.ai.cmd.tuck = true; const ev = [];
   for (let i = 0; i < 3600; i++) { step(w); ev.push(...drainEvents(w).filter(e => e.type === 'roll' || e.type === 'impact' || e.type === 'freeze')); }
   assert.deepEqual(ev, []); for (const s of w.soldiers) assert.ok(!s.full && !s.fr.legs && s.grab && s.gas === GRAV.gas && Math.abs(s.pos.y - FLOOR) < 0.05);
-});
-
-test('a roll on the ground that is jumped out of, or roped out of, is over: it stops nobody later', () => {
-  let m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); ticks(m.w, 3, (c, i) => { c.tuck = i === 0; c.move = i === 0 ? [0, 1] : [0, 0]; }); assert.ok(m.s.roll && m.s.roll.kind === 'ground');
-  ticks(m.w, 1, c => { c.push = { dir: [0, 1, 0], power: 1 }; }); assert.equal(m.s.roll, null, 'jumped'); assert.ok(m.s.vel.y > 4, `up at ${m.s.vel.y}`);
-  m = pilotAt(0, FLOOR, 0); ticks(m.w, 30); ticks(m.w, 3, (c, i) => { c.tuck = i === 0; c.move = i === 0 ? [0, 1] : [0, 0]; }); assert.ok(m.s.roll);
-  const t = trunkOf(m.w); ticks(m.w, 1, c => { c.aim = V3(t.c.x - m.s.pos.x, 5, t.c.z - m.s.pos.z).normalize().toArray(); c.line = 1; }); assert.ok(m.s.line); assert.equal(m.s.roll, null, 'roped');
 });
 
 test('the hash sees a hand that is waiting and a stagger', () => {

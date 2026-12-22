@@ -1,7 +1,7 @@
 // The real swing: when a bot starts a cut, which way, and when it guards
-import { R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, STEP, dsin, dcos, sq } from '../constants.js';
+import { GRAV, R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, STEP, dsin, dcos, sq } from '../constants.js';
 import { W, rand } from '../ctx.js';
-import { isActive } from '../combat.js';
+import { isActive, sideOf } from '../combat.js';
 import { chainOpen, arcTicks } from '../blade.js';
 import { RUSH, setAim } from './steer.js';
 import { _k, _sd, _sq, _su, _st, _sg, _sp } from './scratch.js';
@@ -15,12 +15,13 @@ import { _k, _sd, _sq, _su, _st, _sg, _sp } from './scratch.js';
    drift: metres a second across the look that make the sweep follow the target; slower, its dice pick one of `sweeps` ways. open: metres inside which it
    unfolds from its tuck to fight (tucked, knees take the cuts that land on them: constants.TUCK). pad, facing: how far past the blade's reach, and how squarely (a cosine) a swing must point at it, to count as coming.
    follow: the chance it presses again in the moment after its swing lands (ARC.grace), for the same. react: seconds before it does anything about a swing that is coming (base, then + random), counted from the press it saw: the knife's wind-up and sweep take ARC.wind + ARC.ticks ticks (0.13 s), so a guard or a counter is decided off the start of the cut, not by a lucky glance in its last tick.
+   guard, line: the chance it lays its blade square across the cut it has seen coming; else it holds it any way.
    guard, answer: the chance it raises its guard in time to parry, or cuts back into the swing. hold: the chance that, its own swing over and the one it fights in reach with a blade ready, it simply raises its guard
    and keeps it up for holdFor seconds, and for as long again after any swing that comes at it (a chain may follow), looking where it looked as it went up; then it lowers it and fights on.
    (Raised then and not once the blade is in the air, because a guard raised at a blade in the air is inside the parry's window: that is the timed parry, which it has.) back, approach, slack: in a duel, drifting further
    than `far` and nearer than `back`, the jets bring it in at `approach` m/s unless it is closing at `slack` of that already. ref: the reach (m, shoulder to point) the distances were measured against, a 1.95 m sword: they scale by what the knife reaches to a body's middle against it */
 export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 3.2], misjudge: [1.4, 0.5, 0.05], crowd: [0.35, 0.35, 0], crowdVar: 0.3, drift: 1, sweeps: 8, open: 4, pad: 0.5, facing: 0.3,
-  react: [0.12, 0.045, 0.02], reactVar: [0.16, 0.025, 0.04], guard: [0.2, 0.3, 0.5], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5, early: 0.05, ref: 1.95 };
+  react: [0.12, 0.045, 0.02], reactVar: [0.16, 0.025, 0.04], guard: [0.2, 0.3, 0.5], answer: [0.1, 0.2, 0.25], chain: [0.15, 0.4, 1], follow: [0.15, 0.4, 1], line: [0.35, 0.6, 0.85], hold: [0.2, 0.4, 0.6], holdFor: [0.6, 0.6, 0.6], back: 10, approach: 3, slack: 0.5, early: 0.05, ref: 1.95 };
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
 export const swingTicks = () => ARC.ticks;
 // seconds it looks ahead when it presses: the wind-up (ARC.wind) all of it, and `lead` of the sweep
@@ -33,7 +34,7 @@ export function backIn(s, t) {
 }
 // the movement keys that make the blade sweep along `dir` across `aim`, worked out as blade.startArc will read them off this command; with no dir, one of its dice's choosing. The keys go back the tick after (think)
 export function sweepKeys(s, aim, dir) {
-  const c = s.ai.cmd, a = s.ai; if (s.contact && s.pushCd <= 0 && (s.crawl || s.vel.lengthSq() <= PILOT_CRAWL * PILOT_CRAWL)) return; // hands on a surface would read these keys as a crawl: the blade goes its plain way
+  const c = s.ai.cmd, a = s.ai; if (s.contact && !(W.gravity && s.contact.n.y >= GRAV.footing) && s.pushCd <= 0 && (s.crawl || s.vel.lengthSq() <= PILOT_CRAWL * PILOT_CRAWL)) return; // hands on a surface would read these keys as a crawl: the blade goes its plain way
   _sq.fromArray(c.q); _su.set(0, 1, 0).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim));
   if (_su.lengthSq() < 1e-6) { _su.set(0, 0, -1).applyQuaternion(_sq); _su.addScaledVector(aim, -_su.dot(aim)); } _su.normalize(); _st.crossVectors(aim, _su);
   let x, y; if (dir) { x = dir.dot(_st); y = dir.dot(_su); } else { const g = Math.floor(rand(BOT_SWING.sweeps)) * 2 * Math.PI / BOT_SWING.sweeps; x = dcos(g); y = dsin(g); }
@@ -46,6 +47,7 @@ function swingComing(s) {
   _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + swordOf(W) + BOT_SWING.pad) return null;
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
+const angled = (s, e) => { const k = swingLevel(s), a = s.ai; if (a.lineT0 !== e.arc.t0) { a.lineT0 = e.arc.t0; a.lineAt = rand() < BOT_SWING.line[k] ? sideOf(s, _sd.fromArray(e.arc.d)) : null; if (!a.lineAt) { const g = Math.floor(rand(4)) * Math.PI / 4; a.lineAt = [dcos(g), dsin(g)]; } } s.ai.cmd.guardAt = a.lineAt; };
 export function swingFight(s) {
   const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + R) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
@@ -53,7 +55,7 @@ export function swingFight(s) {
   // defence: one roll for each swing that comes, and nothing until the bot has had time to see it. A bot that is swinging has no blade to spare
   const e = s.arc ? null : swingComing(s);
   // a held guard stays up while their blade is in the air and a moment after. It is aimed once, as it goes up: after that it turns only as the bot's own thinking turns it. A stagger (a strong swing broke it) ends it
-  if (a.holding) { if (e) a.holdT = W.time + BOT_SWING.holdFor[k]; if (W.time < a.holdT && s.staggerT <= W.time) { c.guard = true; return; } a.holding = a.guardUp = false; c.guard = false; }
+  if (a.holding) { if (e) angled(s, e); if (e) a.holdT = W.time + BOT_SWING.holdFor[k]; if (W.time < a.holdT && s.staggerT <= W.time) { c.guard = true; return; } a.holding = a.guardUp = false; c.guard = false; }
   // it goes up on one roll after each swing of its own (or chain of them, once the moment to go on from a landed one has passed), if the one it fights could cut it from where they are
   if (s.arc) a.swungT0 = s.arc.t0; else if (a.swungT0 != null && a.heldT0 !== a.swungT0 && !chainOpen(s)) { a.heldT0 = a.swungT0; const o = a.target;
     if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < sq(R + swordOf(W) + BOT_SWING.pad) && rand() < BOT_SWING.hold[k]) {
@@ -66,7 +68,7 @@ export function swingFight(s) {
     const p = a.parry; if (p.what && W.time < p.at) return; // it has made up its mind, and its blade waits for that
     if (p.what) {
       _sp.subVectors(e.pos, _sg).normalize();
-      if (p.what === 'guard') { setAim(c, _sp); c.guard = true; a.guardUp = true; return; }
+      if (p.what === 'guard') { setAim(c, _sp); angled(s, e); c.guard = true; a.guardUp = true; return; }
       // blade into blade: it sweeps the way theirs does, from the same side of the room, so the two cross
       p.what = null; if (s.slashCd <= 0 && s.staggerT <= W.time) { setAim(c, _sp); sweepKeys(s, _sp, _sd.fromArray(e.arc.d)); c.slash = true; a.reach = null; return; }
     }

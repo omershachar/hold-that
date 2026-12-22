@@ -665,6 +665,13 @@ body.touch .iconbtn{width:46px;height:46px}
 #replay .rp-cap{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 12px;max-width:100%;padding:var(--sp-2) 16px;background:rgba(6,10,13,.82);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note);letter-spacing:var(--ls-3);text-transform:uppercase;text-align:center}
 #replay .rp-cap b{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);color:var(--freeze)}
 #replay .rp-cap i{flex-basis:100%;font-style:normal;font-size:var(--fs-small);color:var(--dim)}
+/* the replay, held (studio.js): the bar under the picture, over the same dark glass as its caption */
+#studio{pointer-events:auto;position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:13;width:min(720px,calc(100% - 24px));padding:var(--sp-2) 14px;background:rgba(6,10,13,.88);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note)}
+#studio[hidden]{display:none} #studio .st-row{display:flex;align-items:center;gap:8px} #studio .st-row[hidden]{display:none} #studio .st-note{margin-top:8px}
+#studio button{min-height:36px;min-width:36px;padding:0 12px;background:rgba(255,255,255,.06);border:1px solid var(--edge);color:var(--text);font:inherit;cursor:pointer} #studio button:hover,#studio button:focus-visible{border-color:var(--freeze)}
+#studio input[type=range]{flex:1;min-width:60px;accent-color:var(--freeze)} #studio output{min-width:8ch;text-align:right;font-variant-numeric:tabular-nums} #studio input[type=text]{flex:1;min-width:0;min-height:36px;padding:0 10px;background:rgba(0,0,0,.45);border:1px solid var(--edge);color:var(--text);font:inherit}
+#studio .st-say{margin:6px 0 0;font-size:var(--fs-small);color:var(--dim)}
+@media (max-width:600px){#studio .st-row:first-child{flex-wrap:wrap}}
 @media (orientation:landscape) and (max-height:500px){#replay{padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}#replay .rp-cap{padding:var(--sp-1) 12px}}
 /* not earned: struck through with a dashed edge, not faded (it was 2.6:1) */
 .medal.off{border-style:dashed;border-color:var(--edge);color:var(--dim);background:none;text-decoration:line-through}

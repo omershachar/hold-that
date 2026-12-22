@@ -102,3 +102,15 @@ test('both hands guard wider than one, and a shot or a cut they stop does not kn
 test('a sandbox gives one suit every weapon and leaves the other with his sword, and it stays so when they come back', () => { const d = duel(3), w = createWorld({ map: 'cube', battle: 'duel', arms: 'blades', seats: [0], seed: 3, sandbox: true }); bind(w); const [a, b] = [w.pilots[0].soldier, w.soldiers.find(s => s !== w.pilots[0].soldier)]; assert.ok(d);
   Object.assign(w.pilots[0].cmd, emptyCommand(), LOOK, { sbx: [{ op: 'set', id: a.id, own: 'all', hand: 'blade' }] }); step(w); bind(w);
   const has = () => [kitOf(a, w).length, kitOf(b, w).join()]; assert.deepEqual(has(), [4, 'blade']); assert.equal(a.hand, 'blade'); issueLoadout(a, w); issueLoadout(b, w); assert.deepEqual(has(), [4, 'blade']); });
+
+test('the side a guard faces crosses the wire, and a command with a crooked one is made straight', () => {
+  const d = duel(20); hold(d, 2, { guard: true, guardAt: [0, 1] }); assert.deepEqual(d.a.guardG, [0, 1]);
+  const m = createMirror(worldConfig(d.w)); applySnapshot(m, encodeSnapshot(d.w)); assert.deepEqual(m.soldiers[d.a.id].guardG, [0, 1]);
+  assert.deepEqual(sanitizeCommand({ guardAt: [0, 5] }).guardAt, [0, 1]); for (const bad of [null, 'x', [], [0, 0], [NaN, 1e999]]) assert.equal(sanitizeCommand({ guardAt: bad }).guardAt, null);
+});
+
+test('in the ground duel the enemy keeps its feet: it walks at a person\'s pace, comes close and cuts, and its cuts come from more than one side', () => {
+  const w = createWorld({ map: 'lab', battle: 'duel', arms: 'blades', giants: 0, seats: [0], seed: 11, diff: 1 }), me = w.pilots[0].soldier, o = w.soldiers.find(s => s !== me); let fast = 0, high = 0, cuts = 0, near = 0; const ways = new Set();
+  for (let i = 0; i < 60 * 60; i++) { Object.assign(w.pilots[0].cmd, emptyCommand(), { q: [0, 0, 0, 1], aim: [0, 0, -1], grab: true }); step(w); fast = Math.max(fast, Math.hypot(o.vel.x, o.vel.z)); high = Math.max(high, o.pos.y - me.pos.y); if (o.pos.distanceTo(me.pos) < 4) near++; if (o.arc) ways.add(o.arc.t0); for (const e of drainEvents(w)) if (e.type === 'slash' && e.id === o.id) cuts++; }
+  assert.ok(cuts > 5 && near > 600, `${cuts} cuts, ${near} ticks near`); assert.ok(fast < 13, `${fast} m/s`); assert.ok(high < 1.5, `${high} m up`); assert.ok(ways.size > 5);
+});

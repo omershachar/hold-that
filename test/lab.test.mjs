@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, setCommand, emptyCommand, drainEvents, stateHash, MAPS, DEV_MAPS, DEFAULT_MAP, GRAV, GIANT, LAB, PUSH_MAX, R, H, HX, HY, bind } from '../src/sim/index.js';
+import { WALK_IN } from '../src/sim/constants.js';
 import { run, stillBots } from './helpers.mjs';
 
 const lab = (o = {}) => createWorld({ giants: true, map: 'lab', battle: 'duel', seats: [0], seed: 7, ...o });
@@ -18,9 +19,9 @@ test('the lab is a dev room 60 x 30 x 60 m with gravity, no boxes and no gates, 
   assert.equal(typeof LAB.color, 'number');
 });
 
-test('a pilot in the lab stands on its floor, walks at GRAV.walk, jumps as high as GRAV.jump says and lands standing', () => {
+test('a pilot in the lab stands on its floor, walks at its own pace, jumps as high as GRAV.jump says and lands standing', () => {
   const { w, s } = alone(), floor = -HY + R; play(w, 0.5); assert.ok(s.contact && Math.abs(s.pos.y - floor) < 0.05, `standing at ${s.pos.y}`);
-  play(w, 1, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.vel.length() - GRAV.walk) < 1e-6 && Math.abs(s.pos.y - floor) < 0.05, `walking at ${s.vel.length()} m/s`);
+  play(w, 1, c => { c.move = [0, 1]; }); assert.ok(Math.abs(s.vel.length() - WALK_IN.lab) < 1e-6 && Math.abs(s.pos.y - floor) < 0.05, `walking at ${s.vel.length()} m/s`);
   play(w, 0.5); assert.equal(s.vel.length(), 0, 'stopped');
   let top = -Infinity; play(w, 4, (c, i) => { if (i === 0) c.push = { dir: [0, 1, 0], power: 1 }; }, () => { top = Math.max(top, s.pos.y); });
   const want = GRAV.jump * GRAV.jump / (2 * GRAV.g); assert.ok(Math.abs(top - floor - want) < 0.05 * want, `jumped ${top - floor} m, the numbers say ${want}`);

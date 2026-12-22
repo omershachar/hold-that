@@ -144,7 +144,7 @@ function setSuit(p, o, s) {
   if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
   if (o.weapon && !isMixed(W)) { rearm(s, o.weapon); done.weapon = o.weapon; }
-  if (o.own && !isMixed(W)) { (W.own || (W.own = {}))[s.id] = o.own; issueLoadout(s, W); done.own = o.own; }
+  if (o.own && !isMixed(W)) { (W.ownArms || (W.ownArms = {}))[s.id] = { arms: o.own, hand: o.hand || null }; issueLoadout(s, W); done.own = o.own; }
   if (o.vel) { s.vel.set(...o.vel); done.vel = o.vel; } // (a suit held still stays held: the hold takes it back off)
   if (o.ice) { freezePart(s, o.ice, null); done.ice = o.ice; }
   if (o.spin) { s.spin.set(...o.spin); done.spin = o.spin; }

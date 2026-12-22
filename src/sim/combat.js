@@ -48,15 +48,27 @@ export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. The Drift's claws and a whip still read guards (above)
 const _gc = V3();
 export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > guardCone(o);
+// a cut from `by`, going in at `at`: covered as anything is, or when the guard faces the one who cuts and the blade goes in on the front of the body. (Chest to chest a blade comes in round the side, past the cone, and a guard held square at him stopped nothing)
+const _gb = V3();
+export const coversCut = (o, by, at) => covers(o, at) || (o.guard && !o.full && _gb.subVectors(at, o.pos).dot(o.aim) > 0 && _gb.subVectors(by.pos, o.pos).normalize().dot(o.aim) > guardCone(o));
 export const stops = (o, d, at) => covers(o, at);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
 // a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.
-// `holds`: a plain block that does not knock the guard down (a light swing, with the real swing on: a held guard goes on working against a chain)
-export function guardStops(o, by, kind, at, holds = false) {
-  const keen = W.time - o.guardT <= GUARD.window, ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
-  if (!keen && !holds && !(o.twoT >= 0)) { lowerGuard(o); o.guardCd = W.time + GUARD.drop; }
-  emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, at: at.toArray() }); return keen;
+// `sweep`: the way the blade that struck it was going, a unit vector in the room; none for a shot or a throw, which no angle of the blade is better for. Both hands and a blade across the sweep hold (held)
+export function guardStops(o, by, kind, at, sweep = null) {
+  const keen = W.time - o.guardT <= GUARD.window, held = guardHolds(o, sweep), ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
+  if (!keen && !held) { lowerGuard(o); o.guardCd = W.time + GUARD.knock; }
+  emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, ...(held ? { held } : {}), at: at.toArray() }); return keen;
 }
+// the side a guard faces (guardG: right and up as its owner looks, a unit vector): the blade is held square to it, so it lies across anything that sweeps along it, from either end
+const _gu = V3(), _gr = V3();
+export function sideOf(o, sweep) { // a way through the room as [right, up] in o's own view, or null when it runs along his look
+  const a = o.aim; _gu.copy(o.up).addScaledVector(a, -o.up.dot(a)); if (_gu.lengthSq() < 1e-6) _gu.copy(o.fwd).addScaledVector(a, -o.fwd.dot(a)); _gu.normalize(); _gr.crossVectors(a, _gu);
+  const x = sweep.x * _gr.x + sweep.y * _gr.y + sweep.z * _gr.z, y = sweep.x * _gu.x + sweep.y * _gu.y + sweep.z * _gu.z, l = Math.hypot(x, y);
+  return l < 0.35 ? null : [x / l, y / l];
+}
+export const guardCrosses = (o, sweep) => { const p = sweep && sideOf(o, sweep); return !p || Math.abs(p[0] * o.guardG[0] + p[1] * o.guardG[1]) >= GUARD.line; }; // (a stab comes straight in: any angle turns the point aside)
+export const guardHolds = (o, sweep) => o.twoT >= 0 && guardCrosses(o, sweep);
 
 // where a ray from `origin` along unit d meets a soldier's hit sphere, or -1: where it goes in, and from inside it (a muzzle at arm's length, the one held in your grip), where it passes
 // nearest his middle, as a cut lands, not where it would come out of his far side

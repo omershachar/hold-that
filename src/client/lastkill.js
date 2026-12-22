@@ -152,6 +152,12 @@ export function replayStep(P, dt, K = LASTKILL) {
   return !P.done;
 }
 
+// a replay stood at any tick of its plan, either way (a held one, looked at closely): the last snapshot at or before it, carried on to it. Nothing that happened on the way is played again
+export function replaySeek(P, tick) {
+  const t = Math.max(P.plan.from, Math.min(P.plan.to, tick)); let i = 0; while (i < P.snaps.length - 1 && P.snaps[i + 1].tick <= t) i++;
+  put(P, P.snaps[i]); P.i = i + 1; P.t = t; P.held = 0; P.done = false; P.e = 0; while (P.e < P.ev.length && P.ev[P.e].t <= t) P.e++; P.world.events.length = 0; advanceMirror(P.world, t * STEP, 1);
+}
+
 /* ================= the clip: the replay as a video file ================= */
 // the kind of file a browser can record, of those tried in order: WebM where it is offered (every desktop browser but Safari), MP4 where that is all there is; on a phone an MP4 of
 // H.264 first, which every app there can be sent (a bare video/mp4 stays last: a browser with no H.264 fills it with VP9, which few phones play). null: the browser records

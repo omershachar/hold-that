@@ -37,7 +37,7 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null })
   const list = () => fs.existsSync(dir) ? fs.readdirSync(dir).map(f => /^(\d+)\.json$/.exec(f)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b) : [];
   // (read once, then kept: an open page asks every five seconds, and a verdict holds a whole battle)
   const brief = r => ({ build: r.build, case: r.case, verdict: r.verdict }), given = list().map(n => json(path.join(dir, n + '.json'))).filter(Boolean).map(brief);
-  const verdicts = id => { const v = {}; for (const r of given) if (r.build === id && r.case !== 'free') v[r.case] = r.verdict; return v; };
+  const verdicts = id => { const v = {}; for (const r of given) if (r.build === id && r.case !== 'free' && r.verdict !== 'note') v[r.case] = r.verdict; return v; };
   const state = () => { const b = buildNow(); return { build: b.id, note: b.note, verdicts: verdicts(b.id), order, secure: secure() }; };
   const answer = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); return true; };
   return function handle(req, res) {
@@ -53,9 +53,9 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null })
       const m = JSON.parse(Buffer.concat(parts).toString('utf8'));
       if (url.pathname === '/try/open') { if (!cases.includes(m.id)) return answer(res, 400, { error: `no case "${String(m.id).slice(0, 30)}". Cases: ${cases.join(', ')}` }); order = { n: (order ? order.n : 0) + 1, id: m.id }; return answer(res, 200, { ok: true }); }
       if (url.pathname !== '/try/report') return answer(res, 404, { error: 'nothing here' });
-      if (!['good', 'bad'].includes(m.verdict) || !(cases.includes(m.case) || m.case === 'free')) return answer(res, 400, { error: 'not a verdict' });
+      if (!['good', 'bad', 'note'].includes(m.verdict) || !(cases.includes(m.case) || m.case === 'free')) return answer(res, 400, { error: 'not a verdict' });
       fs.mkdirSync(dir, { recursive: true }); const n = (list().pop() || 0) + 1, pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(m.picture || ''); if (pic) fs.writeFileSync(path.join(dir, n + '.jpg'), Buffer.from(pic[1], 'base64'));
-      delete m.picture; fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ ...m, n, at: new Date().toISOString(), build: String(m.build || '').slice(0, 40), wrong: (Array.isArray(m.wrong) ? m.wrong : []).slice(0, 8).map(w => String(w).slice(0, 40)), words: String(m.words || '').slice(0, 300) })); given.push(brief(m)); return answer(res, 200, state());
+      delete m.picture; fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ ...m, n, at: new Date().toISOString(), build: String(m.build || '').slice(0, 40), wrong: (Array.isArray(m.wrong) ? m.wrong : []).slice(0, 8).map(w => String(w).slice(0, 40)), words: String(m.words || '').slice(0, 600) })); given.push(brief(m)); return answer(res, 200, state());
     } catch { if (!res.headersSent) answer(res, 400, { error: 'not a verdict' }); } });
     return true;
   };
@@ -75,7 +75,8 @@ export function say(r) {
     `  script ${f.script.median} ms (p95 ${f.script.p95}): ${Object.entries(f.parts).map(([k, v]) => `${k} ${v}`).join(', ')} · graphics chip ${f.gpu ? `${f.gpu.median} ms (p95 ${f.gpu.p95})` : 'not told'}`);
   out.push(`  ${chipShort(m.chip)} · ${m.cores} cores · ${m.window} at ${m.scale} drawn ${m.drawn}, ${m.quality}, ${m.hz} Hz · ${browserShort(m.browser)} · ${m.input}`);
   if (r.sound) { const a = r.sound; out.push(`  sound: ${a.state}${a.off ? ', ' + a.off : ''}, ${a.rate} Hz, ${a.buffer} ms buffer · holes ${a.holes ?? 'not told'}${a.lost ? ` (${Math.round(a.lost * 1000) / 1000} s)` : ''} · music bars skipped ${a.skippedBars}`); }
-  if (r.verdict === 'bad') { if (r.battle) out.push(`  ${r.battle.suits} suits, ${r.battle.map}${r.battle.online ? ', online' : ''}, tick ${r.tick}${r.tuning ? ' · tuned: ' + JSON.stringify(r.tuning) : ''}`); if (fs.existsSync(path.join(DIR, r.n + '.jpg'))) out.push(`  picture: ${path.relative(process.cwd(), path.join(DIR, r.n + '.jpg'))}${r.rec ? `   the battle: node tools/try.mjs replay ${r.n}` : ''}`); }
+  if (r.verdict === 'note' && r.note) out.push(`  on the replay, ${((r.note.tick - r.note.hit) / 60).toFixed(2)} s from the hit (tick ${r.note.tick}): suit ${r.note.by} on suit ${r.note.id}`);
+  if (r.verdict !== 'good') { if (r.battle) out.push(`  ${r.battle.suits} suits, ${r.battle.map}${r.battle.online ? ', online' : ''}, tick ${r.tick}${r.tuning ? ' · tuned: ' + JSON.stringify(r.tuning) : ''}`); if (fs.existsSync(path.join(DIR, r.n + '.jpg'))) out.push(`  picture: ${path.relative(process.cwd(), path.join(DIR, r.n + '.jpg'))}${r.rec ? `   the battle: node tools/try.mjs replay ${r.n}` : ''}`); }
   return out.join('\n');
 }
 

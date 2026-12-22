@@ -2,8 +2,6 @@
 // has passed, and never again once the player has done the move (kept in the browser by main.js). No DOM here, so node --test runs it.
 //   rush: your rope is carrying you into a trunk faster than a landing stays harmless (GRAV.hurt), and Grab held now would brake it to a catch (gravity.js ropePull).
 //         Learned when a rope landing with Grab held ends hanging on the trunk (a hurt landing holds nobody: physics.js)
-//   hard: a landing that only staggered you and was not rolled: Tuck rolls the next one a step softer (gravity.js settle). Not after a worse one: those freeze the legs,
-//         and Tuck with frozen legs does nothing (rollPress). Learned by a roll that works
 //   hang: the first time you hang on a trunk: how to climb, jump off, drop. Learned by reading it once
 import { GRAV } from '../sim/index.js';
 

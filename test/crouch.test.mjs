@@ -35,13 +35,6 @@ test('crouching is a tuck as before: no push-off without gravity, a push-off (th
   const f = floor({}, true); tick(f.w, 3, c => { c.tuck = true; c.push = { dir: [0, 1, 0], power: 1 }; }); assert.ok(f.s.vel.y > 5, `jumped crouched: ${f.s.vel.y}`);
 });
 
-test('the roll and the tuck in the air are the same with the flag and without it, tick for tick', () => {
-  const run = on => { const { w, s } = air(on); const out = []; tick(w, 3, c => { c.tuck = true; c.move = [1, 0]; }); out.push(s.roll && s.roll.kind, s.vel.length().toFixed(4), w.tick < s.smallT); tick(w, 60, (c, i) => { c.tuck = i < 20; }); out.push(s.pos.y.toFixed(4), s.tucked); return out; };
-  assert.deepEqual(run(true), run(false)); assert.equal(run(true)[0], 'air');
-  const ground = on => { const { w, s } = floor({}, on); tick(w, 3, c => { c.tuck = true; c.move = [0, 1]; }); return [s.roll && s.roll.kind, s.vel.length().toFixed(4)]; };
-  assert.deepEqual(ground(true), ground(false)); assert.equal(ground(true)[0], 'ground');
-});
-
 test('a world with the switch never turned on hashes as before, and turning it off stands everyone up', () => {
   const play = on => { const { w } = floor({}, on); tick(w, 120, (c, i) => { c.tuck = i % 40 < 15; c.move = [0, i % 70 < 30 ? 1 : 0]; }); return stateHash(w); };
   assert.equal(play(false), play(false)); assert.notEqual(play(true), play(false));

@@ -21,8 +21,8 @@ export const CASES = [
   // space is the main game (2026-12-22): its fights come first, the forest last. The sword is tried in small rooms, where you are at each other at once
   white('sword-floor', 'Sword, standing', 'Shift puts both hands on the sword. Forward and click: a stab with one hand, a long strike with both.', { map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
     men: () => [{ at: [0, -12.95, 0], hand: 'blade', cmd: { grab: true } }, { at: [-3, -12.95, -1], hand: 'blade', cmd: { grab: true } }, { at: [3, -11.5, -1], hand: 'blade' }] }),
-  duel('sword-small', 'Sword duel, small room', 'Hold the right button to block: with both hands on the sword it stops more and is not knocked down.', 'cube'),
-  duel('sword-ground', 'Sword duel on the ground', 'The same in a small room with gravity: both hands work while you stand and walk.', 'lab', { giants: 0 }),
+  duel('sword-small', 'Sword duel, small room', 'Right button blocks, the mouse turns the blade. Both hands across the cut hold; anything less is knocked aside.', 'cube'),
+  duel('sword-ground', 'Sword duel on the ground', 'Block with both hands, the mouse turns the blade across his cut. N replays; Space there pauses it for a note.', 'lab', { giants: 0 }),
   duel('duel', 'Sword duel in space', 'Your sword and arm look right as you fly, turn and cut, and a cut lands when you are close enough.', 'steel'),
   duel('duel-sphere', 'Sword duel in the glass ball', 'The same sword, with stars to push off and nothing square around you.', 'sphere'),
   fight('army-steel', '40 against 40, Steel Cube', 'It runs smoothly. Grab someone and look around: your own body stays out of the way.', { battle: 0, map: 'steel', diff: 1 }, 10 * S),

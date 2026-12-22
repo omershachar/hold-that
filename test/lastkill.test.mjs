@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents } from '../src/sim/index.js';
-import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, quickPlan, QUICK, replayRate, replaySeconds, replayShot, replayStart, replayStep, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, quickPlan, QUICK, replayRate, replaySeconds, replayShot, replayStart, replayStep, replaySeek, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
 
 // a team fight of bots, recorded as the page records its own battle, until a suit is put out and `more` ticks after it
 function fight({ seed = 5, more = 0, most = 6000, ...cfg } = {}) {
@@ -101,3 +101,9 @@ test('the quick replay shows your own last strike, or the last one on you, which
   const P = replayStart(R, by, w.soldiers); let n = 0; while (replayStep(P, 1 / 60, QUICK) && n++ < 1000); assert.ok(P.done);
   const last = R.last; for (let i = 0; i < 6; i++) { step(w); recordTick(R, w); } assert.ok(R.last > last, 'still recording');
   const e = makeRecord(); recordBegin(e, w, ownConfig(w)); assert.equal(quickPlan(e, 0), null, 'nothing yet, nothing shown'); });
+
+test('a held replay stands at any tick of its plan, either way, with the bodies where they were, and plays on from there', () => {
+  const { w, R } = fight({ more: 90 }); recordEnd(R, w); recordClose(R); const plan = replayPlan(R), P = replayStart(R, plan, w.soldiers), at = () => P.world.soldiers.map(s => s.pos.toArray());
+  replaySeek(P, plan.hit); const a = at(); replaySeek(P, plan.from); assert.equal(P.t, plan.from); assert.notDeepEqual(at(), a); replaySeek(P, plan.hit); assert.deepEqual(at(), a, 'the same moment twice');
+  replaySeek(P, 1e9); assert.equal(P.t, plan.to); replaySeek(P, plan.from); assert.ok(replayStep(P, 0.1)); assert.ok(P.t > plan.from); assert.equal(P.world.events.length, P.world.events.filter(e => e).length);
+});
