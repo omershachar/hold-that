@@ -21,9 +21,8 @@ export const toHands = s => !inHands(s);
 // the trigger in hands takes no weapon out
 export const triggerSilent = s => inHands(s);
 
-// 3. Ropes from free hands on the mouse. Left button: the left rope; right button: the right rope; only in hands. The rope keys do nothing with a weapon in hand
+// 3. Ropes from free hands on the mouse. Left button: the left rope; right button: the right rope; only in hands. The rope keys work as ever, whatever is in them: a switch that adds a way to throw a rope never takes one away
 export const mouseRope = (button, s) => inHands(s) ? (button === 0 ? -1 : button === 2 ? 1 : 0) : 0;
-export const ropeKeyWorks = s => inHands(s);
 
 // 4. One rope held on the wheel press: the right hand's, shot where he looks while the wheel is down, let go with it. The watch and the hologram go to a key under the left hand that nothing else has
 // (the first of these that has no action in the keys in force; where every one has, B: its order, Spread out, is one a fight does not need)

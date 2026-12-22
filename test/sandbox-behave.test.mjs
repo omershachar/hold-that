@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
 import { EXP_IDS, expOn, expSet } from '../src/client/experiments.js';
-import { inHands, shiftPress, ringStep, ringOf, toHands, triggerSilent, mouseRope, ropeKeyWorks, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
+import { inHands, shiftPress, ringStep, ringOf, toHands, triggerSilent, mouseRope, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
 import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sanitizeSbx, SCENE, playScene, sceneFeeder } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
@@ -31,10 +31,9 @@ test('2. Hands are weapon 0: in hands when stowed or with nothing to hold; the r
   assert.equal(triggerSilent({ stowed: true, hand: null }), true); assert.equal(triggerSilent({ stowed: false, hand: 'gun' }), false);
 });
 
-test('3. Ropes on the mouse: left button the left rope, right button the right one, only with free hands; the rope keys work only with free hands', () => {
+test('3. Ropes on the mouse: left button the left rope, right button the right one, only with free hands', () => {
   const free = { stowed: true, hand: null }, gun = { stowed: false, hand: 'gun' };
   assert.equal(mouseRope(0, free), -1); assert.equal(mouseRope(2, free), 1); assert.equal(mouseRope(1, free), 0); assert.equal(mouseRope(0, gun), 0); assert.equal(mouseRope(2, gun), 0);
-  assert.equal(ropeKeyWorks(free), true); assert.equal(ropeKeyWorks(gun), false);
 });
 
 test('4. The watch key: the first key of the left hand nothing has, and B where every one is taken', () => {
