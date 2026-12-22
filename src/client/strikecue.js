@@ -3,10 +3,10 @@
 //   A foe: what decides is the whip's band, the flight of the two suits against each other (ARC.strong or more): it freezes the whole suit and goes through a guard, and no swing made standing reaches it.
 //   close is the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you), as ARC.fly reads it.
 //   A giant's nape (only its weak spot: an arm or the body never drops one): the blade's best speed against it (the swing at the point plus your own flight, no weight) against napeNeed.
-// In reach: a foe whose body, where its flight against yours carries it while the blade is out (after the wind-up, ARC.wind, at the sweep's start, middle and end), is within the blade's length of the grip and in front;
+// In reach: a foe whose body, where its flight against yours carries it while the blade is out (after the wind-up, ARC.wind, at the sweep's start, middle and end), is within the knife's length (BLADE.knife, shoulder to point) of the grip and in front;
 // a nape's box within the blade's length now, or within what the closing speed covers until the sweep is at its fastest (the wind-up and then about half the sweep).
 // In front: within half the swing's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { GIANT, STEP, ARC, EYE, TUNE, swordOf, hitR, napeNeed, bind, arcAngle, arcTicks, lookTicks } from '../sim/index.js';
+import { GIANT, STEP, ARC, EYE, TUNE, BLADE, hitR, napeNeed, bind, arcAngle, arcTicks, lookTicks } from '../sim/index.js';
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close: m/s as above; bite: for a foe the two suits' speed against each other, for a nape the blade's speed; need: what it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
@@ -27,16 +27,16 @@ function sweepOf(st) {
   let lo = 0, hi = 0; for (let e = 1; e <= n; e++) if (d[e] >= top - 1e-9) { if (!lo) lo = e; hi = e; } look = (lo + hi) / 2; // (an even swing ties every tick: its middle)
   sweep = r = { ticks: st.ticks, angle: st.angle, top: top / STEP, look }; return r;
 }
-// the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best (an even swing: its mean)
+// the speed of the swing's point at the fastest part of its sweep, m/s: what the rules bite with at best, across the look (an even swing: its mean)
 export const sweepSpeed = (st, len) => sweepOf(st).top * len;
-// ticks from the blade leaving until its point is along the look (the release eases in, so that is late in it: about 7.8 of 10): when it reaches what is in front of you
+// ticks from the blade leaving until its point is along the look (the release is a cosine, fastest across the look, so that is about the middle of the 6-tick cut): when it reaches what is in front of you
 export const sweepTicks = st => (st === ARC ? lookTicks() : sweepOf(st).look);
 
 // what a swing started now could do. Allocates nothing: the answer is the same object every call, filled afresh
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
   const st = ARC, // the one swing, everyone's
-    len = swordOf(w), tip = sweepSpeed(st, len), lead = ((ARC.wind || 0) + sweepTicks(st)) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
+    len = BLADE.knife, tip = sweepSpeed(st, len), lead = ((ARC.wind || 0) + sweepTicks(st)) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const ax = s.aim.x, ay = s.aim.y, az = s.aim.z, gu = EYE - ARC.drop;
   // the grip as blade.js poseAt puts it, the pivot of the swing: the sword shoulder, ARC.drop under the eye and ARC.side to the right of the look (aim x up) (no exported helper for a suit not swinging)
   let rx0 = ay * s.up.z - az * s.up.y, ry0 = az * s.up.x - ax * s.up.z, rz0 = ax * s.up.y - ay * s.up.x, rl = Math.hypot(rx0, ry0, rz0);

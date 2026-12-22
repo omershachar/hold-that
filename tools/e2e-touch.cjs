@@ -320,14 +320,14 @@ async function touchChecks({ browser, url, check, watch }) {
   const hand = () => B(() => { const s = __holdthat.player; return { hand: s.hand, blade: s.blade }; });
   const buttons = async () => { await frames(page, 2); return { blade: await label('#tBlade'), fire: await B(() => document.getElementById('tFire').textContent), off: await B(() => document.getElementById('tFire').classList.contains('off')) }; };
   await enter(); const b0 = await buttons(), h0 = await hand();
-  check('touch: gun in hand: the buttons read Blade and Fire', h0.hand === 'gun' && b0.blade === 'Blade' && b0.fire === 'Fire', { h0, b0 });
+  check('touch: gun in hand: the buttons read Knife and Fire', h0.hand === 'gun' && b0.blade === 'Knife' && b0.fire === 'Fire', { h0, b0 });
   await tap('#tBlade'); await B(() => __holdthat.step(2)); const b1 = await buttons(), h1 = await hand();
   check('touch: a tap on Blade with the gun in hand cuts, and draws the blade: Gun and Cut', h1.hand === 'blade' && await cutting() && b1.blade === 'Gun' && b1.fire === 'Cut', { h1, b1 });
   s0 = await shots(); await B(() => __holdthat.step(60)); const idle = await cutting(); await tap('#tFire'); await B(() => __holdthat.step(2));
   check('touch: with the blade in hand Fire cuts, it does not shoot', !idle && await cutting() && await shots() === s0, { idle, shots: await shots(), s0 });
   await B(() => __holdthat.step(60));
   await tap('#tBlade'); await B(() => __holdthat.step(2)); const b2 = await buttons(), h2 = await hand();
-  check('touch: a tap on Gun swaps back, with no cut: Blade and Fire', h2.hand === 'gun' && h2.blade && !await cutting() && b2.blade === 'Blade' && b2.fire === 'Fire', { h2, b2 });
+  check('touch: a tap on Gun swaps back, with no cut: Knife and Fire', h2.hand === 'gun' && h2.blade && !await cutting() && b2.blade === 'Knife' && b2.fire === 'Fire', { h2, b2 });
   s0 = await shots(); await tap('#tFire'); await B(() => __holdthat.step(2));
   check('touch: and Fire shoots again', await shots() === s0 + 1, await shots());
   await B(() => __holdthat.step(60)); await tap('#tBlade'); await B(() => __holdthat.step(2)); const h3 = await hand(), b3 = await buttons();
@@ -342,7 +342,7 @@ async function touchChecks({ browser, url, check, watch }) {
   // the other loadouts: reached by the battle's own arms, set before any weapon is issued
   const withArms = async arms => { await enter(); await B(a => { const b = __holdthat, w = b.world, s = b.player; w.arms = a; s.blade = a !== 'guns'; s.hand = a === 'guns' ? 'gun' : 'blade'; b.step(1); }, arms); };
   await withArms('blades'); const bl = await buttons();
-  check('touch: blades only: Blade and Cut, with no gun to offer', bl.blade === 'Blade' && bl.fire === 'Cut' && !bl.off, bl);
+  check('touch: blades only: Knife and Cut, with no gun to offer', bl.blade === 'Knife' && bl.fire === 'Cut' && !bl.off, bl);
   await tap('#tBlade'); await B(() => __holdthat.step(2));
   check('touch: blades only: a tap on Blade is a guard, not a cut, and the blade stays in hand', !await cutting() && (await hand()).hand === 'blade', await hand());
   await B(() => __holdthat.step(60));
@@ -354,7 +354,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await B(() => { __holdthat.player.carry = { flag: 1 }; }); await frames(page, 2);
   check('touch: guns only: carrying a flag the button comes back, to throw it', await page.locator('#tBlade').isVisible() && await label('#tBlade') === 'Flag', await label('#tBlade')); await B(() => { __holdthat.player.carry = null; });
   await enter(); await frames(page, 2);
-  check('touch: and a battle with blades has the button again', await page.locator('#tBlade').isVisible() && await label('#tBlade') === 'Blade', await label('#tBlade'));
+  check('touch: and a battle with blades has the button again', await page.locator('#tBlade').isVisible() && await label('#tBlade') === 'Knife', await label('#tBlade'));
 
   await enter(); await B(() => { const s = __holdthat.player; s.zombie = true; s.hand = null; s.blade = false; }); const zb = await buttons();
   check('touch: a zombie: Claw on both buttons', zb.blade === 'Claw' && zb.fire === 'Claw' && !zb.off, zb);

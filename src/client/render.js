@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { bladePoseAt, swingPose, swingAngle, arcAngle, swordOf, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
+import { bladePoseAt, swingPose, swingAngle, arcAngle, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
@@ -1280,7 +1280,7 @@ export function updateViewModel(o, dt) {
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || gripR || reachR || bblade || vmGripW[1] > 0.02) && !o.out && !(bladeL && vmSw.swing && !o.frozen); // a one-handed swing: the free hand is out of the view (as Mordhau's), never a glove floating without its arm
   vmSignStep(o, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
-  vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.reach * bk)); // one sword in every room, drawn as the dojo's
+  vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.knife * bk)); // one knife in every room
   // a swing: the same sword turns along the rules' own pose, its point (local -z) where the blade in the room would be, so one white blade is seen from press to follow-through
   if (vmSw.on && !o.frozen && vmBlade.visible) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(vmFlatQ(vmSw.d, vmLeft.position)));
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
@@ -1529,10 +1529,10 @@ const bodyBone = (pos, q, A, B, scale) => _m4.multiplyMatrices(_rootM.compose(po
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 /* the real swing (TUNE.swing, an experiment): while a soldier has s.arc, its blade is drawn where the rules say it is (bladePoseAt), from the hand to the point.
    Every pose is asked of the rules at an angle of the arc (arc.th's own measure), never worked out here: the sweep is theirs, and so is whatever they add to the arc next */
-const ARC_HAND = BLADE.reach - BLADE.len; // the hand, metres from the rules' grip (the shoulder) along the blade: the arm, so the hand to the point is the blade, BLADE.len
+const ARC_HAND = BLADE.knife - BLADE.len; // the hand, metres from the rules' grip (the shoulder) along the blade: the arm (0.75), so the hand to the point is the knife, BLADE.len
 const ARC_MED = ARC.angle * Math.PI / 180;
-// how long a swinging blade is drawn (swordOf: one length in every room), set by renderSoldiers each frame; a sword in the hand is drawn as the dojo's always was
-let bladeLen = swordOf(null);
+// how long a swinging blade is, shoulder to point: the long knife (BLADE.knife), one length in every room, every view and every world, old recordings too
+const bladeLen = BLADE.knife;
 // a pilot's speed streaks (three a pilot going fast)
 const arcTrail = instanced(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), 224);
 const _pose = { grip: V3(), tip: V3() }, _ag = V3(), _ad = V3(), ORIGIN = V3(), NO_TURN = new THREE.Quaternion();
@@ -1671,7 +1671,7 @@ const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i =
 export function renderSoldiers(world, hide, allySide, selected, dt = 0) {
   mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0; sn = 0;
-  bladeLen = swordOf(world); drawTick = world.tick;
+  drawTick = world.tick;
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = 0;
   for (const k of ALL) partMeshes[k].count = n;
@@ -1942,14 +1942,14 @@ function inGiant(b) {
   _v.copy(b.gl[0]).applyMatrix4(F.body.matrixWorld); _gt.copy(b.gl[1]).applyMatrix4(F.body.matrixWorld); _dir.subVectors(_gt, _v); if (_dir.lengthSq() < 1e-9) return false; _dir.normalize(); return true;
 }
 export function renderBlades(world, dt) {
-  const now = performance.now(), el = 0.85; let n = 0; // a thrown sword is drawn as the dojo's, in every room
+  const now = performance.now(), el = 0.6; let n = 0; // a thrown knife: el, its length from the pommel to the point, which it tumbles round the middle of
   for (const b of bladesToDraw(world.blades, MAX_BLADES, _drawList)) { // (live ones first: a cap full of stuck blades never hides a thrown one, bladelist.js)
     const gb = b.giant != null && b.state === 'stuck' && inGiant(b); // (in a giant: _v and _dir from its figure)
     if (!gb) { _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize(); }
     _bq.setFromUnitVectors(Y_AXIS, _dir);
     if (gb) _v.addScaledVector(_dir, -0.3); // the tip a little deeper in its flesh
     else if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
-    else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? -0.3 : -0.42); // the tip is in the wall, or in the suit
+    else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? -0.2 : -el / 2); // the point is in the wall, or a little into the suit
     // the sword the hand holds, its point where a thrown one's always was
     _flyH.copy(_v).addScaledVector(_dir, el / 2 - KNIFE_REACH); knifeAtQ(flyKnife, n, _flyH, _flyQ.copy(_bq).multiply(_kfR), KNIFE_REACH, 1);
     if (b.state === 'fly' && Math.random() < dt * 40) emit(b.pos, V3(), ICE, 0.18, 0.35, 1, 0.3); // a frost trail
