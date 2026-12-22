@@ -2,7 +2,7 @@
 # the image), then ships only what the server needs. Runs as the unprivileged node user.
 # Configuration is environment only; see server/serve.mjs for the full list.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -16,7 +16,7 @@ COPY . .
 ARG TESTS=1
 RUN if [ "$TESTS" = 1 ]; then npm test; fi && npm run build
 
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production PORT=8790 HOST=0.0.0.0 LOG_DIR=/app/logs
 COPY package.json package-lock.json ./
