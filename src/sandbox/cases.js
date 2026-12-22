@@ -34,8 +34,6 @@ export const CASES = [
   // one sword for everyone (2026-12-21): the same blade and swing in the forest as in the white room, landing from all eight ways
   fight('forest-sword', 'Sword duel in the forest', 'The same sword as in the white room: one blade, its length and swing, and a cut lands from any of the eight ways.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1 }, S),
   fight('dojo-sword', 'Sword duel in the white room', 'The sword you liked, unchanged: the one every room now has.', { battle: 'duel', map: 'dojo', arms: 'blades', diff: 1 }, S),
-  fight('blade-60', 'Knife A: 60 cm blade', 'Reach 1.35 m from the shoulder: a long knife.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1, blade: 0.6 }, S),
-  fight('blade-80', 'Knife B: 80 cm blade', 'Reach 1.55 m: a short sword.', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1, blade: 0.8 }, S),
   fight('blade-100', 'Knife C: 1 m blade', 'Reach 1.75 m: close to the old sword (1.2 m, 1.95).', { battle: 'duel', map: 'forest', arms: 'blades', diff: 1, blade: 1.0 }, S),
   fight('hull', 'The Hull', 'The gun on the tower throws men off the ship. So does the enemy\'s, with you.', { battle: 'tdm', map: 'hull', arms: 'all', diff: 1, team: 4 }, 6 * S),
 ];
