@@ -18,6 +18,7 @@ const white = (id, name, look, { arms = 'all', map = 'dojo', n = 3, secs = 6, fi
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
 export const CASES = [
+  white('mags', 'Switch magazines', 'Shoot a little, tap R, shoot a little, tap R again: your two magazines change places. Hold R instead to move the rounds into one.', { secs: 8, first: [{ op: 'kit', arms: 'all', mags: 1 }, you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
   // space is the main game (2026-12-22): its fights come first, the forest last. The sword is tried in small rooms, where you are at each other at once
   white('sword-floor', 'Sword, standing', 'Hold the right button to block, then W and click: a stab. Your block is open until the sword is back.', { map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
     men: () => [{ at: [0, -12.95, 0], hand: 'blade', cmd: { grab: true } }, { at: [-3, -12.95, -1], hand: 'blade', cmd: { grab: true } }, { at: [3, -11.5, -1], hand: 'blade' }] }),

@@ -64,7 +64,7 @@ export const emptyCommand = () => ({
   guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
   slot: 0,              // edge: put the weapon at this place in SLOTS in your hand (1 gun, 2 blade, 3 M24, 4 grenades), as the swap does and no faster; 0 none. One you do not carry is refused
   last: false,          // edge: put the weapon you held before this one back in your hand; with none before it, the next one, as swap
-  reload: false,        // held, a world with magazines (ammo.js): pressed, the firearm in your hand is changed to your fullest spare magazine and the old one goes on the belt; pressed again before it is out, it is dropped, which is quicker; held on, rounds move from your emptiest magazine into your fullest
+  reload: false,        // held, a world with magazines (ammo.js): pressed, the firearm in your hand is changed to your fullest spare magazine and the old one goes on the belt (a spare with no more in it than the one in the weapon: when a tap is let go, so that a hold only moves rounds); pressed again before it is out, it is dropped, which is quicker; held on, rounds move from your emptiest magazine into your fullest
   use: false,           // edge, the action: take the machine gun within reach, and leave the one you are on. Nothing where no gun is
   arm: null,            // edge: a loadout id. The range: any of LOADOUTS, issued to the suit at once, whole, even the one it has. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
   lay: false,           // edge, a battle with mines only: lay one on the surface you touch (mine.js). Nowhere else it is nothing
@@ -712,7 +712,7 @@ export function stateHash(w) {
   for (const l of w.loose) { mix(l.id); mix(SLOTS.indexOf(l.kind)); mix(l.n); mix(l.pos.x); mix(l.pos.y); mix(l.pos.z); mix(l.vel.x); mix(l.vel.y); mix(l.vel.z); }
   for (const s of w.soldiers) if (s.kit) { mix(s.id + 1); for (const k of s.kit) mix(SLOTS.indexOf(k)); mix(s.grenades); }
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
-  if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
+  if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); if (A.nx != null) mix(-4 - A.nx); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
   if (w.ball) cometHash(w, mix); // (Comet's ball and firefly: only a world that has them)
   mix(w.time); mix(1); /* (every world swings now: folded in as when the swing was a world's own, so those hashes hold) */ if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
