@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
+  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordOf,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -24,8 +24,8 @@ export const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'no
 export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
-    this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.autoCatch = true; this.fireHeld = false; this.reload = false;
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false };
+    this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.guardAt = null; this.both = false; this.autoCatch = true; this.fireHeld = false; this.reload = false;
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false, stab: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -56,8 +56,10 @@ export class AgentView {
     c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire; c.reload = this.reload;
     c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.lay = this.edges.lay; c.detonate = this.edges.detonate; if (this.edges.arm) c.arm = this.edges.arm;
-    c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; // a cut, a shot, a throw or a swap lowers the guard for itself
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false };
+    c.both = this.both; if (this.both) c.grab = true; // (both hands on the sword, as the page's Grab with the sword out)
+    c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; if (c.guard) c.guardAt = this.guardAt; // a cut, a shot, a throw or a swap lowers the guard for itself
+    if (this.edges.stab) { c.guard = c.slash = c.thrust = true; this.guard = false; } // the stab: out of the guard, forward and the cut together
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false, stab: false };
     return c;
   }
 }
@@ -108,8 +110,8 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     // magazines, in a battle that has them: for each firearm, the rounds in it and in each spare, and a change under way
     ...(w.ammo != null && s.am && { magazines: Object.fromEntries(Object.entries(s.am).map(([k, A]) => [k, { in_weapon: A.in, spares: A.sp.slice() }])), ...(s.rl > 0 && { changing_magazine_s: +s.rl.toFixed(2) }) }),
     ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it; use leaves it, and so does a push, or letting go of the hold that took it' }),
-    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash sweeps the long knife through a short arc (1.15 m from your shoulder to its point), throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no blade' : 'none: touch a loose blade or a frozen body that has one to take it',
-    guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? 'asked for, but down: no blade in a working hand, or it was just knocked down (0.6 s)' : null,
+    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash sweeps the sword through an arc (${round(swordOf(w), 2)} m from your shoulder to its point), throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no blade' : 'none: touch a loose blade or a frozen body that has one to take it',
+    guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? `asked for, but down: no blade in a working hand, or it was just knocked down (${GUARD.knock} s)` : null,
     carrying_body: s.hold ? label(s.hold) : null,
     line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,
     second_line: s.line2 ? { side: s.line2.side < 0 ? 'left' : 'right', on: s.line2.body ? label(s.line2.body) : 'a surface' } : null,
@@ -190,7 +192,7 @@ export function narrate(w, pilotId, events) {
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
       case 'slash': if (w.soldiers[e.id] === me && e.arc) { lines.push(`Your blade is sweeping: it lands, if it lands, within ${e.ticks} ticks`); break; } if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody within ${e.whip ? 4 : 2.5} m in front of you`); break;
       case 'guard': { const what = e.kind === 'shot' ? 'shot' : e.kind === 'cut' ? 'cut' : 'thrown blade';
-        if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}, and is knocked down for 0.6 s`);
+        if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}${e.held ? ' and holds: both hands, square across it' : `, and is knocked down for ${GUARD.knock} s`}`);
         else if (w.soldiers[e.by] === me) lines.push(e.keen && e.kind === 'cut' ? `${who(e.id)} parried your cut: you are staggered and cannot cut for 0.75 s` : `${who(e.id)}'s guard stopped your ${what}${e.keen && e.kind === 'shot' ? ' and sent it back' : ''}`); break; }
       case 'clash': if (w.soldiers[e.a] === me || w.soldiers[e.b] === me) lines.push(`Your cut met ${who(w.soldiers[e.a] === me ? e.b : e.a)}'s cut: nobody froze, you are both shoved apart`); break;
       case 'clang': if (w.soldiers[e.by] === me) lines.push(e.what === 'sword' ? `Your blade knocked ${who(e.id)}'s sword aside: they are staggered` : `Your blade rang off a ${e.what} and is thrown back: no cut for 0.5 s`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} knocked your sword aside: you are staggered`); break;

@@ -127,7 +127,7 @@ function ensurePilot(w, id, side) {
 // copy a snapshot into the mirror. Positions go to s.netPos/netVel; the client's renderer extrapolates
 // s.pos from them every frame (see advanceMirror), so motion stays smooth between 20 Hz snapshots
 export function applySnapshot(w, snap, nowSec) {
-  bind(w);
+  bind(w); w.netT = nowSec;
   const s = snap.s;
   for (let i = 0; i < w.soldiers.length; i++) {
     const m = w.soldiers[i], o = i * STRIDE; if (o + STRIDE - 1 >= s.length) break;
@@ -261,6 +261,7 @@ function swung(m, age, out) {
 }
 // lead (seconds, capped at 0.15): everyone but the pilot `self` is drawn that much further on, where the server has him by the time a shot from here reaches it (the player's ping). A free body flies straight, so this is near exact but at a contact or a push. 0 is the picture as it was
 export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
+  w.age = w.still || w.netT == null ? 0 : Math.min(Math.max(nowSec - w.netT, 0), 0.15) / STEP; // ticks since the snapshot the world stands at: what a page draws a swing by (a mirror's only; no hash reads it)
   const ahead = Math.min(Math.max(lead, 0), 0.15);
   const stands = s => !!w.still && !!s && s.pilot == null; // (stopped, stop.js: nothing of his moves on between snapshots)
   // thrown blades and a loose flag fly straight: position + velocity x age

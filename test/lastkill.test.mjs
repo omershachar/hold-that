@@ -121,3 +121,7 @@ test('a suit between the replay\'s camera and the hit is left out of the picture
   assert.equal(setAside(S, [0, 1], { x: 0, y: 0, z: 0 }, S[0].pos), 1); assert.deepEqual(S.map(s => !!s.aside), [false, false, true, false, false]);
   S[2].pos.x = 5; assert.equal(setAside(S, [0, 1], { x: 0, y: 0, z: 0 }, S[0].pos), 0); assert.equal(S[2].aside, false, 'back in the picture once he is out of the way');
 });
+
+test('a battle played by today\'s sword is replayed by it: the crouch and the recoil are in the film', () => {
+  const w = createWorld({ battle: 'tdm', team: 1, seats: [0], seed: 3, map: 'steel', crouch: true }); assert.equal(ownConfig(w).crouch, true); assert.equal('crouch' in ownConfig(createWorld({ battle: 'tdm', team: 1, seats: [0], seed: 3, map: 'steel' })), false);
+});

@@ -48,9 +48,9 @@ export const guards = (o, d) => o.guard && !o.full && o.aim.dot(d) < -guardCone(
 // and what lands at `at` inside that cover is stopped, whichever way it was travelling; what lands on the flank or the back is not. The Drift's claws and a whip still read guards (above)
 const _gc = V3();
 export const covers = (o, at) => o.guard && !o.full && _gc.subVectors(at, o.pos).normalize().dot(o.aim) > guardCone(o);
-// a cut from `by`, going in at `at`: covered as anything is, or when the guard faces the one who cuts and the blade goes in on the front of the body. (Chest to chest a blade comes in round the side, past the cone, and a guard held square at him stopped nothing)
+// a cut from `by`, going in at `at`: covered as anything is, or when the guard faces the one who cuts and the blade goes in on the front of the body. (Chest to chest a blade comes in round the side, past the cone, and a guard held square at him stopped nothing. From one in front of him the side of the chest is the front too: as deep as the drawn torso's own radius)
 const _gb = V3();
-export const coversCut = (o, by, at) => covers(o, at) || (o.guard && !o.full && _gb.subVectors(at, o.pos).dot(o.aim) > 0 && _gb.subVectors(by.pos, o.pos).normalize().dot(o.aim) > guardCone(o));
+export const coversCut = (o, by, at) => covers(o, at) || (o.guard && !o.full && _gb.subVectors(at, o.pos).dot(o.aim) > (W.crouch ? -0.23 : 0) && _gb.subVectors(by.pos, o.pos).normalize().dot(o.aim) > guardCone(o));
 export const stops = (o, d, at) => covers(o, at);
 export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W.time; } }
 // a guard stopped something (kind: 'shot', 'cut' or 'blade'). In its first moment that is a parry and the blade stays up; after that the blade is knocked down for a while. Returns whether it was a parry.

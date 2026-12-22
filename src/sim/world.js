@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { AMMO } from './constants.js';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, WALK_IN } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, WALK_IN, STAB } from './constants.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
@@ -213,7 +213,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   });
   if (Array.isArray(minds)) w.minds = [0, 1].map(i => (minds[i] && typeof minds[i] === 'object' ? minds[i] : null));
   if (MINDS.includes(mind)) w.mind = mind;
-  if (crouch === true) w.crouch = true; // a crouch on anything under the body (below, applyCommand). The game asks for it by name; a world that does not say has none, so every recording made before plays on as it was
+  if (crouch === true) w.crouch = true; // today's sword and the crouch: what a blade meets is the drawn body, a sword or a wall (touch.js), and Tuck with something under a player lowers him (applyCommand). Everything the game makes asks for it by name (its battles, the title, rooms, agents, the Bot Lab, the tools that measure bots); a world that does not say has none, so every recording made before plays on as it was
   if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true) w.hands = true; // hand over hand takes its time and cannot shoot (CRAWL): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
@@ -316,6 +316,8 @@ export function attach(p, s) {
 export function setCommand(w, pilotId, cmd) {
   const p = w.pilots[pilotId]; if (!p) return;
   const c = sanitizeCommand(cmd);
+  // a swing carries its direction, its guard and its hands with it: a press kept without them was another swing, or none
+  if (!p.consumed && ((p.cmd.slash && !c.slash) || (p.cmd.fire && !c.fire && !c.slash && p.soldier && p.soldier.hand === 'blade'))) for (const k of ['move', 'thrust', 'guard', 'guardAt', 'both']) c[k] = p.cmd[k];
   if (!p.consumed) { if (c.sbx && p.cmd.sbx) c.sbx = p.cmd.sbx.concat(c.sbx).slice(0, SBX.most); for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
   p.cmd = c; p.consumed = false;
 }
@@ -672,6 +674,7 @@ export function pushSource(w, pilotId) {
 }
 
 const ARMS_KEYS = [...Object.keys(LOADOUTS), BARE];
+const parried = (w, s) => w.time - s.riposteT <= STAB.riposte;
 // a compact fingerprint of the physical state, for determinism checks and desync detection
 export function stateHash(w) {
   let h = 2166136261 >>> 0;
@@ -699,6 +702,7 @@ export function stateHash(w) {
   if (w.guns) for (const s of w.soldiers) mix(s.crateT);
   // mines: how many each suit has left, only in a battle with them, and the ones laid, only while there are some
   if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
+  if (w.crouch) for (const s of w.soldiers) { if (parried(w, s)) mix(s.riposteT); const a = s.arc; if (a) { mix((a.p ? 1 : 0) + (a.nt ? 2 : 0) + (a.wet ? 4 : 0)); mix(a.left ?? 1); if (a.beat) for (const id of a.beat) mix(id + 1); } } // (what a swing carries to its next tick, and a parry the stab after it is quick from)
   if (w.crouch) for (const s of w.soldiers) mix(s.crouched ? 1 : 0); // (the crouch draft: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }

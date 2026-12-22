@@ -16,7 +16,7 @@ const MIND = process.env.MIND ? [process.env.MIND.split(',')[0], process.env.MIN
 const pick = process.argv.slice(4); const strats = pick.length ? pick : Object.keys(STRATS);
 
 export function playOut(battle, strat, seed, d = diff) {
-  const w = createWorld({ battle, diff: d, pilots: 1, seed, map: process.env.MAP, ...(MIND && { minds: [0, 1].map(i => ({ mind: MIND[i] })) }) }); const plan = STRATS[strat].slice();
+  const w = createWorld({ battle, diff: d, pilots: 1, seed, map: process.env.MAP, crouch: true, ...(MIND && { minds: [0, 1].map(i => ({ mind: MIND[i] })) }) }); const plan = STRATS[strat].slice();
   while (!w.result && w.time < w.timeLimit + 20) {
     const c = emptyCommand();
     if (plan.length && w.time >= plan[0][0]) { const [, which, kind] = plan.shift(); c.order = { which, kind, star: -1 }; }

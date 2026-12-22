@@ -223,7 +223,7 @@ export const FIGURE = { lo: -0.99, hi: 0.96, wide: 0.4, deep: 0.2 };
 // over endure (a holder swinging a still body round at full steer holds about 320; a full twist against a holder who keeps his look about 650, so it twists free in 1 to 2 s).
 // turn 2.2: the pair's ends, 0.8 m apart, then pass each other at 1.76 m/s, under ARC.fly, so a grip that parts at full turn hands neither suit a freezing cut (it was 3.9: 3.1 m/s).
 // stagger: s a suit pushed off reels, as ARC.stagger, at least a person's reaction (0.25 s to see, 0.2 s for input and the network)
-export const HOLD = { shoulder: 0.47, arm: 0.6, body: [-0.8, 0.8], waist: 0.2, turn: 2.2, torque: 650, react: 0.2, twist: 1100, gripMax: 850, palm: 0.1, pull: 4, chase: 2, clinch: 3, endure: 400, tire: 130, stagger: 0.45 };
+export const HOLD = { shoulder: 0.47, arm: 0.6, body: [-0.8, 0.8], waist: 0.2, turn: 2.2, torque: 650, react: 0.2, twist: 1100, gripMax: 850, palm: 0.1, pull: 4, chase: 2, clinch: 3, endure: 400, tire: 130, stagger: 0.45, apart: 0.75 };
 // launchTorque: how much of an off-centre push's torque reaches the block, the rest going into the surface under the feet; the same deliberate
 // departure as SPIN.torque, so a typical oblique launch turns at 0.3-0.6 rad/s. maxSpin: the fastest a grip can hold a block together
 export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6, launchTorque: 0.05, maxSpin: 1.5 };
@@ -281,6 +281,8 @@ export const TOUCH = { pad: 0.12, steel: 0.09, bite: 8, tap: 3, own: 65, arm: 5,
 // shove: times ARC.shove, to both bodies alike, so it throws the one it hits and throws you back. It bites with no flight behind it (ARC.fly).
 // true: a blow is true when the middle of the body it lands on is within this many metres of the line you looked along as the blade left; then the shove is trueShove times and the whole suit freezes, as from a whip. A guard still stops either
 // long: degrees of the arc when it is struck forward (the command's `thrust`): from over the head all the way down
+// (JETS: the suit's jets, which a strike's lunge is made of, carry a man no faster than this along the look, so strikes at empty air are no engine: m/s)
+export const JETS = 12;
 export const HEAVY = { wind: 9, ticks: 9, angle: 130, long: 165, weight: 1.1, cd: 0.45, lunge: 4, off: 0.35, shove: 2, trueShove: 4.5, true: 0.35 };
 // The stab (the owner, 2026-12-22): out of a raised guard, with forward held (the command's `guard`, `thrust` and `slash` together). The blade does not sweep: it points along the look and the arm drives it out and back, on the swing's own curve, with metres where a sweep has radians.
 // The point needs no flight behind it (ARC.fly) and no speed (ARC.weak), as an edge does: unstopped, it bites. It costs the guard: that is down from the press until the sword is back at rest. out: metres the hand travels while it can hurt, half of it behind the shoulder's rest and half in front, so it reaches out / 2 farther than a sweep. back, follow: metres drawn back before that and gone on after.

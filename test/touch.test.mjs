@@ -30,6 +30,22 @@ test('a blade that passes beside the body as it is drawn touches nothing, and on
 test('a raised guard stops the blade, and the next strike waits the same half second as off a wall', () => {
   for (const g of [[1, 0], [0, 1], [-1, 0]]) for (const kind of ['cut', 'stab']) assert.equal(said(strike({ kind, guard: g })), 'guard', `${kind} ${g}`);
 });
+test('two suits in a grip against a wall never end up inside each other, and a guard held at him goes on covering', () => {
+  const w = I.playScene(caseById('sword-small').scene); I.bind(w); const p = w.pilots[0], s = p.soldier, o = w.soldiers.find(x => x.army !== s.army); let least = 9, gripped = 0, hurt = 0;
+  for (let i = 0; i < 60 * 90; i++) { const c = p.cmd, d = o.pos.clone().sub(s.pos).normalize(); c.q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(0, 0, 0), d, s.up.clone())).toArray(); c.aim = d.toArray(); c.guard = true; c.guardAt = o.arc ? I.sideOf(s, V(...o.arc.d)) : [1, 0]; c.grab = c.both = true;
+    const up = s.guard; I.step(w); if (s.heldBy) gripped++; if (!s.full && !o.full) least = Math.min(least, s.pos.distanceTo(o.pos)); for (const e of I.drainEvents(w)) if (e.type === 'cut' && e.id === s.id && up) hurt++; }
+  assert.ok(gripped > 60, `gripped for ${gripped} ticks`); assert.ok(least > 0.7, `${least.toFixed(2)} m apart`); assert.equal(hurt, 0);
+});
+test('strikes at empty air are no engine: the lunge carries a man no faster than the suit\'s jets do', () => {
+  const w = I.createWorld({ battle: 'duel', seats: [0], seed: 3, crouch: true, map: 'sphere' }); I.bind(w); const p = w.pilots[0], s = p.soldier; for (const x of w.soldiers) if (x !== s) x.dormant = true; I.step(w); s.pos.set(0, 0, 0); s.vel.set(0, 0, 0); let top = 0, n = 0;
+  for (let i = 0; i < 1200; i++) { s.pos.set(0, 0, 0); s.contact = null; const c = I.emptyCommand(); c.slot = i === 0 ? 2 : 0; c.q = [0, 0, 0, 1]; c.aim = [0, 0, -1]; c.both = c.grab = c.slash = true; I.setCommand(w, 0, c); I.step(w); for (const e of I.drainEvents(w)) if (e.type === 'slash') n++; top = Math.max(top, s.vel.length()); }
+  assert.ok(n > 5 && top > 3 && top <= I.JETS + 0.01, `${n} strikes, ${top} m/s`);
+});
+test('a stab whose command and the next one reach the rules in the same tick is still a stab', () => {
+  const w = I.playScene(caseById('sword-floor').scene); I.bind(w); const s = w.pilots[0].soldier, cmd = o => { const c = I.emptyCommand(); c.q = w.pilots[0].cmd.q; c.aim = w.pilots[0].cmd.aim; return Object.assign(c, o); };
+  for (let i = 0; i < 40; i++) { I.setCommand(w, 0, cmd({ guard: true })); I.step(w); } assert.equal(s.guard, true);
+  I.setCommand(w, 0, cmd({ guard: true, thrust: true, slash: true, move: [0, 1] })); I.setCommand(w, 0, cmd({ guard: true })); I.step(w); assert.ok(s.arc && s.arc.stab, 'the stab was lost');
+});
 test('a wall within reach rings and throws the blade back, one out of reach does not, and a swinger in the air is pushed off it', () => {
   const r = strike({ wall: 1.6 }); assert.equal(said(r), 'clang:wall'); assert.ok(r.s.vel.x < -0.1, 'pushed away from it'); assert.equal(said(strike({ wall: 2.4 })), ''); assert.equal(said(strike({ wall: 1.6, kind: 'stab' })), 'clang:wall');
 });

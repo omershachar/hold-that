@@ -37,7 +37,7 @@ export function recordBegin(R, world, config, staged = false) {
   R.on = !!world && !!config && (!world.sandbox || staged) && !world.training && !(world.giants && world.giants.length);
 }
 // the config a battle of your own is rebuilt from: what a room online sends in `start`, and the one thing a room cannot be asked for, a field with its giants left out
-export const ownConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}) });
+export const ownConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.crouch ? { crouch: true } : {}), ...(w.cfgGiants === false ? { giants: false } : {}) });
 // one snapshot into the ring (a room's, as it arrives; never one twice, nor one from before the last). Its soldiers, most of what it weighs, are copied into the slot's own block of
 // numbers, made once and written over each time round: what the ring holds does not grow, and a snapshot's own array is let go at once
 export function recordSnap(R, snap) {

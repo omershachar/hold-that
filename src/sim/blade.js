@@ -5,7 +5,7 @@
 // Both trade momentum: a cut shoves the body it lands on and shoves the cutter back just as hard; a thrown
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
-import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq, HEAVY, STAB, TOUCH } from './constants.js';
+import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, GRAV, GIANT, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq, HEAVY, JETS, STAB, TOUCH } from './constants.js';
 import { dacos } from './dmath.js';
 import { dropGiant, cutArm, armOf, hurtGiant, napeNeed, fistSwing, giantBoxAt, stickInGiant, kneeOf, eyeHit, cutKnee, blindEye, heardBlow } from './giants.js';
 import { hitR } from './combat.js';
@@ -199,11 +199,12 @@ export function startArc(s, aim, move, prev = null, thrust = false, stab = false
 // the blade leaves the wind-up: the ropes it passes are cut and the swing is seen (slash)
 // After a wind-up the swing goes along the look of the release, the way the keys at the press said, in the soldier's own right and up of now: the press commits the timing and the side,
 // the look can still turn while the blade is drawn back (as Mordhau's and Chivalry 2's do), so a cut timed to a pass is aimed where the foe is when it leaves
+const jets = (s, a, v) => { _u.fromArray(a.a); s.vel.addScaledVector(_u, clamp(JETS - s.vel.dot(_u), 0, v)); };
 function releaseArc(s) { const a = s.arc; a.out = true;
   if (W.tick > a.w0 && a.k) { const aim = s.aim; _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u).multiplyScalar(a.k[0]).addScaledVector(_u, a.k[1]).normalize();
     a.a = [aim.x, aim.y, aim.z]; a.d = [_t.x, _t.y, _t.z]; a.l = a.a; if (a.stab || W.crouch) stabLine(s, a); }
-  if (a.heavy) { if (s.contact) { s.grab = false; s.crawl = null; s.pushCd = Math.max(s.pushCd, HEAVY.off); } s.vel.addScaledVector(_u.fromArray(a.a), HEAVY.lunge); }
-  if (a.stab && !s.contact && !s.hold && !s.heldBy) s.vel.addScaledVector(_u.fromArray(a.a), a.two ? STAB.lungeTwo : STAB.lunge); // (the suit's jets go with the blow, and a strike made standing carries him off his feet: whatever he stood on is let go for HEAVY.off)
+  if (a.heavy) { if (s.contact) { s.grab = false; s.crawl = null; s.pushCd = Math.max(s.pushCd, HEAVY.off); } if (!s.hold && !s.heldBy) jets(s, a, HEAVY.lunge); }
+  if (a.stab && !s.contact && !s.hold && !s.heldBy) jets(s, a, a.two ? STAB.lungeTwo : STAB.lunge); // (the suit's jets go with the blow, and a strike made standing carries him off his feet: whatever he stood on is let go for HEAVY.off)
   _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R); if (W.mines && W.mines.length) cutMines(s, _u, swordOf(W)); // (a mine in the knife's way goes off, as it did under the press-cut)
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: a.stab ? 0 : Math.round(angOf(a) * 180 / Math.PI), chain: a.n, ...(a.heavy ? { heavy: true } : {}), ...(a.stab ? { stab: true } : {}) }); }
 // a stab's line, and a cut's (touch.js): from the sword's shoulder to where the look is STAB.meet (TOUCH.meet) ahead of the eye, and its `d` square to that, so the blade goes through what is under the crosshair and not beside it
@@ -285,20 +286,22 @@ function arcHit(s, dt) {
 }
 // The same question in a world made as today's are (touch.js): the first thing the blade is really on, pose by pose. It notes what it finds and settles nothing: a loose sword it knocks aside on its way, then the body, the guard or the wall that ends it.
 // On what it is too slow for while it is still gathering speed it only leans, and goes on; what it does is decided once it has its speed
-const FINE = 8, _tn = V3(), _ta = V3(), _hs = V3(), _hsd = V3(), _hp = V3(), _pg = V3(), _pd = V3();
+const _beats = [], FINE = 8, _tn = V3(), _ta = V3(), _hs = V3(), _hsd = V3(), _hp = V3(), _pg = V3(), _pd = V3();
 function arcTouch(s, dt) {
   const a = s.arc, len = swordOf(W), hd = handOf(), L = len - hd, ang = angOf(a);
   for (let k = 1; k <= FINE; k++) {
     const th = thAt(a, k, FINE, dt), w = _rate[0], ph = poseAt(s, th, _g, _bd), early = th < ang / 2; _hp.copy(_g).addScaledVector(_bd, hd);
     const wall = rayEnv(_g, _bd), inside = wall < len - 0.02; if (a.wet == null) a.wet = inside && !a.stab; else if (!inside) a.wet = false; // (wet: it was drawn back into a wall beside him, which stops nothing until it has come out)
-    let best = null, bt = inside ? wall - hd : Infinity, guard = false, part = '';
+    let best = null, bt = inside ? wall - hd : Infinity, guard = false, part = ''; _beats.length = 0;
     for (const o of W.soldiers) {
-      if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || o.pos.distanceToSquared(_hp) > 16) continue;
+      if (o === s || o.dormant || (o === s.hold && (o.full || o.orb || o.army.side === s.army.side)) || o.pos.distanceToSquared(_hp) > sq(2.6 + 1.4 * (o.scale || 1))) continue;
       if (!o.full && heldSword(o, _hs, _hsd) && !(a.beat && a.beat.includes(o.id)) && o !== s.hold) { _ta.copy(_hs).addScaledVector(_hsd, TOUCH.sword); if (segGap(_hs, _ta, _hp, _bd, L) <= TOUCH.steel && near[0] < bt) {
         if (o.guard) { best = o; bt = near[0]; guard = true; part = 'arms'; continue; }
-        const r = hd + near[0], v = bladeVel(s, ph, r, dt, o.vel, V3(), w), p = blow(a, r, v.length()); if (p >= TOUCH.tap && o.army.side !== s.army.side) { (a.beat || (a.beat = [])).push(o.id); a.left = (a.left ?? 1) * TOUCH.left; _hits.push({ beat: true, s, o, p, v, at: _hp.clone().addScaledVector(_bd, near[0]) }); } } }
+        const r = hd + near[0], v = bladeVel(s, ph, r, dt, o.vel, V3(), w), p = blow(a, r, v.length()); if (p >= TOUCH.tap && o.army.side !== s.army.side) { _beats.push({ beat: true, s, o, p, v, t: near[0], at: _hp.clone().addScaledVector(_bd, near[0]) }); } } }
       const h = onBody(o, _hp, _bd, L); if (h && h.t < bt) { best = o; bt = h.t; guard = false; part = h.part; }
     }
+    // (only what is nearer the hand than the thing that stops the blade is struck on the way to it, whoever is asked first)
+    for (const b of _beats) if (b.t <= bt) { (a.beat || (a.beat = [])).push(b.o.id); a.left = (a.left ?? 1) * TOUCH.left; _hits.push(b); }
     if (!best) { if (!inside || (a.wet && th < 0.4 * ang)) continue;
       const v = bladeVel(s, ph, wall, dt, _still, V3(), w), at = _g.clone().addScaledVector(_bd, wall); nearestSurface(at, _tn, 0.1); const p = blow(a, wall, -v.dot(_tn)); // (only the speed straight into it counts: a blade leaving the floor, or sliding along a wall, strikes nothing)
       if (p < TOUCH.tap * 3) continue; _hits.push({ wall: true, s, p, v, at }); return; }
@@ -410,7 +413,7 @@ export function arcsStep(dt) {
   if (!_sw.length) return;
   _hits.length = 0; for (let i = 0; i < _sw.length; i++) for (let j = i + 1; j < _sw.length; j++) { const m = arcsMeet(_sw[i], _sw[j], dt); if (m) _hits.push(m); }
   for (const m of _hits) arcsClash(m);
-  _hits.length = 0; for (const s of _sw) { if (!s.arc) continue; if (W.crouch) { arcTouch(s, dt); continue; } const h = arcHit(s, dt); if (h) _hits.push(h); }
+  _hits.length = 0; for (const s of _sw) { if (!s.arc) continue; if (W.crouch) { if (!s.inHand) arcTouch(s, dt); continue; } const h = arcHit(s, dt); if (h) _hits.push(h); }
   for (const h of _hits) arcLands(h);
   if (W.giants) for (const s of _sw) if (s.arc) arcGiant(s, dt);
   for (const s of _sw) if (s.arc && s.arc.th >= s.arc.ang) endArc(s, null, true);

@@ -119,7 +119,7 @@ const state = { mode: 'title', battle: 0, training: false, paused: false, online
 const FLICK_BUF = flickBuffer(); // the look's last movements: a flick as the blade is pressed is the swing's way
 const P = { guardAt: [1, 0], dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, setDown: null, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, setDowns: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrder: null, pendingTakeover: false, crawlTick: 0,
-  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, predCut: -1e9, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, fireWas: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
 const FX = { fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, holdUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (the forest); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -195,8 +195,8 @@ function startBattle(n, opts = {}) {
     // opts.map names a development room; the Giants screen passes the rooms with gravity, with a side's size, the arms and the ropes (field.js fieldPlan)
     if (opts.world) { world = opts.world; state.field = null; } else {
     state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(Number.isInteger(opts.diff) ? { diff: opts.diff } : {}) } : null; // what Play again builds the same room with
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = makeOwn({ own: !state.attract, crouch: !state.attract, mind: GAME_MIND, battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
-    else world = makeOwn({ own: !state.attract, crouch: !state.attract, mind: GAME_MIND, battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = makeOwn({ own: !state.attract, crouch: true, mind: GAME_MIND, battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.giants === false ? { giants: false } : {}), ...(opts.ambush === true ? { ambush: true } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.giants: false, the Giants screen's No giants; opts.diff: the giants' game's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
+    else world = makeOwn({ own: !state.attract, crouch: true, mind: GAME_MIND, battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     }
     myPilot = 0; if (net && !opts.attract) leaveOnline();
   }
@@ -597,10 +597,10 @@ function tutorialStep(dt) {
 
 /* ================= player view and commands ================= */
 const LOOK_RAD = 0.0022; // radians per count, at a sensitivity of 1
-function look(dx, dy, scale = SET.sens) {
+function look(dx, dy, scale = SET.sens, turn = undefined) {
   if (state.watching) { if (state.mode === 'play') watchLook(dx, dy, scale); return; }
   if (state.mode !== 'play' || state.paused) return;
-  noteLook(FLICK_BUF, dx, dy, performance.now()); if (guardHeld()) { const f = guardFlick(FLICK_BUF, performance.now()); if (f) P.guardAt = f; } // the hand's way, for a swing pressed in the next moment (swingdir.js)
+  noteLook(FLICK_BUF, dx, dy, performance.now()); if (guardHeld()) { const f = guardFlick(FLICK_BUF, performance.now(), turn); if (f) P.guardAt = f; } // the hand's way, for a swing pressed in the next moment (swingdir.js)
   const sens = LOOK_RAD * scale * scopeLook(P.scopeK, P.aimK); if (SET.invert) dy = -dy;
   // during a set-down the turn is added on top of the roll animation instead of cancelling it
   // R held: the mouse's sideways move rolls you instead of turning you (a tap of R, with no roll, sets you down: keyup)
@@ -661,11 +661,10 @@ function buildCommand() {
     c.tuck = P.tucked; c.charge = chargeLevel();
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
     // (a click is one shot of a weapon in the hand; on the machine gun the button held down keeps it firing, as a thumb on Fire and a pad's trigger do)
-    c.fire = P.pendingFire || touchFiring || pad.fire || (mouseFire && !!gunOf(world, s)); P.pendingFire = false;
+    c.fire = P.pendingFire || touchFiring || pad.fire || (mouseFire && !!gunOf(world, s)); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
-    if ((c.fire || P.pendingSlash) && state.online) predictCut(s);
-    c.slash = P.pendingSlash; if (c.slash || (c.fire && !!s && swordOut(s))) { const fl = flickOf(FLICK_BUF, performance.now()); const ahead = c.move[1] > 0.5 && Math.abs(c.move[0]) < 0.4; c.thrust = ahead && (!fl || guardHeld()); c.move = swingMove(c.move, fl); } /* (forward and the click: struck forward; out of the guard, where the mouse turns the blade, whatever the hand was doing: the stab) */ c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
+    c.slash = P.pendingSlash; if (c.slash || (c.fire && !!s && swordOut(s))) { const fl = pressed ? flickOf(FLICK_BUF, performance.now()) : null; const ahead = c.move[1] > 0.5 && Math.abs(c.move[0]) < 0.4; c.thrust = ahead && (!fl || guardHeld()); c.move = swingMove(c.move, fl); } /* (the hand's flick is the way of the press, and only then: with a thumb held on Fire the stick goes on walking you) (forward and the click: struck forward; out of the guard, where the mouse turns the blade, whatever the hand was doing: the stab) */ c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
     c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
@@ -727,14 +726,6 @@ function pushUp() {
 function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block || src.kick) return; // (a kick at a body moves him, not you: the server's snapshot shows it)
   ownMove(s, net ? net.seq + 1 : null, performance.now() / 1000, pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3())); s.contact = null; s.grab = false; // (and the snapshots from before the server heard it do not pull you back: ownMove)
-}
-// online, a cut is the server's: its swipe, swish and shake came back with the 'slash' event a round trip after the click (300 ms and more on a slow
-// link). The plain cut is drawn on the click instead, once its cooldown is over, as the server would allow it; the server's own 'slash' then says
-// only whether it met anyone. The real swing (world.swing) draws the blade where the rules have it, so it waits for them
-function predictCut(s) {
-  if (!s || !isActive(s) || s.hand !== 'blade' || s.zombie || s.carry) return;
-  const t = performance.now(); if (t - P.predCut < BLADE.cd * 1000) return;
-  P.predCut = t; s.fxSlash = t; P.slashT = t; FX.shake = Math.max(FX.shake, 0.12); sfx(Audio.slash, s.pos, 1, false, 0);
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }
 // the blade button. With the gun out it draws the blade and cuts, on the press. With the blade out it is the guard for as long as it is held: the trigger cuts, and lowers the guard for that cut; the throw has its own key and its own button on a phone (and, with the Roll and Set down keys on, Set down with the guard held).
@@ -1014,8 +1005,6 @@ function handleEvents() {
       case 'slash': {
         const s = world.soldiers[e.id];
         if (e.act === 'flag') { s.fxFlag = performance.now(); sfx(Audio.bump, s.pos, s === mine ? 1 : 0.8); if (s === mine) FX.shake = Math.max(FX.shake, 0.18); break; } // the flag's pole: a heavy swing, no blade's swish, and no "Missed" (its strike lands at once or not at all)
-        const told = s === mine && state.online && !e.arc && performance.now() - P.predCut < 1000; // drawn already, on the click (predictCut)
-        if (told) { P.predCut = -1e9; P.missAt = e.hit < 0 && !e.ropes && !cutMet ? world.tick + (e.claw ? 0 : BLADE.sweep + 1) : 0; break; }
         sfx(Audio.slash, s.pos, e.heavy ? 1.3 : s === mine ? 1 : 0.75, e.claw, e.heavy ? -3 : e.chain || 0); if (e.heavy && s === mine) FX.fovKick = Math.max(FX.fovKick, 0.5); // (both hands: lower and louder)
         // a chained swing is pitched above the one before it
         if (e.arc) { airOn(s); if (s === mine) { FX.shake = Math.max(FX.shake, 0.08); SWINGS.swings++; if (e.chain) SWINGS.chains++; } break; } // the real swing (an experiment): the blade is drawn where the rules sweep it, so no swipe is played over it, and nothing has landed or missed yet
@@ -1695,7 +1684,7 @@ $('orders').addEventListener('click', e => { const b = e.target.closest('button'
 }
 $('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; pickToon(t.dataset.t); });
 // gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, B the action (the machine gun), LT + Y throw (Y alone sets down, with that setting on), d-pad and R3 orders, L3 swap, LT blade, RB toons (held, a rope, and R3 with it the other hand's too)
-const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7; // full stick: 2.8 rad/s across, less up and down
+const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7, PAD_GUARD = 110; // full stick: 2.8 rad/s across, less up and down
 // a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
 const padStick = (x, y, dead = PAD_DEAD) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0]; const k = Math.min(1, (m - dead) / (1 - dead)) / m; return [x * k, y * k]; };
 const L3_HOLD = 0.3; let padSwap = null; // L3: a tap swaps, a hold puts the weapon on its clip. Counted in capped polls, as RB is
@@ -1753,7 +1742,7 @@ function padPlay(b, hit, rel, dt) {
   // RB: a tap is the next toon. Held, it fires a rope from the hand the right stick leans to, the right one if it is centred, and the stick crossing hard swaps it; letting go lets go. With it held R3, the thumb already on the look stick, fires the other hand's rope where you now look, and again lets that one go. The hold is counted in polls, each capped, so a slow frame cannot turn a tap into a rope
   if (hit(5)) padLine = { t: 0, side: 0, both: false };
   else if (padLine && b(5)) { padLine.t += Math.min(dt, 0.05); if (!padLine.side) { if (padLine.t >= RB_TAP) { padLine.side = pad.rx < 0 ? -1 : 1; lineDown(padLine.side); } } else if (hit(11)) { padLine.both = !padLine.both; (padLine.both ? lineDown : lineUp)(-padLine.side); } else if (!padLine.both && pad.rx * padLine.side < -PAD_CROSS) { lineUp(padLine.side); padLine.side = -padLine.side; lineDown(padLine.side); } }
-  { const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook); }
+  { const r = Math.hypot(pad.rx, pad.ry) * PAD_TURN * dt; if (r) look(pad.rx * r, pad.ry * r * PAD_PITCH, SET.padLook, PAD_GUARD); } // (a stick following him goes on turning: only one pushed most of the way over turns the guard)
   if (rel(5) && padLine) { if (padLine.side) { lineUp(padLine.side); if (padLine.both) lineUp(-padLine.side); } else { P.selected = P.selected === 'all' ? 0 : P.selected === 4 ? 'all' : P.selected + 1; renderToons(); updateOrdersUI(); Audio.click(); } padLine = null; }
   // the blade's hold is counted in polls after the press, each capped by the frame's dt, so a slow frame cannot turn a tap into a throw
   if (hit(6)) { padBlade = 0; bladeDown(0); } else if (b(6)) padBlade += dt * 1000; if (rel(6)) bladeUp(padBlade);
@@ -2213,7 +2202,7 @@ function gripView(s, dt) {
   }
   // out to the side sooner than back, so a view stepping past a suit behind you goes round him rather than through him
   const k = GRIP_CAM.k, e = k * k * (3 - 2 * k), f = GRIP_CAM.off; _gcv.set(f.right * Math.min(1, 2 * e), f.up * e, f.back * e).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
-  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, H, world.round ? SPHERE_R : 0));
+  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0));
   FP_OFF.subVectors(camera.position, GRIP_CAM.eye);
   _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
 }
@@ -2223,7 +2212,7 @@ const TP = { on: false, eye: V3(), d: 0, right: 1.05, up: 0.85, back: 2.6, ahead
 const thirdMay = s => !!SET.third && !!s && !GH.on && s.mount == null && !s.inHand && !P.scope && !(P.scopeK > 0.02) && P.aimAt == null && !(P.aimK > 0.02);
 function thirdView(dt) {
   TP.eye.copy(camera.position); if (!TP.on) { TP.d = 0; return; }
-  _tp.set(TP.right, TP.up, TP.back); const want = _tp.length(); _tp.divideScalar(want).applyQuaternion(camera.quaternion); const free = clearAlong(TP.eye, _tp, want, world.stars, H, world.round ? SPHERE_R : 0);
+  _tp.set(TP.right, TP.up, TP.back); const want = _tp.length(); _tp.divideScalar(want).applyQuaternion(camera.quaternion); const free = clearAlong(TP.eye, _tp, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0);
   TP.d = free < TP.d || !TP.d ? free : TP.d + (free - TP.d) * Math.min(1, dt * 6); // (in at once, so it is never inside a wall; out again softly)
   camera.position.addScaledVector(_tp, TP.d); aimForward(_tq); _tp.copy(TP.eye).addScaledVector(_tq, TP.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_tq, _tp));
   knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
@@ -2368,6 +2357,7 @@ const CLIP = { type: clipType(typeof MediaRecorder === 'function' && typeof HTML
 function lkCost(t0) { const c = LK.cost, d = performance.now() - t0; c.ms += d; c.n++; if (d > c.max) c.max = d; }
 // a battle starts: the record begins again (kept for a battle somebody plays or watches, never behind a menu), and the last battle's plan and clip are let go
 function lkBegin(opts) {
+  if (LK.studio) { LK.studio = LK.held = false; if (STUDIO) STUDIO.show(false); HOLD_CAM.drag = null; } // (a battle begun over a held replay: nothing of it is held)
   LK.plan = null; LK.quick = false; LK.due = false; LK.shown = false; LK.clip = null; CLIP.note = ''; LK.cost.ms = LK.cost.n = LK.cost.max = 0;
   recordBegin(LK.rec, state.attract ? null : world, opts.online ? net && net.config : ownConfig(world), !!opts.staged);
 }
@@ -2458,8 +2448,8 @@ window.addEventListener('pointermove', e => { const d = HOLD_CAM.drag; if (!d) r
 window.addEventListener('pointerup', () => { HOLD_CAM.drag = null; }); window.addEventListener('pointercancel', () => { HOLD_CAM.drag = null; });
 window.addEventListener('wheel', e => { if (LK.studio && LK.play) HOLD_CAM.dist = clamp(HOLD_CAM.dist * Math.pow(1.12, Math.sign(e.deltaY)), 0.6, 30); }, { passive: true });
 function lkFrame(gap) {
-  if (LK.studio) STUDIO.draw(LK.play, LK.held); if (LK.held) { setArcAlpha(1); return; }
-  const on = replayStep(LK.play, Math.min(gap, 0.25), LK.quick ? QUICK : LASTKILL); handleEvents(); setArcAlpha(1);
+  if (LK.studio) STUDIO.draw(LK.play, LK.held); if (LK.held) { setArcAlpha(world.age || 0); return; }
+  const on = replayStep(LK.play, Math.min(gap, 0.25), LK.quick ? QUICK : LASTKILL); handleEvents(); setArcAlpha(world.age || 0);
   if (LK.behind) { if (state.mode !== 'end') lkStop(); else if (!on || performance.now() > LK.until) lkLoop(); return; }
   // (a pad: any button, pressed after the replay began)
   let down = false; try { for (const g of navigator.getGamepads ? navigator.getGamepads() : []) if (g && g.buttons.some(b => b.pressed)) down = true; } catch (e) { }
@@ -2880,7 +2870,7 @@ function frameBody(now) {
     // (while the last freeze is shown again the room's own world is not the one on screen: it is still kept in step, and what happens in it goes unplayed)
     if (net && LK.play && net.world === LK.real) { net.frame(null); drainEvents(LK.real); }
     else if (net && net.world === world) { net.frame(me() && state.mode === 'play' ? buildCommand() : null); handleEvents(); if (net.retrying) flashStatus(WORDS.mp.lost); else if (net.stale()) flashStatus('Connection to the room is stalling'); }
-    for (const m of world.soldiers) m.rpos = null; setArcAlpha(1);
+    for (const m of world.soldiers) m.rpos = null; setArcAlpha(world.age || 0); // (a mirror's tick is the last snapshot's: a swing is drawn at its age past that, from the wind-up to the recovery, or it steps 20 times a second)
   }
   netReadout();
   if (!state.online) {
@@ -2889,7 +2879,7 @@ function frameBody(now) {
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); }
   }
-  if (PAST.B) backFrame(gap);
+  if (PAST.B) { backFrame(gap); if (PAST.B) setArcAlpha(world.age || 0); }
   if (LK.due) lkDue(); if (LK.play) lkFrame(gap); // the last freeze again: begun here, between two frames' ticks, and moved on by the time that has really passed
   reelAhead(gap); // the title's showreel: the cut to its next clip, or back to the ordinary battle
   if (state.attract && (world.result || world.time > 400)) startTitle(); // it runs behind every menu: the screen stays what it was

@@ -396,7 +396,7 @@ export function physicsStep(dt) {
     const b = list[j]; if (b.dormant || a.hold === b || b.hold === a || (a.block && a.block === b.block)) continue;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dz = b.pos.z - a.pos.z; const d2 = dx * dx + dy * dy + dz * dz;
     // two just out of a grip are closer than the bump's round size (a hand's reach, the drawn suits clear of each other): they are not thrown apart for it, only once clear of it do they bump again
-    if (a.clearOf === b || b.clearOf === a) { if (d2 >= 4 * BODY_R * BODY_R) { if (a.clearOf === b) a.clearOf = null; if (b.clearOf === a) b.clearOf = null; } continue; }
+    if (a.clearOf === b || b.clearOf === a) { if (d2 >= 4 * BODY_R * BODY_R) { if (a.clearOf === b) a.clearOf = null; if (b.clearOf === a) b.clearOf = null; } else if (W.crouch) { clinchApart(a, b); _bx[i] = ax = a.pos.x; _by[i] = ay = a.pos.y; _bz[i] = az = a.pos.z; _bx[j] = b.pos.x; _by[j] = b.pos.y; _bz[j] = b.pos.z; } continue; }
     if (d2 >= 4 * BODY_R * BODY_R || d2 < 1e-6) continue;
     const d = Math.sqrt(d2), pen = 2 * BODY_R - d; tmpN.set(dx / d, dy / d, dz / d);
     const ia = contactInvMass(a, tmpN, invMass(a)), ib = contactInvMass(b, tmpN, invMass(b)), it = ia + ib; if (!it) continue;
@@ -533,7 +533,7 @@ function holdStep(dt) {
     if (w > 1e-9) { qAxisAngle(_dq, _a.copy(h.w).divideScalar(w), w * dt); for (const v of [h.c, h.u, h.p, h.lag]) v.applyQuaternion(_dq); h.qb.premultiply(_dq).normalize(); if (o.full) { o.q.premultiply(_dq).normalize(); o.up.set(0, 1, 0).applyQuaternion(o.q); o.fwd.set(0, 0, 1).applyQuaternion(o.q); } }
     // the arms draw a body caught further out in to the grip
     const lag = h.lag.length(); if (lag > 1e-9) h.lag.multiplyScalar(Math.max(0, lag - HOLD.pull * dt) / lag);
-    h.d.copy(h.c).addScaledVector(h.u, HOLD.arm).sub(h.p).add(h.lag); if (lag > 1e-9 && !fixedS && !fixedO) pairApply(h, Is, h.L, true, h.w); // (drawn in, the pair turns faster with the same angular momentum)
+    h.d.copy(h.c).addScaledVector(h.u, HOLD.arm).sub(h.p).add(h.lag); if (W.crouch) { const l = h.d.length(), least = apartOf(s, o); if (l < least && l > 1e-6) h.d.multiplyScalar(least / l); } if (lag > 1e-9 && !fixedS && !fixedO) pairApply(h, Is, h.L, true, h.w); // (drawn in, the pair turns faster with the same angular momentum)
     _hrs.copy(h.d).multiplyScalar(-o.mass / M); _hro.copy(h.d).multiplyScalar(s.mass / M);
     // what the hand holds: the torque it hands the held body about the pair's middle, and the force pulling the two apart (at HOLD.palm of lever). More than HOLD.gripMax and
     // it slips: both go on as they were before the joint took this tick, each with its share of the turn. Whatever asked it (a twist against a holder who fights it, a cut, a push)
@@ -551,6 +551,19 @@ function holdStep(dt) {
     else { _c.copy(s.pos).multiplyScalar(s.mass).addScaledVector(o.pos, o.mass).divideScalar(M); s.pos.copy(_c).add(_hrs); o.pos.copy(_c).add(_hro);
       s.vel.copy(_hv).add(_w.crossVectors(h.w, _hrs)); o.vel.copy(_hv).add(_w.crossVectors(h.w, _hro)); s.spin.copy(h.w); o.spin.copy(h.w); }
     collide(o); collide(s); // neither can pass through a wall or a star
+    if (W.crouch) clinchApart(s, o);
+  }
+}
+// Two suits in a grip, or just out of one, are nearer than two that bump, but never inside each other: the hand's joint may ask for less than HOLD.apart between their middles, and a wall behind the one held
+// would press them through each other, where no guard covers and every cut lands. Each gives way by its weight, one with a hand on the room not at all (both on it: both slide)
+const apartOf = (a, b) => HOLD.apart * ((a.scale || 1) + (b.scale || 1)) / 2;
+function clinchApart(a, b) {
+  const least = apartOf(a, b); let ia = invMass(a), ib = invMass(b); if (!(ia + ib)) ia = ib = 1;
+  for (let k = 0; k < 3; k++) { // (again where a wall put one of them back)
+    tmpN.subVectors(b.pos, a.pos); const d = tmpN.length(); if (d >= least - 1e-6) return;
+    if (d > 0.05) tmpN.divideScalar(d); else { const n = a.contact ? a.contact.n : b.contact ? b.contact.n : null; tmpN.copy(a.fwd); if (n) tmpN.addScaledVector(n, -tmpN.dot(n)); if (tmpN.lengthSq() < 0.01) tmpN.crossVectors(a.up, a.fwd); tmpN.normalize(); } // (one on top of the other: apart the way he faces, along the wall)
+    const gap = (least - d) / (ia + ib); a.pos.addScaledVector(tmpN, -gap * ia); b.pos.addScaledVector(tmpN, gap * ib); keepInRoom(a.pos); keepInRoom(b.pos);
+    if (!k) { _v.subVectors(b.vel, a.vel); const rv = _v.dot(tmpN); if (rv < 0) { a.vel.addScaledVector(tmpN, rv * ia / (ia + ib)); b.vel.addScaledVector(tmpN, -rv * ib / (ia + ib)); } }
   }
 }
 

@@ -224,3 +224,8 @@ test('A player with no name is called Recruit, and the easiest bot level has the
   assert.equal(cleanName(''), 'Recruit'); assert.equal(cleanName('<>'), 'Recruit'); assert.equal(cleanName(' Ada '), 'Ada');
   assert.equal(DIFF[0].name, 'Recruit');
 });
+
+test('between two snapshots a mirror says how far it is past the last one, in ticks, so a swing is drawn on from it and not in steps', () => {
+  const cfg = { battle: 'duel', seats: [0], seed: 5, map: 'steel', crouch: true }, w = createWorld(cfg), m = createMirror(worldConfig(w)); step(w); applySnapshot(m, encodeSnapshot(w), 10);
+  advanceMirror(m, 10); assert.equal(m.age, 0); advanceMirror(m, 10 + 2 * STEP); assert.ok(Math.abs(m.age - 2) < 1e-6); advanceMirror(m, 11); assert.ok(m.age <= 9.001, 'a room gone quiet does not run on for ever');
+});
