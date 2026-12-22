@@ -456,7 +456,7 @@ function showWatchEnd() {
    nothing is sent anywhere. A watcher, the training and a battle of the test room's are not kept (the test room's is still shown, against the player's own usual) */
 const DB = { T: makeTally(), done: null };
 // what a battle is compared with: the same mode in the same kind of room (gravity or none), alone or online, and in a team fight the same number a side
-const debriefKind = () => [world.arena ? String(world.battle) : 'army', gravOn() ? world.map : 'float', state.online ? 'online' : 'bots', world.arena === 'tdm' || world.arena === 'ctf' || world.arena === 'comet' ? (world.team || []).join('v') : ''].filter(Boolean).join(':');
+const debriefKind = () => [world.arena ? String(world.battle) : 'army', gravOn() ? world.map : 'float', state.online ? 'online' : 'bots', world.arena === 'tdm' || world.arena === 'ctf' || world.arena === 'comet' ? (Array.isArray(world.team) ? world.team : world.team ? [world.team, world.team] : []).join('v') /* (a staged battle's team is one size for both sides) */ : ''].filter(Boolean).join(':');
 function endDebrief() {
   const box = $('debrief'), s = mySoldier(); box.hidden = state.watching || state.training || !me(); if (box.hidden) return;
   if (!DB.done) {
