@@ -90,7 +90,7 @@ import { makeSandbox } from './sbxstate.js';
 import { makeCues } from './sbxcues.js';
 import { makeSbxUi } from './sbxui.js';
 import { upkeep, upkeepState, dummiesOf } from './sbxroom.js';
-import { inHands, shiftPress, ringStep, toHands, mouseRope, ropeKeyWorks, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
+import { inHands, shiftPress, ringStep, toHands, mouseRope, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -725,14 +725,14 @@ function pushUp() {
   if (kneesUp(mySoldier())) { flashStatus('Knees up · no push'); return; } // tucked during the coil: no push
   if (mySoldier().fr.legs) { flashStatus('Legs frozen · no push'); return; } // the legs were shot during the coil: that push is gone, and a let-go takes a fresh press
   const dir = aimForward(V3());
-  P.pendingPush = { dir: dir.toArray(), power };
+  P.pendingPush = { dir: dir.toArray(), power, body: true }; // (body: someone in front of you takes the kick)
   if (state.online) predictPush(dir, power);
   dlog('push', Object.assign({ power: +power.toFixed(2) }, snap()));
 }
 // online, the push only takes effect when the server's snapshot comes back. Start moving now, the way the
 // server will move us, so the push answers the key instead of a round trip later
 function predictPush(dir, power) {
-  const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block) return;
+  const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block || src.kick) return; // (a kick at a body moves him, not you: the server's snapshot shows it)
   ownMove(s, net ? net.seq + 1 : null, performance.now() / 1000, pushExit(s, dir, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * power, src.n, src.other || null, V3())); s.contact = null; s.grab = false; // (and the snapshots from before the server heard it do not pull you back: ownMove)
 }
 // online, a cut is the server's: its swipe, swish and shake came back with the 'slash' event a round trip after the click (300 ms and more on a slow
@@ -1952,7 +1952,7 @@ function updateAim() {
   let speed = 0, warn = false, mode = '';
   const src = pushSource(world, myPilot);
   if (s.swing && !P.charge && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'swing'; } // what letting go does: off along the tangent
-  else if (src && (s.contact || P.charge) && !s.fr.legs && !kneesUp(s)) { // (frozen legs or knees up: a push goes nowhere, so none is drawn)
+  else if (src && !src.kick && (s.contact || P.charge) && !s.fr.legs && !kneesUp(s)) { // (frozen legs or knees up: a push goes nowhere, so none is drawn)
     // a surface, or (while coiling) another soldier within reach: they share the push
     pushExit(s, _aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : lvl), src.n, src.other || null, _pv);
     mode = P.charge ? 'push' : 'aim';
@@ -2949,7 +2949,6 @@ function handsNow() { if (canAct() && toHands(mySoldier())) P.pendingStow = true
 function sandboxBehave(e, act, s) {
   if (!SBXS.inside || state.online || !s || !isActive(s)) return false;
   if (sandboxOn('hands') && (e.code === 'Digit0' || act === 'stow')) { handsNow(); return true; }
-  if ((act === 'lineL' || act === 'lineR') && sandboxOn('ropes') && !ropeKeyWorks(s)) { SBXU.nudge(e.code); return true; }
   if (act === 'grab' && sandboxOn('grabuse')) { bind(world); if (shiftPress({ usable: usableHere(s), holding: !!s.hold || !!(s.grab && s.contact) }) === SHIFT.use) { GU.used = true; useAction(); return true; } return false; }
   if (act === 'use' && sandboxOn('uprightuse') && !e.repeat) { bind(world); if (!usefulHere(s)) { setDown(); return true; } return false; } // nothing to use: the key turns you upright (the view only; no rule)
   if (act === 'lay' && sandboxOn('mines')) { MK.press(performance.now() / 1000); return true; }
