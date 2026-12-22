@@ -84,7 +84,7 @@ export function trajectory(w, pilotId, view, power) {
   bind(w); const s = w.pilots[pilotId].soldier; const aim = view.aim(V3());
   let vel;
   if (power != null) {
-    const src = pushSource(w, pilotId); if (!src) return null;
+    const src = pushSource(w, pilotId); if (!src || src.kick) return null; // (a kick at a body in front of you moves them, not you)
     // on the way through there is no time to coil: both are the kick, the same kick the push will be
     vel = pushExit(s, aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : power), src.n, src.other || null, V3());
   } else { if (s.vel.length() < 0.3 || (!s.swing && s.contact && s.vel.dot(s.contact.n) < 0.3)) return null; vel = s.vel.clone(); } // drifting, just leaving a surface, or swinging: letting go flies off along this
@@ -102,7 +102,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     body: label(s), side, toon: s.toon + 1, state: stateOf(s), frozen_parts: partsOf(s), tucked: s.tucked, speed: round(s.vel.length()),
     moving_toward: s.vel.length() > 0.3 ? bearing(view, eye, eye.clone().addScaledVector(s.vel, 10)) : null,
     surface: s.contact ? { kind: s.contact.kind === 'star' ? `star ${s.contact.star.i}` : s.contact.kind, holding: s.grab, crawling: !!s.crawl, surface_normal: bearing(view, eye, eye.clone().addScaledVector(s.contact.n, 10)) } : null,
-    can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
+    can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kick ? `kicks ${label(src.other)} away along your look, and you stay` : src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
     in_hand: s.stowed ? 'nothing: both hands free' : s.hand,
     // magazines, in a battle that has them: for each firearm, the rounds in it and in each spare, and a change under way
