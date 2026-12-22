@@ -66,7 +66,7 @@ import { Audio, Music } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, setStarMark, warmScene, addBurst, fx, vmFlare, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  setBlade, drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
+  setBlade, drawnBlade, UNSEEN, scene, renderBlades, renderFlags, setFlags, setComet, renderComet, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, throwBack, speedFx, renderGiants, giantEvent, renderBlood, bleed, gush, setGore, flingFrom,
 } from './render.js';
 import { makeMenuBack, menuShot } from './menuback.js';
 import { placeCrates } from './cratedraw.js';
@@ -1030,7 +1030,7 @@ function handleEvents() {
         if (e.whip || e.perfect) sfx(Audio.whipLand, at, 1);
         if (e.heavy) { sfx(Audio.thud, at, e.perfect ? 1.4 : 0.9); if (by === mine || s === mine) { FX.shake = Math.max(FX.shake, e.perfect ? 0.7 : 0.35); if (e.perfect) FX.pauseUntil = performance.now() + HITPAUSE * 2; } if (e.perfect) { frostBurst(at, 30); slashFlash(at, 2); } }
         if (e.act === 'flag') sfx(Audio.bump, at, 1.2); // (the pole: a knock, as heavy as it looks)
-        if (by === mine) { if (e.act === 'flag') hitLabel(e.froze ? `Flag · ${e.part}` : 'Flag · absorbed', s.full && e.froze); /* a sword's cut has no word over the fight: the mark and the sound say it */ if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
+        if (by === mine) { if (e.own && live) hitLabel(WORDS.hit.own, s.full && e.froze); if (e.act === 'flag') hitLabel(e.froze ? `Flag · ${e.part}` : 'Flag · absorbed', s.full && e.froze); /* a sword's cut has no word over the fight: the mark and the sound say it */ if (isTouch) { try { navigator.vibrate && navigator.vibrate(e.froze ? 25 : 10); } catch (err) { } } }
         if (s === mine && !e.froze) FX.shake = Math.max(FX.shake, 0.5);
         // the real swing (an experiment): a cut that bit is felt more than one that glanced off, and one in the whip's band more again
         if (e.speed != null) { sfx(Audio.clink, at, e.whip ? 1.1 : 0.55); if (e.whip) addImpact(at); if (by === mine) { SWINGS.bites++; if (e.whip) SWINGS.strong++; FX.shake = Math.max(FX.shake, e.whip ? 0.4 : 0.16); if (e.whip) FX.fovKick = Math.max(FX.fovKick, 0.5); } }
@@ -1041,7 +1041,16 @@ function handleEvents() {
         const at = V3().fromArray(e.at), nape = e.giant != null && e.arm == null; // a blade too slow for a giant's nape: a thin scrape and a small spark, so it is plain it failed
         if (nape) { emit(at, V3(), WHITE_HOT, 0.12, 0.12, 4, 1.5); slashFlash(at, 1); sfx(Audio.scrape, at, 0.9); } else { emit(at, V3(), DULL, 0.22, 0.25, 6, 1.2); slashFlash(at, 1); sfx(Audio.bump, at, 0.45); }
         if (world.soldiers[e.by] === mine) SWINGS.glances++;
-        if (live && world.soldiers[e.by] === mine) hitLabel(WORDS.hit.glanced, false, true); else if (live && world.soldiers[e.id] === mine) FX.shake = Math.max(FX.shake, 0.15);
+        if (e.giant == null && world.soldiers[e.by] && world.crouch) { const by = world.soldiers[e.by]; by.fxClash = performance.now(); throwBack(by, world.tick, 0.6); if (live && by === mine) { FX.vmKickT = by.fxClash; FX.shake = Math.max(FX.shake, 0.2); } }
+        if (live && world.soldiers[e.by] === mine) hitLabel(e.giant == null && world.crouch ? WORDS.hit.slow : WORDS.hit.glanced, false, true); else if (live && world.soldiers[e.id] === mine) FX.shake = Math.max(FX.shake, 0.15);
+        break;
+      }
+      // a blade that struck something hard (touch.js): a wall or a star, or a sword held loosely, which is knocked aside. It rings, sparks fly the way it was thrown, and off a wall the blade springs back
+      case 'clang': {
+        const at = V3().fromArray(e.at), n = V3().fromArray(e.n), by = world.soldiers[e.by], o = world.soldiers[e.id], now = performance.now(), k = clamp(e.p / 60, 0.5, 1), mark = by === mine || o === mine ? 1 : 0.6;
+        sfx(Audio.clink, at, (0.7 + 0.6 * k) * mark); emit(at, n.clone().multiplyScalar(4 * k), WHITE_HOT, 0.3, 0.32, Math.round(10 + 14 * k), 3); emit(at, n.multiplyScalar(1.5), DULL, 0.24, 0.4, 6, 1.4); slashFlash(at, 2);
+        if (e.what === 'sword') { if (o) { o.fxKnock = now - 450; o.fxClash = now; } } else { sfx(Audio.thud, at, 0.7 * k * mark); if (by) { by.fxClash = now; throwBack(by, world.tick, k); } }
+        if (live && by === mine) { FX.vmKickT = now; FX.shake = Math.max(FX.shake, e.what === 'sword' ? 0.2 : 0.2 + 0.25 * k); if (isTouch) { try { navigator.vibrate && navigator.vibrate(20); } catch (err) { } } } else if (live && o === mine) { FX.vmKickT = now; FX.shake = Math.max(FX.shake, 0.4); hitLabel(WORDS.hit.struck, false, true); }
         break;
       }
       case 'throw': {
@@ -1073,11 +1082,12 @@ function handleEvents() {
       // a blade in the way: sparks where it met, and a ring. In the guard's first moment it is brighter and louder, and both of them are told
       case 'guard': { const at = V3().fromArray(e.at), s = world.soldiers[e.id], by = world.soldiers[e.by]; sfx(Audio.clink, at, e.keen ? 1.4 : 0.9); emit(at, V3(), e.keen ? WHITE_HOT : ICE, e.keen ? 0.5 : 0.3, 0.4, e.keen ? 26 : 12, e.keen ? 4 : 2.4); emit(at, V3(), WHITE_HOT, 0.22, 0.18, 10, 5); if (e.keen) addImpact(at);
         if (s) { s.fxGuard = performance.now(); s.fxKnock = e.keen || e.held ? 0 : s.fxGuard; } if (e.held) { sfx(Audio.clink, at, 1.3); emit(at, V3(), WHITE_HOT, 0.4, 0.3, 18, 4.5); } // the blade and the arm behind it are knocked back (render.js: the body, the view model)
+        if (by && e.kind === 'cut') { throwBack(by, world.tick, e.keen ? 1 : 0.85); by.fxClash = performance.now(); if (live && by === mine) { FX.vmKickT = by.fxClash; FX.shake = Math.max(FX.shake, 0.35); } }
         if (live && s === mine) { FX.shake = Math.max(FX.shake, e.keen || e.held ? 0.22 : 0.45); hitLabel(e.held && !e.keen ? 'Held' : !e.keen ? 'Knocked aside' : e.kind === 'shot' ? 'Sent back' : e.kind === 'cut' ? 'Parried' : 'Blocked', e.keen); if (!e.keen && !e.held) FX.vmKickT = performance.now(); }
         else if (live && by === mine && e.kind === 'shot') { if (e.keen) hitLabel('Sent back at you', false, true); } // (a plain block was named when the shot was drawn)
         else if (live && by === mine && e.kind !== 'shot') { hitLabel(e.keen && e.kind === 'cut' ? 'Parried: staggered' : 'Blocked', false, true); if (e.keen && e.kind === 'cut') FX.shake = Math.max(FX.shake, 0.35); }
         break; }
-      case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) world.soldiers[id].fxClash = now; if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); slashFlash(at, 2); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
+      case 'clash': { const at = V3().fromArray(e.at), now = performance.now(); for (const id of [e.a, e.b]) if (world.soldiers[id]) { world.soldiers[id].fxClash = now; if (e.won !== id) throwBack(world.soldiers[id], world.tick, 1); } if (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine) FX.vmKickT = now; sfx(Audio.clink, at, 1.2); emit(at, V3(), WHITE_HOT, 0.45, 0.4, 20, 3.6); slashFlash(at, 2); if (mine && (e.a === mine.id || e.b === mine.id)) { SWINGS.clashes++; if (e.won === mine.id) SWINGS.won++; } if (live && (world.soldiers[e.a] === mine || world.soldiers[e.b] === mine)) { FX.shake = Math.max(FX.shake, 0.3); hitLabel('Clash', false, true); } break; }
       case 'catch': { const at = V3().fromArray(e.at), s = world.soldiers[e.id]; sfx(Audio.clink, at, 1); emit(at, V3(), ICE, 0.25, 0.35, 10, 1.8); if (live && s === mine) log(e.keep ? 'You caught the knife' : 'Knife knocked aside', 'gold'); else if (live && world.soldiers[e.by] === mine) hitLabel('Blade · caught', false); break; }
       case 'stick': { const at = V3().fromArray(e.at); sfx(Audio.clink, at, 0.9); emit(at, V3(), ICE, 0.3, 0.4, 10, 2); break; }
       case 'respawn': {

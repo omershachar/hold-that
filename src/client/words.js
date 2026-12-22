@@ -392,7 +392,7 @@ export const WORDS = {
   },
   // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
   // the word by the crosshair for what your blade just did (the real swing, an experiment)
-  hit: { glanced: 'Glanced off' },
+  hit: { glanced: 'Glanced off', slow: 'Too slow', struck: 'Your sword was hit', own: 'Hit by their own sword' },
   // the word beside the crosshair while a swing started now could decide (a room with gravity): on a foe, and on a giant's nape
   cue: { foe: 'Strike', nape: 'Nape' },
   /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) (bare) once they are empty, (crate) beside your crate with

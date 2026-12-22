@@ -53,12 +53,12 @@ const angled = (s, e) => { const k = swingLevel(s), a = s.ai; if (a.lineT0 !== e
 function stabs(s, k) {
   const c = s.ai.cmd, a = s.ai, t = a.target; if (!W.crouch || !s.guard || s.slashCd > 0 || s.staggerT > W.time || !t || !isActive(t) || t.dormant) return false;
   const quick = W.time - s.riposteT <= STAB.riposte, key = quick ? s.riposteT : a.holding ? a.heldT0 : null; if (key == null || a.stabKey === key || (!quick && t.guard)) return false;
-  _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg).addScaledVector(_sd, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP); const d = _sp.length(); if (d < 1e-6 || d > swordOf(W) + STAB.out / 2 + R * 0.6) return false;
+  _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg).addScaledVector(_sd, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP); const d = _sp.length(); if (d < 1e-6 || d > swordOf(W) + STAB.out / 2 + (W.crouch ? 0.2 : R * 0.6)) return false;
   a.stabKey = key; if (rand() >= BOT_SWING[quick ? 'riposte' : 'poke'][k]) return false;
   setAim(c, _sp.divideScalar(d)); c.guard = c.thrust = c.slash = true; a.guardUp = true; a.holding = false; a.parry = null; return true;
 }
 export function swingFight(s) {
-  s.ai.cmd.thrust = false; const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + R) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
+  s.ai.cmd.thrust = false; const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + (W.crouch ? 0.3 : R)) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
   if (stabs(s, k)) return;
@@ -99,7 +99,7 @@ export function swingFight(s) {
   }
   if (s.arc || s.slashCd > 0 || s.staggerT > W.time || a.guardUp || (g && !(s.hold || s.heldBy).full && W.time - g.t < 1.5)) return;
   _sp.addScaledVector(_sd, ahead(s)); const d = _sp.length(); if (d < 1e-6) return;
-  if (a.reach == null) a.reach = BOT_SWING.far[k] * sk + rand(-1, 1) * BOT_SWING.misjudge[k];
+  if (a.reach == null) { a.reach = BOT_SWING.far[k] * sk + rand(-1, 1) * BOT_SWING.misjudge[k] * (W.crouch ? 0.6 : 1); if (W.crouch) a.reach = Math.max(1.3, a.reach); } // (two suits bump at 1.1 m: a reach guessed under that was never come to)
   if (d > a.reach) { a.crowdT = null; return; }
   if (d < BOT_SWING.near[k] * sk) { if (a.crowdT == null) a.crowdT = W.time + BOT_SWING.crowd[k] + rand(BOT_SWING.crowdVar); if (W.time < a.crowdT) return; }
   _sp.divideScalar(d); _sd.addScaledVector(_sp, -_sd.dot(_sp)); // what is left is their drift across the look
