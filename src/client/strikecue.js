@@ -13,7 +13,7 @@ const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null
 const off = () => { cue.on = false; cue.kind = null; cue.close = cue.bite = cue.need = cue.d = 0; cue.who = null; return cue; };
 // whether a press now would start a swing: a sword in hand, its arms free, nothing carried, the swing on in this world, and none of startArc's refusals (blade.js):
 // a swing already going, the wait after one (unless the grace of a landed one is open: chainOpen), a stagger
-export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && (w.swing || TUNE.swing > 0) && s.blade && s.hand === 'blade' && !s.full && !s.fr.arms && !s.carry && !s.dormant && !s.inHand && !s.zombie
+export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && s.blade && s.hand === 'blade' && !s.full && !s.fr.arms && !s.carry && !s.dormant && !s.inHand && !s.zombie
   && !s.arc && w.time >= s.staggerT && (s.slashCd <= 0 || (!!s.arcEnd && w.time - s.arcEnd.t <= ARC.grace + 1e-9)));
 // the speed of the swing's point, m/s, for the swing (ARC): its sweep over its ticks, at the blade's length (the mean: an even swing's only pace)
 export const pointSpeed = (st, len) => st.angle * Math.PI / 180 / (st.ticks * STEP) * len;
