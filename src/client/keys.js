@@ -4,7 +4,7 @@ import { store } from './settings.js';
 
 export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
-    ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
+    ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees; on a surface, crouch', 'KeyC'],
     ['lineL', 'Rope, left hand (hold)', 'KeyQ'], ['lineR', 'Rope, right hand (hold)', 'KeyE'],
     ['setdown', 'Turn upright: your feet to the floor, your eyes where they were (with the guard held: throw the knife)', 'Semicolon'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['use', 'Use: your weapons back at your crate, or the machine gun within reach', 'KeyF'],

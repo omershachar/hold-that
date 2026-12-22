@@ -317,7 +317,7 @@ export const WORDS = {
       ropes: { t: 'Two ropes', s: { key: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too.`,
         pad: () => `Hold ${kbd('lineR')}, turn, and press ${kbd('line2')} too.`,
         touch: () => `Hold ${kbd('lineL')}, turn, and hold ${kbd('lineR')} too.` } },
-      whip: { t: 'The whip', s: a => `Let go of a rope above ${a.whipMin} m/s: your next cut reaches further.` },
+      whip: { t: 'The whip', s: a => `Let go of a rope above ${a.whipMin} m/s and cut: speed freezes the whole suit.` },
       balls: { t: 'The flying balls', s: { key: () => `${chip(FIXED.fire)} fires. Light five red-seamed balls.`,
         pad: () => `${padName('fire')} to fire. Light five red-seamed balls.`,
         touch: () => `Tap ${chip(touchName('fire'))} to fire. Light five red-seamed balls.` } },
@@ -401,7 +401,7 @@ export const WORDS = {
     crate: all(() => `${kbd('use')} Get your weapons back`),
     // beside it with every weapon and only rounds gone
     rounds: all(() => `${kbd('use')} Fill your magazines`) },
-  // the feed's line as the whip comes on. a: swing (the real swing is on), strong (the speed two suits must meet at, m/s)
+  // the feed's line as the whip comes on (feed.whip): it promises nothing but your speed
   // the M24 and the grenades: the suit panel's weapon line (label, m24, grenade), a phone's buttons (btn: what a tap of Blade swaps to; throwBtn: Fire with a grenade in hand),
   // the word by the crosshair for your own burst, and the feed's lines for your throw and for a shot through frozen suits
   arm: {
@@ -430,7 +430,7 @@ export const WORDS = {
     mines: { label: 'Mines', line: a => `${a.n ?? 0} left${a.laid ? ` · ${a.laid} laid` : ''}`, laid: a => a.n ? `Mine laid. ${a.n} left.` : 'Mine laid. That was the last.', off: 'Mine set off.', lost: 'One of your mines went off.' },
     through: a => a.n > 1 ? `Through ${a.n} frozen suits.` : 'Through a frozen suit.',
   },
-  feed: { whip: a => a.swing ? 'Whip on · swing fast' : 'Whip on · next cut goes through' },
+  feed: { whip: 'Whip on · swing fast' },
   // the callouts: one big word high over the crosshair for a great moment of yours in a room with gravity (juice.js decides which). Shown in capitals by style.css
   callout: { giant: 'Giant down', double: 'Double', triple: 'Triple', air: 'Air kill', dash: 'Dash strike', kneel: 'Kneecapped', blind: 'Blinded' },
   // the word by the crosshair when your blade wounds a giant: a knee cut through, an eye put out, its last eye
@@ -563,7 +563,7 @@ export const KEYCARD = [
     { id: 'move', does: 'crawl · steer in air', grav: 'walk · climb' },
     { id: 'push', name: 'Push', does: 'push off · kick', grav: 'jump' },
     { id: 'grab', name: 'Grab', does: 'grab · brake · swing', grav: 'hold on' },
-    { id: 'tuck', name: 'Tuck', does: 'knees up' },
+    { id: 'tuck', name: 'Tuck', does: 'knees up, or crouch' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
     { id: 'setdown', name: 'Upright', does: 'turn upright', if: 'roll' },
   ]],

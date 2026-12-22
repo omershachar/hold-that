@@ -182,7 +182,7 @@ export function narrate(w, pilotId, events) {
       case 'deny': if (e.pilot === pilotId) lines.push(e.why); break;
       case 'push': if (w.soldiers[e.id] === me) lines.push(`You pushed off${e.off != null ? ' ' + who(e.off) : ''} at ${round(e.speed)} m/s`); break;
       case 'line': if (w.soldiers[e.id] === me) lines.push(`Your rope caught ${e.body >= 0 ? who(e.body) : 'a surface'}`); else if (e.body >= 0 && w.soldiers[e.body] === me) lines.push(`${who(e.id)} has a rope on you`); break;
-      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: your next cut cannot be stopped` : `${who(e.id)} comes off a rope at ${round(e.speed)} m/s, blade first`); break;
+      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: meet them this fast and your cut freezes the whole suit; a raised guard still stops it` : `${who(e.id)} comes off a rope at ${round(e.speed)} m/s, blade first`); break;
       case 'snag': if (w.soldiers[e.id] === me) lines.push('A blade caught on your rope: swing it into someone'); break;
       case 'ropecut': if (w.soldiers[e.by] === me) lines.push(w.soldiers[e.id] === me ? 'You cut your own rope' : `You cut ${who(e.id)}'s rope`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut your rope`); break;
       case 'slam': if (w.soldiers[e.id] === me) lines.push(`You held on too long and slammed into it at ${round(e.speed)} m/s`); break;
@@ -190,7 +190,7 @@ export function narrate(w, pilotId, events) {
       case 'bump': if (w.soldiers[e.id] === me) lines.push(e.caught ? `You caught the surface (arriving at ${round(e.speed)} m/s into it)` : `You hit a surface (${round(e.speed)} m/s into it) and bounced off`); break;
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
-      case 'slash': if (w.soldiers[e.id] === me && e.arc) { lines.push(`Your blade is sweeping: it lands, if it lands, within ${e.ticks} ticks`); break; } if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody within ${e.whip ? 4 : 2.5} m in front of you`); break;
+      case 'slash': if (w.soldiers[e.id] === me && e.arc) { lines.push(`Your blade is sweeping: it lands, if it lands, within ${e.ticks} ticks`); break; } if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody close enough in front of you`); break;
       case 'guard': { const what = e.kind === 'shot' ? 'shot' : e.kind === 'cut' ? 'cut' : 'thrown blade';
         if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}${e.held ? ' and holds: both hands, square across it' : `, and is knocked down for ${GUARD.knock} s`}`);
         else if (w.soldiers[e.by] === me) lines.push(e.keen && e.kind === 'cut' ? `${who(e.id)} parried your cut: you are staggered and cannot cut for 0.75 s` : `${who(e.id)}'s guard stopped your ${what}${e.keen && e.kind === 'shot' ? ' and sent it back' : ''}`); break; }
