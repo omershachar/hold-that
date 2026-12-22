@@ -879,21 +879,17 @@ function signHandAt(g, out) { const s = g.s, pos = s.rpos || s.pos;
   if (g.own && vmSignHand(out)) return out;
   if (g.own) { camera.getWorldPosition(out); return out.addScaledVector(_gU, -0.25).addScaledVector(_gR, 0.25).addScaledVector(_gF.set(0, 0, -1).transformDirection(camera.matrixWorld), 0.6); }
   if (s.rig && s.rig.init) return out.copy(s.rig.R).applyQuaternion(s.rq || s.q).add(pos); return out.copy(pos).y += 0.4, out; }
-// how much thicker a line is drawn at p than at 6 m from the eye, so a sign across the room is still a line a few pixels wide and not a thread; only with Bold signs (Settings, or the tutorial): off, every sign is a thin line of one width (the owner, 2026-12-21: off must look off)
-const _gE = V3(), _gM = V3(); function signFar(p) { if (!signsBoldNow()) return 1; camera.getWorldPosition(_gE); return Math.max(1, _gE.distanceTo(p) / 6); }
 // a ring facing the eye: n segments
-function signRing(c, r, col, a, w = 0.07, n = 10) { const f = signFar(c); w *= f; r = Math.max(r, 0.12 * f); for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
+function signRing(c, r, col, a, w = 0.07, n = 10) { r = Math.max(r, 0.12); for (let i = 0; i < n; i++) { const t0 = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2;
   _gA.copy(c).addScaledVector(_gR, Math.cos(t0) * r).addScaledVector(_gU, Math.sin(t0) * r); _gB.copy(c).addScaledVector(_gR, Math.cos(t1) * r).addScaledVector(_gU, Math.sin(t1) * r); fx.line(_gA, _gB, w, col, a); } }
 // a beam of the sign's colour with a white core; dash: drawn in moving pieces (the gate's arrow, the block's links)
-// the tutorial draws signs bold whatever Settings say (the owner, 2026-12-21: the thick beam is the one to teach with); main.js sets it for each battle
-let signsBold = false; export const setSignsBold = v => { signsBold = !!v; }; function signsBoldNow() { return !!(SET.boldSigns || signsBold); }
 function signLine(a, b, col, k, w = 1, dash = 0, u = 0) {
-  // in pieces, each as thick as its own distance from the eye asks: a beam that leaves your own hand is thin there and still a line at its far end
-  const n = dash || (signsBoldNow() ? 1 : 8); // (Bold signs, in Settings, and the tutorial: one thick piece)
-  for (let i = 0; i < n; i++) { if (dash && ((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / n); _gB.lerpVectors(a, b, (i + 1) / n); const f = w * signFar(_gM.lerpVectors(_gA, _gB, 0.5));
+  const n = dash || 1, f = w;
+  for (let i = 0; i < n; i++) { if (dash && ((i + u * 6) % 2) >= 1) continue; _gA.lerpVectors(a, b, i / n); _gB.lerpVectors(a, b, (i + 1) / n);
     fx.line(_gA, _gB, (dash ? 0.11 : 0.1) * f * k + 0.02, col, (dash ? 0.85 : 0.8) * k); fx.line(_gA, _gB, (dash ? 0.03 : 0.025) * f, SIGN_CORE, k); } }
+// Signs, in Settings, off (the default): no line, ribbon, pulse or ring at all; the arm still shows the sign (the owner, 2026-12-22: no beams unless the player turns them on)
 function drawSigns(now) {
-  if (!SIGNS.length) return; camera.updateMatrixWorld(); _gR.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); _gU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  if (!SET.signs) { SIGNS.length = 0; return; } if (!SIGNS.length) return; camera.updateMatrixWorld(); _gR.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); _gU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   for (let i = SIGNS.length - 1; i >= 0; i--) { const g = SIGNS[i], u = (now - g.t) / 1000, k = signAlpha(g.kind, u); if (k <= 0 || g.s.full) { SIGNS.splice(i, 1); continue; }
     const hand = signHandAt(g, _gP), col = g.col, grow = Math.min(1, u / 0.45), big = g.mine ? 1.6 : 1;
     for (const m of g.marks) if (!m.full) { const mp = m.rpos || m.pos; signRing(mp, 0.75 + 0.25 * (1 - grow), col, 0.7 * k, 0.05, 8); if (g.kind === 'follow' || g.kind === 'lock') signLine(mp, hand, col, 0.45 * k, 0.5, g.kind === 'lock' ? 8 : 0, u); }
