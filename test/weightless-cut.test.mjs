@@ -9,7 +9,7 @@ const step = pastWindup(step1);
 const frozen = s => Object.values(s.fr).some(Boolean);
 const cmd = (w, extra) => { const c = emptyCommand(); Object.assign(c, { aim: [0, 0, -1], q: [0, 1, 0, 0] }, extra); setCommand(w, 0, c); };
 // two suits with blades out in the middle of the steel cube, `a` the seat looking down -z at `b`, which does nothing
-// the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (BLADE.reach) as it was inside that one, along the line from the cutter
+// the duels were staged for a 2.5 m sword: a body is put as far inside today's reach (1.95) as it was inside that one, along the line from the cutter
 const closer = (a, b) => { const d = b.pos.clone().sub(a.pos), l = d.length(), k = 2.5 - BLADE.knife; if (l - k > 1.2) b.pos.copy(a.pos).addScaledVector(d, (l - k) / l); };
 function duel(at, swing = true) {
   const w = createWorld({ map: 'steel', battle: 'duel', seats: [0], swing }); bind(w);
@@ -39,13 +39,4 @@ test('a cut made on a pass, closing at a typical bot pass of 4 m/s, still freeze
 });
 
 /* the cut that lands at once, the default with the swing off (blade.js slash) */
-test('with the swing off, a pilot who holds a foe with Grab and clicks freezes the part the cut lands on, nothing reels, and the grip holds', () => {
-  const { w, a, b } = duel([0, 30, -1.5], false); cmd(w, { grab: true }); step(w); assert.equal(a.hold, b, 'the grip closed');
-  cmd(w, { grab: true, slash: true }); step(w); const ev = drainEvents(w), cut = ev.find(e => e.type === 'cut' && e.id === b.id);
-  assert.ok(cut && cut.froze, `a part froze: ${ev.map(e => e.type)}`); assert.ok(!ev.some(e => e.type === 'stagger')); assert.equal(a.hold, b, 'still held');
-});
 
-test('with the swing off, a cut made on a pass at 4 m/s still freezes the part it lands on', () => {
-  const { w, a, b } = duel([0, 30, -2.4], false); a.vel.set(4, 0, 0); cmd(w, { slash: true }); step(w); const cut = drainEvents(w).find(e => e.type === 'cut' && e.id === b.id);
-  assert.ok(cut && cut.froze && !cut.whip, 'it froze a part'); assert.ok(b.fr[cut.part]);
-});

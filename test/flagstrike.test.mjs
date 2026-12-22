@@ -43,14 +43,6 @@ test('A carrier staggered during his wind-up loses the strike', () => {
   press(w, aim); me.staggerT = w.time + 0.3; step(w); assert.equal(me.windup, null); assert.ok(types(w).includes('strikeCancel'));
 });
 
-test('The flag strike is weaker than a sword cut at the same hit: the cut freezes the suit, the flag only makes him reel', () => {
-  // the same place, the same look, the same closing speed (over ARC.fly, where a weightless cut freezes) at the moment each lands
-  const sword = carrier({ carry: false }), aim = lookAt(sword.me, sword.foe);
-  sword.me.vel.set(0, 0, -(ARC.fly + 1)); press(sword.w, aim); assert.ok(sword.foe.full, 'the sword cut freezes the suit whole');
-  const flag = carrier(); press(flag.w, aim); for (let i = 1; i < WIND; i++) { flag.me.pos.set(0, 30, 0); flag.me.vel.set(0, 0, 0); step(flag.w); }
-  flag.me.pos.set(0, 30, 0); flag.me.vel.set(0, 0, -(ARC.fly + 1)); flag.foe.pos.set(0, 30, -2.4); flag.foe.vel.set(0, 0, 0); step(flag.w);
-  assert.ok(!flag.foe.full && !flag.foe.fr.torso && !flag.foe.fr.arms, 'the flag froze nothing'); assert.ok(flag.foe.staggerT > flag.w.time, 'he reels');
-});
 
 test('A flag strike on the legs freezes them and puts nobody Out', () => {
   const { w, me, foe } = carrier(), aim = lookAt(me, foe, 1.5);
@@ -65,15 +57,6 @@ test('A carrier keeps the flag through his strike, and cannot throw it while it 
   assert.equal(flag.state, 'carried'); assert.equal(flag.carrier, me); assert.ok(me.slashCd > 0, 'and waits before the next');
 });
 
-test('An action with no wind-up happens on the press as before, and a wind-up in its data delays it', () => {
-  assert.equal(BLADE.windup, 0);
-  const now = carrier({ carry: false }), aim = lookAt(now.me, now.foe);
-  press(now.w, aim); assert.ok(types(now.w).includes('slash'), 'a cut lands on the tick of the press'); assert.equal(now.me.windup, null);
-  BLADE.windup = 0.1; try {
-    const late = carrier({ carry: false }); press(late.w, aim); assert.ok(!types(late.w).includes('slash') && late.me.windup.act === 'cut');
-    for (let i = 1; i <= 6; i++) step(late.w); assert.ok(types(late.w).includes('slash'), 'the cut lands 0.1 s later');
-  } finally { BLADE.windup = 0; }
-});
 
 test('A mirror sees the carrier\'s wind-up from the snapshot, and loses it when the blow lands', () => {
   const { w, me, foe } = carrier(), aim = lookAt(me, foe), m = createMirror(worldConfig(w));

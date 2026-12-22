@@ -336,6 +336,7 @@ export const STAR = { side: 0, idx: 1, arms: 'star', acc: 0.95, still: 0.7, cd: 
 // balance knobs, tuned with tools/sim.mjs: an army left to itself should not win the later drills without you
 export const GAME_MIND = 'new'; // the mind the game's own battles give the bots (world.createWorld's `mind`)
 export const TUNE = {
+  cutWindup: 0,          // unused since the press-cut went (the knife winds up by ARC.wind); kept only while src/client/tune.js still lists it as a knob
   clashWindow: 0,        // an open decision (#108), off at 0: a cut that lands within this many ticks of the other's last cut clashes with it
   ourAcc: 0.34,          // our AI's base accuracy (x difficulty)
   ourCd: [2.4, 1.6],     // our AI's seconds between shots: base + random

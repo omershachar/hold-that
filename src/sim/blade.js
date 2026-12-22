@@ -188,7 +188,7 @@ export function startArc(s, aim, move, prev = null) {
 function releaseArc(s) { const a = s.arc; a.out = true;
   if (W.tick > a.w0 && a.k) { const aim = s.aim; _u.copy(s.up).addScaledVector(aim, -s.up.dot(aim)); if (_u.lengthSq() < 1e-6) _u.copy(s.fwd).addScaledVector(aim, -s.fwd.dot(aim)); _u.normalize(); _t.crossVectors(aim, _u).multiplyScalar(a.k[0]).addScaledVector(_u, a.k[1]).normalize();
     a.a = [aim.x, aim.y, aim.z]; a.d = [_t.x, _t.y, _t.z]; }
-  _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R);
+  _u.fromArray(a.a); const ropes = cutRopes(s, _u, swordOf(W) + R); if (W.mines && W.mines.length) cutMines(s, _u, swordOf(W)); // (a mine in the knife's way goes off, as it did under the press-cut)
   emit('slash', { id: s.id, hit: -1, ropes, claw: false, whip: false, aim: a.a.slice(), arc: true, sweep: a.d.slice(), ticks: arcTicks(a), angle: ARC.angle, chain: a.n }); }
 // whether an enemy's swing is winding up at `s`, pointed his way and within its reach: a swing pressed now is a counter (ARC.counterWind)
 // (his pressed on an earlier tick: two pressed together are two swings, not a counter)

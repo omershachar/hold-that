@@ -155,10 +155,10 @@ test('how big a body is to a shot is read from the world it is given, not the on
 test('under gravity a pilot\'s own blade does not cut their own rope, and an enemy\'s does', () => {
   const { w, s } = pilotAt(0, 0, 0), o = w.soldiers.find(x => x.army.side !== s.army.side); s.gas = 0; rope(s, V3(0, 20, 0));
   const ev = ticks(w, 3 + ARC.wind, (c, i) => { UP(c); c.line = 1; c.slash = i === 0; }); assert.ok(ev.some(e => e.type === 'slash' && e.ropes === 0), 'the cut was made, straight up the rope'); assert.ok(s.line);
-  bind(w); assert.equal(cutRopes(s, V3(0, 1, 0), BLADE.reach + R), 0); o.pos.set(1.5, 10, 0);
-  assert.equal(cutRopes(o, V3(-1, 0, 0), BLADE.reach + R), 1); assert.equal(s.line, null);
+  bind(w); assert.equal(cutRopes(s, V3(0, 1, 0), 1.95 + R), 0); o.pos.set(1.5, 10, 0);
+  assert.equal(cutRopes(o, V3(-1, 0, 0), 1.95 + R), 1); assert.equal(s.line, null);
   const z = createWorld({ map: 'dojo', battle: 'duel', seats: [0], seed: 7 }), p = z.pilots[0].soldier; p.pos.set(0, 0, 0); p.grab = false; p.contact = null; rope(p, V3(0, 10, 0)); bind(z);
-  assert.equal(cutRopes(p, V3(0, 1, 0), BLADE.reach + R), 1, 'with no gravity it is as it was');
+  assert.equal(cutRopes(p, V3(0, 1, 0), 1.95 + R), 1, 'with no gravity it is as it was');
 });
 
 test('a scripted 60 s flight from trunk to trunk never passes 60 m/s, gains no energy while no rope pulls, never goes through a trunk, and replays to the same hash', () => {

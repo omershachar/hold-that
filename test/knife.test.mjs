@@ -14,7 +14,7 @@ const press = (w, slash = true) => { const c = emptyCommand(); Object.assign(c, 
 const axis = a => [a.a[1] * a.d[2] - a.a[2] * a.d[1], a.a[2] * a.d[0] - a.a[0] * a.d[2], a.a[0] * a.d[1] - a.a[1] * a.d[0]];
 
 test('the swing is a long knife: a 0.4 m blade, 1.15 m from the shoulder to the point, and a slash of at most eight ticks', () => {
-  const w = createWorld({ map: 'steel', battle: 'duel', seats: [0], swing: true }); assert.equal(BLADE.len, 0.4); assert.equal(swordOf(w), 1.15); assert.equal(swordOf(createWorld({ map: 'steel', battle: 'duel', seats: [0] })), BLADE.reach, 'the cut on the press keeps its reach'); assert.ok(ARC.wind <= 3 && ARC.wind + ARC.ticks <= 8, `${ARC.wind} + ${ARC.ticks} ticks`);
+  const w = createWorld({ map: 'steel', battle: 'duel', seats: [0] }); assert.equal(BLADE.len, 0.4); assert.equal(swordOf(w), 1.15); assert.ok(!('reach' in BLADE), 'no second, longer blade'); assert.ok(ARC.wind <= 3 && ARC.wind + ARC.ticks <= 8, `${ARC.wind} + ${ARC.ticks} ticks`);
 });
 
 test('the knife moves on the tick the press lands, with no pause before the cut', swinging(() => {

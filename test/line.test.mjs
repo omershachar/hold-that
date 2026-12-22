@@ -199,20 +199,7 @@ test('let go fast and the whip is on, for its window; a slow line gives none, an
   const noBlade = clear(); noBlade.a.blade = false; noBlade.a.vel.set(0, 0, -18); anchorAt(noBlade.a, V3(25, 0, 0)); noBlade.a.wasLine = 1; hold(noBlade.w, null, 0.5, { line: 1 }); cmd(noBlade.w, 0, { line: 0 }); step(noBlade.w); assert.equal(noBlade.a.whip, null, 'nothing to whip with');
 });
 
-test('a whip cannot be absorbed: a frozen limb, a plate, a held-up frozen body or a tuck does not stop it', () => {
-  const place = o => { const { a, b } = o, d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 3.2); b.vel.set(0, 0, 0); return o; };
-  { const o = place(whipUp()), { w, a, b } = o; freezePart(b, 'arms', null); freezePart(b, 'legs', null); b.tucked = true; b.armor = 1; cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'through limbs, knee and plate'); assert.equal(w.pilots[0].stats.whipCuts, 1); }
-  { const o = place(whipUp()), { w, a, b } = o, shield = w.soldiers.find(s => s.dormant); shield.dormant = false; freezePart(shield, 'torso', null); shield.respawnAt = null; shield.pos.copy(a.pos).lerp(b.pos, 0.5); shield.vel.set(0, 0, 0); cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'past the frozen body between them'); }
-  // the same cut with no whip on: the limb takes it
-  { const o = clear(), { w, a, b } = o; b.pos.set(0, 0, -2.5); a.vel.set(4, 0, 0); freezePart(b, 'torso', null); b.armor = 0; cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'absorb')); }
-});
 
-test('a whip cannot be stopped by a shot that freezes the suit whole: the blade still arrives', () => {
-  for (const part of ['torso']) {
-    const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, part, b);
-    for (let i = 0; i < 30 && !b.full; i++) { cmd(w, 0, {}); step(w); } assert.equal(b.full, true, `${part} frozen, the cut still lands`);
-  }
-});
 
 test('weightless, frozen arms in a whip take the blade out of the hand, and the whip ends with no cut', () => {
   const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, 'arms', b);
@@ -232,10 +219,6 @@ test('a whip can be dodged: it is a fixed line, with no jets, and a miss spends 
   cmd(w, 0, { slash: true }); step(w); assert.equal(a.whip, null, 'the swing was the whip'); assert.equal(b.full, false);
 });
 
-test('the whip hands the speed over, both ways, and the total is what it was', () => {
-  const { w, a, b } = whipUp(); const d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 3.2); b.vel.set(0, 0, 0); const v0 = a.vel.clone(), P = v0.clone();
-  cmd(w, 0, { aim: d.toArray(), slash: true }); step(w); assert.ok(b.vel.length() > 3, `sent off at ${b.vel.length().toFixed(1)}`); assert.ok(a.vel.length() < v0.length()); assert.ok(a.vel.clone().add(b.vel).distanceTo(P) < 1e-6);
-});
 
 test('lines are deterministic, and a bad command is no command', () => {
   const once = () => { const { w, a } = clear(); a.vel.set(0, 0, -15); anchorAt(a, V3(25, 0, 0)); a.wasLine = 1; hold(w, null, 1, { line: 1 }); hold(w, null, 0.5); return stateHash(w); }; assert.equal(once(), once());

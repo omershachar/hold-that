@@ -20,7 +20,7 @@ test('swap_weapon changes what fire does, both ways', async () => {
   const fire = async () => { await call('wait', { seconds: 1 }); return (await call('fire')).heard.join('|'); };
   assert.match(await fire(), /Your shot/, 'the gun to start with');
   await call('swap_weapon'); const cut = await fire();
-  assert.match(cut, /Your cut met nothing/, cut); assert.doesNotMatch(cut, /Your shot/);
+  assert.match(cut, /Your blade is sweeping/, cut); assert.doesNotMatch(cut, /Your shot/);
   await call('swap_weapon'); assert.match(await fire(), /Your shot/, 'and back');
   await client.close();
 });
@@ -32,7 +32,7 @@ test('guard holds the blade up, drawing it, and a cut lowers it for itself', asy
   const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
   await call('battle_start', { battle: '1', seed: 7, map: 'steel' });
   await call('guard'); const up = await call('guard'); assert.equal(up.did, 'guard up'); assert.equal(up.now.you.in_hand, 'blade'); assert.match(up.now.you.guard, /^up/);
-  assert.match((await call('slash')).heard.join('|'), /Your cut met nothing/); const off = await call('guard', { on: false }); assert.equal(off.did, 'guard lowered'); assert.equal(off.now.you.guard, null);
+  assert.match((await call('slash')).heard.join('|'), /Your blade is sweeping/); const off = await call('guard', { on: false }); assert.equal(off.did, 'guard lowered'); assert.equal(off.now.you.guard, null);
   await client.close();
 });
 

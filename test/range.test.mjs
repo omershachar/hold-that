@@ -40,7 +40,7 @@ test('a pilot in the range can switch to a gun and back to a sword by command, a
   play(w, 0.1, c => { c.arm = 'guns'; }); assert.equal(s.hand, 'gun'); assert.ok(!s.blade);
   play(w, 0.1, c => { c.arm = 'blades'; }); assert.equal(s.hand, 'blade'); assert.ok(s.blade);
   const d = createWorld({ map: 'lab', battle: 'duel', seats: [0], seed: 7 }), p = d.pilots[0].soldier;
-  play(d, 0.1, c => { c.arm = 'guns'; }); assert.equal(p.hand, 'blade'); assert.equal(d.arms, 'blades'); assert.equal(swordOf(d), BLADE.reach);
+  play(d, 0.1, c => { c.arm = 'guns'; }); assert.equal(p.hand, 'blade'); assert.equal(d.arms, 'blades'); assert.equal(swordOf(d), BLADE.knife);
   assert.ok(drainEvents(d).some(e => e.type === 'deny'));
 });
 
