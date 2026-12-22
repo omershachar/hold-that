@@ -47,7 +47,7 @@ function swingComing(s) {
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
 export function swingFight(s) {
-  const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = swordOf(W) / BLADE.reach; // sk: 1, one sword everywhere; kept so a longer sword would be fought from further off
+  const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + R) / (BLADE.reach + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
   // defence: one roll for each swing that comes, and nothing until the bot has had time to see it. A bot that is swinging has no blade to spare

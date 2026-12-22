@@ -25,10 +25,10 @@ for (const map of ROOMS) test(`in the ${map} a swing from each of the eight ways
   }
 });
 
-test('every room has one sword: the same length, one blade in the hand and no second', () => {
+test('every room has one blade: the sword\'s length for the cut on the press, the long knife\'s where the swing is on, one in the hand and no second', () => {
   for (const map of ['sphere', 'steel', 'forest', 'wilds', 'dojo', 'lab']) {
     const w = createWorld({ map, battle: 'duel', seats: [0], seed: 5 });
-    assert.equal(swordOf(w), BLADE.reach, map);    for (const s of w.soldiers) assert.ok(!('blade2' in s), `${map}: nobody carries a second sword`);
+    assert.equal(swordOf(w), w.swing ? BLADE.knife : BLADE.reach, map);    for (const s of w.soldiers) assert.ok(!('blade2' in s), `${map}: nobody carries a second sword`);
   }
 });
 

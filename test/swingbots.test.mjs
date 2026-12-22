@@ -21,7 +21,7 @@ test('with the swing off, a bot duel in the dojo replays to the state it reached
 test('a bot closing on its target starts its swing before the target is in reach, and the blade lands', swinging(() => {
   const { w, a, b } = pair({}, 8.5); a.vel.set(0, 0, -14);
   const press = until(w, 'slash', 90); assert.ok(press && press.arc && press.id === a.id, 'it swung');
-  const gap = a.pos.distanceTo(b.pos) - R; assert.ok(gap > BLADE.reach, `pressed ${gap.toFixed(2)} m from the body`);
+  const gap = a.pos.distanceTo(b.pos) - R; assert.ok(gap > BLADE.knife, `pressed ${gap.toFixed(2)} m from the body`);
   const cut = until(w, 'cut', ARC.ticks); assert.ok(cut && cut.id === b.id, 'and cut it');
 }));
 
