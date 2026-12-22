@@ -1046,7 +1046,7 @@ const knifeSteel = new THREE.MeshStandardMaterial({ color: 0xc3d0d8, roughness: 
 // a blade's cross-section is a flat diamond: x across its thickness, y across its width, its length along z. `to`: the width at the far end (0 a point)
 const diamond = (t, w0, w1, z0, z1) => { const g = new THREE.BufferGeometry(), P = [], q = [[t, 0], [0, 1], [-t, 0], [0, -1]]; for (let i = 0; i < 4; i++) { const [ax, ay] = q[i], [bx, by] = q[(i + 1) % 4], k = w1 / w0; const A = [ax, ay * w0, z0], B = [bx, by * w0, z0], C = [bx * k, by * w1, z1], D = [ax * k, ay * w1, z1]; P.push(...A, ...C, ...B, ...A, ...D, ...C); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
 const bar = (x, y, z, at, rx = 0) => new THREE.BoxGeometry(x, y, z).rotateX(rx).translate(...at);
-const KNIFE_BODY = diamond(0.014, 0.05, 0.046, 0.36, -0.36), KNIFE_EDGE = mergeGeometries([-1, 1].map(s => bar(0.006, 0.01, 0.72, [0, s * 0.049, 0]))), KNIFE_FULLER = mergeGeometries([-1, 1].map(s => bar(0.003, 0.008, 0.5, [s * 0.0135, 0, 0.05])));
+const KNIFE_BODY = diamond(0.02, 0.05, 0.046, 0.36, -0.36), KNIFE_EDGE = mergeGeometries([-1, 1].map(s => bar(0.006, 0.01, 0.72, [0, s * 0.049, 0]))), KNIFE_FULLER = mergeGeometries([-1, 1].map(s => bar(0.003, 0.008, 0.5, [s * 0.0135, 0, 0.05])));
 const KNIFE_TIP = diamond(0.013, 0.046, 0.001, 0.07, -0.09), KNIFE_TIP_EDGE = mergeGeometries([-1, 1].map(s => bar(0.006, 0.01, 0.168, [0, s * 0.024, -0.01], -s * 0.28)));
 // THE sword, the one model in every view: your own hand's, a soldier's seen from outside (yours in a replay too), one on a back, one thrown or floating loose. In the glove's units, the guard
 // at VM_GRIP along -Z from the glove: [geometry, material, part] where part says how a length moves it: 'fixed' (the grip, rings, pommel, guard), 'body' (stretched along -Z), 'tip' (moved to the point)
@@ -1054,7 +1054,7 @@ const flatGeo = g => g.index ? g.toNonIndexed() : g, atZ = (g, z, x = 0, y = 0) 
 const KNIFE_PARTS = [
   [atZ(new THREE.CylinderGeometry(0.021, 0.024, 0.15, 10).rotateX(Math.PI / 2), -0.075), knifeGrip, 'fixed'],
   [mergeGeometries([0, 1, 2, 3, 4].map(i => atZ(new THREE.TorusGeometry(0.0235, 0.004, 6, 12), -0.02 - i * 0.026))), hiltMat, 'fixed'],
-  [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.012), atZ(new RoundedBoxGeometry(0.038, 0.17, 0.028, 2, 0.012), -0.163), ...[-1, 1].map(s => atZ(new RoundedBoxGeometry(0.03, 0.03, 0.06, 2, 0.01), -0.185, 0, s * 0.072))]), knifeSteel, 'fixed'],
+  [mergeGeometries([atZ(new THREE.SphereGeometry(0.03, 10, 8), 0.012), atZ(new RoundedBoxGeometry(0.045, 0.24, 0.034, 2, 0.012), -0.163), ...[-1, 1].map(s => atZ(new RoundedBoxGeometry(0.036, 0.036, 0.07, 2, 0.012), -0.185, 0, s * 0.105))]), knifeSteel, 'fixed'],
   [KNIFE_BODY, knifeSteel, 'body'], [KNIFE_EDGE, edgeMat, 'body'], [KNIFE_FULLER, knifeGroove, 'body'], [KNIFE_TIP, knifeSteel, 'tip'], [KNIFE_TIP_EDGE, edgeMat, 'tip']];
 // how far the glove is from the point, in metres: the rules' blade (BLADE.len, hand to point), the one length every view draws; KNIFE_U is that in the glove's units past the guard (a glove unit is 0.75 m)
 const KNIFE_REACH = BLADE.len, KNIFE_U = KNIFE_REACH / 0.75 - VM_GRIP;
@@ -1121,7 +1121,7 @@ const WATCH_UP = { tall: 0.42, right: -0.98, up: -0.53, near: 0.16, along: V3(0.
 function watchPlace() { const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(WATCH_UP.near, wristWatch.radius * 0.75 / (WATCH_UP.tall * t)); vmWatchP.set(WATCH_UP.right * t * d * Math.min(1, camera.aspect / 1.6), WATCH_UP.up * t * d, -d).add(vmWatchO); }
 /* the raised dial as the page's own canvas, laid exactly over the one on the arm: sharp at any size, and untouched by what is done to the picture (Comic's dots, the bloom). el: the box it is in, as large as the view */
 export function dialOnGlass(el) {
-  let on = vmLeftShown() && wristWatch.group.visible; const w = innerWidth, h = innerHeight, s = wristWatch.canvas.width, P = on ? wristWatch.corners(camera).map(([a, b, z]) => { if (z > 1) on = false; return [(a + 1) / 2 * w, (1 - b) / 2 * h]; }) : null;
+  let on = vmLeftShown() && wristWatch.group.visible; const w = innerWidth, h = innerHeight, s = wristWatch.canvas.width, P = on ? wristWatch.corners(camera, vmLensed).map(([a, b, z]) => { if (z > 1) on = false; return [(a + 1) / 2 * w, (1 - b) / 2 * h]; }) : null;
   // turned away from the eye, or nearly edge on, there is no dial to read
   if (on) { const [p, q, r, t] = P, area = ((r[0] - p[0]) * (t[1] - q[1]) - (t[0] - q[0]) * (r[1] - p[1])) / 2; on = area > 900; }
   wristWatch.onGlass = on; if (!on) wristWatch.flat = null; if (el.hidden === on) el.hidden = !on; if (!on) return; const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = P; wristWatch.flat = [(x1 - x0 + x2 - x3) / 2 / s, (y1 - y0 + y2 - y3) / 2 / s, (x3 - x0 + x2 - x1) / 2 / s, (y3 - y0 + y2 - y1) / 2 / s]; wristWatch.flatTall = Math.hypot(wristWatch.flat[1], wristWatch.flat[3]) * s;
@@ -1129,9 +1129,15 @@ export function dialOnGlass(el) {
   const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, q = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / q, k = (dx1 * dy3 - dx3 * dy1) / q;
   const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, c = y1 - y0 + g * y1, d = y3 - y0 + k * y3; wristWatch.canvas.style.transform = `matrix3d(${[a / s, c / s, 0, g / s, b / s, d / s, 0, k / s, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;
 }
+// a point of the room where the view model's shader draws it (vmDepthMat's lens, the same sums), in the camera's -1 to 1: the dial laid on the page goes where the arm is drawn
+const _vl4 = new THREE.Vector4();
+function vmLensed(p, cam) { p.applyMatrix4(cam.matrixWorldInverse); const L = VM_LENS.value, h = Math.max(0.03, 0.1 - p.z), s = L.z * (L.y + L.x) / L.y * (1 + L.w / (h * h)); _vl4.set(p.x * s, p.y * s, p.z - L.x, 1).applyMatrix4(cam.projectionMatrix); return p.set(_vl4.x / _vl4.w, _vl4.y / _vl4.w, _vl4.z / _vl4.w); }
 export const watchUp = () => vmWatchK, vmLeftShown = () => vmLeft.visible && viewModel.visible;
-const VM_BLADE = V3(0.75, -0.15, 0); // held point up and forward, so it reads as a blade and not a sliver
-const VM_POINT = V3(0, 0, -1), _vmq = new THREE.Quaternion(); const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
+const VM_BLADE = V3(0.75, -0.15, Math.PI / 2); // held point up and forward, its flat to the eye (the edges up and down, as Mordhau's and Chivalry 2's are held), so it reads as a blade and not a sliver
+const VM_POINT = V3(0, 0, -1), _vmq = new THREE.Quaternion(), _vfx = V3(), _vfy = V3(), _vfz = V3(), _vfm = new THREE.Matrix4();
+// the blade along d (the rig's frame) with its flat to the eye: the widest the blade can look, as Mordhau and Chivalry 2 hold one in view. Turned only about its own length, so the point goes where the rules put it
+const vmFlatQ = (d, at) => { _vfz.copy(d).negate(); _vfx.copy(at).negate().addScaledVector(_vfz, at.dot(_vfz)); if (_vfx.lengthSq() < 1e-8) _vfx.set(1, 0, 0).addScaledVector(_vfz, -_vfz.x); _vfx.normalize(); _vfy.crossVectors(_vfz, _vfx); return _vmq.setFromRotationMatrix(_vfm.makeBasis(_vfx, _vfy, _vfz)); };
+ const vmBlade = vmSword(vmLeft); vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z);
 // the carried flag in your own hand: the pole leans out to the left and the cloth flies on its far side, so the flag stays in the corner of the view and the middle is clear
 const vmFlag = new THREE.Group(); vmLeft.add(vmFlag); vmFlag.rotation.z = 0.4;
 { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), hiltMat); p.position.y = 0.35; vmFlag.add(p);
@@ -1240,7 +1246,7 @@ export function updateViewModel(o, dt) {
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.reach * bk)); // one sword in every room, drawn as the dojo's
   // a swing: the same sword turns along the rules' own pose, its point (local -z) where the blade in the room would be, so one white blade is seen from press to follow-through
-  if (vmSw.on && !o.frozen && vmBlade.visible) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(_vmq.setFromUnitVectors(VM_POINT, vmSw.d)));
+  if (vmSw.on && !o.frozen && vmBlade.visible) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(vmFlatQ(vmSw.d, vmLeft.position)));
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   if (opOn || bodyOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
@@ -1262,7 +1268,7 @@ export function updateViewModel(o, dt) {
   // on the machine gun none of this is drawn but the arm with the watch, while it is up
   if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
   poseMag(o, dt);
-  const watching = !!o.watch && !o.zombie; const cutting = us < 1 || ut < 1 || !!o.arc; vmWatchK = clamp(vmWatchK + (cutting ? -dt * 5 : watching ? dt : -dt) / WATCH_UP.secs, 0, 1); wristWatch.group.visible = !!o.worn && !o.zombie;
+  const watching = !!o.watch && !o.zombie; const cutting = us < 1 || ut < 1 || !!o.arc; vmWatchK = clamp(vmWatchK + (cutting ? -dt * 5 : watching ? dt : -dt) / WATCH_UP.secs, 0, 1); wristWatch.group.visible = !!o.worn && !o.zombie && !(bladeL && vmWatchK <= 0 && !watching); // the watch is the free wrist's: with the sword out that hand is out of view, and comes up only to read it
   if (vmWatchK > 0) { watchPlace();
     const e = vmWatchK * vmWatchK * (3 - 2 * vmWatchK), sl = vmSleeves[0]; Object.assign(vmWatchWas, { on: true, s: sl.scale.z, z: sl.position.z }); vmWatchWas.p.copy(vmLeft.position); vmWatchWas.q.copy(vmLeft.quaternion);
     vmLeft.visible = true; vmLeft.position.lerp(vmWatchP, e); vmLeft.quaternion.slerp(vmWatchQ, e); sl.scale.z += (WATCH_UP.sleeve - sl.scale.z) * e; sl.position.z = 0.05 + 0.15 * sl.scale.z;
@@ -1273,7 +1279,7 @@ export function updateViewModel(o, dt) {
   const swordTurn = vmSw.on && !o.frozen && vmBlade.visible && vmWatchK <= 0, show = viewModel.visible && !o.out;
   vmArm(vmArmsOf[0], vmLeft, bladeL ? 1 : 0, show && vmLeft.visible, swordTurn);
   vmArm(vmArmsOf[1], vmRight, 1, show && vmRight.visible && !bladeL, false);
-  if (swordTurn) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(_vmq.setFromUnitVectors(VM_POINT, vmSw.d))); // the wrist bends: the blade keeps the rules' way, the fist turns with the forearm
+  if (swordTurn) vmBlade.quaternion.copy(_qi.copy(vmLeft.quaternion).invert().multiply(vmFlatQ(vmSw.d, vmLeft.position))); // the wrist bends: the blade keeps the rules' way, the fist turns with the forearm
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
 /* your own change of magazine (magpose.js has when, the rules' stages): the weapon comes up and turns its underside to you, the left hand takes the old magazine to the belt or the wrist throws it out,
