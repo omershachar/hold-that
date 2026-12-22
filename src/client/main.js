@@ -252,7 +252,6 @@ const MAGS = [0, 2, 3, 4], magsOf = (v, d = 3) => MAGS.includes(v) ? v : d;
 const braceOn = () => on('brace'); // the brace draft (src/sim/brace.js): the watch's Experiments; a world of your own only, a room on a server never has it
 const matchSetup = n => ({ ...(magsOf(SET.mags) && n !== 'train' && n !== 'range' && !state.attract ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
 // the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override
-const swingOn = () => !!world && (world.swing || TUNE.swing > 0);
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // ?suit=trooper: try a suit by its link
 { const u = new URLSearchParams(location.search).get('suit'); if (u === 'kit' || Object.hasOwn(SUITS, u)) { SET.suit = u; saveSettings(); } }
@@ -733,7 +732,7 @@ function predictPush(dir, power) {
 // link). The plain cut is drawn on the click instead, once its cooldown is over, as the server would allow it; the server's own 'slash' then says
 // only whether it met anyone. The real swing (world.swing) draws the blade where the rules have it, so it waits for them
 function predictCut(s) {
-  if (!s || !isActive(s) || s.hand !== 'blade' || s.zombie || s.carry || world.swing) return;
+  if (!s || !isActive(s) || s.hand !== 'blade' || s.zombie || s.carry) return;
   const t = performance.now(); if (t - P.predCut < BLADE.cd * 1000) return;
   P.predCut = t; s.fxSlash = t; P.slashT = t; FX.shake = Math.max(FX.shake, 0.12); sfx(Audio.slash, s.pos, 1, false, 0);
 }
@@ -3482,7 +3481,7 @@ function updateHint(s) {
     else if (s.absorb) t = h(H.landing);
     else if (s.guard) t = h(H.guard);
     else if (guardHeld() && s.blade && s.hand === 'blade' && !s.fr.arms) t = h(H.knocked);
-    else if (s.whip) t = h(swingOn() ? H.whipSwing : H.whip); // with the real swing a cut is as hard as it is moving: the whip promises nothing, and its hint says so
+    else if (s.whip) t = h(H.whipSwing); // with the real swing a cut is as hard as it is moving: the whip promises nothing, and its hint says so
     else if (hooked(s) && s.blade && !s.zombie && !s.fr.arms && !s.carry) t = h(H.hooked);
     else if (s.line) t = h(H.onRope);
     else if (s.hold) t = h(s.hold.full || s.hold.orb ? H.holdBody : H.clinch);
