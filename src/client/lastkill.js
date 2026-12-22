@@ -124,13 +124,25 @@ export function replayShot(plan, tick) {
   return { kind: s.kind, on: s.on, look: s.look, t0: s.t0, t1: s.t1, n: s.kills.length, then: null, path: null, burst: null };
 }
 
+// who stands between the camera and the film: a suit that is no part of the shot, close in front of the lens, is left out of the picture (`aside`, which only the drawing reads). cam, at: where the camera is and what it looks at
+export const ASIDE = { near: 5, wide: 1.3 };
+export function setAside(soldiers, keep, cam, at, K = ASIDE) {
+  const dx = at.x - cam.x, dy = at.y - cam.y, dz = at.z - cam.z, d = Math.hypot(dx, dy, dz) || 1; let n = 0;
+  for (const s of soldiers) { if (keep.includes(s.id)) { s.aside = false; continue; } const p = s.rpos || s.pos, x = p.x - cam.x, y = p.y - cam.y, z = p.z - cam.z, along = (x * dx + y * dy + z * dz) / d;
+    s.aside = along > -1 && along < Math.min(K.near, d) && Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)) < K.wide; if (s.aside) n++; }
+  return n;
+}
+
 /* The replay: a mirror world of its own and where it is in the plan. replayStart gives null when the config does not build the battle's own soldiers (then nothing is shown).
    replayStep moves it on by `dt` real seconds and leaves the world ready to draw, the events of the ticks passed in world.events for the page to play; true while it runs.
    t: the tick it is at; rate: how fast it ran this step (the page slows its sparks by the same); held: seconds into the hold */
 export function replayWorld(R, soldiers = null) {
   let w; try { w = createWorld({ ...worldOptions(R.config), pilots: 0, ...(R.config.giants === false ? { giants: false } : {}) }); } catch (e) { return null; }
   w.mirror = true; w.replay = true;
-  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null; return w;
+  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null;
+  // the clothes are the page's, not the rules': the copy wears what the battle's own suits wear now, or the film shows the default colours (the owner, 2026-12-22)
+  if (soldiers) soldiers.forEach((s, i) => { const o = w.soldiers[i]; o.suit = s.suit; o.army.color = s.army.color; });
+  return w;
 }
 export function replayStart(R, plan, soldiers = null) {
   const w = replayWorld(R, soldiers); if (!w) return null;

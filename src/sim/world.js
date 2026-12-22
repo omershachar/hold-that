@@ -54,7 +54,7 @@ export const emptyCommand = () => ({
   push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
   takeover: false,      // edge: jump into a toonmate once your own suit is out
   order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
-  thrust: false,        // with slash: struck forward, a stab with one hand, the long strike from over the head with both (blade.startArc)
+  thrust: false,        // with slash: struck forward: out of a raised guard (guard held too) the stab; else with both hands the long strike from over the head (blade.startArc)
   slash: false,         // edge: cut with the ice blade where you look, drawing it if it is on your back (the Drift: claw)
   throw: false,         // edge: throw the blade where you look (carrying a flag: throw the flag)
   swap: false,          // edge: put the next weapon you carry in your hand
@@ -110,7 +110,7 @@ export function makeSoldier(w, army, toon, idx) {
     blade: true, grenades: 0, mines: 0, slashCd: 0, clawCd: 1, zombie: false, brute: false, armor: 0, dormant: false, carry: null,
     shieldT: -99, respawnAt: null, shatterAt: null, reviveT: 0,
     fr: { head: false, torso: false, arms: false, legs: false }, full: false, disabled: false, outT: null, hitT: -99,
-    guardG: [1, 0], stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, kickBuf: null, unlinkT: -99, gripT: -99, braceT: -1, clearOf: null, swingT: -99, tucked: false, crouched: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
+    guardG: [1, 0], riposteT: -1e9, stowed: false, handWas: null, prev: null, mount: null, latched: false, crateT: -1e9, spiked: false, lives: 0, line: null, line2: null, hookedBy: null, whip: null, lines: LINE.budget, gas: GRAV.gas, pulling: 0, handT: [0, 0], handWait: [false, false], stunT: -1, hit: null, roll: null, rollTry: -1e9, rollCd: 0, smallT: -1, wasTuck: false, reel: 0, /* a room with gravity: gravity.js */ trim: TRIM.budget, trimming: false, orb: false, hand: null, I: SPIN.normal, tq: new THREE.Quaternion(), absorb: null, swing: null, block: null, holdS: null, staggerT: -99, guard: false, guardT: -99, guardDownT: -99, guardCd: -99, wasGuard: false, clashT: -1, windT: -1, arc: null, cutT: -1, sweepT: -1, cutAim: null, kickBuf: null, unlinkT: -99, gripT: -99, braceT: -1, clearOf: null, swingT: -99, tucked: false, crouched: false, grab: false, wantGrab: false, autoCatch: false, crawl: null, crawlT: 0, busyT: -99, contact: null, contactT: 0, pushCd: 0, driftT: 0, fireCd: 0,
     windup: null,
     // every field a battle may give a suit or its brain is here from the start, undefined till it is set: fields added one by one in play made dozens of kinds of the same object,
     // and the engine read all of them slowly (80 suits: 0.75 ms a step, 0.40 with them here). A new field goes in these lists too
@@ -193,7 +193,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, blade } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, crouch = false, blade } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -213,6 +213,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   });
   if (Array.isArray(minds)) w.minds = [0, 1].map(i => (minds[i] && typeof minds[i] === 'object' ? minds[i] : null));
   if (MINDS.includes(mind)) w.mind = mind;
+  if (crouch === true) w.crouch = true; // a crouch on anything under the body (below, applyCommand). The game asks for it by name; a world that does not say has none, so every recording made before plays on as it was
   if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true) w.hands = true; // hand over hand takes its time and cannot shoot (CRAWL): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
@@ -398,7 +399,7 @@ function applyCommand(s, c, dt, p) {
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
-  s.tucked = !!c.tuck; s.crouched = !!(W.crouch && c.tuck && s.contact && !s.fr.legs); /* the crouch draft: Tuck held on anything under the body, not in free flight; the tuck itself is as ever */ const kneesUp = s.tucked && !W.gravity; // knees drawn up are a shield, not a spring: no push of any power, kick or charge (under gravity Tuck is the roll's key: gravity.js)
+  s.tucked = !!c.tuck; s.crouched = !!(W.crouch && c.tuck && s.pilot != null && s.contact && !s.fr.legs); /* knees up with something in reach under a player is a crouch; in free flight it is the tuck, as ever. (A bot flies with its knees up nearly always, and crawls no slower for it) */ const kneesUp = s.tucked && !W.gravity; // knees drawn up are a shield, not a spring: no push of any power, kick or charge (under gravity Tuck is the roll's key: gravity.js)
   s.charge = s.fr.legs || kneesUp ? 0 : c.charge;
   // under gravity a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
@@ -482,7 +483,7 @@ function applyCommand(s, c, dt, p) {
   if (up && !s.guard) { s.guard = true; s.guardT = !s.wasGuard && W.time - s.guardDownT >= GUARD.drop ? W.time : -99; } else if (!up) lowerGuard(s);
   s.wasGuard = !!c.guard; if (up && c.guardAt) { s.guardG[0] = c.guardAt[0]; s.guardG[1] = c.guardAt[1]; } // (it turns as fast as the wrist: at once)
   ammoStep(s, c.reload && !s.zombie, dt);
-  if (s.guard) c.fire = c.slash = c.throw = false; // the blade is busy
+  if (s.guard) { if (c.thrust && (c.slash || c.fire) && startArc(s, s.aim, c.move, null, true, true)) lowerGuard(s); c.fire = c.slash = c.throw = false; } // the blade is busy: all it does from there is the stab, and that opens it
   if (s.carry && s.carry.ball && (c.slash || c.fire)) { c.slash = c.fire = false; c.throw = true; } // (Comet's ball has no strike and leaves no hand for a gun: a shot or a cut throws it)
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   // weightless and hand over hand along a surface, the hands are busy: no shot until they stop (a hold is one hand, and shoots)

@@ -57,6 +57,7 @@ export function lowerGuard(s) { if (s.guard) { s.guard = false; s.guardDownT = W
 // `sweep`: the way the blade that struck it was going, a unit vector in the room; none for a shot or a throw, which no angle of the blade is better for. Both hands and a blade across the sweep hold (held)
 export function guardStops(o, by, kind, at, sweep = null) {
   const keen = W.time - o.guardT <= GUARD.window, held = guardHolds(o, sweep), ps = pilotStats(o); if (ps) { ps.blocks++; if (keen) ps.parries++; }
+  if (keen && kind === 'cut') o.riposteT = W.time; // (his stab out of it is the quick one: blade.startArc)
   if (!keen && !held) { lowerGuard(o); o.guardCd = W.time + GUARD.knock; }
   emit('guard', { id: o.id, by: by ? by.id : -1, kind, keen, ...(held ? { held } : {}), at: at.toArray() }); return keen;
 }

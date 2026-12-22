@@ -1,4 +1,4 @@
-// The crouch draft (sim: W.crouch, the sandbox's `crouch` op): Tuck held with something under the body lowers it; in free flight Tuck is the tuck and the roll as ever. Off, nothing differs.
+// The crouch (createWorld's `crouch`, W.crouch; the sandbox's `crouch` op turns it on and off): a player's Tuck held with something under the body lowers it; in free flight Tuck is the tuck and the roll as ever. Off, nothing differs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, stateHash, hitR, eyeOf, GRAV, FOREST, R, EYE, CROUCH, V3 } from '../src/sim/index.js';
@@ -28,6 +28,11 @@ test('with it on, Tuck held while holding a wall crouches too, and in free fligh
   const { w, s } = wall(true); tick(w, 5, c => { c.grab = true; c.tuck = true; }); assert.equal(s.crouched, true); assert.equal(s.tucked, true);
   const f = air(true, 'steel'); tick(f.w, 30, c => { c.tuck = true; }); assert.equal(f.s.contact, null); assert.equal(f.s.tucked, true); assert.equal(f.s.crouched, false); assert.equal(hitR(f.w, f.s), R);
   const g = air(true); tick(g.w, 5, c => { c.tuck = true; }); assert.equal(g.s.crouched, false, 'in the air under gravity too');
+});
+
+test('a world made with crouch has it without any op, a bot in it does not crouch, and a world that does not ask has none', () => {
+  const w = mk({ map: 'steel', crouch: true }); assert.equal(w.crouch, true); assert.equal(mk({ map: 'steel' }).crouch, undefined);
+  for (let i = 0; i < 1200; i++) { tick(w, 1); for (const s of w.soldiers) if (s.pilot == null) assert.equal(s.crouched, false); }
 });
 
 test('crouching is a tuck as before: no push-off without gravity, a push-off (the jump) under gravity', () => {

@@ -9,7 +9,7 @@ import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sa
 import { run } from './helpers.mjs';
 
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , code]) => [id, code])));
-const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk'];
+const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'uprightuse', 'capstalk'];
 
 test('the nine behaviours are experiments of their own, off by default, each with a short name, kept in the settings', () => {
   for (const id of BEHAVIOURS) { assert.ok(EXP_IDS.includes(id), id); assert.equal(expOn({}, id), false, `${id} is off with nothing set`); assert.ok(WORDS.exp.names[id], id); }

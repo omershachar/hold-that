@@ -228,7 +228,7 @@ export const HOLD = { shoulder: 0.47, arm: 0.6, body: [-0.8, 0.8], waist: 0.2, t
 // departure as SPIN.torque, so a typical oblique launch turns at 0.3-0.6 rad/s. maxSpin: the fastest a grip can hold a block together
 export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6, launchTorque: 0.05, maxSpin: 1.5 };
 export const FIRE_CD = 0.22;
-// The crouch draft (the sandbox's switch, W.crouch): Tuck held while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
+// The crouch (a world made with `crouch`, as the game's own and its servers' are; an old recording's is not): a player's Tuck while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
 export const CROUCH = { eye: 0.4, walk: 0.5 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
@@ -276,9 +276,11 @@ export const ARC = { wind: 2, chainWind: 0, counterWind: 0, counterPad: 0.5, cou
 // true: a blow is true when the middle of the body it lands on is within this many metres of the line you looked along as the blade left; then the shove is trueShove times and the whole suit freezes, as from a whip. A guard still stops either
 // long: degrees of the arc when it is struck forward (the command's `thrust`): from over the head all the way down
 export const HEAVY = { wind: 9, ticks: 9, angle: 130, long: 165, weight: 1.1, cd: 0.45, lunge: 4, off: 0.35, shove: 2, trueShove: 4.5, true: 0.35 };
-// The stab (the owner, 2026-12-22): a cut struck forward (`thrust`) with one hand. The blade does not sweep: it points along the look and the arm drives it out and back, on the swing's own curve, with metres where a sweep has radians.
-// out: metres the hand travels while it can hurt, half of it behind the shoulder's rest and half in front, so it reaches out / 2 farther than a sweep. back, follow: metres drawn back before that and gone on after. meet: metres ahead of the eye where the blade's line crosses the look's, so it goes in at the crosshair
-export const STAB = { wind: 3, ticks: 6, out: 0.8, back: 0.05, follow: 0.03, weight: 0.8, meet: 2.2 };
+// The stab (the owner, 2026-12-22): out of a raised guard, with forward held (the command's `guard`, `thrust` and `slash` together). The blade does not sweep: it points along the look and the arm drives it out and back, on the swing's own curve, with metres where a sweep has radians.
+// It costs the guard: that is down from the press until the sword is back at rest. out: metres the hand travels while it can hurt, half of it behind the shoulder's rest and half in front, so it reaches out / 2 farther than a sweep. back, follow: metres drawn back before that and gone on after.
+// meet: metres ahead of the eye where the blade's line crosses the look's, so it goes in at the crosshair. wind: ticks the elbow draws back first, which is what the other side reads; quick: the same within `riposte` seconds of a cut parried, and that one freezes the whole suit.
+// two: with both hands on it, slower ([wind, quick, ticks, weight]) and shoved `shove` times as hard. lunge, lungeTwo: m/s along the look as it leaves, in flight only (on your feet the forward key is the step). open: seconds a stabber whose point is parried reels, against GUARD.stagger for a cut
+export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow: 0.03, weight: 0.8, meet: 2.2, riposte: 0.6, two: [11, 5, 8, 1.1], shove: 2, lunge: 2.2, lungeTwo: 3, open: 1.1 };
 // The sandbox's command field `sbx` (sandbox.js), honoured only in a world made with createWorld({ sandbox: true }). most: ops one command may carry. far: metres from the middle
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.

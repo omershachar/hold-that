@@ -4,7 +4,7 @@
 // A change adds or rewrites the cases that show it; a case nobody needs any more is deleted.
 const S = 60;
 const every = (from, step, until, ops) => { const o = {}; for (let t = from, k = 0; t <= until; t += step, k++) o[t] = ops(k); return o; };
-const fight = (id, title, look, world, tick, ops = {}) => ({ id, title, name: title, room: 'Battles', look, scene: { id: 'case-' + id, title, world: { seats: [0], seed: 11, lines: 'endless', sandbox: true, ...world }, tick, ops, log: [] } });
+const fight = (id, title, look, world, tick, ops = {}) => ({ id, title, name: title, room: 'Battles', look, scene: { id: 'case-' + id, title, world: { seats: [0], seed: 11, crouch: true, lines: 'endless', sandbox: true, ...world }, tick, ops, log: [] } });
 // a sword duel: he has a sword and nothing else, you have every weapon, the sword in your hand, so the wheel and the number keys work as they do in the game
 const duel = (id, title, look, map, more = {}) => fight(id, title, look, { battle: 'duel', map, arms: 'blades', diff: 1, ...more }, S, { [S]: [{ op: 'set', id: 0, own: 'all', hand: 'blade' }] });
 const END = 10 * 60 * S; // a staged moment repeats for ten minutes
@@ -13,13 +13,13 @@ const END = 10 * 60 * S; // a staged moment repeats for ten minutes
 // their places, so the same thing can be tried over and over. men(k): what the k-th round sets; first: ops of the first round alone; again: of every later one
 // (room: the moments of one room stand together on the remote, under its name; `name` is what it calls each)
 const white = (id, name, look, { arms = 'all', map = 'dojo', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
-  const title = 'White room: ' + name.toLowerCase(); return { id, title, name, room: 'White room', look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map, team: TEAM, seats: [0], seed: 11, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
+  const title = 'White room: ' + name.toLowerCase(); return { id, title, name, room: 'White room', look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map, team: TEAM, seats: [0], seed: 11, crouch: true, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
     ops: every(S, secs * S, END, k => [...(k ? [] : [{ op: 'clear', keep: [0, ...foes] }, { op: 'endless' }, ...first]), ...men(k, foes).map((m, i) => ({ op: 'set', id: foes[i], whole: true, puppet: true, vel: [0, 0, 0], spin: [0, 0, 0], face: [0, 0, 1], ...m })), ...(k ? again : [])]) } }; };
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
 export const CASES = [
   // space is the main game (2026-12-22): its fights come first, the forest last. The sword is tried in small rooms, where you are at each other at once
-  white('sword-floor', 'Sword, standing', 'Shift puts both hands on the sword. Forward and click: a stab with one hand, a long strike with both.', { map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
+  white('sword-floor', 'Sword, standing', 'Hold the right button to block, then W and click: a stab. Your block is open until the sword is back.', { map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
     men: () => [{ at: [0, -12.95, 0], hand: 'blade', cmd: { grab: true } }, { at: [-3, -12.95, -1], hand: 'blade', cmd: { grab: true } }, { at: [3, -11.5, -1], hand: 'blade' }] }),
   duel('sword-small', 'Sword duel, small room', 'Right button blocks, the mouse turns the blade. Both hands across the cut hold; anything less is knocked aside.', 'cube'),
   duel('sword-ground', 'Sword duel on the ground', 'Block with both hands, the mouse turns the blade across his cut. N replays; Space there pauses it for a note.', 'lab', { giants: 0 }),

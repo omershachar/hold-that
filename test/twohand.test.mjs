@@ -1,7 +1,7 @@
 // Both hands on the sword, and which hand a rope may have (src/sim/twohand.js, HEAVY).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, bind, step, drainEvents, emptyCommand, stateHash, ARC, HEAVY, STEP, ropeOn, swordSide, twoHands, sanitizeCommand } from '../src/sim/index.js';
+import { createWorld, bind, step, drainEvents, emptyCommand, stateHash, ARC, HEAVY, STAB, GUARD, STEP, ropeOn, swordSide, twoHands, sanitizeCommand } from '../src/sim/index.js';
 import { covers, guardStops } from '../src/sim/combat.js';
 import { issueLoadout, kitOf } from '../src/sim/weapons.js';
 import { createGameServer } from '../server/app.mjs';
@@ -80,11 +80,39 @@ test('two players on a real server: one pushes off, puts both hands on the sword
     assert.ok(two, 'both hands on it'); assert.ok(heavy, 'the heavy strike in the air'); assert.ok(told, 'and the event says heavy');
   } finally { a.close(); b.close(); await app.close(); } });
 
-test('forward and the press is a stab with one hand: the blade does not sweep, it goes out along the look, farther than a sweep reaches, and touches nobody to the side', () => {
-  const run = (at, off, thrust) => { const d = duel(at, off); d.a.vel.set(0, 0, -3); hold(d, 1, { slash: true, thrust, move: [0, thrust ? 1 : 0] }); const kind = d.a.arc && d.a.arc.kind, seen = []; seen.push(...hold(d, 20, {}).filter(e => e.type === 'cut')); return { kind, cuts: seen.length }; };
-  assert.equal(run(2, 0, true).kind, 2); assert.equal(run(2, 0, true).cuts, 1);
-  let far = 0, farSweep = 0; for (let at = 1.5; at < 4; at += 0.05) { if (run(at, 0, true).cuts) far = at; if (run(at, 0, false).cuts) farSweep = at; } assert.ok(far > farSweep + 0.2, `a stab reaches ${far.toFixed(2)} m, a sweep ${farSweep.toFixed(2)}`);
-  assert.equal(run(1.2, 1.4, true).cuts, 0, 'a stab is narrow'); });
+const GUARD_UP = { guard: true }, STAB_NOW = { guard: true, slash: true, thrust: true, move: [0, 1] };
+// a guard up long enough to be a plain one, then the stab, the guard's button still held
+const stabAt = (at, off = 0, more = {}, before = () => {}) => { const d = duel(at, off); hold(d, 20, { ...GUARD_UP, ...more }); d.a.pos.set(0, 30, 0); d.a.vel.set(0, 0, -3); d.b.pos.set(off, 30, -at); d.b.vel.set(0, 0, 0); before(d); const ev = hold(d, 1, { ...STAB_NOW, ...more }), kind = d.a.arc && d.a.arc.kind; return { d, kind, ev: [...ev, ...hold(d, 30, { ...GUARD_UP, ...more })] }; };
+const cutsOf = r => r.ev.filter(e => e.type === 'cut' && e.by === r.d.a.id);
+
+test('a stab comes only out of a raised guard: forward and the press alone is a cut like any other', () => {
+  const d = duel(20); hold(d, 1, { slash: true, thrust: true, move: [0, 1] }); assert.equal(d.a.arc.kind, 0); assert.equal(stabAt(20).kind, 2);
+  const e = duel(20); hold(e, 20, GUARD_UP); hold(e, 1, { guard: true, slash: true }); assert.ok(!e.a.arc && e.a.guard, 'and a press with the guard up and no forward does nothing'); });
+
+test('a stab goes farther than a cut reaches and touches nobody to the side', () => {
+  let far = 0, farSweep = 0; for (let at = 1.5; at < 4; at += 0.05) { if (cutsOf(stabAt(at)).length) far = at; const d = duel(at); d.b.pos.y = 30; d.a.vel.set(0, 0, -3); if (hold(d, 25, { slash: true }).some(e => e.type === 'cut' && e.by === d.a.id)) farSweep = at; }
+  assert.ok(far > farSweep + 0.2, `a stab reaches ${far.toFixed(2)} m, a sweep ${farSweep.toFixed(2)}`); assert.equal(cutsOf(stabAt(1.2, 1.4)).length, 0, 'it is narrow'); assert.equal(cutsOf(stabAt(1.9)).length, 1); });
+
+test('the stab opens the guard from the press until the sword is back, with the button held all the while', () => {
+  const d = duel(20); hold(d, 20, GUARD_UP); assert.ok(d.a.guard); hold(d, 1, STAB_NOW); assert.ok(!d.a.guard && d.a.arc); let open = 1; while (!d.a.guard && open < 120) { hold(d, 1, GUARD_UP); open++; }
+  assert.ok(open >= STAB.wind + STAB.ticks + ARC.followTicks + ARC.recover && open < 40, `open for ${open} ticks`); });
+
+test('a guard facing a stab stops it at any angle, and a stab that is parried leaves its owner open longer than a cut does', () => {
+  for (const g of [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, Math.SQRT1_2]]) { const r = stabAt(1.9, 0, {}, d => { Object.assign(d.b.ai.cmd, { guard: true, guardAt: g }); d.b.guard = true; d.b.guardT = -99; }); assert.equal(cutsOf(r).length, 0); assert.ok(r.ev.some(e => e.type === 'guard' && e.id === r.d.b.id && !e.keen)); assert.ok(!r.d.b.full); }
+  const d = duel(1.9); hold(d, 20, GUARD_UP); d.a.pos.set(0, 30, 0); d.a.vel.set(0, 0, -3); d.b.pos.set(0, 30, -1.9); hold(d, 1, STAB_NOW); hold(d, STAB.wind - 2, GUARD_UP); d.b.ai.cmd.guard = true; let at = null; for (let i = 0; i < 12 && !at; i++) at = hold(d, 1, GUARD_UP).find(e => e.type === 'guard' && e.id === d.b.id) || null;
+  assert.ok(at && at.keen, 'parried'); const left = d.a.staggerT - d.w.time; assert.ok(left > GUARD.stagger + 0.1, `reels ${left.toFixed(2)} s`); });
+
+test('right after a parry the stab leaves sooner and freezes the whole suit; a moment later it is the plain one and freezes a part', () => {
+  const quick = stabAt(1.9, 0, {}, d => { d.b.pos.y += 0.8; d.a.riposteT = d.w.time; }); assert.equal(quick.kind, 4); assert.ok(STAB.quick < STAB.wind); assert.ok(cutsOf(quick).length === 1 && cutsOf(quick)[0].stab && quick.d.b.full);
+  const late = stabAt(1.9, 0, {}, d => { d.b.pos.y += 0.8; d.a.riposteT = d.w.time - STAB.riposte - 0.1; }); assert.equal(late.kind, 2); assert.ok(cutsOf(late).length === 1 && !late.d.b.full);
+  const d = duel(1.9); d.a.guardT = d.w.time; guardStops(d.a, d.b, 'cut', d.a.pos.clone(), null); assert.equal(d.a.riposteT, d.w.time, 'a parried cut is what gives it'); });
+
+test('with both hands on the sword the stab is slower and throws him farther', () => {
+  const both = { grab: true, both: true }, legs = d => { d.b.pos.y += 0.8; }, one = stabAt(2.7, 0, {}, legs), two = stabAt(2.7, 0, both, legs); /* (from far enough that the bodies do not touch after it) */ assert.equal(two.kind, 5); assert.ok(STAB.two[0] > STAB.wind); assert.equal(cutsOf(two).length, 1); assert.ok(-two.d.b.vel.z > -one.d.b.vel.z * 1.4, `${-two.d.b.vel.z} against ${-one.d.b.vel.z}`); });
+
+test('a mirror draws a stab of each kind from its first tick', () => {
+  const both = { grab: true, both: true }; for (const [more, kind, set] of [[{}, 2], [{}, 4, true], [both, 5], [both, 6, true]]) { const d = duel(20); hold(d, 20, { ...GUARD_UP, ...more }); if (set) d.a.riposteT = d.w.time; hold(d, 1, { ...STAB_NOW, ...more });
+    const m = createMirror(worldConfig(d.w)); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(d.w)))); bind(d.w); const a = m.soldiers[d.a.id].arc; assert.equal(a.kind, kind); assert.equal(a.w0, d.a.arc.w0); assert.equal(a.t0, d.a.arc.t0); assert.equal(a.ticks, d.a.arc.ticks); } });
 
 test('forward and the press with both hands is the heavy strike over a longer arc, from above', () => { const d = duel(3); hold(d, 2, { grab: true, both: true }); hold(d, 1, { grab: true, both: true, slash: true, thrust: true, move: [0, 1] });
   assert.equal(d.a.arc.kind, 3); assert.ok(d.a.arc.heavy); assert.ok(Math.abs(d.a.arc.ang - HEAVY.long * Math.PI / 180) < 1e-9 && HEAVY.long > HEAVY.angle); assert.ok(d.a.arc.d[1] < -0.9, 'it comes down'); });

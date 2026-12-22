@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, drainEvents } from '../src/sim/index.js';
-import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, quickPlan, QUICK, replayRate, replaySeconds, replayShot, replayStart, replayStep, replaySeek, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
+import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordSnap, recordEvents, recordEnd, recordClose, recordSnaps, replayPlan, quickPlan, QUICK, replayRate, replaySeconds, replayShot, replayStart, replayStep, replaySeek, setAside, clipType, clipName, clipSize, clipBits, CLIP_TYPES } from '../src/client/lastkill.js';
 
 // a team fight of bots, recorded as the page records its own battle, until a suit is put out and `more` ticks after it
 function fight({ seed = 5, more = 0, most = 6000, ...cfg } = {}) {
@@ -106,4 +106,18 @@ test('a held replay stands at any tick of its plan, either way, with the bodies 
   const { w, R } = fight({ more: 90 }); recordEnd(R, w); recordClose(R); const plan = replayPlan(R), P = replayStart(R, plan, w.soldiers), at = () => P.world.soldiers.map(s => s.pos.toArray());
   replaySeek(P, plan.hit); const a = at(); replaySeek(P, plan.from); assert.equal(P.t, plan.from); assert.notDeepEqual(at(), a); replaySeek(P, plan.hit); assert.deepEqual(at(), a, 'the same moment twice');
   replaySeek(P, 1e9); assert.equal(P.t, plan.to); replaySeek(P, plan.from); assert.ok(replayStep(P, 0.1)); assert.ok(P.t > plan.from); assert.equal(P.world.events.length, P.world.events.filter(e => e).length);
+});
+
+test('the replay wears what the battle wears: each suit its own clothes and each army its own colour, not the ready ones', () => {
+  const { w, R } = fight({ more: 90 }); recordEnd(R, w); recordClose(R);
+  w.armies[0].color = 0x12ab34; w.armies[1].color = 0xfedc10; for (const s of w.soldiers) s.suit = { id: 'worn-' + s.id };
+  const P = replayStart(R, replayPlan(R), w.soldiers); assert.ok(P);
+  for (const [i, s] of P.world.soldiers.entries()) { assert.equal(s.suit, w.soldiers[i].suit); assert.equal(s.army.color, w.soldiers[i].army.color); }
+  assert.equal(P.world.armies[0].color, 0x12ab34);
+});
+
+test('a suit between the replay\'s camera and the hit is left out of the picture; the two it is about, and whoever stands behind them or well to the side, are not', () => {
+  const at = (id, x, y, z) => ({ id, pos: { x, y, z } }), S = [at(0, 0, 0, -6), at(1, 0.5, 0, -4), at(2, 0.3, 0.6, -1.5), at(3, 0, 0, -9), at(4, 4, 0, -3)];
+  assert.equal(setAside(S, [0, 1], { x: 0, y: 0, z: 0 }, S[0].pos), 1); assert.deepEqual(S.map(s => !!s.aside), [false, false, true, false, false]);
+  S[2].pos.x = 5; assert.equal(setAside(S, [0, 1], { x: 0, y: 0, z: 0 }, S[0].pos), 0); assert.equal(S[2].aside, false, 'back in the picture once he is out of the way');
 });

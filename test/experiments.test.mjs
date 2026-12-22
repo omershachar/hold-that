@@ -6,7 +6,7 @@ import { WORDS } from '../src/client/words.js';
 
 test('every experiment has a short name, every key behaviour is one, and the hologram is not', () => {
   for (const { id } of EXPERIMENTS) { const w = WORDS.exp.names[id]; assert.ok(w && w.length <= 14, id); }
-  for (const id of ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'crouch', 'uprightuse', 'capstalk']) assert.ok(EXP_IDS.includes(id), id);
+  for (const id of ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'uprightuse', 'capstalk']) assert.ok(EXP_IDS.includes(id), id);
   assert.ok(!EXP_IDS.includes('holo')); assert.ok(EXP_IDS.includes('gravity') && EXP_IDS.includes('firstMinute') && EXP_IDS.includes('brace'));
 });
 

@@ -19,7 +19,7 @@
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
 //   { op: 'brace', on }                                                 the brace draft (brace.js) on or off for this world (the sandbox's drafts row); off, every suit's brace is let go
-//   { op: 'crouch', on }                                                the crouch draft on or off for this world (the sandbox's drafts row): Tuck held on a floor, a wall or a star lowers the body; off, every suit stands
+//   { op: 'crouch', on }                                                the crouch on or off for this world: a player's Tuck held on a floor, a wall or a star lowers the body; off, every suit stands
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
 //   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
 //                                                                       'bots.0' / 'bots.1' (every bot of that side's level) or 'world.gravity'

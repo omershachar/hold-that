@@ -258,7 +258,7 @@ export const WORDS = {
       again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute', exp: 'Experiments' },
   },
   // the watch's Experiments app (experiments.js): one word or two for each, the drafts keep the names they had under their switches
-  exp: { names: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', crouch: 'Crouch', uprightuse: 'Upright', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
+  exp: { names: { grabuse: 'Shift', hands: 'Hands', ropes: 'Ropes', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', uprightuse: 'Upright', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
   tell: {
     open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
     record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',
@@ -503,7 +503,7 @@ export const WORDS = {
     blockRank: all(() => `${kbd('grab')} let go`),
     swing: all(() => `${kbd('grab')} release · ${kbd('push')} kick off`),
     landing: all(() => `${kbd('push')} kick on · ${kbd('grab')} brake`),
-    guard: { key: () => `Mouse turns the blade · ${kbd('grab')} both hands`, pad: () => `Guard up · ${kbd('fire')} cut`, touch: () => `Guard up · ${chip('Cut')} cut` },
+    guard: { key: a => `Mouse turns the blade · ${kbd('forward')} + ${chip(cutKey(a))} stab`, pad: a => `Guard up · forward + ${cutPad(a)} stab`, touch: () => `Guard up · ${chip('Cut')} cut` },
     knocked: 'Knocked aside',
     whip: { key: a => `Whip on · ${chip(cutKey(a))} cut`, pad: a => `Whip on · ${cutPad(a)} cut`, touch: a => `Whip on${cutTouch(a)}` },
     // the same moment with the real swing on (an experiment): the whip promises nothing, the speed you meet them at does
@@ -513,7 +513,7 @@ export const WORDS = {
     holdBody: all(a => a.contact ? `${kbd('grab')} drop it` : `${kbd('push')} throw · ${kbd('grab')} drop`),
     clinch: { key: a => `${kbd('push')} throw off · ${chip(cutKey(a))} cut`, pad: a => `${kbd('push')} throw off · ${cutPad(a)} cut`, touch: a => `${kbd('push')} throw off${cutTouch(a)}` },
     // the sword out: what Grab does with it, and the two ways to strike forward
-    swordOne: { key: a => `${kbd('grab')} both hands · ${kbd('forward')} + ${chip(cutKey(a))} stab`, pad: a => `${kbd('grab')} both hands · forward + ${cutPad(a)} stab`, touch: () => `${kbd('grab')} both hands` },
+    swordOne: { key: () => `${kbd('grab')} both hands · hold ${chip(FIXED.blade)} block`, pad: () => `${kbd('grab')} both hands`, touch: () => `${kbd('grab')} both hands` },
     swordTwo: { key: a => `Both hands · ${kbd('forward')} + ${chip(cutKey(a))} long strike · hold ${chip(FIXED.blade)} block`, pad: a => `Both hands · forward + ${cutPad(a)} long strike`, touch: () => 'Both hands · wider block' },
     replay: { key: () => `${kbd('replay')} replay`, pad: () => '', touch: () => '' },
     noBlade: 'Take a knife off a frozen body',
