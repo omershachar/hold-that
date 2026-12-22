@@ -16,8 +16,8 @@ test('with a wall right behind you the view stays out at the shoulder, so your o
     assert.ok(p.out > reach - 1e-9, `${gap} m: ${p.out} out`); assert.ok(p.back <= gap - 0.3 + 1e-9, 'not through the wall'); assert.equal(p.tight, false); }
 });
 
-test('with a wall on your right the view goes to your left shoulder, and stays there until that one has no room', () => {
-  const p = thirdPlace(clearFrom({ x: 13.5, y: 0, z: 0 }), 1, false); assert.equal(p.side, -1); assert.ok(p.out > reach - 1e-9); assert.equal(thirdPlace(clearFrom({ x: 0, y: 0, z: 0 }), -1, false).side, -1);
+test('with a wall on your right the view goes to your left shoulder, stays while the right one is still short of room, and comes back in the open', () => {
+  const p = thirdPlace(clearFrom({ x: 13.5, y: 0, z: 0 }), 1, false); assert.equal(p.side, -1); assert.ok(p.out > reach - 1e-9); assert.equal(thirdPlace(clearFrom({ x: 12.75, y: 0, z: 0 }), -1, false).side, -1, 'not to and fro at the edge'); assert.equal(thirdPlace(clearFrom({ x: 0, y: 0, z: 0 }), -1, false).side, 1);
 });
 
 test('in a corner with no room at either shoulder the view is your own eyes, and does not flicker at the edge of it', () => {

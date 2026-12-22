@@ -68,6 +68,7 @@ export function heldSide(x, y) {
 export const THIRD = { right: 1.05, up: 0.85, back: 2.6, room: 0.75, tight: 0.7, free: 1 };
 export function thirdPlace(clear, side, tight) { // clear(out, back): how far it may go to `side`'s shoulder, or with `back` straight back from `out` metres along the way to it
   const reach = Math.hypot(THIRD.right, THIRD.up), at = s => clear(s, null, reach); let a = at(side);
+  if (side < 0 && at(1) > reach - 1e-6) { side = 1; a = reach; } // home to the right one, where your sword is, once it has all its room
   if (a < THIRD.room * reach) { const o = at(-side); if (o > a + 0.2) { side = -side; a = o; } }
   const b = clear(side, a, THIRD.back), near = Math.hypot(a, b); return { side, out: a, back: b, tight: near < (tight ? THIRD.free : THIRD.tight) };
 }
