@@ -260,6 +260,10 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const again = await B(() => { __holdthat.step(3); return !!__holdthat.player.hold; }); await up(BTN.LB);
   check('pad: A throws what you hold with LB still down, it stays thrown, and LB pressed again holds again', !thrown.hold && thrown.rel > 2 && again, { ...thrown, again });
 
+  /* ---------- R3 kicks: a tap with one foot, held with both ---------- */
+  const kickOf = async held => { await enter(0); await B(() => { window.__feet = []; const s = __holdthat.player; window.__kt = setInterval(() => { const w = s.windup; if (w && /^kick/.test(w.act)) __feet.push(w.act); }, 5); }); await B(() => __holdthat.setManual(false)); if (held) { await down(BTN.R3); await wait(700); await up(BTN.R3); } else { await tap(BTN.R3); await wait(400); } return B(() => { clearInterval(__kt); __holdthat.setManual(true); return [...new Set(__feet)]; }); };
+  const one = await kickOf(false), both = await kickOf(true); check('pad: R3 kicks with one foot, and held, with both', one.join() === 'kick' && both.includes('kick2'), { one, both });
+
   /* ---------- tuck; Y sets down, and B with nothing in reach to use turns you upright too; Y with its setting off ---------- */
   await enter(0);
   await tap(BTN.X); const tucked = await B(() => { __holdthat.step(1); return __holdthat.P.tucked && __holdthat.player.tucked; });
@@ -297,18 +301,18 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => { const b = __holdthat; b.P.pitch = 0; b.P.bodyQ.identity(); });
   // look along -Z: the room has stars ahead of the gate you start on, and the order takes the one under the crosshair
   const given = [];
-  for (const [btn, kind] of [[BTN.UP, 'follow'], [BTN.DOWN, 'hold'], [BTN.LEFT, 'spread'], [BTN.RIGHT, 'gate'], [BTN.R3, 'lock']]) {
-    await tap(btn);
+  for (const [btn, kind] of [[BTN.UP, 'follow'], [BTN.DOWN, 'hold'], [BTN.LEFT, 'spread'], [BTN.RIGHT, 'gate'], [BTN.UP, 'lock']]) {
+    if (kind === 'lock') { await down(btn); const c = await B(() => __clock); await page.waitForFunction(c => __clock - c > 1, c, { polling: 50, timeout: 60000 }); await up(btn); } else await tap(btn); // (up held is Lock on me, up tapped Follow me)
     const o = await B(() => { const b = __holdthat; b.step(1); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on[data-order]')?.dataset.order }; }); await frames(page);
     const on = await B(() => document.querySelector('#orders button.on[data-order]')?.dataset.order);
     given.push({ want: kind, ...o, on });
   }
-  check('pad: each of the five orders is given from its own button and lit on the panel', given.every(o => o.kind === o.want && o.on === o.want), given);
+  check('pad: each of the five orders is given, Lock on me by holding up on the D-pad, and lit on the panel', given.every(o => o.kind === o.want && o.on === o.want), given);
   const locked = await B(() => { const b = __holdthat, a = b.pilot.army; a.toons[b.P.selected].filter(s => s !== b.player).slice(0, 4).forEach((m, i) => { m.pos.copy(b.player.pos); m.pos.x += 0.6 + i * 0.4; m.vel.set(0, 0, 0); }); b.step(10); return { block: !!b.player.block, members: b.player.block ? b.player.block.members.length : 0, toon: b.P.selected, mine: b.player.toon }; });
   await shot('orders');
   check('pad: lock on me links the toon into a block', locked.block && locked.members > 1, locked);
   await frames(page); const orderLabel = await B(() => document.querySelector('#orders button[data-order="lock"] kbd').textContent);
-  check('pad: the orders panel names pad buttons', orderLabel === 'R3', orderLabel);
+  check('pad: the orders panel names pad buttons', orderLabel === 'hold ↑', orderLabel);
 
   /* ---------- the rope on RB: a tap is still the next toon, a hold fires, the stick picks the hand, and R3 with it adds the other hand ---------- */
   // a wall in range off both shoulders, nobody else about. Held past the tap by the game's own polls: the wait is on its clock
@@ -336,7 +340,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await B(() => { __holdthat.player.lines = 2; }); await tap(BTN.R3); await B(() => __holdthat.step(1)); const r4 = await ropes(); await up(BTN.RB); await B(() => __holdthat.step(1)); const r5 = await ropes();
   check('pad: with both ropes out the stick swaps nothing, R3 again lets that hand go and the first stays, and letting go of RB lets go of both', noSwap.sides.join() === '-1,1' && r3.sides.join() === '1' && r4.sides.join() === '-1,1' && !r5.sides.length, { noSwap, r3, r4, r5 });
   await wall(0, {}); const o0 = (await ropes()).lockOrders; await down(BTN.RB); await pastTap(); await tap(BTN.R3); await B(() => __holdthat.step(1)); const noOrder = await ropes(); await up(BTN.RB); await B(() => __holdthat.step(1)); await tap(BTN.R3); await B(() => __holdthat.step(1)); const lockStill = await ropes();
-  check('pad: in a drill, where orders count: R3 with RB held is the rope and no order, and with no rope out still the lock order', noOrder.sides.length === 2 && noOrder.lockOrders === o0 && lockStill.lockOrders === o0 + 1 && !lockStill.sides.length, { o0, noOrder, lockStill });
+  check('pad: in a drill, where orders count: R3 with RB held is the rope and no order, and with no rope out no order either', noOrder.sides.length === 2 && noOrder.lockOrders === o0 && lockStill.lockOrders === o0 && !lockStill.sides.length, { o0, noOrder, lockStill });
   await B(v => { __holdthat.SET.padLook = v; }, lookSpeed);
 
   /* ---------- Hands on a hold of L3: a tap stays the swap ---------- */

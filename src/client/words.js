@@ -11,7 +11,7 @@ export const form = () => input.pad ? 'pad' : input.touch ? 'touch' : 'key';
 // say(entry, a, as): the entry in the form in hand, or in the form named
 export const say = (e, a = {}, as = form()) => { const v = e && typeof e === 'object' ? e[as] : e; return typeof v === 'function' ? v(a) : v; };
 // the mouse and Esc: on no key map, so named once, here
-export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', watch: 'hold the wheel', tell: 'F5', netstat: 'Shift+N' };
+export const FIXED = { fire: 'LMB', blade: 'RMB', scope: 'hold RMB', look: 'Mouse', pause: 'Esc', kick: 'press the wheel', tell: 'F5', netstat: 'Shift+N' };
 const key = id => keyName(KEY[id]), chip = t => `<kbd>${t}</kbd>`, wasd = () => ['forward', 'left', 'back', 'right'].map(key).join('');
 // the squads' keys as one cap, the first squad's to the one for all of them (5–0 until somebody moves them), and the weapons' numbers the same way
 export const squadKeys = () => `${key('squad1')}–${key('squadAll')}`;
@@ -536,7 +536,7 @@ export const WORDS = {
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     teaser: 'Teaser',
-    watch: 'Watch', watchTip: 'On your wrist. Press the mouse wheel.',
+    watch: 'Watch', get watchTip() { return `On your wrist. ${key('watch')} opens it. Hold ${key('watch')} and talk to it.`; },
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
     music: 'Music', effects: 'Effects', mute: 'Mute', defaultKeys: 'Default keys',
@@ -564,6 +564,7 @@ export const KEYCARD = [
     { id: 'push', name: 'Push', does: 'push off · kick', grav: 'jump' },
     { id: 'grab', name: 'Grab', does: 'grab · brake · swing', grav: 'hold on' },
     { id: 'tuck', name: 'Tuck', does: 'knees up, or crouch' },
+    { id: 'kick', does: 'kick · held: both feet' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
     { id: 'setdown', name: 'Upright', does: 'turn upright', if: 'roll' },
   ]],
@@ -607,13 +608,13 @@ export const KEYCARD = [
   ]],
 ];
 // the rows of Settings > Keys that are one of several on the card: the four of the move keys, the two ropes
-const KEY_NAMES = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right',
+const KEY_NAMES = { watch: 'Watch', forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right',
   reload: 'Reload', slot1: 'Weapon 1 · gun', slot2: 'Weapon 2 · knife', slot3: 'Weapon 3 · M24', slot4: 'Weapon 4 · grenades', squad1: 'Squad 1', squad2: 'Squad 2', squad3: 'Squad 3', squad4: 'Squad 4', squad5: 'Squad 5', squadAll: 'All squads' };
 export const keyLabel = id => KEY_NAMES[id] || KEYCARD.flatMap(([, rows]) => rows).find(r => r.id === id)?.name;
 // several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button, only a keyboard has the weapons' numbers and a key a squad.
 // a.slots: the numbers this battle's arms answer to (the places in the rules' SLOTS that are carried), all four when not told
-// a.watch: the watch is worn, and the wheel held talks to it; without it F5 opens the Tell us form
-const TOGETHER = { watch: (f, a) => f === 'key' ? chip(a.watch ? FIXED.watch : FIXED.tell) : '', move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
+// a.watch: the watch is worn, and its key held talks to it; without it F5 opens the Tell us form
+const TOGETHER = { watch: (f, a) => f === 'key' ? a.watch ? kbd('watch') : chip(FIXED.tell) : '', move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
   slots: (f, a) => f === 'key' ? (a.slots || [1, 2, 3, 4]).map(n => kbd(`slot${n}`)).join('') : '', toons: f => f === 'key' ? chip(squadKeys()) : kbd('toons') };
 // a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)

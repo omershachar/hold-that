@@ -7,6 +7,11 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.75.1', date: '2026-12-23', items: [
+    'Kick on a phone: the Kick button, a tap for one foot, held for both.',
+    'Kick on a gamepad: press the right stick, a tap for one foot, held for both. Lock on me moved to the D-pad: hold up.',
+    'Pressing the mouse wheel always kicks. With the watch on, F4 opens it, and held you talk to it. You can change the key in Settings.',
+  ] },
   { v: '0.75.0', date: '2026-12-23', items: [
     'A new suit for every soldier, and a body that moves with what he does: the sword hangs on his back and is drawn over the shoulder, and the guns ride on his pack.',
     'Kick: press the mouse wheel for one foot, hold it for both, which is later and harder. You fly back as he does.',

@@ -1171,6 +1171,9 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tLineL{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:var(--sb)}
 #tLineR{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:var(--sb)}
 #tLineL small,#tLineR small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
+/* the kick: over the left thumb's line */
+#tKick{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
+#tKick small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 /* over the right thumb's line. Lit while the weapon is on its clip */
 #tStow{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
@@ -1186,7 +1189,7 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
+body.touch.orders-open #tKick,body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
@@ -1274,6 +1277,7 @@ body.touch .field{min-height:44px}
   /* over the crosshair and what is printed round it. Under it there is no room: the Orders panel and the rope buttons come up to 58px below the middle */
   #whipchip,#armschip{top:calc(50% - 66px)}
   #tLineL{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
+  #tKick{left:var(--sl);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + 2 * (var(--b) + 8px))}
   #tLineR{right:var(--sr);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #tStow{right:calc(var(--sr) + var(--b) + 8px);bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
   #touch #tUse{right:calc(var(--sr) + 2 * (var(--b) + 8px));bottom:calc(var(--sb) + clamp(96px,28vmin,120px) + 22px + var(--b) + 8px)}
@@ -1453,7 +1457,7 @@ body.inspect > :not(#c):not(#inspect){visibility:hidden!important}
 #ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
 #ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
 #ghostbar button{pointer-events:auto;min-height:44px;padding:0 18px}#ghostbar button[hidden]{display:none}
-body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade{display:none!important}
+body.ghost #tKick,body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade{display:none!important}
 #ghostbar i{font-style:normal;font-weight:700;background:var(--glass-80);padding:3px 10px}
 body.ghost canvas#c,body.ghost #game{filter:saturate(.72) contrast(1.04)}
 body.ghost #hint,body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}
