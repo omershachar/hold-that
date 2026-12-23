@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf } from '../src/client/touchkeys.js';
+import { ICONS, GROUP_ICONS, iconMask } from '../src/client/touchicons.js';
+import { columns } from '../src/client/touchgroups.js';
+import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf, lookOf, restOf, isAway, idsOf, fillOf, COLOURS, ALWAYS, GROUPS_MAX } from '../src/client/touchkeys.js';
 
 const S = { left: 0, top: 0, right: 844, bottom: 390 };
 test('a button dragged anywhere is found again in the same place, at any size, with every button larger or smaller too', () => {
@@ -12,7 +14,7 @@ test('a button cannot leave the screen or go under the notch, on this phone or a
   const q = keyRect({ ax: 0, ay: 0, x: 3000, y: 3000, s: 1 }, 60, N); assert.deepEqual([q.left, q.top], [737, 309]);
 });
 test('what is stored cannot break the screen: an unknown button, a broken place and a wild size are put right, and the stick and Pause are never hidden', () => {
-  assert.deepEqual(cleanKeys(null), { wide: null, tall: null }); assert.deepEqual(cleanKeys({ wide: 4, tall: { own: { nope: {} } } }), { wide: null, tall: null });
+  assert.deepEqual(cleanKeys(null), { wide: null, tall: null, look: {}, groups: [] }); assert.deepEqual(cleanKeys({ wide: 4, tall: { own: { nope: {} } } }), { wide: null, tall: null, look: {}, groups: [] });
   const v = cleanKeys({ wide: { all: 99, own: { tFire: { ax: 1, ay: 1, x: 'a', y: -5, s: 50, off: 1 }, tPush: { ax: 0.5, ay: 1 }, stick: { ax: 0, ay: 1, x: 1, y: 1, s: 1, off: 1 }, tPause: { ax: 1, ay: 0, x: 1, y: 1, s: 1, off: 1 } } } }).wide;
   assert.equal(v.all, KALL.max); assert.deepEqual(v.own.tFire, { ax: 1, ay: 1, x: 0, y: 0, s: KSIZE.max, off: 1 }); assert.ok(!v.own.tPush && !v.own.stick.off && !v.own.tPause.off);
 });
@@ -27,7 +29,26 @@ test('a hidden button does not hold the others back from growing, and two small 
   const own = { tFire: { ax: 1, ay: 1, x: 22, y: 10, s: 1 }, tKick: { ax: 1, ay: 1, x: 100, y: 10, s: 1 } }, k = fitAll({ ...own, tKick: { ...own.tKick, x: 98 } }, 1.5, S, 390), off = fitAll({ ...own, tKick: { ...own.tKick, x: 98, off: 1 } }, 1.5, S, 390); assert.ok(off >= k); assert.equal(off, 1.5);
   assert.ok(drawn(44, 0.6, 0.6) >= 34); assert.equal(drawn(60, 1.8, 1.5), 60 * 1.8);
 });
-test('swapping sides puts every button under the other hand but Pause, and swapping again puts them back', () => {
+test('swapping sides puts every button under the other hand but Pause and More, and swapping again puts them back', () => {
   const own = Object.fromEntries(KEYS.map((id, i) => [id, { ax: i % 2, ay: 1, x: i, y: i, s: 1 }])), t = swapSides(own); assert.equal(t.stick.ax, 1); assert.equal(t.tPause.ax, own.tPause.ax); assert.deepEqual(swapSides(t), own);
 });
 test('a phone on its side and standing up each have their own layout', () => { assert.equal(sideOf(844, 390), 'wide'); assert.equal(sideOf(390, 844), 'tall'); });
+
+test('a look or a group that is broken is put right: an unknown shape or colour is dropped, a wild see-through is held, and a command the game has not is left out', () => {
+  const v = cleanKeys({ look: { tFire: { sh: 'star', c: 'red', o: 0, i: 'sym' }, tPush: { c: 'url(x)' }, nope: { c: 'red' } }, groups: [{ k: 0, n: 'x'.repeat(50), i: 'nope', all: 5, c: [{ o: 'gate', who: 2 }, { o: 'fly' }, { id: 'tPause' }, { id: 'tKick' }, { o: 'hold', who: 9 }, null] }, { k: 0 }, { k: GROUPS_MAX }, 4] });
+  assert.deepEqual(v.look, { tFire: { c: 'red', o: 0.2, i: 'sym' } }); assert.equal(v.groups.length, 1); const g = v.groups[0]; assert.equal(g.n.length, 14); assert.equal(g.i, GROUP_ICONS[0]); assert.equal(g.all, 1);
+  assert.deepEqual(g.c, [{ o: 'gate', who: 2 }, { id: 'tKick' }, { o: 'hold', who: 'all' }]); assert.deepEqual(cleanKeys(v), v);
+});
+test('a look for every button is each one\'s, until it has one of its own', () => {
+  const v = cleanKeys({ look: { '*': { c: 'blue', sh: 'hex' }, tFire: { c: 'red' } } }); assert.equal(lookOf(v, 'tFire').c, 'red'); assert.equal(lookOf(v, 'tFire').sh, 'hex'); assert.equal(lookOf(v, 'tPush').c, 'blue'); assert.equal(lookOf(cleanKeys(null), 'tFire').o, 1);
+  for (const c of Object.keys(COLOURS)) assert.match(fillOf(c), /^rgba\(\d+,\d+,\d+,.9\)$/);
+});
+test('what is put away is in More, with every group that has no button of its own, and the stick, Pause and More are never put away', () => {
+  const p = { ax: 1, ay: 1, x: 5, y: 5, s: 1 }, v = cleanKeys({ wide: { all: 1, own: { tKick: { ...p, off: 1 }, tFire: p, tAll: { ...p, off: 1 }, tG1: p } }, groups: [{ k: 0 }, { k: 1 }] });
+  assert.deepEqual(restOf(v, v.wide), ['tG0', 'tKick']); assert.deepEqual(restOf(v, v.tall), ['tG0', 'tG1']); assert.ok(!isAway(v.wide, 'tG1') && isAway(v.tall, 'tG1')); assert.deepEqual(restOf(cleanKeys(null), null), []);
+  for (const id of ALWAYS) assert.ok(!restOf(v, v.wide).includes(id)); assert.ok(idsOf(v).includes('tG1') && !idsOf(v).includes('tG2'));
+});
+test('every button and every group has a symbol to draw, and the panel is never wider than the phone', () => {
+  for (const k of [...KEYS.filter(k => !['stick', 'tPause'].includes(k)), 'tScope', ...GROUP_ICONS]) { assert.ok(ICONS[k], k); assert.match(iconMask(k), /^url\("data:image\/svg\+xml,[^"]+"\)$/); }
+  for (const W of [320, 390, 568, 844]) for (let n = 1; n <= 24; n++) { const c = columns(n, W); assert.ok(c >= 1 && c <= n && c * 66 + 18 <= W, `${n} on ${W}: ${c}`); }
+});
