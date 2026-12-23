@@ -94,6 +94,11 @@ async function viewChecks({ browser, url, check, watch }) {
   const tp = await d.page.evaluate(() => { const b = __holdthat, s = b.player, at = (s.rpos || s.pos).clone().addScaledVector(s.up, 0.6).applyMatrix4(b.camera.matrixWorldInverse), t = id => document.getElementById(id).style.translate; return { hands: b.viewModel.visible, off: Math.atan2(Math.hypot(at.x, at.y), -at.z) * 180 / Math.PI, far: at.length(), cross: t('cross'), target: t('target'), guard: t('guardcue'), hit: t('hitlabel') }; });
   check('view: third person with a wall behind you keeps your own helmet clear of the middle, and the name, the block and the hit mark stand with the crosshair', own && !tp.hands && tp.far > 1 && tp.off > 20 && !!tp.cross && [tp.target, tp.guard, tp.hit].every(x => x === tp.cross), { own, tp });
   await d.page.keyboard.press('Comma'); await frames(d.page, 4); const eyes = await d.page.evaluate(() => ({ hands: __holdthat.viewModel.visible, cross: document.getElementById('cross').style.translate })); check('view: the same key gives your own eyes back, with the crosshair in the middle', eyes.hands && eyes.cross === '', eyes);
+  // another soldier's gun points where his shot goes, whatever his body is doing: read as each shot is drawn, in a battle of bots
+  await d.page.evaluate(() => { const b = __holdthat; b.startBattle('tdm', { side: 0, map: 'steel', arms: 'guns' }); b.skipIntro(); b.setManual(true); const seen = new Map(), V = b.THREE.Vector3; window.__guns = [];
+    b.onDraw(w => { for (const s of w.soldiers) { const f = s.fxAim, A = s.anim; if (!f || seen.get(s.id) === f) continue; seen.set(s.id, f); if (s === b.player || s.full || s.fr.arms || !A || s.hand !== 'gun') continue; window.__guns.push(A.gunOn ? new V(0, 0, 1).applyQuaternion(A.gun).angleTo(f.d) * 180 / Math.PI : 180); } }); });
+  let guns = []; for (let i = 0; i < 400 && guns.length < 8; i++) { await d.page.evaluate(() => __holdthat.step(6)); await frames(d.page, 1); guns = await d.page.evaluate(() => window.__guns); }
+  check('view: every shot a bot fires leaves along the gun drawn in his hands', guns.length >= 8 && guns.every(a => a < 1), guns.map(a => +a.toFixed(1)));
   await d.ctx.close();
 }
 
