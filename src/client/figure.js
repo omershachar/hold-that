@@ -7,6 +7,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THR
 
 export const FIG = { hip: V(0.1, -0.06, 0), shoulder: V(0.213, 0.478, -0.005), neck: V(0, 0.55, -0.01), head: V(0, 0.62, 0), upper: 0.31, fore: 0.3, thigh: 0.42, shin: 0.42, knuckle: 0.092, finger: 0.04, thumb: 0.03, thumbOut: 0.026, collar: 0.075,
   armDown: V(0.64, -0.768, 0).normalize(), legDown: V(0.075, -1, 0).normalize() };
+// where the sword lies in its scabbard, in the hips' frame: the middle of its handle, the way it points, and the way its width lies
+export const SHEATH = (() => { const d = V(0.11, -0.66, -0.74).normalize(), w = V(0, 0.75, -0.66); w.addScaledVector(d, -w.dot(d)).normalize(); return { at: V(0.242, 0.12, 0.15), d, w }; })();
 const side3 = (v, s) => V(s ? v.x : -v.x, v.y, v.z);
 export const HIPJ = [side3(FIG.hip, 0), side3(FIG.hip, 1)], SHOULDERJ = [side3(FIG.shoulder, 0), side3(FIG.shoulder, 1)];
 // the bones, by name. L is side 0 (-X, the soldier's own right), R side 1, as everywhere in render.js

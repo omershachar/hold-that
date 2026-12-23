@@ -1,7 +1,7 @@
 // Sculpts the figure of src/client/figure.js, once, into src/client/models/figure.json:  node tools/figure-make.mjs [--check]
 // Every piece (shirt, trousers, gloves, boots ...) is a shape grown round the bind pose as a distance field, meshed finely, then thinned to the count it is given (twice: near and far). A point's normal, bones and
 // part of the body are read off WHERE it is (bonesAt), never painted, so anything else sculpted here, an outfit's jacket or a plate, bends exactly as the body under it does. Run it after changing a number
-import * as THREE from 'three'; import fs from 'node:fs'; import { FIG, BONE, HANDBIND, bindJoints } from '../src/client/figure.js';
+import * as THREE from 'three'; import fs from 'node:fs'; import { FIG, BONE, HANDBIND, SHEATH, bindJoints } from '../src/client/figure.js';
 const { min, max, abs, hypot, sin, cos, sqrt, PI, exp } = Math, clamp = (x, a = 0, b = 1) => max(a, min(b, x)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }, smax = (a, b, k) => -smin(-a, -b, k);
 const J = bindJoints(), S = J.sh[1], W = J.hd[1], H = V3(FIG.hip.x, FIG.hip.y, 0), AN = J.an[1], AX = FIG.armDown, LG = FIG.legDown, OUT = V3(-AX.y, AX.x, 0), HN = HANDBIND[1].n;
@@ -82,6 +82,12 @@ export const bigBoot = (x, y, z) => { const s = legS(x, y); return smax(min(boot
 export const bootCuff = (x, y, z) => { const s = legS(x, y); return smax(hypot(legO(x, y), z + 0.004) - 0.096, abs(s - 0.7) - 0.026, 0.012); };
 export const bigSole = (x, y, z) => sole(AN.x + 0.003 + (x - AN.x - 0.003) / 1.2, y, z / 1.08) * 1.0;
 
+// the scabbard, on the left hip and tied to the belt: SHEATH in figure.js says where the sword lies in it, so the sword and its scabbard cannot come apart
+const SHX = V3(0, 0, 0).crossVectors(SHEATH.w, SHEATH.d).normalize();
+const shAt = (x, y, z) => { const a = x - SHEATH.at.x, b = y - SHEATH.at.y, c = z - SHEATH.at.z, D = SHEATH.d, W = SHEATH.w; return [a * D.x + b * D.y + c * D.z, a * W.x + b * W.y + c * W.z, a * SHX.x + b * SHX.y + c * SHX.z]; };
+export const scabbard = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.525, w, t, 0.445, 0.037 - 0.006 * ss(0.3, 0.95, s), 0.016, 0.012), inBox(x, y, z, 0.222, -0.002, 0.004, 0.036, 0.026, 0.04, 0.01)); };
+export const chapes = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.105, w, t, 0.026, 0.044, 0.022, 0.01), slab(s - 0.945, w, t, 0.035, 0.036, 0.021, 0.012), slab(s - 0.3, w, t, 0.012, 0.042, 0.021, 0.008)); };
+
 // ---------- the bones a point follows, from where it is ----------
 const put = (L, b, w) => { if (w > 1e-3) L.push([b, w]); };
 export function bonesAt(X, y, z, hint) { const x = abs(X), k = X < 0 ? 0 : 1, B = n => BONE[n + k], L = [];
@@ -133,8 +139,8 @@ function thin({ P, T }, want, heavy) { // edges drawn together by how far that m
 }
 // slots as bodies.js has them: 0 its own shade of grey, 1 the army's colour, 2 the second, 3 the accent, 4 glass, 5 a light
 export const joints = (x, y, z) => { x = abs(x); const n = (c, r) => exp(-((hypot(x - c.x, y - c.y, z - c.z) / r) ** 2)); return 1 + 3 * n(J.el[1], 0.08) + 3 * n(J.kn[1], 0.1) + 2 * n(J.sh[1], 0.09) + 2 * n(H, 0.12); };
-export function piece({ name, f, box, cell, near, far, slot, shade = 1, bones, hidden = [], heavy = joints }) {
-  const g = (x, y, z) => f(abs(x), y, z), fine = nets(g, box[0], box[1], cell), out = [];
+export function piece({ name, f, box, cell, near, far, slot, shade = 1, bones, hidden = [], heavy = joints, one = false }) {
+  const g = one ? f : (x, y, z) => f(abs(x), y, z), fine = nets(g, box[0], box[1], cell), out = [];
   for (const want of [near, far]) { const m = thin(fine, want, heavy), V = [], I = [], key = new Map();
     for (const t of m.T) { const c = t.map(v => [m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2]]); if (c.every(p => hidden.some(h => h(abs(p[0]), p[1], p[2]) < -0.007))) continue; // (under another piece in every pose: they follow the same bones)
       const u = c[1].map((v, i) => v - c[0][i]), w = c[2].map((v, i) => v - c[0][i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hypot(...n) || 1;
@@ -142,7 +148,12 @@ export function piece({ name, f, box, cell, near, far, slot, shade = 1, bones, h
     out.push({ V, I }); } console.log(name.padEnd(10), 'fine', fine.T.length / 3, 'near', out[0].I.length / 3, 'far', out[1].I.length / 3); return out; }
 const box = (x, y0, y1, z0, z1) => [[-x, y0, z0], [x, y1, z1]];
 const H_ = { on: [['head', 1]], zone: 0 }, C_ = { on: [['chest', 1]], zone: 1 };
+const SCABBARD = [
+  { name: 'scabbard', f: scabbard, one: true, box: [[0.15, -0.68, -0.72], [0.42, 0.12, 0.14]], cell: 0.006, near: 200, far: 60, slot: 0, shade: 0.035, heavy: null, bones: { on: [['pelvis', 1]], zone: 1 } },
+  { name: 'chapes', f: chapes, one: true, box: [[0.15, -0.68, -0.76], [0.44, 0.14, 0.16]], cell: 0.005, near: 160, far: 50, slot: 1, heavy: null, bones: { on: [['pelvis', 1]], zone: 1 }, hidden: [] },
+];
 export const SUIT = [
+  ...SCABBARD,
   { name: 'top', f: padTop, box: box(0.7, -0.05, 0.66, -0.2, 0.2), cell: 0.0095, near: 2400, far: 640, slot: 2, hidden: [plate, wideBelt, bigGlove, backpack] },
   { name: 'legs', f: padLegs, box: box(0.36, -0.86, 0.04, -0.22, 0.2), cell: 0.0095, near: 1700, far: 480, slot: 2, bones: 'legs', hidden: [wideBelt, bigBoot, kneepad] },
   { name: 'belt', f: wideBelt, box: box(0.26, -0.05, 0.06, -0.19, 0.19), cell: 0.007, near: 260, far: 90, slot: 0, shade: 0.03, heavy: null, hidden: [padLegs, padTop] },
@@ -165,7 +176,9 @@ export const SUIT = [
   { name: 'cuffs', f: bootCuff, box: box(0.29, -0.85, -0.69, -0.13, 0.12), cell: 0.0065, near: 200, far: 60, slot: 1, bones: 'legs', heavy: null, hidden: [bigBoot] },
   { name: 'soles', f: bigSole, box: box(0.28, -1.02, -0.95, -0.14, 0.24), cell: 0.006, near: 220, far: 60, slot: 0, shade: 0.02, bones: 'legs', heavy: null, hidden: [bigBoot] },
 ];
+// the slim one in the hood and the dark glasses: no soldier's look (the owner found him disturbing), and kept for that, as a boss for the bots
 export const PLAIN = [
+  ...SCABBARD,
   { name: 'shirt', f: shirt, box: box(0.68, -0.05, 0.63, -0.17, 0.17), cell: 0.0095, near: 2700, far: 660, slot: 1, hidden: [belt, hood] },
   { name: 'trousers', f: trousers, box: box(0.33, -0.86, 0.04, -0.2, 0.17), cell: 0.0095, near: 2000, far: 500, slot: 2, bones: 'legs', hidden: [belt, boot] },
   { name: 'belt', f: belt, box: box(0.22, -0.04, 0.05, -0.16, 0.16), cell: 0.006, near: 260, far: 90, slot: 0, shade: 0.03, heavy: null, hidden: [trousers, shirt] },
@@ -180,4 +193,4 @@ export const PLAIN = [
 export function pack(list) { const V = [], I = []; for (const m of list) { const o = V.length; for (const v of m.V) V.push(v); for (const i of m.I) I.push(i + o); } const lo = [0, 1, 2].map(k => min(...V.map(v => v.p[k]))), hi = [0, 1, 2].map(k => max(...V.map(v => v.p[k]))), B = Buffer.alloc(V.length * 19 + I.length * 2);
   V.forEach((v, i) => { const o = i * 19; for (let k = 0; k < 3; k++) { B.writeUInt16LE(Math.round((v.p[k] - lo[k]) / (hi[k] - lo[k]) * 65535), o + k * 2); B.writeInt8(Math.round(clamp(v.n[k], -1, 1) * 127), o + 6 + k); } B[o + 9] = v.slot * 8 + v.zone; B[o + 10] = Math.round(sqrt(v.shade) * 255); let left = 255; for (let k = 0; k < 4; k++) { const w = v.L[k]; B[o + 11 + k] = w ? w[0] : 0; const b = w ? k === v.L.length - 1 ? left : min(left, Math.round(w[1] * 255)) : 0; B[o + 15 + k] = b; left -= b; } });
   I.forEach((v, i) => B.writeUInt16LE(v, V.length * 19 + i * 2)); return { n: V.length, tris: I.length / 3, lo, hi, data: B.toString('base64') }; }
-if (process.argv[1] && process.argv[1].endsWith('figure-make.mjs')) { const made = SUIT.map(piece), out = { near: pack(made.map(m => m[0])), far: pack(made.map(m => m[1])) }; fs.writeFileSync(new URL('../src/client/models/figure.json', import.meta.url), JSON.stringify(out)); console.log('near', out.near.n, 'points', out.near.tris, 'triangles; far', out.far.n, out.far.tris, '; file', JSON.stringify(out).length); }
+if (process.argv[1] && process.argv[1].endsWith('figure-make.mjs')) for (const [name, list] of [['figure', SUIT], ['boss', PLAIN]]) { const made = list.map(piece), out = { near: pack(made.map(m => m[0])), far: pack(made.map(m => m[1])) }; fs.writeFileSync(new URL(`../src/client/models/${name}.json`, import.meta.url), JSON.stringify(out)); console.log(name, 'near', out.near.n, 'points', out.near.tris, 'triangles; far', out.far.n, out.far.tris, '; file', JSON.stringify(out).length); }
