@@ -27,6 +27,7 @@ function gpuName(gl) { const x = gl.getExtension('WEBGL_debug_renderer_info'); r
 export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   // settings are kept by address, so this page never sees what the owner turned on in the live game. Hands (the wheel goes to no weapon too) is how he plays: on here from the first visit, his to turn off
   if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
+  if (!store.get('trySuit', false)) { b.SET.suit = 'base'; store.set('trySuit', true); } // the new suit is what is being tried: on here from the first visit, his to change in Settings
   const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };
@@ -48,7 +49,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
       ${softwareDrawn(chip) ? `<p class="try-warn">${esc(sayFrames(null, chip))}</p>` : ''}
       ${earLine()}
       ${ROOMS.map(room => `<h2>${esc(room)}</h2><ol>${CASES.filter(c => c.room === room).map(c => `<li><button type="button" data-case="${c.id}" class="${c === next ? 'next' : ''}"><b>${esc(c.name)}</b><span>${esc(c.look)}</span><i data-v="${v[c.id] || ''}">${v[c.id] === 'good' ? 'Good' : v[c.id] === 'bad' ? 'Bad' : 'Play'}</i></button></li>`).join('')}</ol>`).join('')}
-      <div class="try-foot"><button type="button" data-free>Play the whole game</button><span>While you play, a short press of the mouse wheel opens the watch</span><span>${done} of ${CASES.length} checked · version ${esc(S.state.build)}</span></div></div>`;
+      <div class="try-foot"><button type="button" data-free>Play the whole game</button><span>While you play, F6 opens the watch: Good, Bad, or another moment</span><span>${done} of ${CASES.length} checked · version ${esc(S.state.build)}</span></div></div>`;
   }
   function openList() { closeAsk(); S.at = null; if (away()) b.toTitle(); if (document.pointerLockElement) document.exitPointerLock(); drawList(); list.hidden = false; ears(); service(false); up = false; b.wrist.close(); S.said = ''; const n = list.querySelector('button.next') || list.querySelector('button'); if (n) n.focus({ preventScroll: true }); }
   function play(id) {
@@ -58,7 +59,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   }
   list.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if ('ears' in t.dataset) askToHear().then(ears); else if (t.dataset.case) { b.Audio.init(); play(t.dataset.case); } else if ('free' in t.dataset) { list.hidden = true; S.at = null; service(true); drawStrip(); } });
 
-  /* ---- the watch's menu: a short press of the wheel (or F6) opens it, the wheel chooses, a click takes: Good, Bad, Again, any other moment, the list. You go on floating, and the fight goes on, while
+  /* ---- the watch's menu: F6 opens it (the wheel's press is the kick), the wheel chooses, a click takes: Good, Bad, Again, any other moment, the list. You go on floating, and the fight goes on, while
      you look at it. The remote below is the same thing for a phone ---- */
   const others = () => { const i = BY_ROOM.indexOf(S.at); return i < 0 ? BY_ROOM : [...BY_ROOM.slice(i + 1), ...BY_ROOM.slice(0, i)]; };
   function menuOf(to = null, title = S.at ? S.at.name : 'The whole game') {
