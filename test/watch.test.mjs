@@ -63,6 +63,7 @@ test('a player who leaves a battle and watches it has no way back to the seat bu
   a.send({ t: 'cmd', c: { push: { dir: [0, 0, -1], power: 1 }, order: { which: 0, kind: 'gate', star: -1 } } }); await sleep(120);
   assert.equal(world.pilots[0].stats.pushes, 0); assert.equal(world.pilots[0].stats.orders, 0); assert.equal(world.pilots[0].connected, false, 'still dropped');
   const room = await (async () => { b.send({ t: 'join', code }); return b.next(m => m.t === 'room'); })(); assert.equal(room.players.find(p => p.pilot === 0).connected, false, 'and not counted as back');
+  for (let i = 0; i < 80 && !a.inbox.some(m => m.t === 'snap'); i++) await sleep(50); // (a slow machine had sent none yet)
   assert.equal(a.inbox.filter(m => m.t === 'snap' && m.tick === a.inbox.find(x => x.t === 'snap').tick).length, 1, 'one copy of each snapshot');
   a.send({ t: 'join', code }); const s = await a.next(m => m.t === 'start' && !m.watch); assert.equal(s.pilot, 0, 'join takes the seat back');
   closeAll(a, b);
