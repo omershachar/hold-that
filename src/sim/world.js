@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { AMMO } from './constants.js';
+import { AMMO, TAKE } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, WALK_IN, STAB } from './constants.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
@@ -65,6 +65,7 @@ export const emptyCommand = () => ({
   guard: false,         // held: the blade up in front of you. It stops shots, cuts and throws from where you look; in its first moment it sends a shot back and parries a cut
   slot: 0,              // edge: put the weapon at this place in SLOTS in your hand (1 gun, 2 blade, 3 M24, 4 grenades), as the swap does and no faster; 0 none. One you do not carry is refused
   last: false,          // edge: put the weapon you held before this one back in your hand; with none before it, the next one, as swap
+  soft: false,          // with fire, a grenade in the hand: a short, soft throw
   reload: false,        // held, a world with magazines (ammo.js): pressed, the firearm in your hand is changed to your fullest spare magazine and the old one goes on the belt (a spare with no more in it than the one in the weapon, a full one too: when a tap is let go, so that a hold only moves rounds); pressed again before it is out, it is dropped, which is quicker; held on, rounds move from your emptiest magazine into your fullest
   use: false,           // edge, the action: take the machine gun within reach, and leave the one you are on. Nothing where no gun is
   arm: null,            // edge: a loadout id. The range: any of LOADOUTS, issued to the suit at once, whole, even the one it has. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
@@ -89,7 +90,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.q) && raw.q.length === 4) { const q = raw.q.map(v => num(v)), l = Math.hypot(...q); if (l > 1e-6 && Number.isFinite(l)) c.q = Math.abs(l - 1) < UNIT ? q : q.map(v => v / l); }
   c.aim = unitVec(raw.aim, c.aim);
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
-  c.grab = !!raw.grab; c.both = !!raw.both; c.thrust = !!raw.thrust; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
+  c.grab = !!raw.grab; c.both = !!raw.both; c.thrust = !!raw.thrust; c.fire = !!raw.fire; c.soft = !!raw.soft; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick, body: !!raw.push.body };
   c.kick = raw.kick === 1 || raw.kick === 2 ? raw.kick : 0; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.guardAt = Array.isArray(raw.guardAt) && Math.hypot(num(raw.guardAt[0]), num(raw.guardAt[1])) > 0.1 ? unit2(num(raw.guardAt[0]), num(raw.guardAt[1])) : null; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
@@ -102,7 +103,7 @@ export function sanitizeCommand(raw) {
 }
 
 // (the rarer fields of a suit, given one by one after the rest: with more than 128 in one literal the engine makes the slow kind of object at once)
-const SUIT_RARE = ['kickT', 'twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
+const SUIT_RARE = ['kickT', 'takeT', 'twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
 export function makeSoldier(w, army, toon, idx) {
   const s = {
     id: w.soldiers.length, army, toon, idx, pilot: null,
@@ -420,7 +421,10 @@ function applyCommand(s, c, dt, p) {
   // (a push lets go: for a moment after one, holding the button does not grab the surface you just left)
   if (c.grab && s.contact && !s.fr.arms && s.pushCd <= 0 && !s.absorb && !s.swing && !s.heldBy && !s.block) { if (s.vel.lengthSq() <= SWING.min * SWING.min || s.grab) s.grab = true; } else if (!c.grab && s.wasGrab) s.grab = false;
   // hands on a body: a frozen one or an enemy within reach is yours to hold for as long as the button is down. A teammate only on a fresh press, so a flight past one doesn't catch them
-  if (c.grab && !s.hold && !twoHands(s) /* (both hands are on the sword: a fresh press takes hold of a body, one held since before does not) */ && !s.fr.arms && !s.carry && !s.block && !s.heldBy && W.time >= s.gripT) { if (!s.contact || !s.wasGrab) { const o = bodyInReach(s); if (o && (o.full || o.orb || (o.army.side !== s.army.side ? !strikes(s, c) : !s.wasGrab)) && grabBody(s, o) && p) p.stats.carried++; } }
+  // with the sword out Grab is both hands on it. An enemy as near as a body gets (TAKE) when a player presses it, and no strike or guard since: the hand leaves the sword and takes him
+  if (s.pilot == null || !c.grab || !strikes(s, c) || c.slash || c.fire || c.guard || s.arc) s.takeT = -1; else if (!s.wasGrab) { const o = bodyInReach(s); if (o && !o.full && o.army.side !== s.army.side && o.pos.distanceTo(s.pos) < TAKE.reach) s.takeT = W.time; }
+  const take = s.takeT >= 0 && W.time - s.takeT >= TAKE.wait;
+  if (c.grab && !s.hold && (take || !twoHands(s)) /* (both hands are on the sword: a fresh press takes hold of a body, one held since before does not) */ && !s.fr.arms && !s.carry && !s.block && !s.heldBy && W.time >= s.gripT) { if (!s.contact || !s.wasGrab || take) { const o = bodyInReach(s); if (o && (o.full || o.orb || (o.army.side !== s.army.side ? !strikes(s, c) || take && o.pos.distanceTo(s.pos) < TAKE.reach : !s.wasGrab)) && grabBody(s, o) && p) p.stats.carried++; } }
   else if (!c.grab && s.hold) releaseBody(s);
   if (s.block && s.block.lead !== s && c.grab && !s.wasGrab) leaveBlock(s); // a member lets go on a fresh press
   twoStep(s, c);
@@ -492,7 +496,7 @@ function applyCommand(s, c, dt, p) {
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   // weightless and hand over hand along a surface, the hands are busy: no shot until they stop (a hold is one hand, and shoots)
   else if (c.fire && !s.fr.arms && s.hand && W.hands && !W.gravity && s.crawl && s.contact) { if (W.time - s.busyT >= CRAWL.dry) { s.busyT = W.time; emit('busy', { id: s.id }); } }
-  else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim));
+  else if (c.fire && !s.fr.arms && s.hand) WEAPONS[s.hand].trigger(s, _v2.fromArray(c.aim), c.soft);
   c.fire = false; // a held trigger is re-sent with every command; a click is one shot
   // carrying a flag, the cut is the flag's strike, a delayed action (windup.js, FLAG_STRIKE); while any wind-up is on its way the hands are on it: no throw
   if (s.carry && c.slash) { c.slash = false; if (s.slashCd <= 0 || s.windup) startAct(s, 'flag', s.aim); }

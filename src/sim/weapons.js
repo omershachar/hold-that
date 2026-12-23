@@ -81,7 +81,7 @@ export const WEAPONS = {
   grenade: {
     pilots: true,
     has: s => s.grenades > 0,
-    trigger(s, aim) { if (s.fireCd > 0) return false; if (!throwGrenade(s, _a.copy(aim))) return false; s.fireCd = Math.max(s.fireCd, GRENADE.cd); return true; },
+    trigger(s, aim, soft) { if (s.fireCd > 0) return false; if (!throwGrenade(s, _a.copy(aim), !!soft)) return false; s.fireCd = Math.max(s.fireCd, GRENADE.cd); return true; },
   },
 };
 

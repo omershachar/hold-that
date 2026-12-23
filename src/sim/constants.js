@@ -315,6 +315,8 @@ export const COMET = {
 export const FLAG_STRIKE = { windup: 0.6, longer: 0.5, cone: 0.62, shove: 2.4, stagger: 0.6, cd: 1 };
 // The kick, a blow of the legs where you look. [one foot, both]: windup s, reach m from middle to middle (a leg and the hip behind it, and his chest's half), speed m/s the two bodies part at (each his share by weight; all of it his when you have a
 // surface behind you), stagger s he reels, cd s before the next one begins. cone: how nearly you must look at him, the cosine. wall: m to a surface your feet still find, and bounce: m/s you leave it at
+// the sword out and an enemy touching: Grab held `wait` s with nothing struck takes hold of him, his middle within `reach` m of yours at the press and still
+export const TAKE = { wait: 0.2, reach: 1.6 };
 export const KICK = { windup: [0.2, 0.42], reach: [1.6, 1.75], speed: [8, 14], stagger: [0.45, 0.8], cd: [0.3, 0.55], cone: 0.7, wall: 1.45, bounce: [5, 9] };
 // The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
@@ -340,7 +342,7 @@ export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
 // r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
-export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
+export const GRENADE = { speed: 24, soft: 9, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
 // The mine (mine.js; a battle's `mines` setting, off unless chosen). carry: how many a suit has, laid ones still in the room counted. arm: seconds after it is laid before its layer's signal sets it off
 // (a shot or a cut sets it off at once). size: its radius against a shot or a blade (m), and how far off the surface it sits. r, lock: its burst, as a grenade's (GRENADE.r, GRENADE.lock)
 export const MINE = { carry: 2, arm: 1, size: 0.2, r: 4, lock: 1.6 };

@@ -5,7 +5,7 @@
 //   brace: Grab in free flight brings the other hand to the weapon (src/sim/brace.js), single player only
 //   firstMinute: a new player's first minute (firstminute.js)
 //   gravity: the rooms with gravity (forest, wilds, deepwood) and the giants' game: offered by the watch and the title only when it is on
-export const EXPERIMENTS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'uprightuse', 'capstalk', 'firstMinute', 'gravity'].map(id => ({ id }));
+export const EXPERIMENTS = ['grabuse', 'hands', 'wheel', 'mines', 'brace', 'capstalk', 'firstMinute', 'gravity'].map(id => ({ id }));
 export const EXP_IDS = EXPERIMENTS.map(e => e.id);
 export const isExp = id => EXP_IDS.includes(id);
 // on and set, on a settings object S (the page's SET, or a plain one in a test). An id not in the list is never on, and cannot be set

@@ -10,14 +10,14 @@ import { hangs } from './stop.js';
 const _e = V3(), _d = V3(), _n = V3(), _v = V3(), _p = V3(), _m = V3();
 
 // It leaves the eye along the look with the thrower's own velocity under it, and the thrower, holding nothing, goes the other way as with a thrown blade. The last one gone, the hand takes what is left
-export function throwGrenade(s, aim) {
+export function throwGrenade(s, aim, soft = false) {
   if (s.full || s.fr.arms || s.zombie || s.carry || !(s.grenades > 0)) return null;
-  s.grenades--;
-  const g = { id: W.grenadeSeq++, owner: s.id, army: s.army.id, t: W.time, fuse: GRENADE.fuse, pos: eyeOf(s, _e).clone(), vel: s.vel.clone().addScaledVector(aim, GRENADE.speed) };
+  s.grenades--; const speed = soft ? GRENADE.soft : GRENADE.speed;
+  const g = { id: W.grenadeSeq++, owner: s.id, army: s.army.id, t: W.time, fuse: GRENADE.fuse, pos: eyeOf(s, _e).clone(), vel: s.vel.clone().addScaledVector(aim, speed) };
   W.grenades.push(g);
-  if (!anchored(s)) s.vel.addScaledVector(aim, -GRENADE.speed * GRENADE.mass / s.mass);
+  if (!anchored(s)) s.vel.addScaledVector(aim, -speed * GRENADE.mass / s.mass);
   if (s.grenades <= 0) afterLosing(s);
-  emit('grenade', { id: s.id, g: g.id });
+  emit('grenade', soft ? { id: s.id, g: g.id, soft: true } : { id: s.id, g: g.id });
   return g;
 }
 

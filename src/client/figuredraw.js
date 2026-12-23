@@ -21,7 +21,8 @@ mat4 boneOf(float b) { int o = int(b) * 3; vec4 a = figAt(o), c = figAt(o + 1), 
  vBase = vIce > .5 ? vec3(.62, .86, .95) : vSlot < .5 ? vec3(shade) * vec3(.94, 1., 1.05) : vSlot < 1.5 ? fA.rgb * shade : vSlot < 2.5 ? figAt(${NB * 3 + 1}).rgb * shade : vSlot < 3.5 ? figAt(${NB * 3 + 2}).rgb * shade : vSlot < 4.5 ? vec3(shade) : fA.rgb;`)
       .replace('#include <beginnormal_vertex>', `mat4 fig = boneOf(aBone.x) * aWeight.x; if (aWeight.y > 0.) fig += boneOf(aBone.y) * aWeight.y; if (aWeight.z > 0.) fig += boneOf(aBone.z) * aWeight.z; if (aWeight.w > 0.) fig += boneOf(aBone.w) * aWeight.w;
  vec3 objectNormal = normalize(mat3(fig) * normal);`)
-      .replace('#include <begin_vertex>', `vec3 transformed = gone ? vec3(0.) : waist && position.y > .08 ? (boneOf(${BONES.indexOf('pelvis')}.) * vec4(0., .1, 0., 1.)).xyz : (fig * vec4(position, 1.)).xyz;`);
+      .replace('#include <begin_vertex>', `// what is not drawn is folded into the joint it hangs from, so the skin between it and what is drawn stays on the body
+ vec3 transformed = gone ? (boneOf(${BONES.indexOf('chest')}.) * (zone == 0 ? vec4(0., .5, -.02, 1.) : zone == 2 ? vec4(position.x < 0. ? -.17 : .17, .44, -.02, 1.) : vec4(0., .2, 0., 1.))).xyz : waist && position.y > .08 ? (boneOf(${BONES.indexOf('pelvis')}.) * vec4(0., .1, 0., 1.)).xyz : (fig * vec4(position, 1.)).xyz;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nflat varying vec3 vBase, vArmy; flat varying float vSlot, vIce;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vBase; bool isGlass = vSlot > 3.5 && vSlot < 4.5 && vIce < .5, isLight = vSlot > 4.5 && vIce < .5;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = isGlass ? .12 : vIce > .5 ? .25 : roughness;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = isGlass ? .5 : metalness;')

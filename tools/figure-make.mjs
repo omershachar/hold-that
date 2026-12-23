@@ -82,11 +82,11 @@ export const bigBoot = (x, y, z) => { const s = legS(x, y); return smax(min(boot
 export const bootCuff = (x, y, z) => { const s = legS(x, y); return smax(hypot(legO(x, y), z + 0.004) - 0.096, abs(s - 0.7) - 0.026, 0.012); };
 export const bigSole = (x, y, z) => sole(AN.x + 0.003 + (x - AN.x - 0.003) / 1.2, y, z / 1.08) * 1.0;
 
-// the scabbard, on the left hip and tied to the belt: SHEATH in figure.js says where the sword lies in it, so the sword and its scabbard cannot come apart
+// the scabbard, on the back and fixed to the pack's right side. Its upper half is open: an arm cannot pull a metre of blade out of a closed one behind its own shoulder, so the blade lifts out to the side. SHEATH in figure.js says where the sword lies in it, so the sword and its scabbard cannot come apart
 const SHX = V3(0, 0, 0).crossVectors(SHEATH.w, SHEATH.d).normalize();
 const shAt = (x, y, z) => { const a = x - SHEATH.at.x, b = y - SHEATH.at.y, c = z - SHEATH.at.z, D = SHEATH.d, W = SHEATH.w; return [a * D.x + b * D.y + c * D.z, a * W.x + b * W.y + c * W.z, a * SHX.x + b * SHX.y + c * SHX.z]; };
-export const scabbard = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.525, w, t, 0.445, 0.037 - 0.006 * ss(0.3, 0.95, s), 0.016, 0.012), inBox(x, y, z, 0.222, -0.002, 0.004, 0.036, 0.026, 0.04, 0.01)); };
-export const chapes = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.105, w, t, 0.026, 0.044, 0.022, 0.01), slab(s - 0.945, w, t, 0.035, 0.036, 0.021, 0.012), slab(s - 0.3, w, t, 0.012, 0.042, 0.021, 0.008)); };
+export const scabbard = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.715, w, t, 0.255, 0.037 - 0.006 * ss(0.5, 0.95, s), 0.016, 0.012), slab(s - 0.3, w, t + 0.015, 0.2, 0.022, 0.007, 0.005), inBox(x, y, z, -0.122, 0.33, -0.228, 0.034, 0.045, 0.02, 0.008)); };
+export const chapes = (x, y, z) => { const [s, w, t] = shAt(x, y, z); return min(slab(s - 0.125, w, t + 0.008, 0.02, 0.042, 0.018, 0.008), slab(s - 0.945, w, t, 0.035, 0.036, 0.021, 0.012), slab(s - 0.475, w, t, 0.018, 0.043, 0.021, 0.008)); };
 
 // ---------- the bones a point follows, from where it is ----------
 const put = (L, b, w) => { if (w > 1e-3) L.push([b, w]); };
@@ -149,8 +149,8 @@ export function piece({ name, f, box, cell, near, far, slot, shade = 1, bones, h
 const box = (x, y0, y1, z0, z1) => [[-x, y0, z0], [x, y1, z1]];
 const H_ = { on: [['head', 1]], zone: 0 }, C_ = { on: [['chest', 1]], zone: 1 };
 const SCABBARD = [
-  { name: 'scabbard', f: scabbard, one: true, box: [[0.15, -0.68, -0.72], [0.42, 0.12, 0.14]], cell: 0.006, near: 200, far: 60, slot: 0, shade: 0.035, heavy: null, bones: { on: [['pelvis', 1]], zone: 1 } },
-  { name: 'chapes', f: chapes, one: true, box: [[0.15, -0.68, -0.76], [0.44, 0.14, 0.16]], cell: 0.005, near: 160, far: 50, slot: 1, heavy: null, bones: { on: [['pelvis', 1]], zone: 1 }, hidden: [] },
+  { name: 'scabbard', f: scabbard, one: true, box: [[-0.26, -0.36, -0.42], [0.08, 0.62, -0.17]], cell: 0.006, near: 200, far: 60, slot: 0, shade: 0.035, heavy: null, bones: { on: [['chest', 1]], zone: 1 } },
+  { name: 'chapes', f: chapes, one: true, box: [[-0.28, -0.38, -0.44], [0.1, 0.64, -0.17]], cell: 0.005, near: 160, far: 50, slot: 1, heavy: null, bones: { on: [['chest', 1]], zone: 1 }, hidden: [] },
 ];
 export const SUIT = [
   ...SCABBARD,
