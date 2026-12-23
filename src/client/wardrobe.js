@@ -13,7 +13,7 @@ export const cleanWardrobe = w => ({ ours: cleanSide(w && w.ours), theirs: clean
 export function placeOf(W, side, scope, t = 0, i = 0) { const S = W[side]; if (scope === 'me') return W.me; if (scope === 'army') return S.all; if (scope === 'squad') return S.squads[t] || (S.squads[t] = {}); const k = `${t}-${i}`; return S.men[k] || (S.men[k] = {}); }
 // what a soldier wears, whole: { pick: [head, torso, pack, limbs], second, accent, bulk, big }
 export function suitFor(W, base, side, t, i, me = false) { const S = W[side], b = SUITS[base] || SUITS.cadet, o = { head: b.pick[0], torso: b.pick[1], pack: b.pick[2], limbs: b.pick[3], second: b.second, accent: b.accent, bulk: 1, big: 1, ...S.all, ...S.squads[t], ...S.men[`${t}-${i}`], ...(me ? W.me : null) };
-  return { pick: PARTS.map(k => o[k]), second: o.second, accent: o.accent, bulk: o.bulk, big: o.big }; }
+  return { pick: PARTS.map(k => o[k]), second: o.second, accent: o.accent, bulk: o.bulk, big: o.big, fig: b.fig }; }
 export function resetAt(W, side, scope, t, i) { const S = W[side]; if (scope === 'me') W.me = {}; else if (scope === 'army') { S.all = {}; S.squads = {}; S.men = {}; delete S.color; } else if (scope === 'squad') { delete S.squads[t]; for (let k = 0; k < MEN; k++) delete S.men[`${t}-${k}`]; } else delete S.men[`${t}-${i}`]; }
 export const SWATCH = { army: [0x4f9fd8, 0x2f6bff, 0x27c2b0, 0x46c35f, 0xd6c02a, 0xf08a24, 0xc8431f, 0xe0407f, 0x9b5cf0, 0xe8ecef],
   second: [0xc9ced3, 0x8b949c, 0x4a525a, 0x1d2227, 0xd8c7a0, 0x7a5c40, 0x4c5a3a, 0x2b3f5c, 0x5c2b34, 0xf2b8c6], accent: [0xffb545, 0xff5a34, 0x5ff0c0, 0x7fd6f2, 0xff7ad0, 0xffffff] };

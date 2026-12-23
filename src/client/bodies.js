@@ -102,6 +102,8 @@ export const SUITS = {
   trooper: { name: 'Trooper', pick: [1, 1, 2, 1], second: 0xb9bfc4, accent: 0xffb545 },
   scout: { name: 'Scout', pick: [2, 2, 1, 2], second: 0x4a525a, accent: 0xffb545 },
   unit: { name: 'Unit', pick: [3, 3, 3, 3], second: 0xb4babf, accent: 0xffb545 },
+  // fig: worn on the one body of figure.js (figuredraw.js) and not made of the pieces above
+  base: { name: 'Base', pick: [0, 0, 0, 0], second: 0x6f7a80, accent: 0xffb545, fig: 'plain' },
 };
 
 // use: which kinds to build, a bit each (kindBit): a soldier's shape carries every kind it is built with and its shader folds away the ones he does not wear, so a kind nobody wears is

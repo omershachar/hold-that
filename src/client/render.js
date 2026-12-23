@@ -29,6 +29,7 @@ import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 import { makeFx } from './fx.js';
 import { SIGN_LOOK, signAlpha, signHand } from './signfx.js';
+import { HIPJ, newJoints, shoulderAt, holdGrip, restHand, restFoot, gripAt } from './figure.js'; import { makeBodies } from './figuredraw.js'; import FIGURE_FILE from './models/figure.json';
 import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
@@ -820,6 +821,11 @@ function bodyKinds(w) {
   BODY_USE.at = want; for (const k of ['head', 'torso', ...RIG]) { BODY_LOOK[k].geo = P[k.replace(/[LR]$/, '')]; if (bodyOn) partMeshes[k].geometry = BODY_LOOK[k].geo; }
 }
 const suitOf = s => s.suit || SUITS[SET.suit] || SUITS.cadet;
+/* the one body (figure.js): a soldier whose suit says `fig` is drawn by it and none of the pieces above. FJ: his joints this frame, filled as the loop of renderSoldiers works them out */
+let FIGS = null; const FJ = newJoints(), FIG_HID = {}, _fg = V3(), _fd = V3(), _fw2 = V3(), _fig2 = new THREE.Color(), _fig3 = new THREE.Color(), FIG_POLE = V3(0, -1, 0.2), GUN_UP = V3(0, 0.96, -0.28), GUN_FWD = V3(0, 0, 1);
+const figures = () => { if (!FIGS) { bodyLook(true); FIGS = makeBodies(FIGURE_FILE, BODY_LOOK.head.mat.envMap, MAX_SOLDIERS); scene.add(FIGS.group); } return FIGS; };
+// his hand `k` on a grip that lies along g (his chest's frame): the hand's two lines, and the middle of the grip in _fg
+function figHold(k, g) { _fd.subVectors(FJ.hd[k], FJ.el[k]).normalize(); holdGrip(g, _fd, FIG_POLE, FJ.hy[k], FJ.ht[k]); return gripAt(FJ, k, _fg); }
 function dress(s, i) { const u = suitOf(s), p = u.pick; BODY_USE.now |= kindBit(0, p[0]) | kindBit(1, p[1]) | kindBit(2, p[2]) | kindBit(3, p[3]); bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); bodyInst.iBuild.setXY(i, u.bulk || 1, u.big || 1); }
 const ICED = new THREE.Color(0.62, 0.86, 0.95).addScalar(ICE_MARK);
 const frostMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.5, 1.8), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), MAX_SOLDIERS * 14);
@@ -1672,12 +1678,23 @@ export function drawnBlade(i, out = { from: V3(), tip: V3() }) {
 }
 export { scene };
 const _gl = V3(), _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
-const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2), BACK_SUIT = [BACK_HILT, BACK_GUARD, BACK_TIP];
-const ALL = [...Object.keys(PARTS), ...RIG, 'gun', ...KNIFE_KEYS];
+const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2), BACK_SUIT = [BACK_HILT, BACK_GUARD, BACK_TIP], BACK_FIG = [V3(0.17, 0.66, -0.165), V3(0.11, 0.5, -0.165), V3(-0.12, -0.24, -0.15)];
+const ALL = [...Object.keys(PARTS), ...RIG, 'gun', ...KNIFE_KEYS], FIG_OFF = ['head', 'torso', ...RIG];
 let ai = 0;
+const figSwordAt = V3(), figSwordD = V3(); let figSwordK = -1;
+// the sword in a figure's fist, pointing along d (the room's frame): the fist turned to it, and _gl, where the hilt sits, put in the fist's middle
+function figSword(k, d, q, sc, pos) { figSwordD.copy(d).applyQuaternion(_qi.copy(q).invert()); figHold(k, figSwordD); figSwordAt.copy(_fg); figSwordK = k; _gl.copy(_fg).multiplyScalar(sc).applyQuaternion(q).add(pos); }
+// a figure's arm: the shoulder goes with the hand, the elbow bends as ever, and the hand is turned to what it holds. The second hand on a sword closes on the hilt under the first
+function figArm(s, rig, k, T, st) {
+  const g = k ? rig.gR : rig.gL, gun = s.hand === 'gun' || s.hand === 'm24', two = figSwordK >= 0 && figSwordK !== k && twoHands(s) && !s.zombie; FJ.ep[k].copy(POLE[k]); FJ.curl[k] = Math.min(1, 0.22 + g * 0.8); _fw2.copy(T);
+  const reach = () => { shoulderAt(k, _fw2, FJ.sh[k]); solveArm(FJ.sh[k], _fw2, FJ.ep[k], ARM.upper * st, ARM.fore * st, FJ.el[k], FJ.hd[k]); };
+  if (two) { _fw2.copy(figSwordAt).addScaledVector(figSwordD, -0.12); for (let n = 0; n < 3; n++) { reach(); figHold(k, figSwordD); _fw2.copy(figSwordAt).addScaledVector(figSwordD, -0.098).sub(_fg).add(FJ.hd[k]); } reach(); figHold(k, figSwordD); FJ.curl[k] = 1; }
+  else { reach(); if (gun && !s.stowed && !rig.rope[k] && !(rig.on && k === 0) && (k || g < 0.5) && !(k === 0 && T.x < -0.2)) { figHold(k, k ? GUN_UP : GUN_FWD); FJ.curl[k] = k ? 0.95 : 0.7; } else restHand(FJ, k, rig.on && (k === 0 || g > 0.5) ? rig.into : null); }
+  _el.copy(FJ.el[k]); _hd.copy(FJ.hd[k]);
+}
 // a swinging sword: the glove where the first-person one rides (ARC_HAND along the rules' pose), the same sword at the same length
-function arcDraw(i, s, pos, sc, glove) {
-  if (!arcPose(s, pos)) return false;
+function arcDraw(i, s, pos, sc, glove, k = -1, q = null) {
+  if (!arcPose(s, pos)) return false; if (k >= 0) figSword(k, _ad, q, sc, pos);
   _v2.copy(_ag).addScaledVector(_ad, ARC_HAND); soldierKnifeIn(i, glove, _v2, _ad, KNIFE_REACH * sc, sc); return true;
 }
 // a swing draws nothing but the sword and the arm: no path ahead of it and no trail behind (the owner, 2026-12-22)
@@ -1756,7 +1773,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0;
   drawTick = world.tick;
   const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
-  farN.gun = farN.m24 = 0;
+  farN.gun = farN.m24 = 0; if (FIGS) FIGS.begin();
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
   const frost = (m) => { if (!bd && fi < frostMesh.instanceMatrix.count) { _m4.decompose(_v3, _bq, _s); _s.multiplyScalar(1.14); _m4.compose(_v3, _bq, _s); frostMesh.setMatrixAt(fi++, _m4); } };
@@ -1836,7 +1853,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     } else _lk[0] = _lk[1] = 0;
     if (!s.fr.head || limp) { springTo(A.look[0], _lk[0], LOOK.omega, dt, LOOK.zeta); springTo(A.look[1], _lk[1], LOOK.omega, dt, LOOK.zeta); } A.pq.copy(s.rq);
     _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x)); _hqw.copy(qUp).multiply(_hq);
-    if (bd) dress(s, i);
+    if (bd) dress(s, i); const fig = bd && suitOf(s).fig ? figures() : null; if (fig) { FJ.p.copy(pos); FJ.s = sc; FJ.qH.copy(qHip); FJ.qU.copy(qUp); FJ.qN.copy(_hqw); }
     for (const k in PARTS) {
       if (bd && k === 'visor') continue; const base = PARTS[k], hd = k !== 'torso';
       if (hd) _v.set(base.pos[0], base.pos[1], base.pos[2]).sub(NECK).applyQuaternion(_hq).add(NECK).multiplyScalar(sc).applyQuaternion(qUp).add(pos); else _v.set(base.pos[0], base.pos[1], base.pos[2]).multiplyScalar(sc).applyQuaternion(qUp).add(pos);
@@ -1862,7 +1879,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     // the arms. A pilot's limbs are the suit's slate, and a hurt one the army's colour bruised, so the side still shows
     const cloth = bd ? armyCol : pl && !s.zombie ? armyCol : op && !s.zombie ? camoC : col, legsCol = s.fr.legs ? fz : cloth; // (a pilot's limb: its own colours, and the instance's, the army's, on its stripes; hurt, the bruise all over)
     for (let side = 0; side < 2; side++) {
-      const L = side ? 'R' : 'L'; solveArm(HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
+      const L = side ? 'R' : 'L'; solveArm(fig ? HIPJ[side] : HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
+      if (fig) { FJ.kn[side].copy(_kn); FJ.an[side].copy(_an); FJ.kp[side].copy(legs.poles[side]); if (legs.set > 0.3 && legs.hasN) restFoot(FJ, side, 0, _fw2.copy(legs.n).applyQuaternion(_qi.copy(qHip).invert())); else restFoot(FJ, side, s.tucked ? 0.2 : 0.55); continue; }
       partMeshes['thigh' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, HIP[side], _kn, sc) : boneMatrix(pos, qHip, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); limbFx(pl, 'thigh' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
       if (op) { KJ.kn[side].copy(_kn); KJ.an[side].copy(_an); KJ.qL.copy(qHip); }
       partMeshes['shin' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, _kn, _an, sc) : boneMatrix(pos, qHip, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); limbFx(pl, 'shin' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
@@ -1874,7 +1892,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     const recoil = kick(s.fxClash ? (now - s.fxClash) / 1000 : -1, 0.24), gj = kick(s.fxGuard ? (now - s.fxGuard) / 1000 : -1, 0.3); q = qUp;
     for (let side = 0; side < 2; side++) {
       // a clash throws both blades back toward the chest; a guard taken pushes them out a little and settles; a stumble flings the arms out
-      _hk.copy(side ? rig.R : rig.L); if (!limp && !(s.fr.arms || s.full)) { if (recoil > 0) _hk.add(_v.set(0, 0.07 * recoil, -0.17 * recoil)); if (brace > 0) _hk.add(_v.set(0, -0.03 * brace, 0.07 * brace)); if (gj > 0 && side === 0) _hk.add(_v.set(0, 0.06 * gj, -0.2 * gj)); if (_st.k > 1e-3) _hk.add(_v.set((side ? 0.22 : -0.22) * _st.k, 0.14 * _st.k, 0)); }
+      if (!side) figSwordK = -1; _hk.copy(side ? rig.R : rig.L); if (!limp && !(s.fr.arms || s.full)) { if (recoil > 0) _hk.add(_v.set(0, 0.07 * recoil, -0.17 * recoil)); if (brace > 0) _hk.add(_v.set(0, -0.03 * brace, 0.07 * brace)); if (gj > 0 && side === 0) _hk.add(_v.set(0, 0.06 * gj, -0.2 * gj)); if (_st.k > 1e-3) _hk.add(_v.set((side ? 0.22 : -0.22) * _st.k, 0.14 * _st.k, 0)); }
       // the empty hand's weight: it trails a turn or a shove of the body and catches up a little past where it belongs. A hand with a weapon or a flag in it keeps its ready pose,
       // and so does one on the room, a rope or a body held (a sword trailing down by the hip reads as a suit that has given up)
       { const armed = side ? (rig.sword || twoHands(s) || s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade') : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
@@ -1882,7 +1900,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
         _v.copy(_hk).applyQuaternion(q);
         if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
         else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[side], A.hv[side], _v, HANDLAG.omega, dt, HANDLAG.zeta); _hk.copy(A.hw[side]).applyQuaternion(_qi.copy(q).invert()); } }
-      { const st = rig.grip === side ? rig.stretch : 1; solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper * st, ARM.fore * st, _el, _hd); } // a hand on a suit held at arm's length reaches it
+      { const st = rig.grip === side ? rig.stretch : 1; if (fig) figArm(s, rig, side, _hk, st); else solveArm(SHOULDER[side], _hk, POLE[side], ARM.upper * st, ARM.fore * st, _el, _hd); } // a hand on a suit held at arm's length reaches it
       A.hand[side].copy(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); A.handF = drawFrame; if (op) { KJ.el[side].copy(_el); KJ.hd[side].copy(_hd); KJ.qA.copy(q); }
       const L = side ? 'R' : 'L';
       partMeshes['upper' + L].setMatrixAt(i, bd ? bodyBone(pos, q, SHOULDER[side], _el, sc) : boneMatrix(pos, q, SHOULDER[side], _el, 0.15, 0.15, sc)); partMeshes['upper' + L].setColorAt(i, armsCol); limbFx(pl, 'upper' + L, i, s.fr.arms || s.zombie); if (s.fr.arms) frost();
@@ -1900,16 +1918,16 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       if (side === 0) (s.handL || (s.handL = V3())).copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); // where a carried flag goes
       if (side === (rig.sword || 0)) {
         // the ice blade, gripped in the left glove and pointing on along the forearm
-        if (s.blade && !s.zombie && arcDraw(i, s, pos, sc, _gl.copy(_hd).lerp(_v2, 0.75).multiplyScalar(sc).applyQuaternion(q).add(pos))) { /* swinging: drawn along the rules' own pose, as in first person */ }
+        if (s.blade && !s.zombie && arcDraw(i, s, pos, sc, _gl.copy(_hd).lerp(_v2, 0.75).multiplyScalar(sc).applyQuaternion(q).add(pos), fig ? side : -1, q)) { /* swinging: drawn along the rules' own pose, as in first person */ }
         else if (s.blade && !s.zombie && !s.carry && s.hand === 'blade') {
           if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) { if (twoHands(s) && !s.arc) _sh.copy(TWO_POINT); else _sh.copy(REST_POINT); if (side) _sh.x = -_sh.x; if (rig.level) _sh.applyAxisAngle(X_AXIS, -rig.level); } // at rest: the pose first person draws too
           if (rig.rope[side]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) { guardFrame(s); _sh.lerp(GUARD_UP, rig.gk).normalize(); } // in guard it lies across the cut
           if (s.fxKnock && !s.guard) { const u = (now - s.fxKnock) / (GUARD.knock * 1000); if (u < 1) _sh.lerp(KNOCK_UP, u < 0.55 ? 1 : (1 - u) / 0.45).normalize(); } // knocked aside: it hangs out and down until he has it back
           if (gj > 0) _sh.addScaledVector(GUARD_JOLT, gj).normalize(); // a blow stopped on it throws the point back
-          _v3.copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.copy(_sh).applyQuaternion(q); if (s.guard) { const h = rig.held || (rig.held = { h: V3(), d: V3(), t: 0 }); h.h.copy(_hd).multiplyScalar(sc).applyQuaternion(q); h.d.copy(_kfD); h.t = drawTick; } soldierKnifeIn(i, _gl, _v3, _kfD, KNIFE_REACH * sc, sc);
+          _v3.copy(_v2).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.copy(_sh).applyQuaternion(q); if (s.guard) { const h = rig.held || (rig.held = { h: V3(), d: V3(), t: 0 }); h.h.copy(_hd).multiplyScalar(sc).applyQuaternion(q); h.d.copy(_kfD); h.t = drawTick; } if (fig) figSword(side, _kfD, q, sc, pos); soldierKnifeIn(i, _gl, _v3, _kfD, KNIFE_REACH * sc, sc);
         } else if (s.blade && !s.zombie) { // on the back, hilt over the shoulder
-          const B = op || bd ? BACK_OP : BACK_SUIT; _v3.copy(B[0]).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.subVectors(B[2], B[0]); const L = _kfD.length() * sc; _kfD.normalize().applyQuaternion(q); soldierKnife(i, _v3, _kfD, Math.min(KNIFE_REACH * sc, L), sc);
+          const B = fig ? BACK_FIG : op || bd ? BACK_OP : BACK_SUIT; _v3.copy(B[0]).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.subVectors(B[2], B[0]); const L = _kfD.length() * sc; _kfD.normalize().applyQuaternion(q); soldierKnife(i, _v3, _kfD, Math.min(KNIFE_REACH * sc, L), sc);
         } else soldierKnifeHide(i);
       } else if (!own && !s.zombie && farGuns[s.hand]) { // the model, its grip in the glove
         _v3.copy(FAR_AT).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); farGuns[s.hand].setMatrixAt(farN[s.hand]++, _m4.compose(_v3, q, _s.setScalar(FAR_SIZE * sc))); partMeshes.gun.setMatrixAt(i, HIDE);
@@ -1923,6 +1941,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       if (side === 1 && !s.zombie && !own) magsOf(s, rig, pos, q, sc, A);
     }
     // looking down you see your chest, belt and legs; the head is the eye, and an arm the view model draws is not drawn twice: the other one hangs at your side as it does for the others
+    if (fig) { for (const k of FIG_OFF) partMeshes[k].setMatrixAt(i, HIDE); const u = suitOf(s), F = FIG_HID; F.head = own ? 2 : s.fr.head ? 1 : 0; F.torso = s.fr.torso ? 1 : 0; F.legs = s.fr.legs ? 1 : 0; F.arms = own ? vmArmSets[0].fore.visible ? 2 : 3 : s.fr.arms ? 1 : 0; fig.add(FJ, armyCol, _fig2.setHex(u.second), _fig3.setHex(u.accent), F, _camB.distanceTo(pos)); }
     if (own) { for (const k of FP_HIDE) partMeshes[k].setMatrixAt(i, HIDE); for (let a = 0; a < 2; a++) if (a || vmArmSets[a].fore.visible) for (const k of FP_ARM[a]) partMeshes[k].setMatrixAt(i, HIDE); }
     if (pl && !s.full && dt > 0) { // flight: gas off the canister's nozzle while a rope pulls (a burst as one fires), and a streak behind a pilot going faster than 30 m/s
       const fired = s.fxLine ? Math.max(s.fxLine[0], s.fxLine[1]) : -1e9, burst = now - fired < 120 && A.puffT !== fired;
@@ -1942,6 +1961,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       beaconMesh.setColorAt(bi, ink ? (s.pilot != null ? _c.setRGB(0.08, 0.09, 0.1) : _c.copy(col).multiplyScalar(sel ? 0.75 : 0.5)) : s.pilot != null ? _c.setRGB(2.4, 2.4, 2.4) : sel ? _c.copy(col).multiplyScalar(2.2) : _c.copy(col).multiplyScalar(0.9)); bi++;
     }
   }
+  if (FIGS) FIGS.end();
   for (const k of MAG_KINDS) if (farGuns[k]) { farGuns[k].count = farN[k]; farGuns[k].instanceMatrix.needsUpdate = true; }
   magBox.count = magWin.count = mg3; magBox.instanceMatrix.needsUpdate = magWin.instanceMatrix.needsUpdate = true; if (magWin.instanceColor) magWin.instanceColor.needsUpdate = true;
   // only the meshes in use (a count of 0 is not drawn, and the next frame that uses it uploads it whole) and only the first n instances of each: the buffers are sized for the most soldiers there can be
