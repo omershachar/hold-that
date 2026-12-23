@@ -7,6 +7,9 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.74.1', date: '2026-12-23', items: [
+    'A soldier\'s gun points where his shots go, however he leans, curls up or tumbles.',
+  ] },
   { v: '0.74.0', date: '2026-12-23', items: [
     'A real sword: one for everyone, with a blade 1 m long. Click to cut, flick the mouse to choose the way it goes, and click again as a cut lands for up to three in a row.',
     'Blocking has a side: hold the right button and flick the mouse to turn the sword toward the cut that is coming. From the block, hold forward and click to stab.',
