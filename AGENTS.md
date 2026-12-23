@@ -123,7 +123,7 @@ Settings has a switch ("Play moments", on); a browser that sends Do Not Track or
 
 ## Things that must stay in step
 
-- The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand.
+- The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand. Before it: the version's entry in `news.js`, then `node tools/installers-list.mjs <version>`, which puts its installer in the Download list of What's new (a unit test fails without it). After the release, the same with no version fills in the file's size.
 - The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
 - Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the four workflows.
 - `mise-tasks/ci` and `.github/workflows/ci.yml` run the same four jobs (security, tests, Docker, desktop): a step added to one is added to the other.

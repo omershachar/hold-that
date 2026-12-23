@@ -115,8 +115,8 @@ body.touch .desk-only{display:none!important}
 .plate.wide{width:min(100%,920px)}
 #news #newsList h3{color:var(--text)}
 #news #newsList li{color:var(--text)}
-#news.overlay.open,#get.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long) instead of stopping at the window's height with the rest spilling out over the scene */
-#news.overlay.open>.plate,#get.overlay.open>.plate{min-height:100%}
+#news.overlay.open,#get.overlay.open,#modes.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long, Modes is two screens) instead of stopping at the window's height with the rest spilling out over the scene */
+#news.overlay.open>.plate,#get.overlay.open>.plate,#modes.overlay.open>.plate{min-height:100%}
 @media (max-width:760px){#news.overlay.open>.plate,#get.overlay.open>.plate{background:rgba(8,10,12,.8)}#get.overlay.open>.plate{min-height:0}} /* on a phone the plate is otherwise clear, and a long list scrolls over the bright scene */
 /* a version's name and its Download side by side; the list stops short of the pinned buttons when a pad or a key walks it */
 #news{scroll-padding-block:var(--sp-5) 110px}
