@@ -553,6 +553,9 @@ export const WORDS = {
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
+    // the phone's own buttons (touchkeys.js)
+    keys: { label: 'Your buttons', open: 'Move and size', all: 'All buttons', hide: 'Hide', show: 'Show', swap: 'Swap sides', undo: 'Undo', reset: 'Reset', done: 'Done', size: 'Size', help: 'Drag a button. Tap it to size or hide it.',
+      names: { stick: 'Move', tFire: 'Fire', tPush: 'Push', tGrab: 'Grab', tBlade: 'Knife', tTuck: 'Tuck', tKick: 'Kick', tThrow: 'Throw, Scope', tDown: 'Upright', tOrders: 'Orders', tLineL: 'Left rope', tLineR: 'Right rope', tStow: 'Hands', tUse: 'Gun', tReload: 'Reload', tNade: 'Grenade', tPause: 'Pause' } },
     teaser: 'Teaser',
     watch: 'Watch', get watchTip() { return `On your wrist. ${key('watch')} opens it. Hold ${key('watch')} and talk to it.`; },
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',

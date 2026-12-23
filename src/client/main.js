@@ -91,6 +91,7 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, makeMineKey, watchKe
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
+import { applyKeys, makeKeysEditor, ALWAYS } from './touchkeys.js';
 import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
@@ -156,7 +157,7 @@ const SBX = { scene: null, rec: null, feed: null, last: null };
 // the test room's frame log (trylog.js): only a build made for it has one (mise run try), so a released game measures nothing
 const FR = import.meta.env.VITE_TRY ? makeFrameLog() : null;
 // the picture is the one from your own eyes: in play, and frozen under the pause and whatever is opened from it (Settings, Help, the giants' menu over a fight). Your body is not drawn round them
-const ownEyes = () => !GH.on && !TP.on && (state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'tell' && tellFrom === 'pause') || (state.mode === 'giants' && GI.over));
+const ownEyes = () => !GH.on && !TP.on && (state.mode === 'play' || state.mode === 'pause' || ((state.mode === 'settings' || state.mode === 'hudedit' || state.mode === 'touchedit') && settingsReturn === 'pause') || (state.mode === 'help' && helpReturn === 'pause') || (state.mode === 'tell' && tellFrom === 'pause') || (state.mode === 'giants' && GI.over));
 const currentDef = () => battleDef(state.training ? 'train' : state.battle);
 // opts.online: { world, pilot } from the room server instead of a world of our own
 // a room a battle may be asked for by name: a development room (the Giants screen, the sandbox) or one of the menus' own (the title's Hull button)
@@ -1407,6 +1408,7 @@ window.addEventListener('keydown', e => {
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
+  if (state.mode === 'touchedit') { if (e.code === 'Escape') closeKeysEdit(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'get') { closeGet(); return; }
@@ -1577,7 +1579,7 @@ function applyLook() {
   if (want === TL.on) return; TL.on = want; const b = document.body, fan = $('tFan'), box = $('touch');
   b.classList.toggle('tl-a', want === 'a'); b.classList.toggle('tl-b', want === 'b'); b.classList.remove('tmap', 'orders-open');
   for (const id of FAN_IDS) (want === 'classic' ? box : fan).append($(id));
-  fanOpen(false); TL.held = null; TL.shown = ''; $('tCtx').hidden = want !== 'a'; $('tMore').hidden = want === 'classic'; $('tWeap').hidden = $('tMap').hidden = want === 'classic'; $('tTeach').hidden = want !== 'b';
+  applyKeys(SET.touchKeys, want === 'classic'); fanOpen(false); TL.held = null; TL.shown = ''; $('tCtx').hidden = want !== 'a'; $('tMore').hidden = want === 'classic'; $('tWeap').hidden = $('tMap').hidden = want === 'classic'; $('tTeach').hidden = want !== 'b';
 }
 // the fan: open until a button in it is let go of, the pill or the screen is tapped, or six quiet seconds pass
 function fanOpen(v) {
@@ -1673,7 +1675,7 @@ function turnTo(x, y) {
 }
 // the picker in Settings > Controls: three cards, each a little picture of its screen. What the address chose for this visit is what it shows
 const tlookShow = () => { for (const b of $('sTouchLook').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === TL.look)); };
-$('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || !isLook(b.dataset.v)) return; SET.touchLook = TL.look = b.dataset.v; saveSettings(); tlookShow(); Audio.click(); });
+$('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || !isLook(b.dataset.v)) return; SET.touchLook = TL.look = b.dataset.v; saveSettings(); tlookShow(); keysOn(); Audio.click(); });
 tlookShow();
 const pickToon = v => { P.selected = v === 'all' ? 'all' : +v; renderToons(); updateOrdersUI(); Audio.click(); };
 const ordersPick = b => { if (b.id === 'tSay') dictateOpen(); else if (b.dataset.t) pickToon(b.dataset.t); else if (b.dataset.order) { orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); } };
@@ -1771,7 +1773,7 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { hudedit: ['hudDone'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], get: ['getClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { hudedit: ['hudDone'], touchedit: ['tkDone'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], get: ['getClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
 function padItems(root) { return [...root.querySelectorAll('button,summary,input,.title-strip a[href],#get a[href]')].filter(shown); }
@@ -2128,7 +2130,7 @@ function ghostButtons() {
   two('tTuck', [back || GH.time === 0 ? W.go : W.stop]); two('tLineL', back ? W.backFaster : GH.time === 0 ? W.back : W.slower); two('tLineR', back ? W.here : W.faster); txt($('tGrab'), W.fast); $('tGrab').classList.toggle('on', touchGrab);
 }
 function touchButtons(s) {
-  lookTick(s); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
+  lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
@@ -3054,10 +3056,11 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'get', 'credits', 'hudedit'];
+const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'get', 'credits', 'hudedit', 'touchedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
+  if (id !== 'touchedit' && KEYED.on) { KEYED.close(); $('touch').hidden = touchWas; }
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
   if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; lkButtons(); }
   for (const s of screens) $(s).hidden = s !== id; if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
@@ -3077,7 +3080,7 @@ function togglePause(force) {
   if (!state.paused && !isTouch && !P.dragLook && !document.pointerLockElement && !input.pad && !state.watching) $('lockhint').hidden = false;
 }
 // an online battle does not wait for the player: back out of whatever is open over it, as Esc would
-function closeBattleMenus() { if (state.mode === 'hudedit') closeHudEdit(); if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'tell') closeTell(); if (state.mode === 'pause') togglePause(false); }
+function closeBattleMenus() { if (state.mode === 'hudedit') closeHudEdit(); if (state.mode === 'touchedit') closeKeysEdit(); if (state.mode === 'settings') { bindingAction = null; closeSettings(); } if (state.mode === 'help') closeHelp(); if (state.mode === 'tell') closeTell(); if (state.mode === 'pause') togglePause(false); }
 function toggleMute() { const m = Audio.toggleMute(); $('mute').classList.toggle('muted', m); $('mute').textContent = $('pauseSound').textContent = m ? WORDS.sound.off : WORDS.sound.on; }
 $('mute').addEventListener('click', toggleMute);
 $('pauseSound').hidden = !isTouch; $('pauseSound').addEventListener('click', () => { toggleMute(); Audio.click(); }); // #mute has no room on a phone's battle screen
@@ -3308,7 +3311,7 @@ function renderPicks() { const S = WORDS.set;
     + (b.dataset.only === 'bots' ? `<span>${esc(S.bots)}: ${esc(botsWord())}</span>` : `<span>${esc(MAPS[chosenMap()] || '')}</span><span>${esc(LOADOUTS[arms] ? LOADOUTS[arms].name : '')}</span><span>${esc(S.bots)}: ${esc(botsWord())}</span>`); } }
 document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); if (b.dataset.tab) openSettings(from, b.dataset.tab); else openModes(); });
 function syncSettingsUI() {
-  renderHudPick(); applyHud();
+  renderHudPick(); applyHud(); keysOn();
   document.body.classList.toggle('rollkeys', !!SET.rollKeys); // the title's line for Set down and the roll, and the phone's button
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sTouchSens').value = SET.touchSens; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === SET[key]));
@@ -3333,6 +3336,21 @@ function closeHudEdit() { openSettings(settingsReturn, 'screen'); }
 $('sHud').addEventListener('click', pickHud); $('hudPresets').addEventListener('click', pickHud); $('hudArrange').addEventListener('click', () => { Audio.click(); openHudEdit(); }); $('hudDone').addEventListener('click', () => { Audio.click(); closeHudEdit(); });
 $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore').addEventListener('click', () => HUDED.size(SIZE.step)); $('hudHide').addEventListener('click', () => HUDED.hide());
 window.addEventListener('resize', applyHud); applyHud();
+/* the phone's buttons where the player wants them (touchkeys.js), over the battle screen itself. Classic only: the other two looks keep their buttons in the fan */
+function keysOn() { $('tkeysRow').hidden = TL.look !== 'classic'; if (isTouch) applyKeys(SET.touchKeys, TL.on === 'classic'); }
+const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { SET.touchKeys = v && (v.wide || v.tall) ? v : null; }, save: saveSettings, changed: renderKeysEdit }); let touchWas = true;
+function renderKeysEdit() { const id = KEYED.lit, S = WORDS.set.keys, bar = $('touchedit').firstElementChild, z = $('tkSize'), r = KEYED.range(), s = KEYED.size();
+  txt($('tkName'), id ? S.names[id] : S.all); z.min = r.min; z.max = r.max; if (+z.value !== s) z.value = s; txt($('tkPct'), `${Math.round(s * 100)}%`);
+  $('tkHide').disabled = !id || ALWAYS.includes(id); txt($('tkHide'), id && KEYED.isOff(id) ? S.show : S.hide); $('tkUndo').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own;
+  // the bar gives way to a button being dragged, and stands at the other end of the screen from one it would cover
+  bar.classList.toggle('one', !!id); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging || !KEYED.on) return; if (!id) { bar.classList.remove('low'); return; }
+  bar.classList.remove('low'); const a = bar.getBoundingClientRect(), b = KEYED.rect(id); bar.classList.toggle('low', b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top); }
+function openKeysEdit() { if (!isTouch) return; applyLook(); touchWas = $('touch').hidden; state.mode = 'touchedit'; showOnly('touchedit'); $('touch').hidden = false; KEYED.open(); }
+function closeKeysEdit() { openSettings(settingsReturn, 'look'); }
+$('tkeysOpen').addEventListener('click', () => { Audio.click(); openKeysEdit(); }); $('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
+$('tkSize').addEventListener('input', e => KEYED.resize(+e.target.value)); $('tkSize').addEventListener('change', () => { KEYED.done(); });
+for (const [id, act] of [['tkHide', 'hide'], ['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
+window.addEventListener('resize', () => { keysOn(); KEYED.redraw(); }); keysOn();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
 const SEGS = [['sInvert', 'invert'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sMotion', 'motion'], ['sComic', 'comic'], ['sSigns', 'signs'], ['sShotLines', 'shotLines'], ['sThird', 'third'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
@@ -3387,7 +3405,7 @@ $('sMute').addEventListener('click', e => { const b = e.target.closest('button')
 let resetTimer = 0;
 function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = WORDS.set.reset; b.classList.remove('armed'); }
 // what each tab's Reset puts back: the settings its own controls show (SEGS, the sliders and the pickers in that pane); Keys puts back the keys, Voice the words too
-const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTouchSens', 'touchSens'], ['sFov', 'fov'], ['sMusic', 'music'], ['sSfx', 'sfx'], ['sTouchLook', 'touchLook'], ['sHud', 'hud'], ['sVoice', 'voice'], ['sVoiceBy', 'voiceBy']];
+const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTouchSens', 'touchSens'], ['sFov', 'fov'], ['sMusic', 'music'], ['sSfx', 'sfx'], ['sTouchLook', 'touchLook'], ['tkeysOpen', 'touchKeys'], ['sHud', 'hud'], ['sVoice', 'voice'], ['sVoiceBy', 'voiceBy']];
 function resetTab(tab) {
   const keys = RESETS().filter(([id]) => $(id) && $(id).closest('.set-pane')?.dataset.tab === tab).map(([, k]) => k);
   if (tab === 'play' || (!keys.length && tab !== 'keys')) return resetToDefaults();
@@ -3395,7 +3413,7 @@ function resetTab(tab) {
   if (tab === 'keys') { resetKeys(); bindingAction = null; }
   if (tab === 'voice') { store.set('voiceWords', {}); if (!SET.voice) voiceOff(); renderVoice(); }
   if (tab === 'sound' && Audio.muted) toggleMute();
-  if (keys.includes('touchLook')) { TL.look = SET.touchLook; tlookShow(); }
+  if (keys.includes('touchLook')) { TL.look = SET.touchLook; tlookShow(); keysOn(); }
   Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   if (chosenMap() !== wasMap && settingsReturn === 'title') startTitle();
   renderKeymap(); renderOrderKeys(); renderPlayLine(); syncSettingsUI();

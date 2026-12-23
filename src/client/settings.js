@@ -23,6 +23,8 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
   touchLook: 'classic', touchSens: 1,
+  // touchKeys: where the player put Classic's buttons and how large (touchkeys.js); null, as they are made
+  touchKeys: null,
   // teaser: the hat on the title (teaser.js), shown until its film has been watched once; the switch in Settings shows it again
   teaser: 1 });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
