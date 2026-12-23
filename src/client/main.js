@@ -2262,7 +2262,7 @@ function updateCamera(dt) {
   if (FX.pull && !FX.pulled && SET.motion) FX.shake = Math.max(FX.shake, 0.3); FX.pulled = !!FX.pull;
   // the scope: in while its button is held (or a phone's is on) and the M24 is in a hand that works; anything else takes the eye off it
   { const want = !!P.scope && canScope(s) && state.mode === 'play' && !state.paused; if (P.scope && !want && state.mode === 'play' && !state.paused) P.scope = false; P.scopeK = scopeEase(P.scopeK, want, dt); const ring = P.scopeK > SCOPE.ring, el = $('scope'); if (el.hidden === ring) el.hidden = !ring; }
-  P.aimK = scopeEase(P.aimK || 0, P.aimAt != null && canAim(s) && state.mode === 'play' && !state.paused, dt); // the rifle's sights, the same way
+  P.aimK = scopeEase(P.aimK || 0, P.aimAt != null && canAim(s) && !armUp() && state.mode === 'play' && !state.paused, dt); // the rifle's sights, the same way (the watch raised lowers them: the gun at your eye went through the arm it is on)
   if (SET.motion) {
     FX.fovKick = Math.max(0, FX.fovKick - dt * 2.2); FX.shake = Math.max(0, FX.shake - dt * 2.5);
     const sh = FX.shake * FX.shake * 0.02; if (sh > 0) { FX.shakeSeed += dt * 40; camera.quaternion.multiply(_q.setFromAxisAngle(X_AXIS, Math.sin(FX.shakeSeed * 1.3) * sh)).multiply(_q.setFromAxisAngle(Y_AXIS, Math.cos(FX.shakeSeed * 1.7) * sh)); }
