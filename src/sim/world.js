@@ -33,7 +33,7 @@ import { braceStep } from './brace.js';
 import { twoStep, twoHands, strikes, ropeHand, swordOut } from './twohand.js';
 import { cometHash } from './comet.js';
 import { setupArena, arenaStep, arenaCheckWin, wakeForPilot, throwFlag, placeTargets, targetsStep } from './modes.js';
-import { startAct, windupsStep, ACT_NAMES } from './windup.js';
+import { startAct, startKick, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 import { stillBefore, stillAfter, stopped, setStill } from './stop.js';
 
@@ -52,6 +52,7 @@ export const emptyCommand = () => ({
   autoCatch: true,      // catch any surface you arrive at; off: only while grab is held, or when arriving slowly
   trim: true,           // in the air, move fires the suit's trim jets; off: a flight is a straight line, nothing else
   push: null,           // edge: { dir: [x,y,z], power: 0..1 } on the tick the push is released
+  kick: 0,              // edge: kick where you look: 1 one foot, 2 both (a harder, slower one; sent while a one-foot kick is still on its way, that one becomes it). It lands after its wind-up on whoever is in reach then, or on the surface in front of you (KICK, windup.js)
   takeover: false,      // edge: jump into a toonmate once your own suit is out
   order: null,          // edge: { which: 0..4 | 'all', kind, star: index | -1 }
   thrust: false,        // with slash: struck forward: out of a raised guard (guard held too) the stab; else with both hands the long strike from over the head (blade.startArc)
@@ -71,7 +72,7 @@ export const emptyCommand = () => ({
   detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
   sbx: null,            // edge, a world of your own only (createWorld's sandbox, or its own): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
-const EDGES = ['push', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
+const EDGES = ['push', 'kick', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
 
 // Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
 // a finite value in range, and a malformed command degrades to "do nothing" rather than throwing
@@ -90,7 +91,7 @@ export function sanitizeCommand(raw) {
   if (Array.isArray(raw.move)) { const x = Math.max(-1, Math.min(1, num(raw.move[0]))), y = Math.max(-1, Math.min(1, num(raw.move[1]))); c.move = [x, y]; }
   c.grab = !!raw.grab; c.both = !!raw.both; c.thrust = !!raw.thrust; c.fire = !!raw.fire; c.tuck = !!raw.tuck; c.autoCatch = raw.autoCatch !== false; c.trim = raw.trim !== false; c.charge = Math.max(0, Math.min(1, num(raw.charge)));
   if (raw.push && typeof raw.push === 'object') c.push = { dir: unitVec(raw.push.dir, c.aim), power: Math.max(0, Math.min(1, num(raw.push.power))), kick: !!raw.push.kick, body: !!raw.push.body };
-  c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.guardAt = Array.isArray(raw.guardAt) && Math.hypot(num(raw.guardAt[0]), num(raw.guardAt[1])) > 0.1 ? unit2(num(raw.guardAt[0]), num(raw.guardAt[1])) : null; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
+  c.kick = raw.kick === 1 || raw.kick === 2 ? raw.kick : 0; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.guardAt = Array.isArray(raw.guardAt) && Math.hypot(num(raw.guardAt[0]), num(raw.guardAt[1])) > 0.1 ? unit2(num(raw.guardAt[0]), num(raw.guardAt[1])) : null; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && Object.hasOwn(LOADOUTS, raw.arm)) c.arm = raw.arm;
   if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
@@ -101,7 +102,7 @@ export function sanitizeCommand(raw) {
 }
 
 // (the rarer fields of a suit, given one by one after the rest: with more than 128 in one literal the engine makes the slow kind of object at once)
-const SUIT_RARE = ['twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
+const SUIT_RARE = ['kickT', 'twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
 export function makeSoldier(w, army, toon, idx) {
   const s = {
     id: w.soldiers.length, army, toon, idx, pilot: null,
@@ -318,7 +319,7 @@ export function setCommand(w, pilotId, cmd) {
   const c = sanitizeCommand(cmd);
   // a swing carries its direction, its guard and its hands with it: a press kept without them was another swing, or none
   if (!p.consumed && ((p.cmd.slash && !c.slash) || (p.cmd.fire && !c.fire && !c.slash && p.soldier && p.soldier.hand === 'blade'))) for (const k of ['move', 'thrust', 'guard', 'guardAt', 'both']) c[k] = p.cmd[k];
-  if (!p.consumed) { if (c.sbx && p.cmd.sbx) c.sbx = p.cmd.sbx.concat(c.sbx).slice(0, SBX.most); for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
+  if (!p.consumed) { if (c.sbx && p.cmd.sbx) c.sbx = p.cmd.sbx.concat(c.sbx).slice(0, SBX.most); for (const k of EDGES) if (!c[k] && p.cmd[k]) c[k] = p.cmd[k]; if (p.cmd.kick > c.kick) c.kick = p.cmd.kick; c.fire = c.fire || p.cmd.fire; if (p.cmd.line && p.cmd.line !== c.line) c.line = c.line ? 2 : p.cmd.line; }
   p.cmd = c; p.consumed = false;
 }
 
@@ -397,7 +398,7 @@ function applyCommand(s, c, dt, p) {
   if (s.hand === 'grenade' || s.handWas === 'grenade') botHand(s);
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
   if (c.arm) { if (W.arena === 'range') { if (!rearm(s, c.arm)) deny(p, 'That loadout cannot be picked'); } else if (!isMixed(W)) deny(p, 'Weapons are changed only in the range'); c.arm = null; }
-  if (s.full) { s.crouched = false; c.slot = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.twoT = -1; s.reel = 0; c.push = null; s.wasLine = 0; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { s.crouched = false; c.slot = 0; c.kick = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.twoT = -1; s.reel = 0; c.push = null; s.wasLine = 0; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -446,6 +447,7 @@ function applyCommand(s, c, dt, p) {
     else if (kneesUp) { s.kickBuf = null; deny(p, 'Knees up · no push'); }
     else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else deny(p, 'Nothing to push off'); }
   }
+  if (c.kick) { const both = c.kick === 2; c.kick = 0; if (s.fr.legs) deny(p, 'Legs frozen: no kick'); else if (!s.block) startKick(s, both); }
   // a kick pressed just before there was anything to kick lands when there is
   if (s.kickBuf && kneesUp) s.kickBuf = null; // tucking drops a kick that was waiting for something to land on
   if (s.kickBuf) { const kb = s.kickBuf; if (firePush(p, s, kb)) s.kickBuf = null; else if (W.time > kb.until) { s.kickBuf = null; deny(p, 'Nothing in reach to kick'); } }

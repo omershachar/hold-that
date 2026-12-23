@@ -313,6 +313,9 @@ export const COMET = {
 // sweep takes, twice over: long enough to be seen and answered). longer: metres it reaches past a sword (swordOf). cone: as BLADE.cone. It never puts a suit Out: on the legs they freeze, anywhere else the suit reels,
 // shoved by `shove` m/s times the carrier's mass (a suit of his weight leaves at `shove` m/s; a cut's is BLADE.shove, 1.6) and its hands wait `stagger` s (a weightless cut's reel is ARC.stagger, 0.45). cd: seconds after the blow before the next press
 export const FLAG_STRIKE = { windup: 0.6, longer: 0.5, cone: 0.62, shove: 2.4, stagger: 0.6, cd: 1 };
+// The kick, a blow of the legs where you look. [one foot, both]: windup s, reach m from middle to middle (a leg and the hip behind it, and his chest's half), speed m/s the two bodies part at (each his share by weight; all of it his when you have a
+// surface behind you), stagger s he reels, cd s before the next one begins. cone: how nearly you must look at him, the cosine. wall: m to a surface your feet still find, and bounce: m/s you leave it at
+export const KICK = { windup: [0.2, 0.42], reach: [1.6, 1.75], speed: [8, 14], stagger: [0.45, 0.8], cd: [0.3, 0.55], cone: 0.7, wall: 1.45, bounce: [5, 9] };
 // The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing

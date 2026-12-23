@@ -66,6 +66,10 @@ export function heldSide(x, y) {
    your body is out of the picture. (Pulled straight in toward the eye, as it was, it ended in your own helmet.) `side` is 1 the right shoulder, -1 the left: the other one when this one has
    no room. `tight`: there is no room at either, and the view is your own eyes until there is, with a gap between the two so it never flickers */
 export const THIRD = { right: 1.05, up: 0.85, back: 2.6, room: 0.75, tight: 0.7, free: 1 };
+// how much of that is left while he aims: `aim`, the gun's sights (0 to 1): in beside his cheek, his gun and shoulder still in the picture; `scope`: past his cheek, never through his helmet, and in to his eye; from HIDE_AT of the way his body is not drawn. (It used to jump to the eye for both)
+const easeA = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }, _ta = { out: 1, back: 1 };
+export const HIDE_AT = 0.6;
+export function thirdAim(aim, scope) { const a = easeA(aim), e = 1 - easeA(scope); _ta.out = (1 - 0.46 * a) * Math.sqrt(e); _ta.back = (1 - 0.6 * a) * e * e; return _ta; }
 export function thirdPlace(clear, side, tight) { // clear(out, back): how far it may go to `side`'s shoulder, or with `back` straight back from `out` metres along the way to it
   const reach = Math.hypot(THIRD.right, THIRD.up), at = s => clear(s, null, reach); let a = at(side);
   if (side < 0 && at(1) > reach - 1e-6) { side = 1; a = reach; } // home to the right one, where your sword is, once it has all its room

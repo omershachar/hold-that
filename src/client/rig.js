@@ -67,7 +67,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
   r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   r.land = land; // (the upper body folds over it: render.js)
-  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), planted = r.hasN && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked);
+  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), KP = s.kp || null, planted = r.hasN && !KP && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked);
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land, s.tucked ? 1 : 0) : s.charge; // (knees up with something under them is a crouch: all the way down, held)
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   // the legs fight too: behind a raised guard the sword's own foot is ahead, a cut steps into it, and a stab is a lunge, that foot out under it and the hips down; it comes back with the arm
@@ -131,7 +131,13 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
   // a push: straight out behind the new line, from however coiled they were, faster than easing
   if (pushed < LEG.pushHold && sp > 0.5 && !s.tucked) { const u = clamp(pushed / LEG.push, 0, 1), L = LENGTH * (0.55 + 0.45 * ease(u)); for (let i = 0; i < 2; i++) { _f[i].copy(HIP[i]).addScaledVector(_vb, -L * (i ? 0.97 : 1)); outright[i] = true; } }
   // a kick: knee first, then the shin past it, then back to whatever else the leg was doing
-  if (kicked < LEG.kick) {
+  if (KP) { // the kick of the rules (kickpose.js): one leg or both drawn up, then thrown straight out; with one, the other goes back under him, bent, as the weight against it
+    _kd.fromArray(KP.dir).applyQuaternion(_qi); _t2.set(0, -1, 0).addScaledVector(_kd, _kd.y); if (_t2.lengthSq() < 0.02) _t2.set(0, 0, -1).addScaledVector(_kd, _kd.z); _t2.normalize();
+    for (let i = 0; i < 2; i++) { const kicks = KP.both || i === KP.side;
+      if (kicks) { _a.copy(HIP[i]).addScaledVector(_kd, 0.26).addScaledVector(_t2, 0.13); _b.copy(HIP[i]); if (KP.both) _b.x *= 0.62; _b.addScaledVector(_kd, KP.leg); _a.lerp(_b, KP.ex); _f[i].lerp(_a, KP.k); _wn.copy(_kd).multiplyScalar(0.5).addScaledVector(_t2, -0.85).normalize(); }
+      else { _a.copy(HIP[i]).addScaledVector(_kd, -0.36).addScaledVector(_t2, 0.56); _f[i].lerp(_a, KP.k * 0.9); _wn.copy(_t2).multiplyScalar(0.5).addScaledVector(_kd, 0.7).normalize(); }
+      if (r.poles[i].lengthSq() < 1e-6) kneeForward(r.poles[i], i, _f[i]); r.poles[i].normalize().lerp(_wn, KP.k); outright[i] = true; }
+  } else if (kicked < LEG.kick) {
     if (r.kickAt !== s.fxKick) { r.kickAt = s.fxKick; const o = s.fxKickO; if (o) r.kickDir.subVectors(o.pos, s.pos).normalize(); else if (r.hasN) r.kickDir.copy(r.n).negate(); else r.kickDir.copy(s.vel).negate().normalize(); }
     _kd.copy(r.kickDir).applyQuaternion(_qi); if (_kd.y > 0.6) { _kd.y = 0.6; _kd.normalize(); } // not over your own head
     const i = _kd.x >= 0 ? 1 : 0, u = kicked / LEG.kick;

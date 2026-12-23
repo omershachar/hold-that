@@ -23,7 +23,7 @@ import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom } from './setupscreen.js';
 import { viewFov } from './view.js';
-import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, THIRD, thirdPlace, easeNear } from './heldview.js';
+import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, THIRD, thirdAim, HIDE_AT, thirdPlace, easeNear } from './heldview.js';
 import { SHOWREEL } from '../sim/index.js';
 import { marked } from './signfx.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
@@ -663,6 +663,7 @@ function buildCommand() {
     // (a click is one shot of a weapon in the hand; on the machine gun the button held down keeps it firing, as a thumb on Fire and a pad's trigger do)
     c.fire = P.pendingFire || touchFiring || pad.fire || (mouseFire && !!gunOf(world, s)); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
+    if (P.kickAt != null && performance.now() - P.kickAt > KICK_HOLD * 1000) { P.kickAt = null; P.pendingKick = 2; } c.kick = P.pendingKick || 0; P.pendingKick = 0;
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
     c.slash = P.pendingSlash; if (c.slash || (c.fire && !!s && swordOut(s))) { const fl = pressed ? flickOf(FLICK_BUF, performance.now()) : null; const ahead = c.move[1] > 0.5 && Math.abs(c.move[0]) < 0.4; c.thrust = ahead && (!fl || guardHeld()); c.move = swingMove(c.move, fl); } /* (the hand's flick is the way of the press, and only then: with a thumb held on Fire the stick goes on walking you) (forward and the click: struck forward; out of the guard, where the mouse turns the blade, whatever the hand was doing: the stab) */ c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
@@ -698,6 +699,9 @@ function assistAim(c) {
   _at.copy(best.pos).addScaledVector(best.up, 0.25);
   if (los(_ae, _at)) c.aim = _at.sub(_ae).normalize().toArray();
 }
+// the kick, on the wheel's press: a tap is one foot; still down KICK_HOLD s later the other foot comes up too, and it lands later and harder (KICK in the rules, which time both from the press)
+const KICK_HOLD = 0.13;
+function kickDown() { const s = mySoldier(); if (state.mode !== 'play' || state.paused || GH.on || !s || !isActive(s)) return; if (s.fr.legs) { flashStatus('Legs frozen · no kick'); return; } P.pendingKick = 1; P.kickAt = performance.now(); }
 // push input: press starts coiling, release pushes. When your suit is out, the same press jumps bodies
 // knees drawn up are a shield, not a spring: the sim refuses every push then (world.applyCommand), so the press says so and the preview and the button do not promise one. Frozen legs are the shield already and the hands are free
 const kneesUp = s => P.tucked && !world.gravity && !s.fr.legs;
@@ -987,7 +991,8 @@ function handleEvents() {
       case 'snag': { const s = world.soldiers[e.id], at = V3().fromArray(e.at); sfx(Audio.snag, at, s === mine ? 1 : 0.6); emit(at, V3(), ICE, 0.2, 0.25, 5, 1.2); if (live && s === mine) log('A knife caught on your rope', 'gold'); break; }
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
       case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip), 'gold'); } break; }
-      case 'push': { const s = world.soldiers[e.id]; if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
+      case 'kick': { const s = world.soldiers[e.id], hit = e.off >= 0, own = s === mine; s.fxK = { t: performance.now(), feet: e.feet, dir: e.dir, pre: false }; if (hit || e.wall) sfx(Audio.thud, s.pos, own || world.soldiers[e.off] === mine ? 0.8 + 0.4 * e.feet : 0.6); else if (own) Audio.whoosh(0.35); if (own && (hit || e.wall)) { FX.fovKick = 0.4 + 0.3 * e.feet; FX.shake = Math.max(FX.shake, 0.2 * e.feet); } break; } // the legs' blow (windup.js)
+      case 'push': { const s = world.soldiers[e.id]; if (e.off != null && world.soldiers[e.off]) { const d = _v.subVectors(world.soldiers[e.off].pos, s.pos).normalize(); s.fxK = { t: performance.now(), feet: e.speed >= 10 ? 2 : 1, dir: [d.x, d.y, d.z], pre: true }; } if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
       case 'bump': { const s = world.soldiers[e.id]; sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
@@ -1454,7 +1459,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 // (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
-window.addEventListener('blur', () => { behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
+window.addEventListener('blur', () => { P.kickAt = null; behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -1473,10 +1478,10 @@ canvas.addEventListener('mousedown', e => {
   const rope = (document.pointerLockElement || P.dragLook) && behaveMouse(e.button); // the ropes on the mouse and on the wheel press (an experiment's): the press was theirs
   if (e.button === 0 && !rope && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
   if (e.button === 2 && !rope && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
-  if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) wristDown(); return; }
+  if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) { if (watchWorn()) wristDown(); else kickDown(); } return; }
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
-window.addEventListener('mouseup', e => { mouseDown = false; behaveMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1 && !MW.up) wrist.release(); });
+window.addEventListener('mouseup', e => { mouseDown = false; behaveMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1) { P.kickAt = null; if (!MW.up) wrist.release(); } });
 window.addEventListener('mousedown', () => setPadMode(false), true); window.addEventListener('touchstart', () => setPadMode(false), { capture: true, passive: true });
 window.addEventListener('mousemove', e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) setPadMode(false); // a knocked desk is not a change of hands
@@ -2210,7 +2215,7 @@ function gripView(s, dt) {
    the camera looks at the point `ahead` metres down that aim, and the crosshair stands on what the aim really meets, wherever in the picture that is (thirdCross). Your own eyes for a scope, the sights and the machine gun */
 const TP = { on: false, eye: V3(), side: 1, lean: 1, out: -1, back: 0, tight: false, ahead: 6, near: 0, moved: false }, _tp = V3(), _tq = V3(), _tr = V3();
 const AIM_MARKS = ['cross', 'bolt', 'strikecue', 'handcue', 'guardcue', 'charge', 'target', 'eta', 'hitlabel']; // everything that stands at the aim goes with the crosshair
-const thirdMay = s => !!SET.third && !TP.tight && !!s && !GH.on && s.mount == null && !s.inHand && !P.scope && !(P.scopeK > 0.02) && P.aimAt == null && !(P.aimK > 0.02);
+const thirdMay = s => !!SET.third && !TP.tight && !!s && !GH.on && s.mount == null && !s.inHand && !(P.scopeK > SCOPE.ring);
 // `lean`: which shoulder, 1 to -1, as the view crosses from one to the other
 const thirdOut = lean => _tp.set(THIRD.right * lean, THIRD.up, 0).normalize().applyQuaternion(camera.quaternion);
 const thirdClear = (side, out, want) => { thirdOut(side); const from = _tr.copy(TP.eye); if (out != null) { from.addScaledVector(_tp, out); _tp.set(0, 0, 1).applyQuaternion(camera.quaternion); } return clearAlong(from, _tp, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0); };
@@ -2219,7 +2224,8 @@ function thirdView(dt) {
   const p = thirdPlace(thirdClear, TP.side, TP.tight); TP.side = p.side; TP.tight = p.tight; if (!TP.on) { TP.lean = p.side; TP.out = -1; return; } if (TP.out < 0) { TP.lean = p.side; TP.out = p.out; TP.back = p.back; } // (it begins in its place, not on its way there from inside your helmet)
   const k = Math.min(1, dt * 6), ease = (was, free) => free < was ? free : was + (free - was) * k; // (in at once, so it is never inside a wall; out again softly)
   TP.lean += (TP.side - TP.lean) * Math.min(1, dt * 8); TP.out = ease(TP.out, thirdClear(TP.lean, null, Math.hypot(THIRD.right, THIRD.up))); TP.back = ease(TP.back, thirdClear(TP.lean, TP.out, THIRD.back));
-  thirdOut(TP.lean); camera.position.addScaledVector(_tp, TP.out); camera.position.addScaledVector(_tp.set(0, 0, 1).applyQuaternion(camera.quaternion), TP.back);
+  // aiming, it comes in close over the shoulder, beside the gun; for the scope it goes on into the eye, and the ring is there when it arrives
+  const a = thirdAim(P.aimK || 0, P.scopeK / SCOPE.ring); thirdOut(TP.lean); camera.position.addScaledVector(_tp, TP.out * a.out); camera.position.addScaledVector(_tp.set(0, 0, 1).applyQuaternion(camera.quaternion), TP.back * a.back); { const s = mySoldier(); if (s) s.eyeing = Math.max(P.aimK || 0, Math.min(1, P.scopeK / SCOPE.ring)); }
   aimForward(_tq); _tp.copy(TP.eye).addScaledVector(_tq, TP.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_tq, _tp));
   knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
 }
@@ -2900,7 +2906,7 @@ function frameBody(now) {
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
   TP.on = (state.mode === 'play' || state.mode === 'pause' || TP.on) && !state.attract && !state.watching && !freecam && !LK.play && state.mode !== 'intro' && state.mode !== 'outro' && thirdMay(s);
   UNSEEN.on = !GH.on && !TP.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
-  extrasFrame(dt); renderSoldiers(world, (freecam && freecam.hide) || (INS.on ? INS.hide : state.mode === 'intro' || (ownEyes() && !freecam) ? s : null), state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt, TP.on ? s : null);
+  extrasFrame(dt); renderSoldiers(world, (freecam && freecam.hide) || (INS.on ? INS.hide : state.mode === 'intro' || ((ownEyes() || (TP.on && P.scopeK > SCOPE.ring * HIDE_AT)) && !freecam) ? s : null), state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt, TP.on ? s : null);
   ANIM.ms += performance.now() - animT; ANIM.n++; if (FR) FR.mark('suits');
   if (world.giants) { renderGiants(world, s, dt); const ng = s && (state.mode === 'play' || state.mode === 'outro') && !state.paused ? nearestGiant(world, s.pos) : null, n = ng ? ng.near : 0; Audio.giantBreath(n * n, ng && ng.g ? panOf(giantHead(ng.g)) : 0, ng && ng.g ? ng.g.size : 1); dreadEl().style.opacity = (n * n * 0.85).toFixed(3); }
   else if (dreadDiv) { dreadDiv.style.opacity = 0; Audio.giantBreath(0); } // (the figures first: a blade in a giant is drawn on its figure)
