@@ -15,7 +15,7 @@
 
 | On | How |
 |---|---|
-| Windows, Mac or Linux | Download the game from [Releases](https://github.com/omershachar/hold-that/releases) |
+| Windows | Download the game from [Releases](https://github.com/omershachar/hold-that/releases) (the last one with Linux files is 0.68.0) |
 | A browser, a phone | Host it yourself (below), then open it anywhere on your network |
 | A Claude, or another AI agent | It takes a seat through an MCP server, beside people: **[JOIN.md](JOIN.md)** |
 

@@ -55,7 +55,7 @@ jobs:
     # the installers of a release are built on these, tests first: a failure here would otherwise show only at release time
     strategy:
       fail-fast: false
-      matrix: { os: [windows-2025, macos-15] }
+      matrix: { os: [windows-2025] } # no Mac: no player has one (the owner, 2026-12-23)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
