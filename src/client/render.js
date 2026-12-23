@@ -1678,7 +1678,7 @@ export function drawnBlade(i, out = { from: V3(), tip: V3() }) {
 }
 export { scene };
 const _gl = V3(), _bp = V3(), _kn = V3(), _an = V3(), _toe = V3();
-const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2), BACK_SUIT = [BACK_HILT, BACK_GUARD, BACK_TIP], BACK_FIG = [V3(0.17, 0.66, -0.165), V3(0.11, 0.5, -0.165), V3(-0.12, -0.24, -0.15)];
+const BACK_HILT = V3(0.16, 0.72, -0.2), BACK_GUARD = V3(0.1, 0.58, -0.2), BACK_TIP = V3(-0.14, -0.2, -0.2), BACK_SUIT = [BACK_HILT, BACK_GUARD, BACK_TIP], BACK_FIG = [V3(0.19, 0.68, -0.275), V3(0.13, 0.52, -0.275), V3(-0.12, -0.22, -0.265)];
 const ALL = [...Object.keys(PARTS), ...RIG, 'gun', ...KNIFE_KEYS], FIG_OFF = ['head', 'torso', ...RIG];
 let ai = 0;
 const figSwordAt = V3(), figSwordD = V3(); let figSwordK = -1;

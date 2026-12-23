@@ -54,9 +54,39 @@ export const boot = (x, y, z) => { const s = legS(x, y), px = x - AN.x, py = y -
   let f = cone(px, py, z, 0, -0.045, -0.045, 0.004, -0.058, 0.09, 0.043, 0.042); f = smin(f, egg(px, py, z, 0.005, -0.06, 0.13, 0.051, 0.041, 0.058), 0.018); f = smin(f, egg(px, py, z, 0, -0.045, -0.052, 0.045, 0.05, 0.036), 0.015); f = smin(f, cone(px, py, z, 0, 0, -0.01, 0.002, -0.035, 0.075, 0.046, 0.032), 0.03); d = smin(d, f, 0.03);
   d -= 0.004 * exp(-(((s - 0.79) / 0.05) ** 2)) * sin((s - 0.79) * 110 + z * 14); d = min(d, max(slab(px + LG.x * 0.1, (s - 0.775) * 0.98, z - 0.047 - 0.028 * ss(0.8, 0.88, s), 0.017, 0.1, 0.014, 0.006), 0.68 - s)); const rim = smax(abs(s - 0.68) - 0.012, hypot(px + LG.x * 0.16, z + 0.011) - 0.0625, 0.005); return smax(min(d, max(rim, 0.665 - s)), -0.086 - py, 0.004); };
 export const sole = (x, y, z) => { const px = x - AN.x - 0.003, py = y - AN.y, w = lerp(0.045, 0.057, ss(-0.02, 0.1, z)) - 0.01 * ss(0.13, 0.19, z); const e = hypot(px / w, max(0, z - 0.128) / 0.066, min(0, z + 0.052) / 0.05) - 1; return smax(e * 0.045, abs(py + 0.09 + (z < 0.012 ? 0.006 : 0)) - (z < 0.012 ? 0.02 : 0.014), 0.003); };
+// ---------- the suit: padded all over, bellows where it bends, hard pieces where it does not ----------
+const bell = (s, at, w, k, a) => a * exp(-(((s - at) / w) ** 4)) * cos((s - at) * k);
+const inBox = (x, y, z, cx, cy, cz, hx, hy, hz, r) => slab(x - cx, y - cy, z - cz, hx, hy, hz, r);
+export const padTop = (x, y, z) => { const s = armS(x, y); let d = smin(trunk(x, y, z, 0.02), arm(x, y, z, 0.019 + 0.008 * ss(0.36, 0.5, s) + (s > 0.15 ? bell(s, 0.31, 0.06, 185, 0.005) : 0)), 0.05); d = smin(d, cone(x, y, z, 0, 0.5, -0.02, 0, 0.6, -0.016, 0.1, 0.095), 0.03); if (y < 0.24 && x < 0.24) d -= bell(y, 0.1, 0.075, 150, 0.0045); return smax(smax(d, y - 0.625, 0.008), smax(-0.03 - y - (s > 0.1 && x > 0.26 ? 9 : 0), s - 0.575, 0.006), 0.006); };
+export const padLegs = (x, y, z) => { const s = legS(x, y); let d = smin(max(trunk(x, y, z, 0.022), y - 0.09), leg(x, y, z, 0.026 + 0.009 * ss(0.45, 0.56, s) + bell(s, 0.42, 0.07, 160, 0.005)), 0.04); return smax(smax(d, y - 0.006, 0.004), s - 0.72, 0.012); };
+export const wideBelt = (x, y, z) => smax(max(smin(trunk(x, y, z, 0.036), leg(x, y, z, 0.037), 0.03), -trunk(x, y, z, 0)), abs(y - 0.004) - 0.03, 0.007);
+export const pouches = (x, y, z) => min(inBox(x, y, z, 0.105, -0.012, 0.137, 0.034, 0.042, 0.026, 0.01), inBox(x, y, z, 0.19, -0.014, 0.02, 0.026, 0.045, 0.045, 0.01));
+export const plate = (x, y, z) => smax(max(trunk(x, y, z, 0.042), -trunk(x, y, z, 0.006)), smax(slab(x, y - 0.345, 0, 0.158 + 0.02 * ss(0.4, 0.28, y), 0.135, 1, 0.05), cone(x, y, z, 0, 0.45, -0.02, 0, 0.7, -0.016, 0.125, 0.125) * -1, 0.02), 0.012);
+export const panel = (x, y, z) => inBox(x, y, z - 0.012 * ss(0.3, 0.4, y), 0, 0.33, 0.158, 0.062, 0.04, 0.02, 0.01);
+export const lamp = (x, y, z) => inBox(x, y, z - 0.012 * ss(0.3, 0.4, y), 0, 0.33, 0.178, 0.042, 0.009, 0.007, 0.004);
+export const pauldron = (x, y, z) => { const s = armS(x, y), o = armO(x, y); return smax(smax(arm(x, y, z, 0.038), -arm(x, y, z, 0.01), 0.008), smax(s - 0.125, 0.012 - o + 0.12 * max(0, -s), 0.03), 0.012); };
+export const kneepad = (x, y, z) => { const s = legS(x, y); return smax(smax(leg(x, y, z, 0.048), -leg(x, y, z, 0.005), 0.006), hypot((s - 0.42) / 0.095, legO(x, y) / 0.075) * 0.07 - 0.07 + (z < 0 ? 1 : 0), 0.014); };
+export const elbowpad = (x, y, z) => { const s = armS(x, y); return smax(smax(arm(x, y, z, 0.038), -arm(x, y, z, 0.008), 0.006), hypot((s - 0.31) / 0.06, armO(x, y) / 0.055) * 0.05 - 0.05 + (z > 0 ? 1 : 0), 0.012); };
+const dome = (x, y, z, f = 0) => egg(x, y, z, 0, 0.782, -0.004, 0.143 + f, 0.152 + f, 0.158 + f);
+const jaw = (x, y, z, f = 0) => smin(dome(x, y, z, f), egg(x, y, z, 0, 0.705, 0.04, 0.1 + f, 0.075 + f, 0.108 + f), 0.05);
+const window_ = (x, y, z, g) => smax(slab(x, y - 0.785, 0, 0.122 + g, 0.062 + g, 9, 0.045), 0.012 - g - z, 0.01);
+export const helmet = (x, y, z) => { let d = jaw(x, y, z); d = smax(d, -smax(window_(x, y, z, 0), -jaw(x, y, z, -0.012), 0.004), 0.004); return smax(d, 0.645 - y, 0.01); };
+export const visor = (x, y, z) => smax(max(jaw(x, y, z, -0.003), -jaw(x, y, z, -0.022)), window_(x, y, z, 0.006), 0.004);
+export const crest = (x, y, z) => smax(max(jaw(x, y, z, 0.009), -jaw(x, y, z, -0.01)), smax(x - 0.034, smax(0.862 - y, 9 * -1, 0.01) - (z < 0 ? 0.13 : 0), 0.01), 0.006);
+export const ears = (x, y, z) => { const r = hypot(y - 0.765, z + 0.012); return smax(r - 0.046, abs(x - 0.142) - 0.022, 0.01); };
+export const collar = (x, y, z) => { const r = hypot(x / 1.06, z + 0.012); return hypot(max(0, abs(y - 0.628) - 0.012), r - 0.112) - 0.021; };
+export const backpack = (x, y, z) => min(inBox(x, y, z, 0, 0.35, -0.195, 0.115, 0.14, 0.058, 0.032), smax(hypot(x - 0.062, z + 0.2) - 0.03, abs(y - 0.2) - 0.035, 0.006));
+export const packBand = (x, y, z) => smax(inBox(x, y, z, 0, 0.35, -0.195, 0.121, 0.146, 0.064, 0.036), abs(y - 0.41) - 0.024, 0.004);
+export const bigGlove = (x, y, z) => { const s = armS(x, y); return min(glove(x, y, z) - 0.0045, smax(arm(x, y, z, 0.034), abs(s - 0.565) - 0.03, 0.008)); };
+export const bigBoot = (x, y, z) => { const s = legS(x, y); return smax(min(boot(x, y, z) - 0.013, 9), -0.086 - (y - AN.y), 0.004); };
+export const bootCuff = (x, y, z) => { const s = legS(x, y); return smax(hypot(legO(x, y), z + 0.004) - 0.096, abs(s - 0.7) - 0.026, 0.012); };
+export const bigSole = (x, y, z) => sole(AN.x + 0.003 + (x - AN.x - 0.003) / 1.2, y, z / 1.08) * 1.0;
+
 // ---------- the bones a point follows, from where it is ----------
 const put = (L, b, w) => { if (w > 1e-3) L.push([b, w]); };
 export function bonesAt(X, y, z, hint) { const x = abs(X), k = X < 0 ? 0 : 1, B = n => BONE[n + k], L = [];
+  // a hard piece does not bend: it rides on the bones it names
+  if (hint && hint.on) { for (const [b, w] of hint.on) put(L, BONE[b] ?? B(b), w); return { L, zone: hint.zone }; }
   if (hint === 'head') { const h = ss(0.57, 0.68, y); if (h < 0.5) { put(L, BONE.chest, 1 - 2 * h); put(L, BONE.neck, 2 * h); } else { put(L, BONE.neck, 2 - 2 * h); put(L, BONE.head, 2 * h - 1); } return { L, zone: h > 0.25 ? 0 : 1 }; }
   if (hint === 'hand') { const px = x - W.x, py = y - W.y, b = px * AX.x + py * AX.y, n = px * HN.x + py * HN.y, t = z - W.z;
     if (b < 0.015) { const h = ss(-0.03, 0.012, b); put(L, B('foreB'), 1 - h); put(L, B('hand'), h); } else { const th = ss(0.002, 0.012, min(glove0(b, t, n), 1) - thumb0(b, t, n)); const a = ss(FIG.knuckle - 0.014, FIG.knuckle + 0.012, b) * (1 - th), c = ss(FIG.knuckle + FIG.finger - 0.011, FIG.knuckle + FIG.finger + 0.011, b) * (1 - th); put(L, B('thumb'), th); put(L, B('hand'), (1 - th) * (1 - a / max(1e-6, 1 - th))); put(L, B('fingA'), a - c); put(L, B('fingB'), c); } return { L, zone: 2 }; }
@@ -111,6 +141,30 @@ export function piece({ name, f, box, cell, near, far, slot, shade = 1, bones, h
       t.forEach((v, i) => { let q = grad(g, ...c[i]), k = v + 's'; if ((q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / l < 0.62) { q = n.map(a => a / l); k = v + q.map(a => a.toFixed(1)).join(); } let id = key.get(k); if (id == null) { id = V.length; key.set(k, id); const { L, zone } = bonesAt(...c[i], bones); L.sort((a, b) => b[1] - a[1]); L.length = min(4, L.length); const sum = L.reduce((a, b) => a + b[1], 0); V.push({ p: c[i], n: q, slot, shade, zone, L: L.map(([b, w]) => [b, w / sum]) }); } I.push(id); }); }
     out.push({ V, I }); } console.log(name.padEnd(10), 'fine', fine.T.length / 3, 'near', out[0].I.length / 3, 'far', out[1].I.length / 3); return out; }
 const box = (x, y0, y1, z0, z1) => [[-x, y0, z0], [x, y1, z1]];
+const H_ = { on: [['head', 1]], zone: 0 }, C_ = { on: [['chest', 1]], zone: 1 };
+export const SUIT = [
+  { name: 'top', f: padTop, box: box(0.7, -0.05, 0.66, -0.2, 0.2), cell: 0.0095, near: 2400, far: 640, slot: 2, hidden: [plate, wideBelt, bigGlove, backpack] },
+  { name: 'legs', f: padLegs, box: box(0.36, -0.86, 0.04, -0.22, 0.2), cell: 0.0095, near: 1700, far: 480, slot: 2, bones: 'legs', hidden: [wideBelt, bigBoot, kneepad] },
+  { name: 'belt', f: wideBelt, box: box(0.26, -0.05, 0.06, -0.19, 0.19), cell: 0.007, near: 260, far: 90, slot: 0, shade: 0.03, heavy: null, hidden: [padLegs, padTop] },
+  { name: 'pouches', f: pouches, box: box(0.25, -0.09, 0.05, -0.05, 0.19), cell: 0.006, near: 200, far: 60, slot: 0, shade: 0.06, heavy: null, hidden: [wideBelt], bones: { on: [['pelvis', 1]], zone: 1 } },
+  { name: 'plate', f: plate, box: box(0.24, 0.17, 0.53, -0.21, 0.21), cell: 0.008, near: 700, far: 200, slot: 1, heavy: null, bones: C_, hidden: [padTop, backpack] },
+  { name: 'panel', f: panel, box: box(0.08, 0.27, 0.39, 0.11, 0.21), cell: 0.005, near: 60, far: 24, slot: 0, shade: 0.04, heavy: null, bones: C_, hidden: [plate] },
+  { name: 'lamp', f: lamp, box: box(0.06, 0.31, 0.35, 0.15, 0.22), cell: 0.0035, near: 40, far: 16, slot: 5, heavy: null, bones: C_, hidden: [panel] },
+  { name: 'pauldrons', f: pauldron, box: box(0.44, 0.3, 0.64, -0.14, 0.14), cell: 0.007, near: 440, far: 120, slot: 1, heavy: null, bones: { on: [['shoulder', 0.35], ['upperA', 0.65]], zone: 2 }, hidden: [padTop] },
+  { name: 'knees', f: kneepad, box: box(0.26, -0.6, -0.36, -0.02, 0.17), cell: 0.006, near: 240, far: 70, slot: 1, heavy: null, bones: 'legs', hidden: [padLegs] },
+  { name: 'elbows', f: elbowpad, box: box(0.52, 0.13, 0.35, -0.12, 0.02), cell: 0.006, near: 200, far: 60, slot: 0, shade: 0.05, heavy: null, hidden: [padTop] },
+  { name: 'helmet', f: helmet, box: box(0.18, 0.62, 0.96, -0.19, 0.19), cell: 0.0075, near: 900, far: 260, slot: 2, heavy: null, bones: H_, hidden: [ears, collar] },
+  { name: 'visor', f: visor, box: box(0.17, 0.7, 0.87, -0.01, 0.18), cell: 0.0065, near: 300, far: 90, slot: 4, shade: 0.008, heavy: null, bones: H_, hidden: [helmet] },
+  { name: 'crest', f: crest, box: box(0.06, 0.7, 0.96, -0.19, 0.18), cell: 0.0055, near: 160, far: 50, slot: 1, heavy: null, bones: H_, hidden: [helmet] },
+  { name: 'ears', f: ears, box: box(0.18, 0.7, 0.83, -0.08, 0.05), cell: 0.006, near: 180, far: 60, slot: 1, heavy: null, bones: H_, hidden: [helmet] },
+  { name: 'collar', f: collar, box: box(0.16, 0.58, 0.68, -0.17, 0.14), cell: 0.006, near: 360, far: 90, slot: 0, shade: 0.04, heavy: null, bones: { on: [['chest', 0.6], ['neck', 0.4]], zone: 1 }, hidden: [padTop, helmet] },
+  { name: 'pack', f: backpack, box: box(0.14, 0.14, 0.52, -0.28, -0.1), cell: 0.0075, near: 300, far: 80, slot: 2, shade: 0.7, heavy: null, bones: C_, hidden: [plate] },
+  { name: 'band', f: packBand, box: box(0.15, 0.36, 0.46, -0.28, -0.1), cell: 0.006, near: 120, far: 40, slot: 1, heavy: null, bones: C_, hidden: [plate, backpack] },
+  { name: 'gloves', f: bigGlove, box: box(0.82, -0.27, 0.13, -0.09, 0.1), cell: 0.0042, near: 1400, far: 260, slot: 0, shade: 0.05, bones: 'hand', heavy: null },
+  { name: 'boots', f: bigBoot, box: box(0.27, -1.01, -0.68, -0.15, 0.24), cell: 0.007, near: 700, far: 200, slot: 0, shade: 0.05, bones: 'legs', heavy: null },
+  { name: 'cuffs', f: bootCuff, box: box(0.29, -0.85, -0.69, -0.13, 0.12), cell: 0.0065, near: 200, far: 60, slot: 1, bones: 'legs', heavy: null, hidden: [bigBoot] },
+  { name: 'soles', f: bigSole, box: box(0.28, -1.02, -0.95, -0.14, 0.24), cell: 0.006, near: 220, far: 60, slot: 0, shade: 0.02, bones: 'legs', heavy: null, hidden: [bigBoot] },
+];
 export const PLAIN = [
   { name: 'shirt', f: shirt, box: box(0.68, -0.05, 0.63, -0.17, 0.17), cell: 0.0095, near: 2700, far: 660, slot: 1, hidden: [belt, hood] },
   { name: 'trousers', f: trousers, box: box(0.33, -0.86, 0.04, -0.2, 0.17), cell: 0.0095, near: 2000, far: 500, slot: 2, bones: 'legs', hidden: [belt, boot] },
@@ -126,4 +180,4 @@ export const PLAIN = [
 export function pack(list) { const V = [], I = []; for (const m of list) { const o = V.length; for (const v of m.V) V.push(v); for (const i of m.I) I.push(i + o); } const lo = [0, 1, 2].map(k => min(...V.map(v => v.p[k]))), hi = [0, 1, 2].map(k => max(...V.map(v => v.p[k]))), B = Buffer.alloc(V.length * 19 + I.length * 2);
   V.forEach((v, i) => { const o = i * 19; for (let k = 0; k < 3; k++) { B.writeUInt16LE(Math.round((v.p[k] - lo[k]) / (hi[k] - lo[k]) * 65535), o + k * 2); B.writeInt8(Math.round(clamp(v.n[k], -1, 1) * 127), o + 6 + k); } B[o + 9] = v.slot * 8 + v.zone; B[o + 10] = Math.round(sqrt(v.shade) * 255); let left = 255; for (let k = 0; k < 4; k++) { const w = v.L[k]; B[o + 11 + k] = w ? w[0] : 0; const b = w ? k === v.L.length - 1 ? left : min(left, Math.round(w[1] * 255)) : 0; B[o + 15 + k] = b; left -= b; } });
   I.forEach((v, i) => B.writeUInt16LE(v, V.length * 19 + i * 2)); return { n: V.length, tris: I.length / 3, lo, hi, data: B.toString('base64') }; }
-if (process.argv[1] && process.argv[1].endsWith('figure-make.mjs')) { const made = PLAIN.map(piece), out = { near: pack(made.map(m => m[0])), far: pack(made.map(m => m[1])) }; fs.writeFileSync(new URL('../src/client/models/figure.json', import.meta.url), JSON.stringify(out)); console.log('near', out.near.n, 'points', out.near.tris, 'triangles; far', out.far.n, out.far.tris, '; file', JSON.stringify(out).length); }
+if (process.argv[1] && process.argv[1].endsWith('figure-make.mjs')) { const made = SUIT.map(piece), out = { near: pack(made.map(m => m[0])), far: pack(made.map(m => m[1])) }; fs.writeFileSync(new URL('../src/client/models/figure.json', import.meta.url), JSON.stringify(out)); console.log('near', out.near.n, 'points', out.near.tris, 'triangles; far', out.far.n, out.far.tris, '; file', JSON.stringify(out).length); }
