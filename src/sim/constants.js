@@ -293,7 +293,7 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
@@ -313,6 +313,11 @@ export const COMET = {
 // sweep takes, twice over: long enough to be seen and answered). longer: metres it reaches past a sword (swordOf). cone: as BLADE.cone. It never puts a suit Out: on the legs they freeze, anywhere else the suit reels,
 // shoved by `shove` m/s times the carrier's mass (a suit of his weight leaves at `shove` m/s; a cut's is BLADE.shove, 1.6) and its hands wait `stagger` s (a weightless cut's reel is ARC.stagger, 0.45). cd: seconds after the blow before the next press
 export const FLAG_STRIKE = { windup: 0.6, longer: 0.5, cone: 0.62, shove: 2.4, stagger: 0.6, cd: 1 };
+// The kick, a blow of the legs where you look. [one foot, both]: windup s, reach m from middle to middle (a leg and the hip behind it, and his chest's half), speed m/s the two bodies part at (each his share by weight; all of it his when you have a
+// surface behind you), stagger s he reels, cd s before the next one begins. cone: how nearly you must look at him, the cosine. wall: m to a surface your feet still find, and bounce: m/s you leave it at
+// the sword out and an enemy touching: Grab held `wait` s with nothing struck takes hold of him, his middle within `reach` m of yours at the press and still
+export const TAKE = { wait: 0.2, reach: 1.6 };
+export const KICK = { windup: [0.2, 0.42], reach: [1.6, 1.75], speed: [8, 14], stagger: [0.45, 0.8], cd: [0.3, 0.55], cone: 0.7, wall: 1.45, bounce: [5, 9] };
 // The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
@@ -337,7 +342,7 @@ export const MG = { top: 40, reach: 3, seat: 1.07, muzzle: 1.9, back: 0.7, cd: 0
 // fuse: seconds until it bursts by itself; arm: seconds before its own thrower's suit sets it off (anyone else's does at once). size: its radius against the room and a suit (m).
 // keep: the share of its speed it keeps after a bounce; thud: m/s into a surface under which a bounce is not worth an event.
 // r: metres from the burst to a suit's surface within which it freezes the part facing it; lock: within this the whole suit is locked
-export const GRENADE = { speed: 24, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
+export const GRENADE = { speed: 24, soft: 9, mass: 2, cd: 0.6, fuse: 2, arm: 0.5, size: 0.15, keep: 0.6, thud: 2, r: 4, lock: 1.6 };
 // The mine (mine.js; a battle's `mines` setting, off unless chosen). carry: how many a suit has, laid ones still in the room counted. arm: seconds after it is laid before its layer's signal sets it off
 // (a shot or a cut sets it off at once). size: its radius against a shot or a blade (m), and how far off the surface it sits. r, lock: its burst, as a grenade's (GRENADE.r, GRENADE.lock)
 export const MINE = { carry: 2, arm: 1, size: 0.2, r: 4, lock: 1.6 };

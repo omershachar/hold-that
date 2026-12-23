@@ -12,12 +12,24 @@ const END = 10 * 60 * S; // a staged moment repeats for ten minutes
 // The white room: the dojo, a bare cube 28 m wall to wall, six small boxes in it (battles.DOJO_STARS). Nobody in it but you and men who do nothing by themselves: every `secs` seconds they are whole again and back in
 // their places, so the same thing can be tried over and over. men(k): what the k-th round sets; first: ops of the first round alone; again: of every later one
 // (room: the moments of one room stand together on the remote, under its name; `name` is what it calls each)
-const white = (id, name, look, { arms = 'all', map = 'dojo', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
-  const title = 'White room: ' + name.toLowerCase(); return { id, title, name, room: 'White room', look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map, team: TEAM, seats: [0], seed: 11, crouch: true, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
+const white = (id, name, look, { room = 'White room', arms = 'all', map = 'dojo', n = 3, secs = 6, first = [], again = [], men, guns }) => { const foes = Array.from({ length: n }, (_, i) => TEAM + i);
+  const title = room + ': ' + name.toLowerCase(); return { id, title, name, room, look, scene: { id: 'case-' + id, title, world: { battle: 'tdm', map, team: TEAM, seats: [0], seed: 11, crouch: true, arms, botRespawn: 10, lines: 'endless', sandbox: true, ...(guns ? { guns } : {}) }, tick: S, log: [],
     ops: every(S, secs * S, END, k => [...(k ? [] : [{ op: 'clear', keep: [0, ...foes] }, { op: 'endless' }, ...first]), ...men(k, foes).map((m, i) => ({ op: 'set', id: foes[i], whole: true, puppet: true, vel: [0, 0, 0], spin: [0, 0, 0], face: [0, 0, 1], ...m })), ...(k ? again : [])]) } }; };
 const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -1], ...more });
 
+const suit = (id, name, look, o) => white(id, name, look, { room: 'The new suit', ...o });
+const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }];
+
 export const CASES = [
+  // the new suit (2026-12-23): its body, the sword on its back, and one thing for each of Grab, Use and the three mouse buttons
+  suit('suit-kick', 'Kick', 'Press the middle mouse button: one foot. Hold it a moment: both feet, harder. A new man is in front of you every 5 seconds.', { n: 1, secs: 5, first: [you([0, 0, 8], { hand: 'gun', vel: [0, 0, 0] })],
+    again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.6] }] }),
+  suit('suit-swap', 'Change weapons', 'Turn the wheel, or press 1 to 4. The sword comes from your back, the guns from your pack. The comma key shows you from behind.', { secs: 8, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: float }),
+  suit('suit-hands', 'Free hands', 'Press Y to put your weapon away. Then hold the left or the right button: a rope from that hand. F turns you upright.', { map: 'sphere', n: 1, secs: 20, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -12] }] }),
+  suit('suit-grab', 'Grab with the sword out', 'He is close enough to touch: hold Shift and your free hand takes him. Space throws him.', { n: 1, secs: 8, first: [you([0, 0, 8], { hand: 'blade', vel: [0, 0, 0] })],
+    again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.7] }] }),
+  suit('suit-nade', 'Two ways to throw', 'Left button: a far throw. Right button: a short, soft one. It leaves your hand.', { secs: 8, first: [you([0, 0, 9], { hand: 'grenade', vel: [0, 0, 0] })], men: float }),
+  suit('suit-aim', 'Aim from behind', 'Press the comma key to see yourself, then hold the right button: the view comes in over your shoulder.', { secs: 8, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: float }),
   white('mags', 'Switch magazines', 'Shoot a little, tap R, shoot a little, tap R again: your two magazines change places. Hold R instead to move the rounds into one.', { secs: 8, first: [{ op: 'kit', arms: 'all', mags: 1 }, you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
   // space is the main game (2026-12-22): its fights come first, the forest last. The sword is tried in small rooms, where you are at each other at once
   white('sword-floor', 'Sword, standing', 'Hold the right button to block, then W and click: a stab. Your block is open until the sword is back.', { map: 'cube', secs: 5, first: [you([0, -12.95, 3], { hand: 'blade', vel: [0, 0, 0] })],
@@ -34,7 +46,7 @@ export const CASES = [
   // one sword for everyone (2026-12-21): the same blade and swing in the forest as in the white room, landing from all eight ways
   duel('forest-sword', 'Sword duel in the forest', 'The same sword as in the white room: one blade, its length and swing, and a cut lands from any of the eight ways.', 'forest'),
   duel('blade-100', 'Knife C: 1 m blade', 'Reach 1.75 m: close to the old sword (1.2 m, 1.95).', 'forest', { blade: 1.0 }),
-  white('watch', 'Talk to the watch', 'Hold the mouse wheel down and talk, then let go. Keep shooting and moving while you talk.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
+  white('watch', 'Talk to the watch', 'Hold F5 down and talk, then let go. Keep shooting and moving while you talk.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),
   white('mg', 'Machine gun', 'A short burst throws a man across the room. The one holding the floor goes too, once he is frozen.', { guns: [{ pos: [5, -14, 11], up: [0, 1, 0] }], secs: 5, first: [you([5, -13, 11.7], { gun: 0 })],
     men: () => [{ at: [1, -8, 0] }, { at: [7, -6, -3] }, { at: [4, -13.45, -3], cmd: { grab: true } }] }),
   white('arms', 'Every weapon', 'Gun, sword, rifle and grenades, on men who only float there. They are back every 8 seconds.', { secs: 8, first: [you([0, 0, 9], { vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }] }),

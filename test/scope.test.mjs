@@ -9,7 +9,7 @@ const suit = (hand, more = {}) => ({ hand, fr: {}, ...more });
 test('with the M24 in hand the blade button is the scope, and with anything else it is what it was', () => {
   assert.equal(bladePress(suit('m24')), 'scope');
   assert.equal(bladePress(suit('gun')), 'aim'); assert.equal(bladePress(suit('gun'), false), 'cut');
-  assert.equal(bladePress(suit('grenade')), 'cut');
+  assert.equal(bladePress(suit('grenade')), 'soft', 'a short throw'); assert.equal(bladePress(suit('grenade'), false), 'cut', 'a phone keeps its way to the blade');
   assert.equal(bladePress(suit('blade')), 'guard');
   assert.equal(bladePress(suit(null)), 'cut');
   assert.equal(bladePress(null), null);

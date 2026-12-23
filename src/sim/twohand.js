@@ -10,7 +10,7 @@ export const swordOut = s => s.hand === 'blade' && !!s.blade && !s.stowed && !s.
 // the hand it is in, in world `w`: 1 the right, -1 the left, while the right one holds a rope
 export const swordSide = (w, s) => !w.gravity && ropeOn(s, 1) ? -1 : 1;
 export const twoHands = s => s.twoT >= 0;
-// the sword out and both hands asked for it: Grab does not take hold of a live enemy in reach, he is to be struck (a frozen body, a friend, the steel: it holds as ever; so does any hand with no sword in it)
+// the sword out and both hands asked for it: Grab does not take hold of a live enemy in reach, he is to be struck, unless he was as near as a body gets at the press and nothing was struck since: TAKE (a frozen body, a friend, the steel: it holds as ever; so does any hand with no sword in it)
 export const strikes = (s, c) => !!c.both && swordOut(s);
 // a hand is what keeps you there: a surface too steep to stand on, where there is gravity
 const hanging = s => !!W.gravity && !!s.contact && s.contact.n.y < GRAV.footing;

@@ -9,11 +9,11 @@ import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sa
 import { run } from './helpers.mjs';
 
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , code]) => [id, code])));
-const BEHAVIOURS = ['grabuse', 'hands', 'ropes', 'wheel', 'mines', 'brace', 'uprightuse', 'capstalk'];
+const BEHAVIOURS = ['grabuse', 'hands', 'wheel', 'mines', 'brace', 'capstalk'];
 
-test('the nine behaviours are experiments of their own, off by default, each with a short name, kept in the settings', () => {
+test('the behaviours are experiments of their own, off by default, each with a short name, kept in the settings', () => {
   for (const id of BEHAVIOURS) { assert.ok(EXP_IDS.includes(id), id); assert.equal(expOn({}, id), false, `${id} is off with nothing set`); assert.ok(WORDS.exp.names[id], id); }
-  const S = {}; expSet(S, 'hands', true); assert.equal(expOn(S, 'hands'), true); assert.equal(expOn(S, 'ropes'), false); assert.deepEqual(S.exp, { hands: true });
+  const S = {}; expSet(S, 'hands', true); assert.equal(expOn(S, 'hands'), true); assert.equal(expOn(S, 'wheel'), false); assert.deepEqual(S.exp, { hands: true });
 });
 
 test('1. Shift: a fresh press at something usable uses it, anywhere else or already holding on it grabs', () => {

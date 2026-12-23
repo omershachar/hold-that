@@ -7,6 +7,9 @@ export const MOVES = {
   away: { len: 0.15, keys: [[0, 0, 0, 0, 0, 0, 0], [0.05, 0.008, 0.012, 0.015, -3, 2, 4], [0.15, 0.06, -0.34, 0.08, 32, -15, -25]] },
   gun: { len: 0.34, keys: [[0, 0.05, -0.3, 0.08, 30, -14, -24], [0.14, 0.01, -0.02, 0.01, -5, 2.5, 5], [0.24, 0, 0.01, 0, 1.8, -0.8, -1.2], [0.34, 0, 0, 0, 0, 0, 0]] },
   m24: { len: 0.46, keys: [[0, 0.09, -0.36, 0.14, 34, -24, -32], [0.2, 0.015, -0.035, 0.02, -6, 4, 7], [0.34, 0, 0.012, -0.004, 2, -1, -1.5], [0.46, 0, 0, 0, 0, 0, 0]] },
+  // the sword comes over the right shoulder, its point still behind you, and goes back the same way
+  blade: { len: 0.34, keys: [[0, 0.16, 0.42, 0.3, 95, 0, -20], [0.2, 0.01, 0.03, 0, 6, 0, -3], [0.34, 0, 0, 0, 0, 0, 0]] },
+  sheathe: { len: 0.2, keys: [[0, 0, 0, 0, 0, 0, 0], [0.07, 0.02, 0.05, 0.02, 18, 0, -5], [0.2, 0.16, 0.42, 0.3, 95, 0, -20]] },
   grenade: { len: 0.3, keys: [[0, 0.04, -0.3, 0.05, 20, 0, -30], [0.16, 0, 0.02, 0, -6, 0, 6], [0.3, 0, 0, 0, 0, 0, 0]] },
   toss: { len: 0.32, gone: 0.09, keys: [[0, 0.02, 0.05, 0.1, 22, 0, -6], [0.09, -0.05, 0.05, -0.08, -13, 5, 4], [0.32, 0.02, -0.36, 0.06, 8, 0, 0]] },
 };
@@ -20,7 +23,7 @@ export function sample(m, t, out) {
 }
 export function makeMover() {
   const s = { shown: null, want: null, phase: null, t: 0, side: 1, quiet: 9, fast: 0, p: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], lag: [0, 0, 0], lv: [0, 0, 0] }, clip = [0, 0, 0, 0, 0, 0];
-  const armed = k => !!MOVES[k] && k !== 'away' && k !== 'toss';
+  const armed = k => !!MOVES[k] && k !== 'away' && k !== 'sheathe' && k !== 'toss';
   return {
     out: [0, 0, 0, 0, 0, 0], get phase() { return s.phase; }, get shown() { return s.shown; }, get let() { return s.phase === 'toss' && s.t >= MOVES.toss.gone; }, // let: the grenade has left the hand
     reset(kind = null) { s.shown = s.want = kind; s.phase = null; s.t = 0; s.p.fill(0); s.v.fill(0); s.lag.fill(0); s.lv.fill(0); s.fast = 0; s.quiet = 9; },
@@ -29,9 +32,9 @@ export function makeMover() {
     step(dt, want, { acc = [0, 0, 0], speed = 0, steady = false, still = false, now = 0 } = {}) {
       if (want !== s.want) { const had = s.shown; s.want = want; if (still) { s.shown = want; s.phase = null; } else if (s.phase !== 'toss') { if (armed(had)) { if (s.phase !== 'away') { s.phase = 'away'; s.t = 0; } } else { s.shown = want; s.phase = armed(want) ? 'draw' : null; s.t = 0; } } }
       s.t += dt; s.quiet += dt;
-      if (s.phase === 'away' && s.t >= MOVES.away.len || s.phase === 'toss' && s.t >= MOVES.toss.len) { s.shown = s.want; s.t = 0; s.phase = armed(s.want) ? 'draw' : null; }
+      if (s.phase === 'away' && s.t >= MOVES[s.shown === 'blade' ? 'sheathe' : 'away'].len || s.phase === 'toss' && s.t >= MOVES.toss.len) { s.shown = s.want; s.t = 0; s.phase = armed(s.want) ? 'draw' : null; }
       if (s.phase === 'draw' && (!MOVES[s.shown] || s.t >= MOVES[s.shown].len)) s.phase = null;
-      if (s.phase) sample(MOVES[s.phase === 'draw' ? s.shown : s.phase], s.t, clip); else clip.fill(0);
+      if (s.phase) sample(MOVES[s.phase === 'draw' ? s.shown : s.phase === 'away' && s.shown === 'blade' ? 'sheathe' : s.phase], s.t, clip); else clip.fill(0);
       const n = 4, h = Math.min(dt, 0.05) / n; for (let q = 0; q < n; q++) for (let j = 0; j < 6; j++) { s.v[j] += (-STIFF * s.p[j] - DAMP * s.v[j]) * h; s.p[j] += s.v[j] * h; }
       s.p[2] = Math.min(0.09, s.p[2]); s.p[3] = Math.min(0.24, s.p[3]);
       // it hangs back from a push: a kick off a wall, a landing, a rope's pull
