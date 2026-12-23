@@ -456,6 +456,7 @@ async function touchChecks({ browser, url, check, watch }) {
   await ctx.close();
   await phoneChecks({ browser, url, check, watch });
   await lookChecks({ browser, url, check, watch });
+  await keysChecks({ browser, url, check, watch });
 }
 
 // The phone checks that were inline in tools/e2e.cjs: an upright phone at twice the pixels, tapped through Playwright and CDP. The arena's controls in reach,
@@ -668,6 +669,44 @@ async function lookChecks({ browser, url, check, watch }) {
   }
 }
 
-module.exports = { touchChecks, lookChecks };
+// Your buttons (Settings > Controls, touchkeys.js): moved, sized and hidden by a real thumb, kept over a reload, and still the same buttons in the battle
+async function keysChecks({ browser, url, check, watch, shot = async () => { } }) {
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), page = await ctx.newPage(); watch(page); const cdp = await ctx.newCDPSession(page), B = (fn, arg) => page.evaluate(fn, arg);
+  const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ id: 1, x, y })) });
+  const box = id => B(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }, id), near = (a, b, d = 2) => Math.hypot(a.x - b.x, a.y - b.y) <= d;
+  const tapAt = async (x, y) => { await send('touchStart', [[x, y]]); await send('touchEnd', []); await frames(page, 2); }, tap = async id => { const b = await box(id); await tapAt(b.x, b.y); };
+  const drag = async (id, x, y) => { const a = await box(id); await send('touchStart', [[a.x, a.y]]); for (let k = 1; k <= 6; k++) await send('touchMove', [[a.x + (x - a.x) * k / 6, a.y + (y - a.y) * k / 6]]); await send('touchEnd', []); await frames(page, 2); };
+  const slide = async v => { await B(v => { const z = document.getElementById('tkSize'); z.value = v; z.dispatchEvent(new Event('input', { bubbles: true })); z.dispatchEvent(new Event('change', { bubbles: true })); }, v); await frames(page, 2); };
+  const load = async () => { await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); await wait(300); };
+  const battle = async () => { await B(() => { const b = __holdthat; b.startBattle('tdm', { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 3); };
+  const settings = async () => { await tap('tPause'); await wait(100); await page.tap('#pauseSettings'); await wait(100); await B(() => { __holdthat.showTab('look'); document.getElementById('tkeysOpen').scrollIntoView({ block: 'center' }); }); await shot(page, 'settings'); await page.tap('#tkeysOpen'); await frames(page, 3); };
+  await load(); await battle(); const made = await box('tFire'), push0 = await box('tPush'), shots0 = await B(() => __holdthat.pilot.stats.shots);
+  await settings(); await shot(page, 'open');
+  const open = await B(() => ({ mode: __holdthat.state.mode, name: document.getElementById('tkName').textContent, un: [...document.querySelectorAll('#touch .tk')].filter(e => e.id !== 'tScope' && !e.getBoundingClientRect().width).map(e => e.id) }));
+  check('touch keys: Settings, Your buttons opens every button of the battle screen where it is, all of them taken up', open.mode === 'touchedit' && open.name === 'All buttons' && !open.un.length && near(made, await box('tFire')), open);
+  const sizes = await B(async () => { const out = {}; for (const e of document.querySelectorAll('#touch .tk')) out[e.id] = e.offsetWidth; return out; });
+  const { madeSize, KEYS } = await import('../src/client/touchkeys.js'); check('touch keys: the sizes counted are the sizes style.css makes', KEYS.every(id => Math.abs(sizes[id] - madeSize(id, 390)) <= 1), sizes);
+  await drag('tFire', 600, 180); const fire = await box('tFire'); check('touch keys: a thumb drags Fire to a new place, the others stay, and nothing fires', near(fire, { x: 600, y: 180 }, 3) && near(push0, await box('tPush')) && await B(n => __holdthat.pilot.stats.shots === n, shots0), { fire });
+  await slide(1.4); const big = await box('tFire'); check('touch keys: the slider sizes the button taken up, about its middle', Math.abs(big.w - fire.w * 1.4) < 2 && near(big, fire, 3), { was: fire.w, now: big.w }); await shot(page, 'moved');
+  await tap('tDown'); await page.tap('#tkHide'); await frames(page, 2);
+  await drag('tGrab', 830, -40); const g = await box('tGrab'); check('touch keys: a button dragged off the screen stays on it', g.x + g.w / 2 <= 845 && g.y - g.w / 2 >= -1, g); await page.tap('#tkUndo'); await frames(page, 2); check('touch keys: Undo takes back the last change only', !near(g, await box('tGrab'), 20) && near(big, await box('tFire')));
+  await page.tap('#tkDone'); await wait(100); await page.tap('#settingsClose'); await wait(100); await page.tap('#resumeBtn'); await frames(page, 3); await shot(page, 'play');
+  const played = await B(() => { const b = __holdthat; b.step(1); return { mode: b.state.mode, down: document.getElementById('tDown').getBoundingClientRect().width }; }), at = await box('tFire');
+  await send('touchStart', [[at.x, at.y]]); await B(() => __holdthat.step(3)); await send('touchEnd', []); const shots1 = await B(() => __holdthat.pilot.stats.shots);
+  check('touch keys: back in the battle Fire fires from its new place and size, and the hidden button is gone', played.mode === 'play' && !played.down && near(at, big) && shots1 > shots0, { played, at, shots0, shots1 });
+  await B(() => { const b = __holdthat; b.setManual(false); b.startBattle(0, { side: 0 }); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 }); await frames(page, 3); await tap('tOrders'); await frames(page, 2); check('touch keys: moved buttons give way to the Orders panel', await B(() => !document.getElementById('tFire').getBoundingClientRect().width && document.getElementById('orders').getBoundingClientRect().width > 0)); await B(() => document.body.classList.remove('orders-open'));
+  await load(); await battle(); check('touch keys: kept over a reload', near(big, await box('tFire')));
+  await settings(); await page.tap('#tkSwap'); await frames(page, 2); const st = await box('stick'), pz = await box('tPause'); check('touch keys: Swap sides puts the stick on the right and leaves Pause', st.x > 600 && pz.x > 780, { st, pz }); await shot(page, 'swapped');
+  await page.tap('#tkReset'); await frames(page, 2); await tapAt(422, 250); await slide(1.5); await shot(page, 'all');
+  const all = await B(() => { const k = [...document.querySelectorAll('#touch .tk')].filter(e => e.id !== 'tScope'), r = k.map(e => e.getBoundingClientRect()); let hit = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (Math.hypot(a.left + a.width / 2 - b.left - b.width / 2, a.top + a.height / 2 - b.top - b.height / 2) < (a.width + b.width) / 2 - 3) hit++; } return { hit, out: r.filter(q => q.left < -1 || q.top < -1 || q.right > 845 || q.bottom > 391).length }; });
+  const f = await box('tFire'); check('touch keys: Reset puts all back, and all of them grow together with none off the screen or over another', f.w > made.w * 1.1 && !all.hit && !all.out, { ...all, from: made.w, to: f.w });
+  await page.tap('#tkUndo'); await page.tap('#tkUndo'); await page.tap('#tkReset'); await drag('tPush', 422, 60); await tapAt(422, 250); await page.tap('#tkBar'); await frames(page, 2); const under = await box('tPush'); await tapAt(under.x, under.y);
+  check('touch keys: a button left where the bar stands can be taken up again: the bar moves to the other end', await B(() => document.getElementById('tkName').textContent) === 'Push', under); await page.tap('#tkReset');
+  await page.setViewportSize({ width: 568, height: 320 }); await frames(page, 4); await shot(page, 'small'); await page.setViewportSize({ width: 390, height: 844 }); await frames(page, 4); await shot(page, 'tall'); check('touch keys: the phone stood up has its own layout, untouched', await B(() => document.getElementById('tkPct').textContent === '100%' && __holdthat.state.mode === 'touchedit'));
+  await page.tap('#tkDone'); await wait(100); check('touch keys: Done goes back to Settings', await B(() => __holdthat.state.mode === 'settings' && !document.body.classList.contains('touchedit')));
+  await ctx.close();
+}
+
+module.exports = { touchChecks, lookChecks, keysChecks };
 
 if (require.main === module) require('./e2e-lib.cjs').run('touch', touchChecks, { quality: 0 });

@@ -1208,6 +1208,30 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
+/* the player's own places and sizes (touchkeys.js). Hidden ones come back where every button is needed: the lessons, and out of your body (.tkall) */
+body:not(.touchedit):not(.tkall) #touch .tkoff{display:none!important}
+body.tkown:not(.tl-a):not(.tl-b) #stick i{width:40%;height:40%;margin:-20% 0 0 -20%}
+/* moved buttons may stand where the Orders panel opens: they give way to it */
+body.tkown.orders-open:not(.touchedit) #touch .tk:not(#stick):not(#tPause){display:none!important}
+#touchsafe{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);visibility:hidden;pointer-events:none;z-index:-1}
+#touchsafe i{position:absolute;width:100vmin;height:1px}
+#tkBar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+#touchedit{position:fixed;inset:0;z-index:42;touch-action:none;background:rgba(8,10,12,.35)}
+#touchedit .bar{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px var(--sp-2);box-sizing:border-box;width:min(410px,calc(100vw - 16px));padding:var(--sp-2) var(--sp-3);background:var(--plate-lo);border:1px solid var(--edge)}
+#touchedit .bar.low{top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+#touchedit .bar.away{opacity:.15;pointer-events:none}
+#touchedit .brk{flex-basis:100%;height:0}
+#touchedit b{width:92px;color:var(--ice);font-size:var(--fs-note)}#touchedit input{flex:1;min-width:80px;height:44px}#tkPct{width:40px;text-align:right;font-variant-numeric:tabular-nums;font-size:var(--fs-note)}#tkHide{min-width:62px!important;justify-content:center}
+#touchedit .btn{min-height:44px;padding:0 var(--sp-4)}#touchedit .chip:disabled{opacity:.35}
+#touchedit .bar.one small{display:none}
+#tkeysOpen{justify-self:start;text-align:center}
+#touchedit small{flex-basis:100%;text-align:center;color:var(--dim);font-size:var(--fs-small)}
+body.touchedit #touch{z-index:41}
+body.touchedit #touch .tk{display:block!important;pointer-events:none;opacity:1}
+body.touchedit #touch #tScope{display:none!important}
+body.touchedit #touch .tkoff{opacity:.3}
+body.touchedit #touch .lit{outline:3px solid var(--ice);outline-offset:3px;z-index:2}
+@media (orientation:portrait){#touchedit .bar{top:calc(64px + env(safe-area-inset-top,0px))}#touchedit .bar.low{bottom:45%}}
 body.touch.orders-open #tKick,body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
