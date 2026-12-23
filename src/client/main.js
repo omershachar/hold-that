@@ -3009,9 +3009,7 @@ const behaveOn = id => ownNow() && on(id);
 // the ops an experiment asks of your own battle when it is turned on or off there
 function behaveOps(id, v) { if (!ownNow()) return; if (id === 'brace') OPS.push({ op: 'brace', on: v }); if (id === 'grabuse') { const s = mySoldier(); if (s) OPS.push(v ? { op: 'set', id: s.id, ice: 'arms' } : { op: 'set', id: s.id, weapon: 'all' }); } }
 /* an experiment turned on or off (the watch's Experiments) */
-function expTurn(id, v) { setExp(id, v); behaveOps(id, !!v); if (id === 'firstMinute' && v) store.set('fmPending', true); if (id === 'gravity') gravityOffer(); }
-/* the rooms with gravity and the giants' game are an experiment: About us (the giants' game) is on the title only while it is on */
-function gravityOffer() { $('aboutBtn').hidden = !on('gravity'); }
+function expTurn(id, v) { setExp(id, v); behaveOps(id, !!v); if (id === 'firstMinute' && v) store.set('fmPending', true); }
 const usableHere = s => !!s && (canReclaim(world, s) || (!!world.guns && !!gunInReach(world, s)));
 // something the Use key would do: the crate with something missing, or a machine gun in reach
 const usefulHere = s => !!s && ((canReclaim(world, s) && missing(world, s)) || (!!world.guns && !!gunInReach(world, s)));
@@ -3270,8 +3268,8 @@ function giantsDied() {
   setTimeout(() => { if (world === was && state.giantsGame && !GI.shown && state.mode === 'play') openGiants(); }, 1400);
 }
 $('giantsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startGiants(); });
-// About us: the giants' game as it first was, whatever was picked since: the small forest, alone, every giant in a ring round you at Nightmare
-gravityOffer(); $('aboutBtn').addEventListener('click', () => { Audio.init(); Audio.click(); giantsSel = giantsPick(GIANTS_FIRST); startGiants(); });
+// About us: the giants' game as it first was, whatever was picked since: the small forest, alone, every giant in a ring round you at Nightmare. Always under Extras (the owner, 2026-12-23), whether or not the rooms with gravity are on
+$('aboutBtn').addEventListener('click', () => { Audio.init(); Audio.click(); giantsSel = giantsPick(GIANTS_FIRST); startGiants(); });
 $('pauseGiants').addEventListener('click', () => { Audio.click(); openGiants(); }); $('endGiants').addEventListener('click', () => { Audio.click(); openGiants(); });
 $('giants').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !$('giants').contains(b)) return;
   const card = b.closest('.field-card'), row = b.parentElement && b.parentElement.id;
