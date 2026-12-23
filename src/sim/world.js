@@ -73,7 +73,7 @@ export const emptyCommand = () => ({
   detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
   sbx: null,            // edge, a world of your own only (createWorld's sandbox, or its own): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
-const EDGES = ['push', 'kick', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
+export const EDGES = ['push', 'kick', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
 
 // Commands may come from a network peer or an agent: never trust their shape. Every field is coerced to
 // a finite value in range, and a malformed command degrades to "do nothing" rather than throwing

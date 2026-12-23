@@ -1,6 +1,6 @@
 // The browser's side of multiplayer: one WebSocket to a room server, the lobby state, and, once a battle
 // starts, a mirror world kept in step with the server's snapshots (see src/net/protocol.js).
-import { PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
+import { sendNow, PROTOCOL, createMirror, applySnapshot, advanceMirror } from '../net/protocol.js';
 import { makeNetStat, noteRtt, noteSnap, noteFrame, noteCmd, due, readStat, drawnBefore, jumpsAfter } from './netstat.js';
 
 const now = () => performance.now() / 1000;
@@ -107,7 +107,7 @@ export class NetClient {
   frame(cmd) {
     if (!this.world) return;
     advanceMirror(this.world, now(), 0.35, Math.min(this.rtt, 150) / 1000, null); // everyone, your own suit too, drawn where the server will have him when your command lands: led alone, the others came out right and your own body one trip late, and a cut aimed from there missed (tools/lag-probe-net.cjs: 0 of 6 at 150 ms one way, 6 of 6 with this)
-    const t = performance.now(), urgent = cmd && (cmd.push || (cmd.fire && !this.lastFire) || cmd.order || cmd.takeover || cmd.slash || cmd.throw || cmd.swap || cmd.stow || cmd.use || cmd.slot || cmd.last || (cmd.line || 0) !== (this.lastLine || 0));
+    const t = performance.now(), urgent = cmd && sendNow(cmd, this.lastFire, this.lastLine);
     this.lastFire = !!cmd && cmd.fire;
     // no commands go while a menu is open, and a line must not stay out behind it: this says let go, over a few frames, since a command the server has not stepped yet can still hold a press
     if (!cmd && this.lastLine) this.linesOff = 4;
