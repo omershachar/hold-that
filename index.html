@@ -130,6 +130,7 @@
 
 <div id="touch" hidden>
   <button id="tPause">II</button>
+  <button id="tAll" hidden>More</button>
   <div id="stick"><b></b><i></i><span>Move</span></div>
   <button id="tFire" class="big">Fire</button>
   <button id="tPush">Push</button>
@@ -147,6 +148,8 @@
   <button id="tUse" hidden>Gun<small>take it</small></button>
   <button id="tReload" hidden>Reload<small>hold: top up</small></button>
   <button id="tNade" hidden>Grenade<small>2</small></button>
+  <!-- the player's own groups of commands (touchgroups.js) -->
+  <button id="tG0" class="tkg" hidden></button><button id="tG1" class="tkg" hidden></button><button id="tG2" class="tkg" hidden></button><button id="tG3" class="tkg" hidden></button><button id="tG4" class="tkg" hidden></button><button id="tG5" class="tkg" hidden></button>
   <!-- Two thumbs and Gestures (Settings > Controls, touchlook.js): the one button, the More pill, the fan it opens (the buttons above move into it), and the faint line that teaches a gesture -->
   <button id="tCtx" hidden><span class="ico"></span><small></small></button>
   <button id="tMore" hidden aria-label="More" aria-expanded="false"><i></i><i></i><i></i></button>
@@ -155,6 +158,8 @@
   <button id="tMap" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><small data-w="touchLook.map">Map</small></button>
   <div id="tTeach" aria-live="polite" hidden></div>
 </div>
+<!-- what More holds, or one group: a tile for each command -->
+<div id="tkPanel" hidden></div>
 
 <div id="introcard" hidden>
   <div>
@@ -362,7 +367,7 @@
       <div class="srow"><label for="sPadLook"><i class="si pad"></i><span data-w="set.stick">Stick</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sPadLookV">1.0</span></div>
       <div class="srow touch-only"><label for="sTouchSens"><i class="si drag"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
       <div class="srow touch-only" id="tlookRow"><label><i class="si layout"></i><span data-w="touchLook.label">Buttons</span></label><div class="tlooks" id="sTouchLook" role="radiogroup"><button data-v="classic" role="radio" aria-checked="true"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="22" cy="29" r="3"/><circle cx="22" cy="21" r="3"/><circle cx="29" cy="29" r="3"/><circle cx="41" cy="29" r="3"/><circle cx="41" cy="21" r="3"/><circle cx="48" cy="29" r="3"/><circle cx="55" cy="27" r="3"/><circle cx="48" cy="20" r="3"/><circle cx="55" cy="18" r="3"/><circle cx="41" cy="13" r="3"/><circle cx="22" cy="13" r="3"/><circle cx="57" cy="6" r="3"/></svg><b data-w="touchLook.names.classic">Classic</b></button><button data-v="a" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st"/><circle cx="52" cy="25" r="6.5"/><rect x="38" y="15" width="7" height="4" rx="2"/></svg><b data-w="touchLook.names.a">Two thumbs</b></button><button data-v="b" role="radio" aria-checked="false"><svg viewBox="0 0 64 36" aria-hidden="true"><rect x="1" y="1" width="62" height="34" rx="7" class="ph"/><circle cx="12" cy="26" r="6" class="st ghost"/><circle cx="46" cy="18" r="2.5"/><circle cx="46" cy="18" r="6" class="ring"/><path d="M22 31h20" class="line"/></svg><b data-w="touchLook.names.b">Gestures</b></button></div><span class="tip" data-w="touchLook.tip">On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.</span></div>
-      <div class="srow touch-only" id="tkeysRow"><label><i class="si drag"></i><span data-w="set.keys.label">Your buttons</span></label><button class="chip" id="tkeysOpen" data-w="set.keys.open">Move and size</button></div>
+      <div class="srow touch-only" id="tkeysRow"><label><i class="si drag"></i><span data-w="set.keys.label">Your buttons</span></label><button class="chip" id="tkeysOpen" data-w="set.keys.open">Change</button></div>
       <div class="tiles">
       <div class="srow tile"><label><i class="si invert"></i><span data-w="set.invert">Invert Y</span></label><div class="seg sw" id="sInvert"><button data-v="1" aria-label="On" aria-pressed="false"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div></div>
       <div class="srow tile desk-only"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
@@ -415,7 +420,7 @@
 
 <!-- the phone's buttons moved and sized (touchkeys.js), over the buttons themselves; touchsafe is the screen inside its notch, to measure by -->
 <div id="touchsafe" aria-hidden="true"><i></i></div>
-<div id="touchedit" hidden><div class="bar"><b id="tkName"></b><input type="range" id="tkSize" step="0.05" aria-label="Size"><span id="tkPct"></span><button class="chip" id="tkHide">Hide</button><span class="brk"></span><button class="chip" id="tkSwap" data-w="set.keys.swap">Swap sides</button><button class="chip" id="tkUndo" data-w="set.keys.undo">Undo</button><button class="chip" id="tkReset" data-w="set.keys.reset">Reset</button><button class="chip" id="tkBar" aria-label="Move this bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg></button><button class="btn" id="tkDone" data-main data-w="set.keys.done">Done</button><small id="tkHelp" data-w="set.keys.help">Drag a button. Tap it to size or hide it.</small></div></div>
+<div id="touchedit" hidden><div class="bar"><b id="tkName"></b><div id="tkTabs" role="tablist"></div><button class="btn" id="tkDone" data-main data-w="set.keys.done">Done</button><span class="brk"></span><div id="tkPick"></div><input type="range" id="tkSize" step="0.05" aria-label="Size"><span id="tkPct"></span><span class="brk"></span><button class="chip" id="tkHide"></button><button class="chip" id="tkGroupsOpen" data-w="set.keys.groups">Groups</button><button class="chip ic" id="tkSwap"></button><button class="chip ic" id="tkUndo"></button><button class="chip ic" id="tkReset"></button><button class="chip ic" id="tkBar"></button><small id="tkHelp" data-w="set.keys.help">Drag a button. Tap it to change it.</small></div><div id="tkGroups" hidden></div></div>
 <!-- arranging the battle screen's panels (hudlayout.js), over the screen itself -->
 <div id="hudedit" hidden><div class="bar"><div class="seg" id="hudPresets"></div><span id="hudLit"><b id="hudName"></b><button class="chip" id="hudLess" aria-label="Smaller">−</button><span id="hudSize">100%</span><button class="chip" id="hudMore" aria-label="Larger">+</button><button class="chip" id="hudHide" data-w="set.hud.hide">Hide</button></span><button class="btn" id="hudDone" data-main data-w="set.hud.done">Done</button><small data-w="set.hud.help">Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.</small></div></div>
 

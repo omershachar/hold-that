@@ -91,7 +91,9 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, makeMineKey, watchKe
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { applyKeys, makeKeysEditor, ALWAYS } from './touchkeys.js';
+import { applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, slotOf, cleanKeys } from './touchkeys.js';
+import { iconSvg } from './touchicons.js';
+import { makeMore, makeGroupSheet } from './touchgroups.js';
 import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
@@ -1403,7 +1405,7 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
   if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
   if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
-  if (state.mode === 'touchedit') { if (e.code === 'Escape' && !e.repeat) closeKeysEdit(); return; } // (before the fields' own rule: its slider is one)
+  if (state.mode === 'touchedit') { if (e.code === 'Escape' && !e.repeat) { if (GROUPS.on) { GROUPS.close(); renderKeysEdit(); } else closeKeysEdit(); } return; } // (before the fields' own rule: its slider is one)
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'board' && !e.repeat) { board.back(); return; } if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map || (e.code === KEY.last && state.mode === 'play')) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
@@ -1523,8 +1525,9 @@ canvas.addEventListener('touchend', e => { V.touchT = performance.now(); const p
 for (const type of ['touchend', 'click']) window.addEventListener(type, () => Audio.init(), { capture: true, passive: true });
 lookFinger(canvas);
 // a button is down from its first finger to its last, whichever order they lift in
+const HOLD = {}; // each button's own act, for a tile of More and a group to press (touchgroups.js)
 const holdBtn = (id, down, up) => {
-  const b = $(id); let on = false;
+  const b = $(id); let on = false; HOLD[id] = { down, up };
   const lift = e => { if (!on || e.targetTouches.length) return; on = false; b.classList.remove('on'); up && up(e); };
   b.addEventListener('touchstart', e => { (e.cancelable && e.preventDefault()); if (on && e.targetTouches.length > e.changedTouches.length) return; on = true; b.classList.add('on'); down(e); }, { passive: false });
   b.addEventListener('touchend', e => { (e.cancelable && e.preventDefault()); lift(e); }, { passive: false }); b.addEventListener('touchcancel', lift);
@@ -1551,6 +1554,10 @@ holdBtn('tScope', () => { const s = mySoldier(); P.scope = !P.scope && state.mod
 holdBtn('tDown', () => { if (!SET.rollKeys) return; if (guardHeld()) bladeThrow(); else setDown(); });
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
+// More, and the player's groups: a panel of commands that shows nothing until it is opened
+const MORE = makeMore({ box: $('tkPanel'), canvas, get: () => SET.touchKeys, words: () => WORDS.set.keys, down: (id, e) => HOLD[id].down(e), up: (id, e) => { const u = HOLD[id].up; if (u) u(e); },
+  canOrder: () => !!me() && !world.arena, order: (kind, who) => { const was = P.selected; P.selected = who; orderFromPlayer(kind); P.selected = was; }, onOpen: () => document.body.classList.remove('orders-open') });
+holdBtn('tAll', () => MORE.toggle('tAll')); for (const id of KEY_SLOTS) holdBtn(id, () => MORE.toggle(id)); touchResets.push(() => MORE.stop());
 // the stick is round and as big as it is drawn: the knob stops at the rim, and full speed is there. The first finger owns it, from the press
 const STICK_DEAD = 0.12;
 {
@@ -2130,7 +2137,7 @@ function ghostButtons() {
   two('tTuck', [back || GH.time === 0 ? W.go : W.stop]); two('tLineL', back ? W.backFaster : GH.time === 0 ? W.back : W.slower); two('tLineR', back ? W.here : W.faster); txt($('tGrab'), W.fast); $('tGrab').classList.toggle('on', touchGrab);
 }
 function touchButtons(s) {
-  lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
+  MORE.sync(); lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (document.body.classList.contains('tkall')) MORE.stop(); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
@@ -2655,7 +2662,7 @@ const ghostMay = () => state.mode === 'play' && !state.paused && !state.training
 const _gr = V3(), _gu = V3(), _gf = V3(), _gp = V3();
 function ghostLook() { aimForward(_gf); _gu.set(0, 1, 0).applyQuaternion(aimQ); _gr.set(1, 0, 0).applyQuaternion(aimQ); return { f: _gf.toArray(), u: _gu.toArray(), r: _gr.toArray() }; }
 function ghostOut() {
-  if (!ghostMay()) return; const s = mySoldier(), power = ghostPower(); _gu.set(0, 1, 0).applyQuaternion(P.bodyQ); _gp.copy(s.rpos || s.pos).addScaledVector(_gu, EYE);
+  if (!ghostMay()) return; MORE.stop(); const s = mySoldier(), power = ghostPower(); _gu.set(0, 1, 0).applyQuaternion(P.bodyQ); _gp.copy(s.rpos || s.pos).addScaledVector(_gu, EYE);
   ghostLeave(GH, _gp.toArray(), _gu.toArray(), power); if (power) OPS.push({ op: 'ghost', into: null }); document.body.classList.add('ghost');
   P.charge = null; P.bladeHold = null; P.scope = false; P.tucked = false; lineKeys = 0; P.pendingLine = 0; $('frozenbanner').hidden = true; if (!SET.rollKeys) setDown(); Audio.whoosh(0.7);
 }
@@ -3338,20 +3345,34 @@ $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore
 window.addEventListener('resize', applyHud); applyHud();
 /* the phone's buttons where the player wants them (touchkeys.js), over the battle screen itself. Classic only: the other two looks keep their buttons in the fan */
 function keysOn() { $('tkeysRow').hidden = TL.look !== 'classic'; if (isTouch) applyKeys(SET.touchKeys, TL.on === 'classic'); }
-const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { SET.touchKeys = v && (v.wide || v.tall) ? v : null; }, save: saveSettings, changed: renderKeysEdit }); let touchWas = true;
+const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }, save: saveSettings, changed: renderKeysEdit }); let touchWas = true;
+const GROUPS = makeGroupSheet({ box: $('tkGroups'), ed: KEYED, words: () => WORDS.set.keys, click: () => Audio.click(), done: () => renderKeysEdit() });
+// the bar's five pages: what is being changed, of the button taken up or of all of them
+const TKT = { size: 'size', shape: 'shape', colour: 'colour', clear: 'clear', symbol: 'symbol' }; let tkTab = 'size';
+const tkChoices = () => { const S = WORDS.set.keys, L = KEYED.look(), b = (k, v, on, t, cls = '', st = '') => `<button data-k="${k}" data-v="${v}" aria-pressed="${on}" class="${cls}" ${st} aria-label="${esc(t)}">${cls ? '' : esc(t)}</button>`;
+  return tkTab === 'shape' ? KEY_SHAPES.map(v => b('sh', v, L.sh === v, S.shapes[v], `sh ${v}`)).join('') : tkTab === 'colour' ? ['', ...Object.keys(KEY_COLOURS)].map(v => b('c', v, L.c === v, S.colours[v], 'co', v ? `style="--c:${KEY_COLOURS[v]}"` : '')).join('') : tkTab === 'symbol' ? KEY_FACES.map(v => b('i', v, L.i === v, S.faces[v])).join('') : ''; };
 function renderKeysEdit() { const id = KEYED.lit, S = WORDS.set.keys, bar = $('touchedit').firstElementChild, z = $('tkSize'), r = KEYED.range(), s = KEYED.size();
-  txt($('tkName'), id ? S.names[id] : S.all); z.min = r.min; z.max = r.max; if (+z.value !== s) z.value = s; txt($('tkPct'), `${Math.round(s * 100)}%`);
-  $('tkHide').disabled = !id || ALWAYS.includes(id); txt($('tkHide'), id && KEYED.isOff(id) ? S.show : S.hide); $('tkUndo').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own;
+  // (the stick has no symbol, and is always round; Pause has its own sign)
+  const g = id && slotOf(id) >= 0 && KEYED.groups.find(q => q.k === slotOf(id)), no = id === 'stick' ? ['shape', 'symbol'] : id === 'tPause' ? ['symbol'] : []; if (no.includes(tkTab)) tkTab = 'size';
+  const clear = tkTab === 'clear', slider = clear || tkTab === 'size', rr = clear ? { min: 0, max: 1 - SOLID.min } : r, v = clear ? Math.round((1 - KEYED.look().o) * 100) / 100 : s;
+  txt($('tkName'), g ? g.n : id ? S.names[id] : S.all); z.min = rr.min; z.max = rr.max; if (+z.value !== v) z.value = v; z.hidden = $('tkPct').hidden = !slider; z.setAttribute('aria-label', S.tabs[tkTab]); txt($('tkPct'), `${Math.round(v * 100)}%`);
+  const tabs = Object.keys(TKT).filter(t => !no.includes(t)).map(t => `<button role="tab" data-tab="${t}" aria-selected="${t === tkTab}" aria-label="${esc(S.tabs[t])}">${iconSvg(TKT[t])}</button>`).join(''), pick = tkChoices(); for (const [e, h] of [[$('tkTabs'), tabs], [$('tkPick'), pick]]) if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } $('tkPick').hidden = !pick;
+  $('tkHide').disabled = !!id && ALWAYS.includes(id); txt($('tkHide'), id ? KEYED.isOff(id) ? S.show : S.hide : KEYED.anyOff ? S.showAll : S.hideAll); $('tkUndo').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own;
   // the bar gives way to a button being dragged, and stands at the other end of the screen from one it would cover
   bar.classList.toggle('one', !!id); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging || !KEYED.on) return; bar.classList.toggle('low', KEYED.low); if (!id) return;
   const a = bar.getBoundingClientRect(), b = KEYED.rect(id); if (b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top) bar.classList.toggle('low'); }
 function openKeysEdit() { if (!isTouch) return; applyLook(); touchWas = $('touch').hidden; state.mode = 'touchedit'; showOnly('touchedit'); $('touch').hidden = false; KEYED.open(); }
-function closeKeysEdit() { openSettings(settingsReturn, 'look'); }
+function closeKeysEdit() { GROUPS.close(); openSettings(settingsReturn, 'look'); }
 $('tkeysOpen').addEventListener('click', () => { Audio.click(); openKeysEdit(); }); $('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
 // the bar to the other end of the screen, for a button that lies under it
 $('tkBar').addEventListener('click', () => { Audio.click(); const low = $('touchedit').firstElementChild.classList.contains('low'); KEYED.drop(); KEYED.low = !low; renderKeysEdit(); });
-$('tkSize').addEventListener('input', e => KEYED.resize(+e.target.value)); $('tkSize').addEventListener('change', () => { KEYED.done(); });
-for (const [id, act] of [['tkHide', 'hide'], ['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
+$('tkTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); tkTab = b.dataset.tab; renderKeysEdit(); });
+$('tkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); KEYED.dress(b.dataset.k, b.dataset.v); });
+$('tkGroupsOpen').addEventListener('click', () => { Audio.click(); const g = KEYED.lit ? slotOf(KEYED.lit) : -1; KEYED.drop(); GROUPS.open(g >= 0 ? g : null); });
+for (const [id, k] of [['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset'], ['tkBar', 'bar']]) { $(id).innerHTML = iconSvg(k); $(id).setAttribute('aria-label', WORDS.set.keys[k]); }
+$('tkSize').addEventListener('input', e => { if (tkTab === 'clear') KEYED.dress('o', 1 - e.target.value, true); else KEYED.resize(+e.target.value); }); $('tkSize').addEventListener('change', () => { KEYED.done(); });
+$('tkHide').addEventListener('click', () => { Audio.click(); if (KEYED.lit) KEYED.hide(); else KEYED.putAll(!KEYED.anyOff); });
+for (const [id, act] of [['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
 window.addEventListener('resize', () => { keysOn(); KEYED.redraw(); }); keysOn();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
@@ -3411,7 +3432,7 @@ const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTo
 function resetTab(tab) {
   const keys = RESETS().filter(([id]) => $(id) && $(id).closest('.set-pane')?.dataset.tab === tab).map(([, k]) => k);
   if (tab === 'play' || (!keys.length && tab !== 'keys')) return resetToDefaults();
-  const wasMap = chosenMap(); resetSome(keys);
+  const wasMap = chosenMap(); keepGroups(() => resetSome(keys));
   if (tab === 'keys') { resetKeys(); bindingAction = null; }
   if (tab === 'voice') { store.set('voiceWords', {}); if (!SET.voice) voiceOff(); renderVoice(); }
   if (tab === 'sound' && Audio.muted) toggleMute();
@@ -3420,8 +3441,10 @@ function resetTab(tab) {
   if (chosenMap() !== wasMap && settingsReturn === 'title') startTitle();
   renderKeymap(); renderOrderKeys(); renderPlayLine(); syncSettingsUI();
 }
+// the player's groups of commands are work, not a setting: a reset puts the buttons back and leaves them (they are deleted on their own page)
+const keepGroups = reset => { const g = cleanKeys(SET.touchKeys).groups; reset(); if (g.length) { SET.touchKeys = cleanKeys({ groups: g }); saveSettings(); } keysOn(); };
 function resetToDefaults() {
-  const wasMap = chosenMap(); resetSettings(); resetKeys(); bindingAction = null; store.set('voiceWords', {}); voiceOff(); renderVoice();
+  const wasMap = chosenMap(); keepGroups(resetSettings); resetKeys(); bindingAction = null; store.set('voiceWords', {}); voiceOff(); renderVoice();
   if (Audio.muted) toggleMute();
   Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
