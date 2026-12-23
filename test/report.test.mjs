@@ -58,7 +58,7 @@ test('what a recording must be to be offered: long enough and not silent, a leng
 
 test('the server keeps a weight with every report, the inbox list shows it first, and --full lists only the full ones', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
-  after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
+  after(async () => { await app.close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
   const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(makeReport(b)) }).then(r => r.json());
   const full = (await post({ text: 'the rope goes through the far wall', kind: 'bug' })).id, light = (await post({ text: 'cool' })).id, empty = (await post({ voice: voiceOf(3000) })).id, voiceOnly = (await post({ voice: voiceOf(12000) })).id;
   const w = id => JSON.parse(fs.readFileSync(path.join(dir, id, 'report.json'), 'utf8')).weight; assert.deepEqual([w(full), w(light), w(empty), w(voiceOnly)], ['full', 'light', 'empty', 'light']);
@@ -71,7 +71,7 @@ test('the server keeps a weight with every report, the inbox list shows it first
 
 test('the server refuses a note with no words and a voice under 1.5 s (or none), so a cached old page cannot send an empty one', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
-  after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
+  after(async () => { await app.close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
   const post = b => fetch(`http://127.0.0.1:${port}/api/report`, { method: 'POST', body: JSON.stringify(makeReport(b)) });
   assert.equal((await post({ voice: voiceOf(2000) })).status, 400, 'one second of voice'); assert.equal((await post({})).status, 400, 'nothing');
   assert.equal((await post({ voice: voiceOf(2250) })).status, 201); assert.equal((await post({ text: 'ok', voice: voiceOf(1000) })).status, 201);
@@ -90,7 +90,7 @@ test('an address may send 6 notes in ten minutes, the whole server 30 an hour an
 
 test('POST /api/report files a report in the inbox, and the agent\'s question comes back to the player under its id', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
-  after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
+  after(async () => { await app.close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
   const url = `http://127.0.0.1:${port}`, info = await (await fetch(`${url}/api/info`)).json(); assert.equal(info.inbox, true);
   const body = makeReport({ kind: 'bug', text: 'my rope went through the wall', name: 'Noa', shot: SHOT, voice: VOICE, world: createWorld({ battle: 'tdm', map: 'steel', team: 2 }), ctx: { version: '0.30.0' } });
   const res = await fetch(`${url}/api/report`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); assert.equal(res.status, 201);
@@ -104,7 +104,7 @@ test('POST /api/report files a report in the inbox, and the agent\'s question co
 
 test('words in Hebrew arrive whole when the body comes in pieces that cut a letter in two', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), app = createGameServer({ multiplayer: false, inbox: dir }), { port } = await app.listen(0, '127.0.0.1');
-  after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
+  after(async () => { await app.close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 }); });
   const text = 'החבל עבר דרך הקיר', body = Buffer.from(JSON.stringify(makeReport({ text }))), cut = body.indexOf(Buffer.from('ח')) + 1;
   const id = await new Promise((ok, no) => { const r = http.request({ port, host: '127.0.0.1', path: '/api/report', method: 'POST' }, res => { let s = ''; res.on('data', c => s += c); res.on('end', () => ok(JSON.parse(s).id)); }); r.on('error', no); r.write(body.subarray(0, cut)); setTimeout(() => r.end(body.subarray(cut)), 60); });
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, id, 'report.json'), 'utf8')).text, text);
