@@ -1,7 +1,7 @@
 name: Release
 # Started by hand on a tag like v0.4.0: builds the desktop installers on each OS, publishes the server image to GitHub's
 # container registry, and creates a GitHub release with the installers attached, and beside them the files an update
-# feed is made of (latest.yml, latest-linux.yml, latest-mac.yml, the blockmaps): "Updates" in the wiki's Developer guide.
+# feed is made of (latest.yml, latest-linux.yml, the blockmaps): "Updates" in the wiki's Developer guide.
 on:
   workflow_dispatch: # by hand, on a tag: gh workflow run release.yml --ref v1.2.3. Not on the tag itself: while the repository is private the installers are built here, `mise run installers`
 permissions: { contents: read }
@@ -11,7 +11,7 @@ jobs:
     name: Installers (${{ matrix.os }})
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-24.04, windows-2025, macos-15] }
+      matrix: { os: [ubuntu-24.04, windows-2025] } # no Mac: no player has one (the owner, 2026-12-23)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -33,9 +33,6 @@ jobs:
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hold That.lnk'
           if (-not (Test-Path $lnk)) { throw "no desktop shortcut at $lnk" }
           $env:APP_EXE = $app; node tools/desktop-check.cjs
-      - name: Launch the packaged app (macOS)
-        if: runner.os == 'macOS'
-        run: APP_EXE="$(ls -d desktop/release/mac*/Hold\ That.app | head -1)/Contents/MacOS/Hold That" node tools/desktop-check.cjs
       - name: Launch the packaged app (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb && APP_EXE=desktop/release/linux-unpacked/hold-that xvfb-run -a node tools/desktop-check.cjs
@@ -46,7 +43,6 @@ jobs:
             desktop/release/*.AppImage
             desktop/release/*.deb
             desktop/release/*.exe
-            desktop/release/*.dmg
             desktop/release/latest*.yml
             desktop/release/*.blockmap
           if-no-files-found: error

@@ -138,7 +138,7 @@ export const WORDS = {
     kinds: { win: 'Windows', appimage: 'Linux AppImage', deb: 'Linux .deb', mac: 'Mac' }, systems: { win: 'Windows', linux: 'Linux', mac: 'Mac' }, size: mb => `${mb} MB`, about: mb => `about ${mb} MB`,
     missing: ({ system, last }) => `This version has no ${system} file.${last ? ` The newest one with it is ${last}.` : ''} The latest version plays in the browser.`,
     from: 'The file comes from this project\'s releases on GitHub. It is not signed, so your computer may warn you. Go on only with a file from there.',
-    phone: 'This download is for a computer with Windows, Linux or a Mac.', phonePlay: 'On this device, play in the browser. It has the latest version.',
+    phone: 'This download is for a computer, not a phone or a tablet.', phonePlay: 'On this device, play in the browser. It has the latest version.',
     steps: {
       win: () => [{ text: 'Close Hold That if it is open. Then open the file you downloaded.' }, { text: 'Windows may stop it, because the file is not signed. Press More info, then Run anyway.' }, { text: 'Follow the installer. It puts Hold That on the desktop and in the Start menu.' }],
       appimage: file => [{ text: 'Open a terminal in the folder with the file.' }, { text: 'Let the file run:', code: `chmod +x ${file}` }, { text: 'Start the game:', code: `./${file}` }, { text: 'On Ubuntu or Debian, if it does not start, take the .deb instead.' }],
