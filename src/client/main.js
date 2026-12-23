@@ -44,6 +44,7 @@ import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSampl
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
 import { WORDS, say, form, keyCard, keyLabel, gravHint, gravImpact, gravSay, gravityOn, sayIn, tookDown, gravSurfaceKey } from './words.js';
 import { NEWS } from './news.js';
+import { drawGet, getButton } from './getpanel.js';
 import { creditLists } from './credits.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
 import { initBoard, boardHere } from './board.js';
@@ -1280,12 +1281,12 @@ function friendsLook() {
   }, 2000);
 }
 // the screen under the one that is open: 'play', 'pause', 'mp' (the rooms online) or 'title' (the end of a battle too: going on from there leaves it)
-const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits'];
+const MENUS = ['title', 'modes', 'dress', 'pause', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'get', 'credits'];
 const menuBase = () => { const m = state.mode, b = m === 'settings' ? settingsReturn : m === 'help' ? helpReturn : m; return b === 'play' || b === 'pause' || b === 'mp' ? b : 'title'; };
 // a battle of yours is going on, or stands still under a menu
 const fighting = () => { const b = menuBase(); return b === 'play' || b === 'pause'; };
 // what is open is put away the way its own Back does it, down to the screen under it
-function leaveMenu(to) { const m = state.mode; if (m === 'settings') { bindingAction = null; closeSettings(); } else if (m === 'help') closeHelp(); else if (m === 'dress') closeDress(); else if (m === 'news') closeNews(); else if (m === 'credits') closeCredits(); else if (m === 'modes') closeModes(); if (to === 'title' && state.mode !== 'title') toTitle(); }
+function leaveMenu(to) { const m = state.mode; if (m === 'settings') { bindingAction = null; closeSettings(); } else if (m === 'help') closeHelp(); else if (m === 'dress') closeDress(); else if (m === 'news' || m === 'get') closeNews(); else if (m === 'credits') closeCredits(); else if (m === 'modes') closeModes(); if (to === 'title' && state.mode !== 'title') toTitle(); }
 // where a panel stands on the screen, as parts of it, for the watch's small picture of it: as it is now, or where it was made to be while it is put away
 const PLACES = { left: [0.02, 0.05, 0.16, 0.2], compass: [0.3, 0.02, 0.4, 0.06], gatehud: [0.4, 0.1, 0.2, 0.12], mapbox: [0.02, 0.62, 0.18, 0.34], killfeed: [0.8, 0.05, 0.18, 0.16], suit: [0.23, 0.74, 0.1, 0.22], rounds: [0.8, 0.8, 0.18, 0.16], orders: [0.78, 0.5, 0.2, 0.26], wstrip: [0.4, 0.88, 0.2, 0.08], feed: [0.36, 0.72, 0.28, 0.1] };
 const panelPlace = id => { const r = $(id) && $(id).getBoundingClientRect(); return r && r.width > 4 && r.height > 4 && state.mode === 'play' ? [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight].map(v => +Math.max(0, Math.min(0.97, v)).toFixed(3)) : PLACES[id]; };
@@ -1406,6 +1407,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
+  if (e.code === 'Escape' && state.mode === 'get') { closeGet(); return; }
   if (e.code === 'Escape' && state.mode === 'credits') { closeCredits(); return; }
   if (e.code === 'Escape' && state.mode === 'board') { board.back(); return; }
   if (e.code === 'Escape' && state.mode === 'giants') { if (GI.over) keepFighting(); else closeGiants(); return; } // over a fight still going, Esc goes back into it
@@ -1767,10 +1769,10 @@ function padPlay(b, hit, rel, dt) {
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
-const PAD_BACK = { hudedit: ['hudDone'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
+const PAD_BACK = { hudedit: ['hudDone'], modes: ['modesBack'], giants: ['giantsKeep', 'giantsBack'], settings: ['settingsClose'], help: ['helpClose'], news: ['newsClose'], get: ['getClose'], credits: ['creditsClose'], board: ['boardBack'], pause: ['resumeBtn'], tell: ['tellClose'], end: ['menuBtn'], mp: ['mpBack', 'mpDisconnect', 'mpLeave'] };
 const padMenuAt = { screen: null, t: 0, i: -1, dir: '', next: 0 };
 const shown = e => e.getClientRects().length > 0 && !e.disabled && (e.tagName === 'SUMMARY' || !e.closest('details:not([open])'));
-function padItems(root) { return [...root.querySelectorAll('button,summary,input,.title-strip a[href]')].filter(shown); }
+function padItems(root) { return [...root.querySelectorAll('button,summary,input,.title-strip a[href],#get a[href]')].filter(shown); }
 const MENU_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 // up and down on the title walk its menu in order
 function menuArrow(dx, dy) {
@@ -3052,7 +3054,7 @@ function restartOnSpot() {
 const sceneRecording = () => sbxOn() && SBX.rec ? recording(SBX.scene, SBX.rec, sbxWorld(), stateHash) : null;
 
 /* ================= screens ================= */
-const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'credits', 'hudedit'];
+const screens = ['title', 'board', 'modes', 'dress', 'pause', 'tell', 'end', 'settings', 'mp', 'giants', 'help', 'news', 'get', 'credits', 'hudedit'];
 // the title arrives with Play lit, so Enter, Space or the pad's A starts a battle; its menu rises in unless the motion setting is off
 function showOnly(id) {
   if (id !== 'hudedit' && document.body.classList.contains('hudedit')) { HUDED.close(); $('hud').hidden = hudWas; }
@@ -3207,6 +3209,7 @@ function subMenu(btn, sub, other, otherSub) { $(btn).addEventListener('click', (
     if (open) [...$(sub).children].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 30 + i * 35, easing: ease, fill: 'backwards' })); } }); }
 $('newsClose').addEventListener('click', () => { Audio.click(); closeNews(); });
 $('newsAll').addEventListener('click', () => { Audio.click(); openNews(true); });
+$('getClose').addEventListener('click', () => { Audio.click(); closeGet(); }); $('getLink').addEventListener('click', () => Audio.click());
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
 const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
@@ -3488,11 +3491,15 @@ function openNews(all = false) {
   for (const n of all ? NEWS : NEWS.slice(0, 3)) {
     const h = document.createElement('h3'), ul = document.createElement('ul'); h.textContent = `v${n.v} · ${n.date}`; ul.className = 'flow';
     for (const t of n.items) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
-    list.append(h, ul);
+    const row = document.createElement('div'), get = getButton(n.v, openGet); row.className = 'news-v'; row.append(h); if (get) row.append(get); list.append(row, ul);
   }
   state.mode = 'news'; showOnly('news'); $('news').scrollTop = 0;
 }
 function closeNews() { state.mode = 'title'; showOnly('title'); }
+// a version's download and how to install it (getpanel.js), over What's new; closing it is back in the list where it was, on the button that was pressed
+const GET = { from: null, top: 0 };
+function openGet(v, from) { Audio.click(); GET.from = from; GET.top = $('news').scrollTop; drawGet(v); state.mode = 'get'; showOnly('get'); $('get').scrollTop = 0; ($('getDesk').hidden ? $('getClose') : $('getLink')).focus({ preventScroll: true }); }
+function closeGet() { state.mode = 'news'; showOnly('news'); if (GET.from) GET.from.focus({ preventScroll: true }); $('news').scrollTop = GET.top; }
 // Credits: opened from the strip under the menu, closed the way What's new is; its lists come from credits.js
 function openCredits() {
   const L = creditLists(WORDS), fill = (id, rows) => { const dl = $(id); dl.textContent = ''; for (const r of rows) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = r.who; dd.textContent = r.what; if (r.href) { const a = document.createElement('a'); a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = WORDS.credits.licences; dd.append(' ', a); } dl.append(dt, dd); } };

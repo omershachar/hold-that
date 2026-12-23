@@ -285,6 +285,24 @@
   </div>
 </div>
 
+<!-- the download of one version, from its button in What's new (getpanel.js). The link opens outside the page, so the steps stay -->
+<div id="get" class="overlay open" hidden>
+  <div class="plate">
+    <div class="eyebrow" data-w="get.eyebrow">Download</div>
+    <h2 id="getHead"></h2>
+    <div id="getPhone" hidden><p data-w="get.phone"></p><p data-w="get.phonePlay"></p></div>
+    <div id="getDesk">
+      <div class="seg wrap" id="getKinds" role="group" aria-label="Your computer"></div>
+      <p id="getMissing"></p>
+      <div class="get-go"><a class="btn" id="getLink" target="_blank" rel="noopener" data-w="get.go">Download</a><div><b id="getSize"></b><span id="getFile"></span></div></div>
+      <p class="get-from" data-w="get.from"></p>
+      <h3 data-w="get.how">How to install</h3><ol class="flow" id="getSteps"></ol>
+      <h3 data-w="get.know">Good to know</h3><ul class="flow" id="getKnow"></ul>
+    </div>
+    <div class="actions"><button class="btn ghost" id="getClose" data-w="get.back">Back</button></div>
+  </div>
+</div>
+
 <!-- Credits (credits.js): the people first, the owner at the top, then what the game is built with -->
 <div id="credits" class="overlay open" hidden>
   <div class="cr">

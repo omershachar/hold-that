@@ -115,9 +115,26 @@ body.touch .desk-only{display:none!important}
 .plate.wide{width:min(100%,920px)}
 #news #newsList h3{color:var(--text)}
 #news #newsList li{color:var(--text)}
-#news.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long) instead of stopping at the window's height with the rest spilling out over the scene */
-#news.overlay.open>.plate{min-height:100%}
-@media (max-width:760px){#news.overlay.open>.plate{background:rgba(8,10,12,.8)}} /* on a phone the plate is otherwise clear, and a long list scrolls over the bright scene */
+#news.overlay.open,#get.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long) instead of stopping at the window's height with the rest spilling out over the scene */
+#news.overlay.open>.plate,#get.overlay.open>.plate{min-height:100%}
+@media (max-width:760px){#news.overlay.open>.plate,#get.overlay.open>.plate{background:rgba(8,10,12,.8)}#get.overlay.open>.plate{min-height:0}} /* on a phone the plate is otherwise clear, and a long list scrolls over the bright scene */
+/* a version's name and its Download side by side; the list stops short of the pinned buttons when a pad or a key walks it */
+#news{scroll-padding-block:var(--sp-5) 110px}
+#news .news-v{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-4)}
+#news .news-v h3{margin:0}
+#news .news-v .btn{font-size:var(--fs-d1);padding:5px 14px}
+body.touch #news .news-v .btn{min-height:44px}
+/* the download panel (getpanel.js) */
+#get{scroll-padding-block:var(--sp-5) 110px}
+#get h3{color:var(--text)}
+#get .get-go{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-4)}
+#get .get-go a{text-decoration:none}
+#get .get-go div{display:grid;min-width:0}
+#get #getFile{font-size:var(--fs-small);color:var(--text);opacity:.8;overflow-wrap:anywhere}
+#get .get-from{font-size:var(--fs-note)}
+#get #getKinds button{color:var(--text)}
+#get #getMissing{border-left:2px solid var(--warn);padding-left:var(--sp-3)}
+#get code{display:block;width:fit-content;max-width:100%;box-sizing:border-box;margin-top:var(--sp-1);padding:5px var(--sp-2);background:var(--well);font-family:var(--mono);font-size:var(--fs-note);overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .plate h1{font-family:var(--display);font-weight:900;font-size:clamp(52px,11vw,104px)/* off-scale: fluid */;line-height:.9;margin:6px 0 var(--sp-1);letter-spacing:.02em/* off-scale: .02em */;text-transform:uppercase;text-wrap:balance}
 .plate h1 small{display:block;font-size:.26em/* off-scale: .26em */;font-weight:700;letter-spacing:.22em/* off-scale: .22em */;color:var(--ours);margin-top:10px}
 .plate h2{font-family:var(--display);font-weight:700;font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1;margin:var(--sp-1) 0 var(--sp-3);text-transform:uppercase;letter-spacing:var(--ls-1);text-wrap:balance}

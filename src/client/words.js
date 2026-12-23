@@ -131,6 +131,23 @@ export const WORDS = {
     newLane: 'A new column', laneName: 'Name of the column', laneAdd: 'Add', unlane: ({ area = '' } = {}) => `Take ${area} away`, zoomIn: 'Closer', zoomOut: 'Farther', fit: 'Fit all', real: 'Full size',
     why: { full: 'The board is full. Put something away first.', lanes: 'There are enough new columns. Take an empty one away first.', same: 'There is a column with that name.', busy: 'Move its notes out first.', lane: 'That column was taken away.', gone: 'Somebody put that note away.', changed: 'Somebody changed this note while you wrote. Close it again to use yours.', often: 'Too many changes. Wait a few minutes.', lost: 'No connection. It was not kept.' } },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', eyebrowAll: 'Every version', heading: 'What\'s new', all: 'Every version', back: 'Back' },
+  // the download panel, from a version in What's new (getgame.js). Each step is true of what desktop/package.json builds: the files are not signed, and nothing here ever turns a system's protection off
+  get: {
+    open: 'Download', openLabel: v => `Download version ${v}`, eyebrow: 'Download', heading: v => `Version ${v}`, pick: 'Your computer', go: 'Download', back: 'Back', how: 'How to install', know: 'Good to know',
+    kinds: { win: 'Windows', appimage: 'Linux AppImage', deb: 'Linux .deb', mac: 'Mac' }, systems: { win: 'Windows', linux: 'Linux', mac: 'Mac' }, size: mb => `${mb} MB`, about: mb => `about ${mb} MB`,
+    missing: ({ system, last }) => `This version has no ${system} file.${last ? ` The newest one with it is ${last}.` : ''} The latest version plays in the browser.`,
+    from: 'The file comes from this project\'s releases on GitHub. It is not signed, so your computer may warn you. Go on only with a file from there.',
+    phone: 'This download is for a computer with Windows, Linux or a Mac.', phonePlay: 'On this device, play in the browser. It has the latest version.',
+    steps: {
+      win: () => [{ text: 'Close Hold That if it is open. Then open the file you downloaded.' }, { text: 'Windows may stop it, because the file is not signed. Press More info, then Run anyway.' }, { text: 'Follow the installer. It puts Hold That on the desktop and in the Start menu.' }],
+      appimage: file => [{ text: 'Open a terminal in the folder with the file.' }, { text: 'Let the file run:', code: `chmod +x ${file}` }, { text: 'Start the game:', code: `./${file}` }, { text: 'On Ubuntu or Debian, if it does not start, take the .deb instead.' }],
+      deb: file => [{ text: 'For Ubuntu and Debian. Open a terminal in the folder with the file.' }, { text: 'Install it:', code: `sudo apt install ./${file}` }, { text: 'Start Hold That from your apps.' }],
+      mac: () => [{ text: 'You need a Mac with an Apple chip (M1 or newer).' }, { text: 'Open the file and drag Hold That to Applications.' }, { text: 'Open Hold That. The Mac may stop it, because Apple has not checked it.' }, { text: 'Then go to System Settings, Privacy & Security, and press Open Anyway. If it is not there, play in the browser.' }],
+    },
+    replaces: 'It takes the place of the version you have.', beside: 'It runs from its own file. A version you installed stays.',
+    saves: 'Your saves and settings stay.', savesOlder: 'Your saves and settings stay, but an older version may change a few settings.',
+    offline: 'It is too old to play online with today\'s version.', noUpdate: 'It does not update itself. For a new version, download again.',
+  },
   // the desktop app only, beside the version on the title: a newer version that is out, the button that fetches it (again: after a fetch that failed), the fetch as it runs, and the version fetched. On a Mac it is only named
   update: {
     ready: ({ version }) => `Version ${version} is ready. It installs when you close the game.`, out: ({ version }) => `Version ${version} is out.`, button: 'Update', again: 'Try again',
