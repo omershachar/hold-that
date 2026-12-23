@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#MISE description="The game as itch.io takes it, built and tried here: the page's zip-folder, and the Windows and Linux games as plain folders, into dist-itch/. --push uploads them with butler, itch's own tool. About two minutes"
+#USAGE flag "--no-build" help="Try (and push) what is already in dist-itch"
+#USAGE flag "--push" help="Then upload the three to itch.io. Needs butler, signed in once (butler login), and a commit that is on GitHub's main"
+#USAGE flag "--to <page>" help="The page on itch.io" default="omershachar/hold-that"
+set -euo pipefail
+v=$(node -p "require('./package.json').version"); out="$PWD/dist-itch"; page="${usage_to:-omershachar/hold-that}"
+tmp=$(mktemp -d -t holdthat-itch-XXXXXX); trap 'rm -rf "$tmp"' EXIT
+if [ "${usage_push:-false}" = true ]; then
+  # said before the build, not after it
+  command -v butler >/dev/null || { echo "butler is not installed: https://itch.io/docs/butler/installing.html" >&2; exit 1; }
+  [ "${usage_no_build:-false}" != true ] || { echo "to push, build: what lies in dist-itch may be another commit's" >&2; exit 1; }
+  git fetch -q origin; [ -z "$(git status --porcelain)" ] && git merge-base --is-ancestor HEAD origin/main || { echo "to push, be on a commit of origin/main with nothing uncommitted" >&2; exit 1; }
+fi
+if [ "${usage_no_build:-false}" != true ]; then
+  rm -rf "$out"; mkdir -p "$out"
+  npm run build >"$tmp/build.log" 2>&1 || { cat "$tmp/build.log"; exit 1; }
+  # no address for updates: the itch app updates these copies, and two updaters on one folder would fight
+  (cd desktop && HOLDTHAT_UPDATES_URL= npm run app && ./node_modules/.bin/electron-builder --linux dir --win dir --publish never -c.directories.output="$out/build") >"$tmp/dist.log" 2>&1 || { tail -40 "$tmp/dist.log"; exit 1; }
+  mv "$out/build/win-unpacked" "$out/windows"; mv "$out/build/linux-unpacked" "$out/linux"; rm -rf "$out/build"
+  # what the itch app starts
+  printf '[[actions]]\nname = "play"\npath = "Hold That.exe"\n' >"$out/windows/.itch.toml"
+  printf '[[actions]]\nname = "play"\npath = "hold-that"\n' >"$out/linux/.itch.toml"
+  # the page: itch serves every upload from a new folder, so a service worker there would only keep old copies
+  cp -r dist "$out/html5"; rm -f "$out/html5/sw.js"
+fi
+node tools/itch-check.cjs "$out"
+XDG_CONFIG_HOME="$tmp/config" APP_EXE="$out/linux/hold-that" timeout 200 xvfb-run -a node tools/desktop-check.cjs 2>/dev/null | tail -1 | grep -q '"ok":true' || { echo "FAIL  the Linux game does not start and play" >&2; exit 1; }
+echo "ok    the Linux game starts and plays"
+echo "Not tried: the Windows game (its installer's twin: mise run installers), and itch's own page."
+if [ "${usage_push:-false}" = true ]; then
+  for c in html5 windows linux; do butler push "$out/$c" "$page:$c" --userversion "$v" --if-changed; done
+  echo "uploaded $v to $page. The first time, on the page's Edit screen: tick 'This file will be played in the browser' on html5"
+fi
