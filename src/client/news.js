@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.76.0', date: '2026-12-23', items: [
+    'Download any version from What\'s new, old ones too, with help to install it.',
+    'Fire rate: Slow, Normal, Fast or Max, on Modes and for a new room, the same for everyone and the bots. At Fast and Max, hold the button to keep firing.',
+    'The magazines you pick for an online room now count there: three each to start, unless you change it. Before, ammo was always endless.',
+    'With the watch on, it no longer shows through your gun, and raising it lowers your sights.',
+    'The Modes screen keeps its dark background when you scroll.',
+  ] },
   { v: '0.75.1', date: '2026-12-23', items: [
     'Kick on a phone: the Kick button, a tap for one foot, held for both.',
     'Kick on a gamepad: press the right stick, a tap for one foot, held for both. Lock on me moved to the D-pad: hold up.',
