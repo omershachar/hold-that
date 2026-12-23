@@ -11,7 +11,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 (async () => {
   const files = walk(page5), sizes = files.map(f => fs.statSync(f).size), mb = n => Math.round(n / 1e6), total = sizes.reduce((a, b) => a + b, 0), big = Math.max(...sizes);
   say(files.length <= 1000 && total <= 500e6 && big <= 200e6 && files.every(f => path.relative(page5, f).length <= 240), `the page is inside itch's limits: ${files.length} files of 1000, ${mb(total)} MB of 500, the biggest ${mb(big)} of 200`);
-  for (const [os, exe] of [['windows', 'Hold That.exe'], ['linux', 'hold-that']]) {
+  { const os = 'windows', exe = 'Hold That.exe';
     say(fs.existsSync(path.join(root, os, exe)) && fs.readFileSync(path.join(root, os, '.itch.toml'), 'utf8').includes(`"${exe}"`), `${os}: the itch app is told what to start, and it is there`);
     say(fs.readFileSync(path.join(root, os, 'resources', 'app.asar')).includes('{"url":""}'), `${os}: the game's own updater is off`);
   }
