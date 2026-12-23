@@ -1214,6 +1214,8 @@ body.tkown:not(.tl-a):not(.tl-b) #stick i{width:40%;height:40%;margin:-20% 0 0 -
 /* moved buttons may stand where the Orders panel opens: they give way to it */
 body.tkown.orders-open:not(.touchedit) #touch .tk:not(#stick):not(#tPause){display:none!important}
 #touchsafe{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);visibility:hidden;pointer-events:none;z-index:-1}
+#touchsafe i{position:absolute;width:100vmin;height:1px}
+#tkBar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
 #touchedit{position:fixed;inset:0;z-index:42;touch-action:none;background:rgba(8,10,12,.35)}
 #touchedit .bar{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px var(--sp-2);box-sizing:border-box;width:min(410px,calc(100vw - 16px));padding:var(--sp-2) var(--sp-3);background:var(--plate-lo);border:1px solid var(--edge)}
 #touchedit .bar.low{top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))}

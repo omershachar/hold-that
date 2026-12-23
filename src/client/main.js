@@ -1403,12 +1403,12 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
   if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
   if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
+  if (state.mode === 'touchedit') { if (e.code === 'Escape' && !e.repeat) closeKeysEdit(); return; } // (before the fields' own rule: its slider is one)
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'board' && !e.repeat) { board.back(); return; } if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map || (e.code === KEY.last && state.mode === 'play')) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
-  if (state.mode === 'touchedit') { if (e.code === 'Escape') closeKeysEdit(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
   if (e.code === 'Escape' && state.mode === 'get') { closeGet(); return; }
@@ -3343,11 +3343,13 @@ function renderKeysEdit() { const id = KEYED.lit, S = WORDS.set.keys, bar = $('t
   txt($('tkName'), id ? S.names[id] : S.all); z.min = r.min; z.max = r.max; if (+z.value !== s) z.value = s; txt($('tkPct'), `${Math.round(s * 100)}%`);
   $('tkHide').disabled = !id || ALWAYS.includes(id); txt($('tkHide'), id && KEYED.isOff(id) ? S.show : S.hide); $('tkUndo').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own;
   // the bar gives way to a button being dragged, and stands at the other end of the screen from one it would cover
-  bar.classList.toggle('one', !!id); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging || !KEYED.on) return; if (!id) { bar.classList.remove('low'); return; }
-  bar.classList.remove('low'); const a = bar.getBoundingClientRect(), b = KEYED.rect(id); bar.classList.toggle('low', b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top); }
+  bar.classList.toggle('one', !!id); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging || !KEYED.on) return; bar.classList.toggle('low', KEYED.low); if (!id) return;
+  const a = bar.getBoundingClientRect(), b = KEYED.rect(id); if (b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top) bar.classList.toggle('low'); }
 function openKeysEdit() { if (!isTouch) return; applyLook(); touchWas = $('touch').hidden; state.mode = 'touchedit'; showOnly('touchedit'); $('touch').hidden = false; KEYED.open(); }
 function closeKeysEdit() { openSettings(settingsReturn, 'look'); }
 $('tkeysOpen').addEventListener('click', () => { Audio.click(); openKeysEdit(); }); $('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
+// the bar to the other end of the screen, for a button that lies under it
+$('tkBar').addEventListener('click', () => { Audio.click(); const low = $('touchedit').firstElementChild.classList.contains('low'); KEYED.drop(); KEYED.low = !low; renderKeysEdit(); });
 $('tkSize').addEventListener('input', e => KEYED.resize(+e.target.value)); $('tkSize').addEventListener('change', () => { KEYED.done(); });
 for (const [id, act] of [['tkHide', 'hide'], ['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
 window.addEventListener('resize', () => { keysOn(); KEYED.redraw(); }); keysOn();
