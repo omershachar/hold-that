@@ -16,7 +16,7 @@ export async function playMatch({ root, seed, map, levels, set, rule }) {
   const { createWorld, step, drainEvents, STEP, COMET } = await import(root ? pathToFileURL(path.resolve(root, 'src/sim/index.js')).href : '../src/sim/index.js');
   if (set) Object.assign((await import(root ? pathToFileURL(path.resolve(root, 'src/sim/mind/comet.js')).href : '../src/sim/mind/comet.js')).COMET_BOT, set);
   if (rule) Object.assign(COMET.ball, rule);
-  const w = createWorld({ battle: 'comet', pilots: 0, seed, map, mind: 'new', minds: levels.map(level => ({ level, mind: 'new' })) });
+  const w = createWorld({ battle: 'comet', pilots: 0, seed, map, crouch: true, mind: 'new', minds: levels.map(level => ({ level, mind: 'new' })) });
   const out = { seed, map, ticks: 0, loose: 0, flight: 0, fetches: [], goals: [0, 0], fly: [0, 0], throws: 0, passes: 0, icpt: 0, score: null, time: 0, error: null };
   let looseAt = 0, thrown = null, inFlight = false;
   try {

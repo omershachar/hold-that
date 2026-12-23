@@ -1,7 +1,7 @@
 // Bots in the forest (src/sim/forestbot.js): they fly on the two ropes and fight with two swords, through the command a pilot sends.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT, giantTop } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, sanitizeCommand, drainEvents, stateHash, bind, tuneOf, BOT_FOREST, GRAV, GIANT, ARC, giantTop } from '../src/sim/index.js';
 import { stillGiants } from './helpers.mjs';
 
 // a forest duel between two bots of the given levels, for `seconds`: what each did, the score and the hash. each(w) runs after every tick
@@ -111,19 +111,6 @@ test('a level-2 hunt bot waits for a giant only on a trunk or a bough, over the 
 });
 
 /* ---- landing (the duel's bots fly fast and land on the brake or the roll) ---- */
-test('a forest bot that meets the ground at 43 m/s beside the one it fights, with no rope in hand, presses Tuck in time and rolls, so the fall freezes nothing', () => {
-  let rolled = 0; const V = (GRAV.hurtLegs + GRAV.hurtFull) / 2; // (a landing that would freeze the legs)
-  for (const level of [0, 1, 2]) {
-    const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 5, giants: false }), [b, o] = w.soldiers; b.ai.level = level;
-    // the foe awake, standing where b comes down, and doing nothing (its brain asleep): near it the swing's own timing (ai.swingFight) is in play, as in a fight
-    o.pos.set(2.5, -45 + 1, 0); o.vel.set(0, 0, 0); o.ai.think = 1e9; o.blade = false; b.ai.target = o; /* (and bladeless: since the swing cuts ropes as it sweeps, b's blade cut the rope o fired and o's swing then froze b's legs, which is no fall's doing) */
-    b.pos.set(0, -45 + 8, 0); b.vel.set(0, -V, 0); b.gas = 0; b.handT[0] = b.handT[1] = w.time + 10; b.contact = null; let imp = null; // (no gas and both hands waiting: no rope to brake on, only the roll. An empty tank's rope still holds, and a trunk is in a 60 m rope's reach)
-    for (let i = 0; i < 120 && !imp; i++) { step(w); imp = drainEvents(w).find(e => e.type === 'impact' && e.id === b.id) || null; }
-    assert.ok(imp && imp.rolled, `level ${level}: ${JSON.stringify(imp)}`); assert.equal(b.fr.legs || b.full, false, `level ${level}`); rolled++;
-  }
-  assert.equal(rolled, 3);
-});
-
 test('a forest bot holding on to a trunk with both ropes still in hand and a full tank lets go of them and flies on', () => {
   const w = stillGiants(createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed: 3 })); w.soldiers.forEach(s => { s.ai.level = 1; });
   let stuck = 0; for (let i = 0; i < 3600; i++) { step(w); drainEvents(w); for (const s of w.soldiers) if (s.contact && s.line && s.line2 && s.gas >= GRAV.gas - 0.01) stuck++; }
@@ -148,14 +135,14 @@ test('a duel bot on the ground with gas just over dry stands and refills there u
   assert.equal(ropes, 0, 'no rope'); assert.ok(n >= 10 && b.gas > g0 + 0.5 * GRAV.refill * n / 60 && b.gas < BOT_FOREST.rideOff, `gas ${g0.toFixed(2)} -> ${b.gas.toFixed(2)}`);
 });
 
-test('a bot dives at a giant\'s nape with the fast style and fights on in its own style after', () => {
+test('a bot dives at a giant\'s nape and swings at it', () => {
   let dives = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const w = createWorld({ map: 'forest', battle: 'hunt', pilots: 0, seed }); bind(w); const g = w.giants[w.giants.length - 1], [s, ...rest] = w.soldiers, [fx, fz] = g.face;
     for (const h of w.giants) h.still = true; for (const o of rest) { o.dormant = true; o.pos.set(0, -500, 0); }
-    s.ai.level = 2; s.style = 'strong'; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; let st = null;
-    for (let i = 0; i < 240 && !g.down; i++) { const had = !!s.arc; step(w); if (s.arc && !had) st = st || s.arc.st; }
-    if (st) { dives++; assert.equal(st, 'fast', `seed ${seed}: the dive`); } assert.equal(s.style, 'strong', `seed ${seed}: its own style after`);
+    s.ai.level = 2; s.pos.set(g.weak.c.x - fx * 12, g.weak.c.y + 10, g.weak.c.z - fz * 12); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; let st = null;
+    for (let i = 0; i < 240 && !g.down; i++) { const had = !!s.arc; step(w); if (s.arc && !had) st = st || s.arc; }
+    if (st) { dives++; assert.equal(st.ticks, ARC.ticks, `seed ${seed}: the dive`); }
   }
   assert.ok(dives >= 3, `${dives} dives`);
 });
@@ -169,14 +156,3 @@ function staged(level, at, vel, ticks = 90) {
     if (roll || cut) return { w, b, o, roll, cut, dv: b.vel.clone().sub(v0) }; }
   return { w, b, o };
 }
-test('a level-2 bot whose pass would cross its foe wide of the sword\'s reach dashes toward the crossing', () => {
-  const { roll, dv } = staged(2, [-14, 0, 6], [24, 0, 0]);
-  assert.ok(roll && (roll.kind === 'dash' || roll.kind === 'air'), `no dash: ${JSON.stringify(roll)}`); assert.ok(dv && dv.z > GRAV.rollBurst / 2, `the burst toward the crossing: ${dv && dv.toArray()}`);
-});
-test('in forest duels a level-0 bot never dashes and seldom reels, and a level-2 bot dashes and reels both ways', () => {
-  const n = [{ dash: 0, w: 0, s: 0 }, { dash: 0, w: 0, s: 0 }];
-  for (let seed = 1; seed <= 3; seed++) { const w = createWorld({ map: 'forest', battle: 'duel', pilots: 0, seed, giants: false }); w.soldiers.forEach((s, i) => { s.ai.level = i ? 0 : 2; });
-    for (let i = 0; i < 60 * 60 && !w.result; i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'roll' && (e.kind === 'dash' || e.kind === 'air')) n[e.id].dash++;
-      w.soldiers.forEach((s, j) => { if ((s.line || s.line2) && !s.contact && !s.wantGrab) { if (s.reel > 0) n[j].w++; else if (s.reel < 0) n[j].s++; } }); } }
-  const say = JSON.stringify(n); assert.equal(n[1].dash, 0, say); assert.ok(n[0].dash >= 3 && n[0].w > 60 && n[0].s > 20, say); assert.ok(n[1].w + n[1].s < (n[0].w + n[0].s) / 2, say);
-});

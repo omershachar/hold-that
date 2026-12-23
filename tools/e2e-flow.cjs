@@ -20,7 +20,7 @@ function slowLink() {
 
 async function flowChecks({ browser, check, watch }) {
   const { GRAV } = await import('../src/sim/index.js'); // the rules' own numbers, read here, so a change to them (#210's tank, #211's tiers) does not leave a check behind
-  const { FIELD_MODES, fieldGiants } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
+  const { FIELD_MODES } = await import('../src/client/field.js'); // what the Giants screen starts: a side's size, a room's giants
   const { MODE_IDS } = await import('../src/client/setupscreen.js'); // the cards of Modes, in the order shown
   const { createGameServer } = await import('../server/app.mjs');
   // a server closed here on purpose: a page that was in a room on it tries again for 15 s (net.js RETRY_MS, since #126), and the browser writes each refused try as a console error. Those, to a
@@ -297,13 +297,13 @@ async function flowChecks({ browser, check, watch }) {
     // a hunt in the forest, the giants at their worst and the bots harder: the world is the workbench's (gravity, one sword, the real swing, ropes) and the panel holds the choice
     await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]'); await page.click('#giantsFury button[data-v="2"]'); await page.click('#giantsBots button[data-v="2"]');
     await page.click('#giants #giantsLaunch'); const played = await intoPlay(); const hunt = await read(); const left = await leave(); const after = await read();
-    check('giants: a hunt in the forest started from the menus has gravity, giants, one sword, the real swing and ropes, the fury and the bots as picked; Leave is the title again, weightless with no giant left and no hunt behind it', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'blades' && hunt.swing && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.fury === 2 && hunt.level === 2 && left && after.title && after.g === 0 && after.giants === 0 && !after.grav && after.arena !== 'hunt', { played, hunt, left, after });
+    check('giants: a hunt in the forest started from the menus has gravity, giants, one sword and ropes, the fury and the bots as picked; Leave is the title again, weightless with no giant left and no hunt behind it', played && hunt.map === 'forest' && hunt.arena === 'hunt' && hunt.g > 0 && hunt.giants > 0 && hunt.arms === 'blades' && hunt.lines && hunt.grav && hunt.sides.join() === `${FIELD_MODES.hunt.team},0` && hunt.fury === 2 && hunt.level === 2 && left && after.title && after.g === 0 && after.giants === 0 && !after.grav && after.arena !== 'hunt', { played, hunt, left, after });
     // a duel in the deepwood: the clock runs out, Play again builds the same room, and Leave is the title again
     await toMenu(); await page.click('#giants .field-card[data-map="deepwood"]'); await page.click('#giantsMode button[data-v="duel"]');
     await page.click('#giants #giantsLaunch'); const played2 = await intoPlay(); const duel = await read();
     await page.evaluate(() => { const w = __holdthat.world; w.time = w.def.timeLimit + 1; }); const ended = await shows(page, 'end', 30000);
     await page.click('#end #retryBtn'); const again = await intoPlay() && await read(); await leave(); const after2 = await read();
-    check('giants: a duel in the deepwood has gravity, giants and one against one; Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants === fieldGiants('deepwood') && duel.sides.join() === '1,1' && duel.arms === 'blades' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
+    check('giants: a duel in the deepwood has gravity, one against one and no giants (only the hunt has them); Play again builds the deepwood duel again, and Leave is the weightless title', played2 && duel.map === 'deepwood' && duel.arena === 'duel' && duel.g > 0 && duel.giants === 0 && duel.sides.join() === '1,1' && duel.arms === 'blades' && ended && again && again.map === 'deepwood' && again.arena === 'duel' && after2.title && after2.g === 0 && after2.giants === 0, { duel, ended, again, after2 });
     // No giants: disabled with the hunt picked; picked for a duel in the forest, the started world has no giants in it
     await toMenu(); await page.click('#giants .field-card[data-map="forest"]'); await page.click('#giantsMode button[data-v="hunt"]');
     const huntNone = await page.evaluate(() => { const b = document.querySelector('#giants #giantsFury button[data-v="none"]'); return { there: !!b, disabled: !!(b && b.disabled), line: document.querySelector('#giants #giantsFuryLine').textContent }; });
@@ -346,7 +346,7 @@ async function flowChecks({ browser, check, watch }) {
     await page.evaluate(() => { __lag.end = 1000; }); runOut(app, code);
     const ended = await shows(page, 'end', 20000), medals = await page.evaluate(() => __holdthat.state.score.medals.map(m => m[0])); // (the screen shows only the ones won: these are all the battle could give)
     await page.evaluate(() => { __lag.end = 0; });
-    check('flow: an online arena shows arena medals when `end` arrives after the last snapshot', ended && medals.includes('Blade work') && !medals.includes('Gate rule'), { ended, medals });
+    check('flow: an online arena shows arena medals when `end` arrives after the last snapshot', ended && medals.includes('Knife work') && !medals.includes('Gate rule'), { ended, medals });
     await page.context().close(); await app.close();
   }
 
@@ -421,7 +421,7 @@ async function flowChecks({ browser, check, watch }) {
       for (let i = 0; i < 6000 && !count.slice(1).some(Boolean); i++) { b.beams.length = 0; b.step(1); for (const m of b.beams) { const k = tones.findIndex(t => own(m.color, t)); if (k < 0) stray++; else count[k]++; } if (stray) break; if (b.world.result) break; }
       return { count, stray, armies: b.world.armies.map(a => a.short) };
     });
-    await page.evaluate(() => __holdthat.setManual(true));
+    await page.evaluate(() => { __holdthat.SET.shotLines = 1; __holdthat.setManual(true); }); // (the lines are a setting, off as the game comes)
     const attract = await beamsOf();
     const drills = {};
     for (const n of [1, 2]) {
@@ -512,32 +512,19 @@ async function flowChecks({ browser, check, watch }) {
     await page.context().close(); await app.close();
   }
 
-  /* ---------- the real swing, behind its setting ---------- */
+  /* ---------- the sword: one of them, everywhere ---------- */
   {
     const { app, url } = await serve(), host = await open(url), guest = await open(url);
-    // a duel alone: is the swing on, does a press of the blade put it on an arc (seen on any of the ticks after it), does the style key change the style
-    const duel = async page => {
-      await page.evaluate(() => { const b = __holdthat; b.startBattle('duel'); b.skipIntro(); }); await until(page, () => __holdthat.state.mode === 'play');
-      await page.evaluate(() => { const b = __holdthat; b.setManual(true); b.swapWeapon(); b.step(30); b.bladeSlash(); window.__arc = false; for (let i = 0; i < 12; i++) { b.step(1); if (b.player.arc) window.__arc = true; } b.step(90); });
-      await page.keyboard.press('KeyN'); await page.evaluate(() => __holdthat.step(2)); await frames(page, 3); // the HUD is written by a frame, not by a step
-      const r = await page.evaluate(() => { const b = __holdthat; return { swing: b.world.swing, hand: b.player.hand, arc: window.__arc, style: b.player.style, set: b.SET.style, line: document.querySelector('#hud #bladeV').textContent }; });
-      await page.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); return r;
-    };
-    const keyRow = page => page.evaluate(() => !!document.querySelector('#settings #keymap [data-act="style"]'));
-    await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOff = await keyRow(host); await host.click('#settingsClose');
-    const off = await duel(host);
-    check('flow: with the real swing off a duel has no swing, a cut starts no arc and the style key does nothing', off.swing === false && off.hand === 'blade' && !off.arc && off.style === 'medium' && off.set === 'medium' && off.line === 'In hand' && !rowOff, { ...off, rowOff });
-    // the real swing is no longer a row in Settings: a stored setting turns it on, as one saved before it went does
-    await host.evaluate(() => { __holdthat.SET.swing = 1; }); await host.click('#settingsBtn'); await shows(host, 'settings'); const rowOn = await keyRow(host); await host.click('#settingsClose');
-    const on = await duel(host);
-    check('flow: with the real swing on a duel has it, a cut puts the blade on an arc, and the style key changes the style', on.swing === true && on.arc && on.style === 'strong' && on.set === 'strong' && on.line === 'In hand · strong' && rowOn, { ...on, rowOn });
-    // a room made by a host with the setting on: everyone reads it in the room, and a guest whose own setting is off gets a mirror with the swing
+    // a duel alone: a press of the blade puts it on an arc (seen on any of the ticks after it), and the world has today's contact rule
+    await host.evaluate(() => { const b = __holdthat; b.startBattle('duel'); b.skipIntro(); }); await until(host, () => __holdthat.state.mode === 'play');
+    const alone = await host.evaluate(() => { const b = __holdthat; b.setManual(true); if (b.player.hand !== 'blade') b.swapWeapon(); b.step(30); b.bladeSlash(); let arc = false; for (let i = 0; i < 12; i++) { b.step(1); if (b.player.arc) arc = true; } const r = { crouch: !!b.world.crouch, hand: b.player.hand, arc }; b.setManual(false); b.toTitle(); return r; });
+    check('flow: in a duel alone a cut puts the blade on an arc, by the rule every battle has', alone.crouch && alone.hand === 'blade' && alone.arc, alone);
+    // a room has the same sword on the server and in everyone's mirror
     await toLobby(host); const code = await makeRoom(host); await toLobby(guest, 'Bravo'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
-    const mode = pg => pg.evaluate(() => document.querySelector('#mpRoom #mpRoomMode').textContent), said = [await mode(host), await mode(guest)];
     await until(host, () => document.querySelectorAll('#mpSides li:not(.away)').length === 2); await host.click('#mpStart');
     for (const pg of [host, guest]) { await until(pg, () => ['intro', 'play'].includes(__holdthat.state.mode)); await pg.evaluate(() => __holdthat.skipIntro()); await until(pg, () => __holdthat.state.mode === 'play'); }
-    const mirror = await guest.evaluate(() => ({ swing: __holdthat.world.swing, mine: __holdthat.SET.swing }));
-    check('flow: a room whose host has the real swing on says so to everyone, and a guest with it off gets it', said.every(t => /Real swing: on/.test(t)) && mirror.swing === true && !mirror.mine, { said, mirror });
+    const both = []; for (const pg of [host, guest]) both.push(await pg.evaluate(() => !!__holdthat.world.crouch));
+    check('flow: a room has the same sword in both players\' worlds', both.every(Boolean), both);
     // the host's own swing online: nothing is predicted, so the arc is there when a snapshot says so. Recorded in the page as it happens
     // (by the soldier itself, when a snapshot puts the arc on it: a timer on a slow page can look before it and again after it is over)
     await host.evaluate(() => { const b = __holdthat, s = b.player; let arc = s.arc; window.__sw = { t0: 0, ms: null }; Object.defineProperty(s, 'arc', { get: () => arc, set: x => { arc = x; if (x && window.__sw.t0 && window.__sw.ms == null) window.__sw.ms = performance.now() - window.__sw.t0; }, enumerable: true, configurable: true });

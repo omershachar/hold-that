@@ -23,7 +23,7 @@ const SKIP = new Set(['log', 'sbx', 'end', 'order', 'deny', 'seat', 'takeover', 
    it can), so nothing is copied, and nothing at all is done until the freeze is about five seconds old with no other since; at 40 a side, where freezes come several a second, never */
 export function makeRecord(K = LASTKILL) {
   const n = Math.ceil(K.keep * K.hz / SNAP_EVERY) + 2;
-  return { K, on: false, config: null, snaps: new Array(n).fill(null), head: 0, count: 0, last: -1, ev: new Array(K.events).fill(null), evT: new Int32Array(K.events), evHead: 0, evCount: 0, kill: null, end: -1, over: false, kept: { snaps: [], ev: [] }, spare: [] };
+  return { K, on: false, config: null, snaps: new Array(n).fill(null), head: 0, count: 0, last: -1, ev: new Array(K.events).fill(null), evT: new Int32Array(K.events), evHead: 0, evCount: 0, kill: null, struck: new Map(), end: -1, over: false, kept: { snaps: [], ev: [] }, spare: [] };
 }
 // the ticks of the last freeze's window: from the snapshot a replay opens on (one before `before`, and one more for a room's uneven ones) to `after` past the hit
 const inWindow = (R, t) => !!R.kill && t >= R.kill.tick - R.K.before * R.K.hz - 2 * SNAP_EVERY && t <= R.kill.tick + R.K.after * R.K.hz;
@@ -33,11 +33,11 @@ function keptClear(R) { for (const s of R.kept.snaps) if (s.s instanceof Float64
 // redrawn from snapshots, which have no giants in them; the training has no last freeze worth the name
 // (staged: a moment of the test room is played as a battle is, so it carries what a battle carries, this record's cost too)
 export function recordBegin(R, world, config, staged = false) {
-  R.snaps.fill(null); R.ev.fill(null); R.head = R.count = R.evHead = R.evCount = 0; R.last = -1; R.kill = null; R.end = -1; R.over = false; R.config = config; keptClear(R);
+  R.snaps.fill(null); R.ev.fill(null); R.head = R.count = R.evHead = R.evCount = 0; R.last = -1; R.kill = null; R.struck.clear(); R.end = -1; R.over = false; R.config = config; keptClear(R);
   R.on = !!world && !!config && (!world.sandbox || staged) && !world.training && !(world.giants && world.giants.length);
 }
 // the config a battle of your own is rebuilt from: what a room online sends in `start`, and the one thing a room cannot be asked for, a field with its giants left out
-export const ownConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.cfgGiants === false ? { giants: false } : {}) });
+export const ownConfig = w => ({ battle: w.battle, diff: w.diffIdx, seed: w.seed, team: w.team, map: w.map, arms: w.arms, lines: w.lines, swing: w.swing, ...(w.crouch ? { crouch: true } : {}), ...(w.cfgGiants === false ? { giants: false } : {}) });
 // one snapshot into the ring (a room's, as it arrives; never one twice, nor one from before the last). Its soldiers, most of what it weighs, are copied into the slot's own block of
 // numbers, made once and written over each time round: what the ring holds does not grow, and a snapshot's own array is let go at once
 export function recordSnap(R, snap) {
@@ -66,6 +66,7 @@ export function recordEvents(R, events, world) {
     if (SKIP.has(e.type)) continue;
     if (R.evCount === R.ev.length && inWindow(R, R.evT[R.evHead])) R.kept.ev.push({ t: R.evT[R.evHead], e: R.ev[R.evHead] });
     R.ev[R.evHead] = e; R.evT[R.evHead] = world.tick; R.evHead = (R.evHead + 1) % R.ev.length; if (R.evCount < R.ev.length) R.evCount++;
+    if (e.type === 'freeze' && e.by >= 0 && e.by !== e.id && world.soldiers[e.id] && world.soldiers[e.by]) { const h = { tick: world.tick, id: e.id, by: e.by, full: !!e.full, weapon: weaponOf(events, e.id), range: world.soldiers[e.by].pos.distanceTo(world.soldiers[e.id].pos) }; R.struck.set(e.by, h); R.struck.set('on' + e.id, h); } // (each soldier's last strike, and the last one on him: quickPlan)
     if (e.type !== 'out' || R.end >= 0) continue;
     const s = world.soldiers[e.id], by = e.by >= 0 && e.by !== e.id ? world.soldiers[e.by] : null; if (!s) continue;
     keptClear(R); R.kill = { tick: world.tick, id: e.id, by: by ? by.id : -1, full: !!e.full, weapon: weaponOf(events, e.id), range: by ? by.pos.distanceTo(s.pos) : 0 };
@@ -77,7 +78,7 @@ export function recordClose(R) { R.over = true; }
 // time ran back to this tick: what came after it is let go
 export function recordBack(R, tick) {
   const n = R.snaps.length, m = R.ev.length; while (R.count && R.snaps[(R.head - 1 + n) % n].tick > tick) { R.head = (R.head - 1 + n) % n; R.snaps[R.head] = null; R.count--; } R.last = R.count ? R.snaps[(R.head - 1 + n) % n].tick : -1;
-  while (R.evCount && R.evT[(R.evHead - 1 + m) % m] > tick) { R.evHead = (R.evHead - 1 + m) % m; R.evCount--; } if (R.kill && R.kill.tick > tick) R.kill = null; keptClear(R);
+  while (R.evCount && R.evT[(R.evHead - 1 + m) % m] > tick) { R.evHead = (R.evHead - 1 + m) % m; R.evCount--; } if (R.kill && R.kill.tick > tick) R.kill = null; for (const [k, h] of R.struck) if (h.tick > tick) R.struck.delete(k); keptClear(R);
 }
 // the kept snapshots, oldest first
 export function recordSnaps(R) { const out = [], n = R.snaps.length; for (let i = 0; i < R.count; i++) out.push(R.snaps[(R.head - R.count + i + 2 * n) % n]); return out; }
@@ -103,6 +104,12 @@ export function replayPlan(R, K = LASTKILL) {
   const plan = { kill: k, final: end - k.tick <= sec(K.final), from, hit: k.tick, to, shots, star: k.by >= 0 ? k.by : k.id, seconds: 0 };
   plan.seconds = replaySeconds(plan, K); return plan;
 }
+// the quick replay, asked for in the middle of a battle: your own last strike or the last one on you, whichever is later; with neither in the ring, the last freeze of the battle. Shorter than the one at the end
+export const QUICK = { ...LASTKILL, before: 1.8, after: 0.9 };
+export function quickPlan(R, me, K = QUICK) {
+  if (!R.on || !R.count) return null; const from = recordSnaps(R)[0].tick + K.least * K.hz, own = [R.struck.get(me), R.struck.get('on' + me)].filter(h => h && h.tick >= from).sort((a, b) => b.tick - a.tick)[0], kill = own || R.kill;
+  const plan = kill && replayPlan({ ...R, kill }, K); if (plan) plan.final = false; return plan;
+}
 // how fast the replay runs at a tick: slowed round the hit (plan.even: never slowed, a battle in a room with other people keeps one pace)
 export const replayRate = (plan, tick, K = LASTKILL) => !plan.even && tick >= plan.hit - K.slow[0] * K.hz && tick < plan.hit + K.slow[1] * K.hz ? K.rate : 1;
 // how long it takes to show, in seconds: the ticks at their rates, and the hold when the record ends on the hit
@@ -117,13 +124,25 @@ export function replayShot(plan, tick) {
   return { kind: s.kind, on: s.on, look: s.look, t0: s.t0, t1: s.t1, n: s.kills.length, then: null, path: null, burst: null };
 }
 
+// who stands between the camera and the film: a suit that is no part of the shot, close in front of the lens, is left out of the picture (`aside`, which only the drawing reads). cam, at: where the camera is and what it looks at
+export const ASIDE = { near: 5, wide: 1.3 };
+export function setAside(soldiers, keep, cam, at, K = ASIDE) {
+  const dx = at.x - cam.x, dy = at.y - cam.y, dz = at.z - cam.z, d = Math.hypot(dx, dy, dz) || 1; let n = 0;
+  for (const s of soldiers) { if (keep.includes(s.id)) { s.aside = false; continue; } const p = s.rpos || s.pos, x = p.x - cam.x, y = p.y - cam.y, z = p.z - cam.z, along = (x * dx + y * dy + z * dz) / d;
+    s.aside = along > -1 && along < Math.min(K.near, d) && Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along)) < K.wide; if (s.aside) n++; }
+  return n;
+}
+
 /* The replay: a mirror world of its own and where it is in the plan. replayStart gives null when the config does not build the battle's own soldiers (then nothing is shown).
    replayStep moves it on by `dt` real seconds and leaves the world ready to draw, the events of the ticks passed in world.events for the page to play; true while it runs.
    t: the tick it is at; rate: how fast it ran this step (the page slows its sparks by the same); held: seconds into the hold */
 export function replayWorld(R, soldiers = null) {
   let w; try { w = createWorld({ ...worldOptions(R.config), pilots: 0, ...(R.config.giants === false ? { giants: false } : {}) }); } catch (e) { return null; }
   w.mirror = true; w.replay = true;
-  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null; return w;
+  if ((w.giants && w.giants.length) || (soldiers && (soldiers.length !== w.soldiers.length || soldiers.some((s, i) => s.army.short !== w.soldiers[i].army.short || s.toon !== w.soldiers[i].toon || s.idx !== w.soldiers[i].idx)))) return null;
+  // the clothes are the page's, not the rules': the copy wears what the battle's own suits wear now, or the film shows the default colours (the owner, 2026-12-22)
+  if (soldiers) soldiers.forEach((s, i) => { const o = w.soldiers[i]; o.suit = s.suit; o.army.color = s.army.color; });
+  return w;
 }
 export function replayStart(R, plan, soldiers = null) {
   const w = replayWorld(R, soldiers); if (!w) return null;
@@ -143,6 +162,12 @@ export function replayStep(P, dt, K = LASTKILL) {
   advanceMirror(w, P.t * STEP, 1);
   if (P.t >= plan.to && replayHold(plan, K) <= 0) P.done = true;
   return !P.done;
+}
+
+// a replay stood at any tick of its plan, either way (a held one, looked at closely): the last snapshot at or before it, carried on to it. Nothing that happened on the way is played again
+export function replaySeek(P, tick) {
+  const t = Math.max(P.plan.from, Math.min(P.plan.to, tick)); let i = 0; while (i < P.snaps.length - 1 && P.snaps[i + 1].tick <= t) i++;
+  put(P, P.snaps[i]); P.i = i + 1; P.t = t; P.held = 0; P.done = false; P.e = 0; while (P.e < P.ev.length && P.ev[P.e].t <= t) P.e++; P.world.events.length = 0; advanceMirror(P.world, t * STEP, 1);
 }
 
 /* ================= the clip: the replay as a video file ================= */

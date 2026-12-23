@@ -67,8 +67,8 @@ function torsoGeo(lo) {
   // the suit's panels: seams down the front and the back, and a yoke across the chest
   for (const x of [-0.125, 0.125]) parts.push(strap(line([x * 0.9, 0.47], [x * 1.05, 0.07], lo ? 3 : 6), 1, 0.009, SEAM, 0, 0.004), strap(line([x * 1.2, 0.5], [x * 1.1, 0.07], lo ? 3 : 6), -1, 0.009, SEAM, 0, 0.004));
   parts.push(strap(line([-0.2, 0.43], [0.2, 0.43], lo ? 4 : 8), 1, 0.009, SEAM, 0, 0.004));
-  // the neck guard: a skirt of the suit under the helmet's rim, flared at the back
-  parts.push(sweep([{ y: 0.59, rx: 0.085, rz: 0.08, c: SEAM }, { y: 0.68, rx: 0.13, rz: 0.135, c: CLOTH }, { y: 0.755, rx: 0.158, rz: 0.17, c: CLOTH }], S, 0, -0.018));
+  // the neck: plain cloth, up into the helmet, whose own guard (pilotParts) turns over it
+  parts.push(sweep([{ y: 0.59, rx: 0.085, rz: 0.08, c: SEAM }, { y: 0.67, rx: 0.088, rz: 0.084, c: CLOTH }, { y: 0.74, rx: 0.085, rz: 0.08, c: CLOTH }], S, 0, -0.008));
   // the harness: two straps from the shoulders down the front to the belt and down the back to it, a strap across the chest, the belt with its buckle, a loop round each thigh's top
   const L = lo ? 5 : 9;
   for (const x of [-0.105, 0.105]) { parts.push(strap(line([x * 0.85, 0.56], [x * 1.15, 0.06], L), 1, 0.038, LEATHER), strap(line([x * 0.85, 0.56], [x * 0.95, 0.06], L), -1, 0.038, LEATHER)); }
@@ -112,8 +112,10 @@ const shade = (geo, f) => { const c = geo.attributes.color; for (let i = 0; i < 
 export function pilotParts(lo) {
   const torso = torsoGeo(lo), S = lo ? 8 : 12;
   // the helmet: a smooth shell a little long to the back, a stripe of the army's colour over the crown, a darker rim at the neck
-  const head = sweep(Array.from({ length: (lo ? 7 : 12) + 1 }, (_, i) => { const n = lo ? 7 : 12, th = Math.PI * i / n, y = -Math.cos(th) * 0.5; return { y, rx: Math.sin(th) * 0.5, rz: Math.sin(th) * 0.52, c: y < -0.3 ? SEAM : HELM }; }), lo ? 12 : 18, 0, -0.02);
-  { const p = head.attributes.position, a = head.attributes.aAcc; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.09 && p.getY(i) > 0.12 && p.getZ(i) < 0.42) a.setX(i, 1); }
+  const shell = sweep(Array.from({ length: (lo ? 7 : 12) + 1 }, (_, i) => { const n = lo ? 7 : 12, th = Math.PI * i / n, y = -Math.cos(th) * 0.5; return { y, rx: Math.sin(th) * 0.5, rz: Math.sin(th) * 0.52, c: y < -0.3 ? SEAM : HELM }; }), lo ? 12 : 18, 0, -0.02);
+  { const p = shell.attributes.position, a = shell.attributes.aAcc; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.09 && p.getY(i) > 0.12 && p.getZ(i) < 0.42) a.setX(i, 1); }
+  // the neck guard under its rim, flared at the back: the helmet's own, so it turns with the head, and closed under the chin
+  const head = mergeGeometries([shell, sweep([{ y: -0.52, rx: 0, rz: 0, c: SEAM }, { y: -0.54, rx: 0.33, rz: 0.31, c: SEAM }, { y: -0.36, rx: 0.44, rz: 0.43, c: CLOTH }, { y: -0.14, rx: 0.51, rz: 0.52, c: CLOTH }], S, 0, -0.045)]);
   // the visor: a curved shield of dark glass across the face, with a glint along its upper left (render.js draws it glossy)
   const visor = sweep([[-0.5, 0.42], [-0.2, 0.5], [0.08, 0.52], [0.13, 0.52], [0.3, 0.5], [0.36, 0.49], [0.5, 0.42]].map(([y, r]) => ({ y, rx: r, rz: r * 1.06, c: GLASS })), lo ? 8 : 14, 0, -0.03, -1.15, 1.15);
   { const p = visor.attributes.position, c = visor.attributes.color; for (let i = 0; i < p.count; i++) { const y = p.getY(i), x = p.getX(i); if (y > 0.1 && y < 0.34 && x < -0.04 && x > -0.4) c.setXYZ(i, ...GLINT); } }

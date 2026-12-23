@@ -86,7 +86,7 @@ function think(s, dt) {
   if (s.ai.ballThrow) ballHands(s); // (Comet: the throw its goal asked for, after every turn of the aim: mind/comet.js)
   // sliding along the star it was sent to, too fast to crawl: the hand closes on it, to stop or swing round it (swingStep), every tick, not a think at a time: a think late is off the star
   if (onOrdered(s) && !s.swing && !s.absorb && s.vel.lengthSq() > CATCH_SPEED * CATCH_SPEED && !bodyInReach(s)) c.grab = true; // (not with a body in reach: a grab closes on the nearest)
-  if (W.swing || TUNE.swing > 0) swingFight(s);
+  swingFight(s);
   // a grip stays closed for as long as the button is down; a bot that means to hold on keeps it down
   if (s.ai.press || W.time < (s.ai.helpT || 0) || (s.hold && !s.ai.letGo)) c.grab = true; else if (s.ai.letGo) c.grab = false;
   s.ai.press = s.ai.letGo = false;

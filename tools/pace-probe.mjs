@@ -14,7 +14,7 @@ console.log('| Battle | Room | Bot out s | first s | outs/min | longest gap s | 
 for (const battle of battles) for (const map of maps) for (const out of outs) {
   const first = [], gaps = [], lens = [], speed = [], foe = []; let n = 0, up = 0, suits = 0, empty = 0, ticks = 0, seen = 0, still = 0, alive = 0, clock = 0, time = 0;
   for (let seed = from; seed < from + seeds; seed++) {
-    const w = createWorld({ battle, map, seats: [], seed, ...(out === 'rule' ? {} : { botRespawn: Number(out) }) }); let last = 0, gap = 0, f = NaN;
+    const w = createWorld({ battle, map, seats: [], seed, crouch: true, ...(out === 'rule' ? {} : { botRespawn: Number(out) }) }); let last = 0, gap = 0, f = NaN;
     for (let i = 0; !w.result && i < (w.timeLimit + 5) / STEP; i++) {
       step(w); for (const e of drainEvents(w)) if (e.type === 'out') { if (!Number.isFinite(f)) f = w.time; gap = Math.max(gap, w.time - last); last = w.time; n++; }
       if (i % 30) continue; // twice a second is enough for the rest

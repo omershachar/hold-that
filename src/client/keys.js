@@ -4,33 +4,29 @@ import { store } from './settings.js';
 
 export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
-    ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees', 'KeyC'],
+    ['push', 'Push off where you look (hold to charge). In the air: kick', 'Space'], ['grab', 'Grab: hold on, catch, swing, grip a body', 'ShiftLeft'], ['tuck', 'Tuck your knees; on a surface, crouch', 'KeyC'],
     ['lineL', 'Rope, left hand (hold)', 'KeyQ'], ['lineR', 'Rope, right hand (hold)', 'KeyE'],
-    ['setdown', 'Turn upright: your feet to the floor, your eyes where they were (with the guard held: throw the blade)', 'Semicolon'], ['rollL', 'Roll the view left', 'BracketLeft'], ['rollR', 'Roll the view right', 'BracketRight'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
+    ['setdown', 'Turn upright: your feet to the floor, your eyes where they were (with the guard held: throw the knife)', 'Semicolon'], ['stow', 'Hands: weapon on its clip, both hands free. Again, or the trigger, takes it out', 'KeyY']]],
   ['Weapons', [['use', 'Use: your weapons back at your crate, or the machine gun within reach', 'KeyF'],
-    ['slot1', 'Weapon 1: the gun, where you carry one', 'Digit1'], ['slot2', 'Weapon 2: the blade, where you carry one', 'Digit2'], ['slot3', 'Weapon 3: the M24, where you carry one', 'Digit3'], ['slot4', 'Weapon 4: the grenades, where you carry any', 'Digit4'],
-    ['reload', 'Reload: a tap puts your fullest magazine in, a second tap drops the old one (faster), held on it tops your magazines up', 'KeyR'], ['last', 'Last weapon: the one you held before this one', 'Tab'], ['nade', 'Throw a grenade, without changing weapons', 'KeyG'], ['lay', 'Lay a mine on the surface you touch (a battle with mines)', 'KeyU'], ['detonate', 'Set off every mine you laid, wherever you are', 'KeyI'], ['throw', 'Throw the blade', 'KeyT'], ['style', 'Blade style: fast, medium, strong (experimental: real swing)', 'KeyN']]],
+    ['slot1', 'Weapon 1: the gun, where you carry one', 'Digit1'], ['slot2', 'Weapon 2: the knife, where you carry one', 'Digit2'], ['slot3', 'Weapon 3: the M24, where you carry one', 'Digit3'], ['slot4', 'Weapon 4: the grenades, where you carry any', 'Digit4'],
+    ['reload', 'Reload: a tap puts your fullest spare magazine in, a second tap drops the old one (faster), held on it tops your magazines up', 'KeyR'], ['last', 'Last weapon: the one you held before this one', 'Tab'], ['nade', 'Throw a grenade, without changing weapons', 'KeyG'], ['lay', 'Lay a mine on the surface you touch (a battle with mines)', 'KeyU'], ['detonate', 'Set off every mine you laid, wherever you are', 'KeyI'], ['throw', 'Throw the blade', 'KeyT']]],
   ['Orders', [['follow', 'Follow me', 'KeyZ'], ['hold', 'Hold that star', 'KeyX'], ['gate', 'Rush the gate', 'KeyV'], ['spread', 'Spread out', 'KeyB'], ['lock', 'Lock on me: fly as one block', 'KeyL'], ['talk', 'Hold, say an order, let go (Voice orders, in Settings)', 'KeyK'],
     ['squad1', 'Your orders go to squad 1', 'Digit5'], ['squad2', 'Your orders go to squad 2', 'Digit6'], ['squad3', 'Your orders go to squad 3', 'Digit7'], ['squad4', 'Your orders go to squad 4', 'Digit8'], ['squad5', 'Your orders go to squad 5', 'Digit9'], ['squadAll', 'Your orders go to every squad', 'Digit0']]],
-  ['View', [['ghost', 'Ghost: out of your body once you are out of the fight, and out of any body you entered; on the title, into the battle behind it', 'KeyO'],
+  ['View', [['replay', 'Replay: your last strike, or the last one on you. Again, or any key, goes back to the fight', 'KeyN'], ['view', 'Third person: see yourself from behind. Again for your own eyes', 'Comma'],
+    ['ghost', 'Ghost: out of your body once you are out of the fight, and out of any body you entered; on the title, into the battle behind it', 'KeyO'],
     ['inspect', 'Inspect, as a ghost: see yourself from outside. 1 to 5 change the shot, the mouse turns round you, the wheel comes nearer', 'KeyP'], ['film', 'Inspect: film what you see, to a video on this computer. Again to stop', 'Period'], ['help', 'The key card: every key at a glance, over the battle. Again, or held and let go, puts it away', 'KeyH'], ['map', 'Tactical map', 'Backquote'], ['mapRange', 'Tactical map: near, middle, the whole room', 'KeyJ'], ['mute', 'Sound on or off', 'KeyM'], ['restart', 'Restart on the spot (a battle of your own)', 'Backspace']]],
 ];
 // what the real swing adds (an experiment): listed and bindable only where the swing is on
-export const SWING_ACTIONS = ['style'];
 // the weapons by number, in the order of the rules' SLOTS (the command's `slot` is the place, from 1), and the squads your orders go to, the last of them every squad
 export const SLOT_ACTIONS = ['slot1', 'slot2', 'slot3', 'slot4'];
 export const SQUAD_ACTIONS = ['squad1', 'squad2', 'squad3', 'squad4', 'squad5', 'squadAll'];
-// Set down and the two roll keys: a setting, off unless asked for. Off, they are listed nowhere, cannot be bound and their keys do nothing
-export const ROLL_ACTIONS = ['setdown', 'rollL', 'rollR'];
+// Set down: a setting. Off, they are listed nowhere, cannot be bound and their keys do nothing
+export const ROLL_ACTIONS = ['setdown'];
 // Hold to speak an order: listed and bindable only with Voice orders on
 export const VOICE_ACTIONS = ['talk'];
-export const actionsFor = (swingOn, rollOn, voiceOn) => { const off = [...(swingOn ? [] : SWING_ACTIONS), ...(rollOn ? [] : ROLL_ACTIONS), ...(voiceOn ? [] : VOICE_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
-// the fighting styles of the swing, in the order the Blade style action goes through them, and as the command carries one (1 fast, 2 medium, 3 strong)
-export const STYLE_ORDER = ['fast', 'medium', 'strong'];
-export const nextStyle = style => STYLE_ORDER[(STYLE_ORDER.indexOf(style) + 1) % STYLE_ORDER.length];
-export const styleCode = style => STYLE_ORDER.indexOf(style) + 1 || 2;
+export const actionsFor = (rollOn, voiceOn) => { const off = [...(rollOn ? [] : ROLL_ACTIONS), ...(voiceOn ? [] : VOICE_ACTIONS)]; return off.length ? ACTIONS.map(([group, list]) => [group, list.filter(([id]) => !off.includes(id))]) : ACTIONS; };
 const DEFAULTS = Object.fromEntries(ACTIONS.flatMap(([, list]) => list.map(([id, , code]) => [id, code])));
-// a keymap saved before an action existed. Q and E were the roll's: on such a map they go to the ropes and the roll goes to its new keys. Anything else a person chose stays, and a new action it is in the way of takes a free key.
+// a keymap saved before an action existed. Anything else a person chose stays, and a new action it is in the way of takes a free key.
 // An action that is gone (freezing your own legs was on F) is dropped from a saved map, so its key is free again
 const SPARE = ['BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma', 'Period', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyJ', 'KeyK', 'KeyN', 'KeyF', 'Minus', 'Equal', 'Backslash', 'Slash', 'Backquote', 'F6', 'F7', 'F8', 'F9', 'F10', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Delete'];
 /* KEYS_V: the key map's version, saved beside it. 2: the weapons took the numbers and Tab (1 to 4 put a weapon in your hand, Tab the one before it), the action came (F),
@@ -46,7 +42,6 @@ export const BROWSER_KEYS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight
 export function settleKeys(saved, v = KEYS_V) {
   const kept = { ...saved }; if (v < 2 && kept.map === 'Tab') delete kept.map; if (v < 3 && (kept.nade ?? 'KeyV') === 'KeyV' && (kept.gate ?? 'KeyG') === 'KeyG' && !Object.keys(kept).some(id => id !== 'nade' && id in DEFAULTS && kept[id] === 'KeyV')) { delete kept.nade; delete kept.gate; } if (v < 4 && kept.setdown === 'KeyR' && !Object.keys(kept).some(id => id !== 'setdown' && kept[id] === 'Semicolon')) delete kept.setdown;
   for (const id in kept) if (!(id in DEFAULTS) || BROWSER_KEYS.includes(kept[id])) delete kept[id];
-  if (!('lineL' in kept) && !('lineR' in kept)) for (const id of ['rollL', 'rollR']) if (kept[id] === 'KeyQ' || kept[id] === 'KeyE') delete kept[id];
   const out = { ...kept }, used = new Set(Object.values(kept));
   for (const id in DEFAULTS) if (!(id in kept)) { const code = !used.has(DEFAULTS[id]) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
   return out;
@@ -69,12 +64,12 @@ export function keyName(code) {
 // the pad's buttons, and whether a pad was the last thing touched: while it was, the same words name those instead
 export const input = { pad: false, ps: false, touch: false };
 const PAD = { ghost: 'L3 + R3', forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', lineL: 'hold RB, R stick ←', lineR: 'hold RB', line2: 'R3',
-  last: 'L3', nade: 'Y', use: 'B', reload: 'hold B', stow: 'hold L3', throw: 'LT + Y', style: 'LT + B', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', scope: 'hold LT', look: 'R stick', pause: 'Start', toons: 'RB', skip: 'B' };
+  last: 'L3', nade: 'Y', use: 'B', reload: 'hold B', stow: 'hold L3', throw: 'LT + Y', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'R3', help: 'Back', fire: 'RT', blade: 'LT', scope: 'hold LT', look: 'R stick', pause: 'Start', toons: 'RB', skip: 'B' };
 const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
 export const padName = id => !PAD[id] ? '' : input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name. Use is there only while there is something to use
 const TOUCH = { ghost: 'Be a ghost', forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Upright', lineL: 'Rope L', lineR: 'Rope R',
-  last: 'Gun', nade: 'Grenade', use: 'Use', reload: 'Reload', stow: 'Hands', throw: 'Throw', style: 'Style', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Blade', scope: 'Scope', look: 'Drag', pause: 'II', toons: 'Tap a squad' };
+  last: 'Gun', nade: 'Grenade', use: 'Use', reload: 'Reload', stow: 'Hands', throw: 'Throw', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Knife', scope: 'Scope', look: 'Drag', pause: 'II', toons: 'Tap a squad' };
 export const touchName = id => TOUCH[id];
 export const kbd = id => `<kbd>${input.pad && PAD[id] ? padName(id) : input.touch && TOUCH[id] ? TOUCH[id] : keyName(KEY[id])}</kbd>`;
 // the four move keys together

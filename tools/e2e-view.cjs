@@ -88,6 +88,12 @@ async function viewChecks({ browser, url, check, watch }) {
     { title: title.fov, sizes: sizes.map(s => ({ w: s.w, h: s.h, fov: s.fov, set: s.set, aspect: s.aspect, hint: s.hint })) });
   const tall = await rotate(d.page, { width: 600, height: 900 }); await rotate(d.page, { width: 1280, height: 720 }); r = await settled(d.page);
   check('view: a tall desktop window widens with no phone hint, and back at 1280x720 it is exactly the setting again', tall.fov > tall.set && !tall.hint && r.fov === r.set && r.fov === fit(r.set, { width: 1280, height: 720 }, false) && !r.hint, { tall: { fov: tall.fov, set: tall.set, hint: tall.hint }, back: { fov: r.fov, set: r.set, hint: r.hint } });
+  // third person, by its real key: at your own gate with the glass right behind you, your helmet is not in the middle of the picture, and all that stands at the aim is where the crosshair is
+  await d.page.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0, map: 'sphere' }); b.skipIntro(); b.setManual(true); }); await frames(d.page); const own = await d.page.evaluate(() => __holdthat.viewModel.visible);
+  await d.page.keyboard.press('Comma'); await frames(d.page, 4);
+  const tp = await d.page.evaluate(() => { const b = __holdthat, s = b.player, at = (s.rpos || s.pos).clone().addScaledVector(s.up, 0.6).applyMatrix4(b.camera.matrixWorldInverse), t = id => document.getElementById(id).style.translate; return { hands: b.viewModel.visible, off: Math.atan2(Math.hypot(at.x, at.y), -at.z) * 180 / Math.PI, far: at.length(), cross: t('cross'), target: t('target'), guard: t('guardcue'), hit: t('hitlabel') }; });
+  check('view: third person with a wall behind you keeps your own helmet clear of the middle, and the name, the block and the hit mark stand with the crosshair', own && !tp.hands && tp.far > 1 && tp.off > 20 && !!tp.cross && [tp.target, tp.guard, tp.hit].every(x => x === tp.cross), { own, tp });
+  await d.page.keyboard.press('Comma'); await frames(d.page, 4); const eyes = await d.page.evaluate(() => ({ hands: __holdthat.viewModel.visible, cross: document.getElementById('cross').style.translate })); check('view: the same key gives your own eyes back, with the crosshair in the middle', eyes.hands && eyes.cross === '', eyes);
   await d.ctx.close();
 }
 

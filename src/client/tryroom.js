@@ -3,6 +3,7 @@
 // The server's end is tools/try.mjs: GET /try/state (the build, the verdicts so far, a moment an agent asks for), POST /try/report.
 import './tryroom.css';
 import { CASES, caseById } from '../sandbox/cases.js';
+import { store, setExp } from './settings.js';
 import { frameReport, sayFrames, softwareDrawn } from './trylog.js';
 import { hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
@@ -24,6 +25,8 @@ function gpuName(gl) { const x = gl.getExtension('WEBGL_debug_renderer_info'); r
 
 // b: the debug hook. frames: the frame log. hz(): the display's rate. lockMouse(): the mouse back to the game
 export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
+  // settings are kept by address, so this page never sees what the owner turned on in the live game. Hands (the wheel goes to no weapon too) is how he plays: on here from the first visit, his to turn off
+  if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
   const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };
@@ -88,13 +91,18 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
 
   /* ---- a verdict ---- */
   // what was going on at the press, before anything stops the battle: the frames, the commands and one picture
-  function capture() {
+  function capture(most = 960) {
     const w = b.world, rep = frameReport(frames.list, frames.gpus, hz()), c = document.getElementById('c');
     const m = moment(); S.shot = { case: m ? m.id : 'free', frames: rep, rec: b.sandbox.recording(), tick: w ? w.tick : 0, mode: b.state.mode, battle: w ? { battle: w.battle, map: w.map, suits: w.soldiers.length, online: !!b.state.online } : null,
       machine: { chip, cores: navigator.hardwareConcurrency || 0, window: `${innerWidth}x${innerHeight}`, scale: devicePixelRatio, drawn: `${c.width}x${c.height}`, hz: Math.round(hz()) || 0, quality: `${b.QUALITY[b.GFX.level].name}${b.GFX.auto ? ' (Auto)' : ''}`, browser: navigator.userAgent, input: isTouch ? 'touch' : b.input.pad ? 'pad' : 'keyboard' },
       sound: b.Audio.health(), picture: null };
-    S.picture = new Promise(ok => requestAnimationFrame(() => { try { const k = Math.min(1, 960 / c.width), o = document.createElement('canvas'); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); ok(o.toDataURL('image/jpeg', 0.8)); } catch { ok(null); } }));
+    S.picture = new Promise(ok => requestAnimationFrame(() => { try { const k = Math.min(1, most / c.width), o = document.createElement('canvas'); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); ok(o.toDataURL('image/jpeg', 0.8)); } catch { ok(null); } }));
   }
+  // a note on a held replay (main.js lkHold): the picture as it stands, larger, with where in the battle it is; it is no verdict on the moment
+  b.noteSend = async (words, note) => {
+    if (S.sending) return false; const was = S.shot; capture(1600); const body = { ...S.shot, verdict: 'note', words, note, build: S.state.build }, pic = S.picture; S.shot = was;
+    body.picture = await pic; const r = await fetch('/try/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); return r.ok;
+  };
   function askWhat() {
     if (!ask.hidden || S.sending) return; capture(); S.picture.then(() => b.skipReplay()); S.wrong.clear(); const was = b.state.mode === 'play' && !b.state.online; S.held = was; if (was) b.setManual(true); if (document.pointerLockElement) document.exitPointerLock();
     ask.innerHTML = `<div class="try-in"><h2>What was wrong?</h2><div class="try-chips">${WRONG.map(w => `<button type="button" data-w="${esc(w)}" aria-pressed="false">${esc(w)}</button>`).join('')}</div>

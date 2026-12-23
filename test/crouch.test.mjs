@@ -1,4 +1,4 @@
-// The crouch draft (sim: W.crouch, the sandbox's `crouch` op): Tuck held with something under the body lowers it; in free flight Tuck is the tuck and the roll as ever. Off, nothing differs.
+// The crouch (createWorld's `crouch`, W.crouch; the sandbox's `crouch` op turns it on and off): a player's Tuck held with something under the body lowers it; in free flight Tuck is the tuck and the roll as ever. Off, nothing differs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, stateHash, hitR, eyeOf, GRAV, FOREST, R, EYE, CROUCH, V3 } from '../src/sim/index.js';
@@ -30,16 +30,14 @@ test('with it on, Tuck held while holding a wall crouches too, and in free fligh
   const g = air(true); tick(g.w, 5, c => { c.tuck = true; }); assert.equal(g.s.crouched, false, 'in the air under gravity too');
 });
 
+test('a world made with crouch has it without any op, a bot in it does not crouch, and a world that does not ask has none', () => {
+  const w = mk({ map: 'steel', crouch: true }); assert.equal(w.crouch, true); assert.equal(mk({ map: 'steel' }).crouch, undefined);
+  for (let i = 0; i < 1200; i++) { tick(w, 1); for (const s of w.soldiers) if (s.pilot == null) assert.equal(s.crouched, false); }
+});
+
 test('crouching is a tuck as before: no push-off without gravity, a push-off (the jump) under gravity', () => {
   const { w, s } = wall(true); tick(w, 5, c => { c.grab = true; c.tuck = true; }); tick(w, 3, c => { c.grab = true; c.tuck = true; c.push = { dir: [0, 1, 0], power: 1 }; }); assert.ok(s.vel.length() < 1e-6, 'knees up: no push');
   const f = floor({}, true); tick(f.w, 3, c => { c.tuck = true; c.push = { dir: [0, 1, 0], power: 1 }; }); assert.ok(f.s.vel.y > 5, `jumped crouched: ${f.s.vel.y}`);
-});
-
-test('the roll and the tuck in the air are the same with the flag and without it, tick for tick', () => {
-  const run = on => { const { w, s } = air(on); const out = []; tick(w, 3, c => { c.tuck = true; c.move = [1, 0]; }); out.push(s.roll && s.roll.kind, s.vel.length().toFixed(4), w.tick < s.smallT); tick(w, 60, (c, i) => { c.tuck = i < 20; }); out.push(s.pos.y.toFixed(4), s.tucked); return out; };
-  assert.deepEqual(run(true), run(false)); assert.equal(run(true)[0], 'air');
-  const ground = on => { const { w, s } = floor({}, on); tick(w, 3, c => { c.tuck = true; c.move = [0, 1]; }); return [s.roll && s.roll.kind, s.vel.length().toFixed(4)]; };
-  assert.deepEqual(ground(true), ground(false)); assert.equal(ground(true)[0], 'ground');
 });
 
 test('a world with the switch never turned on hashes as before, and turning it off stands everyone up', () => {

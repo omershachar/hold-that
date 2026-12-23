@@ -7,12 +7,14 @@ export { ammoOn, sparesOf, capOf, roundsOf, dryOf, magOffer, magNear, magThrow, 
 export { looseNear, lootNear, lootable, canPick } from './loose.js';
 export { hasCrates, crateAt, atCrate, isBare, issuedTo, missing, short, canReclaim } from './crate.js';
 export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
-export { cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks } from './blade.js';
+export { arcShape, arcWind, cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks, swingAngle, swingPose, lookTicks, RECOIL } from './blade.js';
+export { guardLine, heldSword, bodyCaps } from './touch.js';
 export { braceK, braceHand, braceFree } from './brace.js';
+export { swordSide, swordOut, twoHands } from './twohand.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf } from './combat.js';
+export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf, sideOf, guardCrosses, guardHolds } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { SIGN, SIGN_KINDS } from './signs.js';

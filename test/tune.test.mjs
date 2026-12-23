@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GRAV, LINE, TRIM, PUSH_MAX, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT, TUNE, createWorld } from '../src/sim/index.js';
 import { BOT_FOREST } from '../src/sim/forestbot.js';
-import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, rollSay, swordSay, botSay, tierAt,
+import { KNOBS, CARDS, PRESETS, CARD_PRESETS, knobDefaults, fullSet, onlyChanged, sayValue, fall, fallSay, ropeRun, ropeSay, gasSay, hurtFalls, swordSay, botSay, tierAt,
   applyPreset, presetOf, readLine, knobLine, botRow, setTable, newScore, tally, giantBase, giantWrites, giantSay, furyWord,
   DOES, knobPct, knobMarks, knobTicks, dropFor, perchRate, TABLES, tuckSay, coneDeg, cardOn, inForce, knob, ownBattle } from '../src/client/tune.js';
 

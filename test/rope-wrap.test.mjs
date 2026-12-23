@@ -37,7 +37,7 @@ const bent = () => { const w = forest(), s = w.pilots[0].soldier, o = w.soldiers
   return { ...m, far: V3().lerpVectors(l.at, l.wraps[0].at, 0.5), gone: V3().lerpVectors(s.pos, l.at, 0.7) }; };
 
 test('a rope bent round a trunk is cut by an enemy\'s swing through its far run, and not by one through the straight line it no longer follows', () => {
-  const m = bent(), swing = p => { m.o.pos.copy(p).addScaledVector(m.o.up, -EYE); m.o.pos.x -= 1.5; bind(m.w); return cutRopes(m.o, V3(1, 0, 0), BLADE.reach + R); };
+  const m = bent(), swing = p => { m.o.pos.copy(p).addScaledVector(m.o.up, -EYE); m.o.pos.x -= 1.5; bind(m.w); return cutRopes(m.o, V3(1, 0, 0), 1.95 + R); };
   assert.equal(swing(m.gone), 0, 'nothing is there'); assert.ok(m.s.line); assert.equal(swing(m.far), 1); assert.equal(m.s.line, null);
 });
 

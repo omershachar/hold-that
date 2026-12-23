@@ -665,6 +665,13 @@ body.touch .iconbtn{width:46px;height:46px}
 #replay .rp-cap{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:2px 12px;max-width:100%;padding:var(--sp-2) 16px;background:rgba(6,10,13,.82);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note);letter-spacing:var(--ls-3);text-transform:uppercase;text-align:center}
 #replay .rp-cap b{font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-4);color:var(--freeze)}
 #replay .rp-cap i{flex-basis:100%;font-style:normal;font-size:var(--fs-small);color:var(--dim)}
+/* the replay, held (studio.js): the bar under the picture, over the same dark glass as its caption */
+#studio{pointer-events:auto;position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:13;width:min(720px,calc(100% - 24px));padding:var(--sp-2) 14px;background:rgba(6,10,13,.88);border:1px solid var(--edge);color:var(--text);font-family:var(--mono);font-size:var(--fs-note)}
+#studio[hidden]{display:none} #studio .st-row{display:flex;align-items:center;gap:8px} #studio .st-row[hidden]{display:none} #studio .st-note{margin-top:8px}
+#studio button{min-height:36px;min-width:36px;padding:0 12px;background:rgba(255,255,255,.06);border:1px solid var(--edge);color:var(--text);font:inherit;cursor:pointer} #studio button:hover,#studio button:focus-visible{border-color:var(--freeze)}
+#studio input[type=range]{flex:1;min-width:60px;accent-color:var(--freeze)} #studio output{min-width:8ch;text-align:right;font-variant-numeric:tabular-nums} #studio input[type=text]{flex:1;min-width:0;min-height:36px;padding:0 10px;background:rgba(0,0,0,.45);border:1px solid var(--edge);color:var(--text);font:inherit}
+#studio .st-say{margin:6px 0 0;font-size:var(--fs-small);color:var(--dim)}
+@media (max-width:600px){#studio .st-row:first-child{flex-wrap:wrap}}
 @media (orientation:landscape) and (max-height:500px){#replay{padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}#replay .rp-cap{padding:var(--sp-1) 12px}}
 /* not earned: struck through with a dashed edge, not faded (it was 2.6:1) */
 .medal.off{border-style:dashed;border-color:var(--edge);color:var(--dim);background:none;text-decoration:line-through}
@@ -684,8 +691,8 @@ body.touch .iconbtn{width:46px;height:46px}
 #mpRooms button{font-family:var(--mono);font-size:var(--fs-small);letter-spacing:var(--ls-5);text-transform:uppercase;padding:3px var(--sp-2);border:1px solid var(--line)}
 #mpRooms button:hover{border-color:var(--dim)}
 #mpRoom #mpArms{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:var(--sp-3) 0}#mpRoom #mpArms[hidden]{display:none}#mpRoom #mpArms>label{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-2);text-transform:uppercase;color:var(--text)}
-@media (max-width:960px){#mpRooms th:nth-child(3),#mpRooms td:nth-child(3){display:none}#mpRooms td:last-child button{display:block;width:100%;margin-block:2px}}
-#mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:var(--sp-1)}#mpRooms button{padding-inline:5px;letter-spacing:var(--ls-2)}
+@media (max-width:960px){#mpRooms th:nth-child(3),#mpRooms td:nth-child(3){display:none}#mpRooms th{letter-spacing:0;font-size:9px}#mpRooms td:last-child button{display:block;width:100%;margin-block:2px}}
+#mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:var(--sp-1)}#mpRooms button{padding-inline:5px;letter-spacing:var(--ls-2)}@media (max-width:960px){#mpRooms th,#mpRooms td{padding-inline:3px}}
 /* a long row of choices takes what the label leaves and wraps, where it used to take the whole row and print over the label */
 @media (min-width:421px){#mpLobby .setting{grid-template-columns:minmax(min-content,1fr) auto}}
 /* ---------- help ---------- */
@@ -1177,11 +1184,9 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #tUse small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.9;margin-top:2px}
 #tUse.armed{background:rgba(224,162,27,.3);color:#fff}
 /* the real swing (an experiment): the blade's style, over the blade button. Only there with the swing on and the blade in hand */
-#tStyle{right:calc(var(--sr) + var(--f) + 10px);bottom:calc(var(--sb) + 2 * var(--b) + 20px);border-color:var(--ice);color:var(--freeze)}
-#tStyle small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.8;margin-top:2px}
 #tNade small{display:block;font-family:var(--mono);font-size:8px/* off-scale: 8px */;letter-spacing:var(--ls-4);opacity:.9;margin-top:2px}
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
-body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload,body.touch.orders-open #tStyle{display:none}
+body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
 #tBlade.armed{background:rgba(127,214,242,.35);color:#fff !important}
@@ -1448,7 +1453,7 @@ body.inspect > :not(#c):not(#inspect){visibility:hidden!important}
 #ghostbar[hidden]{display:none}#ghostbar b{font-size:20px;line-height:1.15;min-height:1.15em;text-shadow:0 1px 3px #000}#ghostbar b.ours{color:var(--ours)}#ghostbar b.enemy{color:var(--enemy)}
 #ghostbar span{font-size:var(--fs-small);background:var(--glass-80);padding:3px 10px;max-width:92vw}#ghostbar span:empty,#ghostbar i:empty{display:none}
 #ghostbar button{pointer-events:auto;min-height:44px;padding:0 18px}#ghostbar button[hidden]{display:none}
-body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade,body.ghost #tStyle{display:none!important}
+body.ghost #tThrow,body.ghost #tScope,body.ghost #tDown,body.ghost #tStow,body.ghost #tUse,body.ghost #tReload,body.ghost #tNade{display:none!important}
 #ghostbar i{font-style:normal;font-weight:700;background:var(--glass-80);padding:3px 10px}
 body.ghost canvas#c,body.ghost #game{filter:saturate(.72) contrast(1.04)}
 body.ghost #hint,body.ghost #suit,body.ghost #rounds,body.ghost #wstrip,body.ghost #frozenbanner,body.ghost #strikecue{display:none!important}

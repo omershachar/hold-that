@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { MG } from '../sim/index.js';
 import { tracerSpan } from './mgview.js';
+import { makeHand, handGeometry, POSES, GRIP, WRIST } from './handmodel.js';
+import HAND_FILE from './models/hand.json';
 
 const STEEL = 0x4d555e, DARK = 0x23282e, CRATE = 0x5d6b3c, HOT = new THREE.Color(3.2, 0.9, 0.15), MG_BEAM = new THREE.Color(1.9, 0.42, 0.16);
 const _m = new THREE.Matrix4(), _z = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _u = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -45,9 +47,14 @@ function buildGun() {
   const near = ownGun(); head.add(near.group);
   // the gunner's own hands, seen only by him: a handle on each side of the receiver, a glove on it and a forearm back from it to under the eye, so the gun is something he holds
   // and not a picture in front of him. They carry a little light of their own: on the dark side of the ship they would be black on black
-  const glove = new THREE.MeshStandardMaterial({ color: 0x4a5560, roughness: 0.8, metalness: 0.1, emissive: 0x161b20 }), sleeve = new THREE.MeshStandardMaterial({ color: 0xaab7c3, roughness: 0.7, metalness: 0.2, emissive: 0x20262c }), hands = new THREE.Group(), left = new THREE.Group();
-  for (const sx of [-1, 1]) { const arm = box(0.11, 0.11, 0.66, sleeve, sx * 0.43, -0.13, -0.28); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(sx * 0.26, -0.34, 0.62).normalize());
-    hands.add(box(0.07, 0.07, 0.22, dark, sx * 0.31, 0.04, -0.6)); (sx < 0 ? left : hands).add(box(0.13, 0.15, 0.17, glove, sx * 0.32, 0.04, -0.6), arm); }
+  const glove = new THREE.MeshStandardMaterial({ color: 0x5b646b, vertexColors: true, roughness: 0.82, metalness: 0.1, emissive: 0x161b20 }), sleeve = new THREE.MeshStandardMaterial({ color: 0xaab7c3, roughness: 0.7, metalness: 0.2, emissive: 0x20262c }), hands = new THREE.Group(), left = new THREE.Group();
+  // (each handle stands upright, the thumb over its top, and the forearm starts at the wrist)
+  const handGeo = handGeometry(HAND_FILE), back = new THREE.Vector3(), wrist = new THREE.Vector3(), K = 1.15;
+  for (const sx of [-1, 1]) { const at = new THREE.Vector3(sx * 0.31, 0.02, -0.6), h = makeHand(handGeo, glove, sx < 0); h.scale.multiplyScalar(K); h.pose(POSES.grip);
+    h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -sx, 0), new THREE.Vector3(sx, 0, 0), new THREE.Vector3(0, 0, 1)));
+    h.position.copy(GRIP).multiplyScalar(-K).applyQuaternion(h.quaternion).add(at); wrist.set(0, 0, WRIST * K).applyQuaternion(h.quaternion).add(h.position);
+    back.set(sx * 0.2, -0.3, 0.62).normalize(); const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.042, 0.62, 18), sleeve); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), back); arm.position.copy(wrist).addScaledVector(back, 0.3);
+    hands.add(box(0.036, 0.2, 0.036, dark, at.x, at.y, at.z), box(0.06, 0.03, 0.12, dark, at.x, at.y + 0.11, at.z - 0.04)); (sx < 0 ? left : hands).add(h, arm); }
   hands.add(left);
   hands.visible = false; head.add(hands);
   return { root, base, yoke, head, far, near: near.group, hands, left, barrelMat, mats: [...near.mats, steel, dark, barrelMat, crateMat, lampMat, glove, sleeve] };

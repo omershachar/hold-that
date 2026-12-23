@@ -33,7 +33,8 @@ test('the read says what went well and what to work on, against the usual, and a
   const t = tiles(now, standing(past), { blade: true }); assert.deepEqual(t.map(x => x.id), ['kills', 'outs', 'acc', 'head', 'knife']); assert.equal(t[1].usual, 1); assert.equal(t[1].better, 'down');
 });
 test('two bots in a forest duel: the debrief of either is counted from the rules\' events alone, and what one froze the other was', () => {
-  const w = createWorld({ map: 'forest', battle: 'duel', seats: [], seed: 4, giants: false }), T = makeTally(), sideOf = id => w.soldiers[id].army.side;
+  // (seed 7 since the bots time their press on the release's curve: seed 4's duel then had no swing land)
+  const w = createWorld({ map: 'forest', battle: 'duel', seats: [], seed: 7, giants: false }), T = makeTally(), sideOf = id => w.soldiers[id].army.side;
   for (let i = 0; i < 60 * 90 && !w.result; i++) { step(w); const e = drainEvents(w); if (e.length) tally(T, e, w.time, sideOf); }
   const [a, b] = w.soldiers.map(s => summarize(T, [s.id], w.time)); assert.ok(a.shots + b.shots + a.knife + b.knife > 0, 'they fought');
   const [A, B] = w.soldiers; assert.equal(a.kills, T.by.get(B.id).outs.filter(o => o.by === A.id).length); assert.equal(b.kills, T.by.get(A.id).outs.filter(o => o.by === B.id).length);

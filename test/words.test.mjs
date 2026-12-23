@@ -2,9 +2,9 @@
 import { test, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, nextStyle, styleCode, SLOT_ACTIONS, SQUAD_ACTIONS, KEYS_V } from '../src/client/keys.js';
-import { STYLE_NAMES, SLOTS } from '../src/sim/index.js';
-import { WORDS, say, tipFor, FIXED, KEYCARD, keyCard, keyCap, keyLabel, squadKeys, bladeWord, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
+import { input, kbd, kbdMove, ACTIONS, KEY, settleKeys, rebind, padName, touchName, actionsFor, SLOT_ACTIONS, SQUAD_ACTIONS, KEYS_V } from '../src/client/keys.js';
+import { SLOTS } from '../src/sim/index.js';
+import { WORDS, say, tipFor, FIXED, KEYCARD, keyCard, keyCap, keyLabel, squadKeys, gravSay, gravityOn, sayIn, tookDown, gravHint } from '../src/client/words.js';
 import { BATTLES, MODES, VERSUS, createWorld } from '../src/sim/index.js';
 
 const FORMS = ['key', 'pad', 'touch'], DEFAULTS = { ...KEY };
@@ -24,10 +24,8 @@ test('a saved keymap leaves no two actions on one key', () => {
   const defaults = Object.fromEntries(ACTIONS.flatMap(([, l]) => l.map(([id, , c]) => [id, c]))), old = { ...defaults, rollL: 'KeyQ', rollR: 'KeyE' }; delete old.lineL; delete old.lineR; delete old.ghost;
   // a map saved before Inspect has neither of its keys
   delete old.inspect; delete old.film;
-  const a = settleKeys(old); assert.deepEqual(dupes(a), []); assert.equal(a.lineL, 'KeyQ'); assert.equal(a.lineR, 'KeyE'); assert.equal(a.rollL, 'BracketLeft'); assert.equal(a.rollR, 'BracketRight');
-  const moved = settleKeys({ ...old, rollL: 'KeyP', rollR: 'KeyO' }); assert.deepEqual(dupes(moved), []); assert.equal(moved.rollL, 'KeyP', 'a roll somebody moved stays'); assert.equal(moved.lineL, 'KeyQ');
-  const taken = settleKeys({ ...old, follow: 'KeyQ', rollL: 'KeyP', rollR: 'BracketLeft' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
-  const newer = settleKeys({ ...defaults, lineL: 'Quote', rollL: 'KeyQ' }); assert.deepEqual(dupes(newer), []); assert.equal(newer.rollL, 'KeyQ', 'chosen after the line existed, it stands');
+  const a = settleKeys(old); assert.deepEqual(dupes(a), []); assert.equal(a.lineL, 'KeyQ'); assert.equal(a.lineR, 'KeyE'); assert.ok(!('rollL' in a) && !('rollR' in a), 'the view has no roll keys');
+  const taken = settleKeys({ ...old, follow: 'KeyQ' }); assert.deepEqual(dupes(taken), []); assert.equal(taken.follow, 'KeyQ', 'a key somebody chose stays theirs'); assert.ok(taken.lineL && taken.lineL !== 'KeyQ');
   assert.deepEqual(settleKeys({}), defaults);
 });
 

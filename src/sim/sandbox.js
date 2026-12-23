@@ -8,7 +8,7 @@
 //   { op: 'weapon', at, kind: 'blade' }                                 a sword lying loose, for anyone with a free hand to pick up
 //   { op: 'remove', id } | { op: 'remove', giant }                      a suit (not a pilot's) or a giant taken out of the room
 //   { op: 'set', id | giant, frozen, calm, fury, level, weapon, at,    frozen: held still where it is, its brain off (a giant: it stands); calm: a giant's own fury 0, or back to the room's;
-//     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS) issued to the suit, as the range's `arm`; at: moved there;
+//     face, vel, hand, puppet, cmd }                                    level: a bot's; weapon: a loadout (LOADOUTS) issued to the suit, as the range's `arm` (the room's from then on); own: one suit's own loadout, kept through every time it comes back, the room's left as it is; at: moved there;
 //                                                                       face: [x, y, z], the way it looks; vel: [x, y, z], its velocity (m/s, at most SBX.speed); whole: true, thawed whole first, with no spawn grace; ice: 'arms' | 'legs' | 'torso', that part frozen as a shot would; gun: n, put on the world's machine gun n; spin: [x, y, z], its body's turn (rad/s, each at most SPIN.max); hand: 'blade' drawn or 'gun';
 //                                                                       puppet: its brain off but free to move, doing only what cmd says; cmd: a puppet's keys { guard, grab, line, fire, slash, throw, at }
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
@@ -19,7 +19,7 @@
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
 //   { op: 'brace', on }                                                 the brace draft (brace.js) on or off for this world (the sandbox's drafts row); off, every suit's brace is let go
-//   { op: 'crouch', on }                                                the crouch draft on or off for this world (the sandbox's drafts row): Tuck held on a floor, a wall or a star lowers the body; off, every suit stands
+//   { op: 'crouch', on }                                                the crouch on or off for this world: a player's Tuck held on a floor, a wall or a star lowers the body; off, every suit stands
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
 //   { op: 'rule', key, value }                                          a tuning number: a table's ('GRAV.pull', 'GIANT.fury', 'BOT_FOREST.cruise.1': the paths the Tune knobs write),
 //                                                                       'bots.0' / 'bots.1' (every bot of that side's level) or 'world.gravity'
@@ -69,7 +69,7 @@ const OPS = {
   remove: o => { const out = { op: 'remove' }; return ref(o, out) ? out : null; },
   set: o => { const out = { op: 'set' }; if (!ref(o, out)) return null;
     if (typeof o.frozen === 'boolean') out.frozen = o.frozen; if (typeof o.calm === 'boolean') out.calm = o.calm; if (num(o.fury)) out.fury = clamp(o.fury, 0, 2);
-    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed) out.weapon = o.weapon;
+    const lv = int(o.level, 0, 2); if (lv != null) out.level = lv; if (typeof o.weapon === 'string' && Object.hasOwn(LOADOUTS, o.weapon) && !LOADOUTS[o.weapon].mixed) out.weapon = o.weapon; if (typeof o.own === 'string' && Object.hasOwn(LOADOUTS, o.own) && !LOADOUTS[o.own].mixed) out.own = o.own;
     const at = place(o.at); if (at) out.at = at; const f = dir(o.face); if (f) out.face = f; const v = place(o.vel); if (v) out.vel = speed(v); const sp = place(o.spin); if (sp) out.spin = sp.map(x => clamp(x, -SPIN.max, SPIN.max));
     if (SBX.hands.includes(o.hand)) out.hand = o.hand; if (typeof o.puppet === 'boolean') out.puppet = o.puppet; if (o.whole === true) out.whole = true; if (['arms', 'legs', 'torso'].includes(o.ice)) out.ice = o.ice; const gun = int(o.gun, 0, 3); if (gun != null) out.gun = gun; const c = keys(o.cmd); if (c) out.cmd = c;
     return Object.keys(out).length > 2 ? out : null; },
@@ -144,6 +144,7 @@ function setSuit(p, o, s) {
   if (o.frozen != null) { hold(s, o.frozen); done.frozen = o.frozen; }
   if (o.level != null) { s.ai.level = o.level; done.level = o.level; }
   if (o.weapon && !isMixed(W)) { rearm(s, o.weapon); done.weapon = o.weapon; }
+  if (o.own && !isMixed(W)) { (W.ownArms || (W.ownArms = {}))[s.id] = { arms: o.own, hand: o.hand || null }; issueLoadout(s, W); done.own = o.own; }
   if (o.vel) { s.vel.set(...o.vel); done.vel = o.vel; } // (a suit held still stays held: the hold takes it back off)
   if (o.ice) { freezePart(s, o.ice, null); done.ice = o.ice; }
   if (o.spin) { s.spin.set(...o.spin); done.spin = o.spin; }

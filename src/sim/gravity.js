@@ -147,27 +147,3 @@ export function settleImpacts(s) {
   if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
 }
 
-/* The roll: Tuck's press (world.applyCommand sees the rising edge; held, it is the pose it always was). A press is first an attempt at a landing roll: an impact that
-   came up to GRAV.rollAfter ticks ago, or comes within GRAV.rollBefore, is rolled. A press that meets nothing is the only one for GRAV.rollLock ticks, so hammering the key fails.
-   With a move key down it is also a burst that way: in the air a sidestep with a smaller body for a moment, on footing a roll along the ground. In the air while that waits out GRAV.rollCd, the press
-   is a dash: the same burst for GRAV.dashGas seconds of the tank. No press makes anyone safe from a hit */
-export function rollPress(s, c) {
-  const G = GRAV; if (s.full || s.fr.legs || W.tick < s.stunT || W.tick < s.rollTry + G.rollLock) return;
-  if (s.hit) { settle(s, true); return; }
-  s.rollTry = W.tick;
-  const mx = c.move[0], my = c.move[1]; if (Math.hypot(mx, my) < 0.05 || s.roll || s.block || s.heldBy || s.hold) return;
-  const dash = W.time < s.rollCd; if (dash && (s.contact || s.gas < G.dashGas)) return; // the roll waiting: in the air the tank pays for the burst instead (the dash), and with too little in it nothing happens
-  if (!s.contact) {
-    _d.set(1, 0, 0).applyQuaternion(_q.fromArray(c.q)); // as the trim jets: W along the look, D to the body's right
-    _t.fromArray(c.aim).multiplyScalar(my).addScaledVector(_d, mx).normalize();
-    s.vel.addScaledVector(_t, G.rollBurst);
-    if (dash) { s.gas -= G.dashGas; emit('roll', { id: s.id, kind: 'dash' }); return; } // only the burst: no smaller body, and the roll's wait goes on as it was
-    s.roll = { end: W.tick + G.rollTicks, kind: 'air' }; s.smallT = W.tick + G.rollSmall; s.rollCd = W.time + G.rollTicks * STEP + G.rollCd;
-    emit('roll', { id: s.id, kind: 'air' });
-  } else if (s.contact.n.y >= G.footing && !s.absorb && !s.swing) {
-    crawlAxes(c.q, c.aim, s.contact.n, _w, _d); _t.copy(_w).multiplyScalar(my).addScaledVector(_d, mx).normalize();
-    const ticks = Math.max(1, Math.round(G.rollGround / G.rollBurst / STEP));
-    s.vel.copy(_t).multiplyScalar(G.rollBurst); s.grab = false; s.crawl = null; s.roll = { end: W.tick + ticks, kind: 'ground' }; s.rollCd = W.time + ticks * STEP + G.rollCd; s.rollTry = -1e9;
-    emit('roll', { id: s.id, kind: 'ground' });
-  }
-}

@@ -127,7 +127,7 @@ export function linesStep(dt) {
     if (s.held) { if (s.whip) s.whip.until += dt; continue; } // (stopped: its ropes hang as they are)
     if (s.whip) {
       if (W.time > s.whip.until || s.absorb || s.swing || s.grab) s.whip = null;
-      else if (s.full || s.fr.arms) { if (W.swing || TUNE.swing > 0) s.whip = null; else whipStrike(s); } // shot on the way in: the blade still arrives. With the swing it does not: a cut there is a blade's speed, and a frozen arm swings nothing
+      else if (s.full || s.fr.arms) s.whip = null; // shot on the way in: the blade still arrives. With the swing it does not: a cut there is a blade's speed, and a frozen arm swings nothing
     }
     for (const l of [s.line, s.line2]) { if (!l) continue;
       const o = l.body; l.t += dt;
@@ -142,5 +142,3 @@ export function linesStep(dt) {
 }
 const _ld = V3(); const lineDir = (l, s) => _ld.subVectors(s.pos, l.body ? l.body.pos : l.at).normalize();
 const canHold = s => !s.full && !s.fr.arms && !s.block && !s.heldBy;
-let strike = null; export const setStrike = fn => { strike = fn; };
-function whipStrike(s) { if (strike) strike(s); }

@@ -12,11 +12,11 @@ export function createRelay({ to, port = 0, host = '127.0.0.1', ms = 0, jitter =
   const target = new URL(to), cfg = { ms, jitter, stall, stallMs }, socks = new Set(), stats = { conns: 0, chunks: 0, bytes: 0, stalls: 0 };
   if (['8790', '5174'].includes(target.port)) throw new Error(`refusing ${to}: ports 8790 and 5174 are the live game`);
   // one direction of one connection: each chunk gets its time to leave, never earlier than the one before it
-  const lane = (from, into) => { let last = 0, q = 0, ended = false;
+  const lane = (from, into) => { let last = 0, ended = false; const line = []; // (each timer sends the chunk at the front, whoever's it is: timers round to a millisecond, and two a hair apart may fire the wrong way round)
     from.on('data', buf => { const now = performance.now(); let d = cfg.ms + (cfg.jitter > 0 ? rand() * cfg.jitter : 0); if (cfg.stall > 0 && rand() < cfg.stall) { d += cfg.stallMs; stats.stalls++; }
-      const at = Math.max(now + d, last); last = at; q++; stats.chunks++; stats.bytes += buf.length;
-      setTimeout(() => { q--; if (!into.destroyed) into.write(buf); if (ended && !q) into.end(); }, Math.max(0, at - now)); });
-    from.on('end', () => { ended = true; if (!q) into.end(); });
+      const at = Math.max(now + d, last); last = at; line.push(buf); stats.chunks++; stats.bytes += buf.length;
+      setTimeout(() => { const b = line.shift(); if (!into.destroyed) into.write(b); if (ended && !line.length) into.end(); }, Math.max(0, at - now)); });
+    from.on('end', () => { ended = true; if (!line.length) into.end(); });
   };
   const server = net.createServer(client => {
     stats.conns++; const up = net.connect(+target.port || 80, target.hostname); socks.add(client); socks.add(up);

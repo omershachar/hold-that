@@ -8,6 +8,8 @@
 const { GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it
 const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __holdthat.showTab(p.dataset.tab); }, sel);
+// an on/off tile shows only the half a press would turn it to (the lit half is not drawn), so a switch already there is left alone
+const turn = async (page, id, v) => { await shown(page, id); const b = `${id} button[data-v="${v}"]`; if (await page.getAttribute(b, 'aria-pressed') !== 'true') await page.click(b); };
 // the room, the arms, the bots and the teams are picked on the Modes screen. The armies' card is picked first and left picked: the Hull, which a new player's Modes opens on, fixes its room and its arms,
 // and the armies are the battle the title's Play starts in the checks below. A side's size is on a team fight's card (TEAM picks it)
 const ARMY = '#modeCards [data-v="army"]', TEAM = '#modeCards [data-v="tdm"]';
@@ -24,7 +26,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
 
 (async () => {
   // the rules' own numbers, so a retune moves the checks with it
-  const { PUSH_MAX, TUCK, SHOT, EYE } = await import('../src/sim/index.js'), { BATTLES, MODES } = await import('../src/sim/index.js');
+  const { PUSH_MAX, TUCK, SHOT, EYE, MAPS } = await import('../src/sim/index.js'), { BATTLES, MODES } = await import('../src/sim/index.js');
   const browser = await launch();
   // every page starts at Low graphics unless a test saved its own settings: the checks are about the game, not the GPU
   // and after the first page, which plays as a new player would, they ask for the cube they were written against; the sphere has its own checks
@@ -58,9 +60,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('the teaser: the hat is on the title by default and outside the menu, the film is fetched only when it is pressed, its screen covers the page with its one line, Esc closes it and the hat goes (kept), and the Settings switch brings it back with the menu unchanged',
     tz0.shown && !tz0.inMenu && !tz0.fetched && tz1.open && tz1.covers && tz1.src === 'teaser/teaser.mp4' && !tz1.muted && JSON.stringify(tz1.words) === '["It has been spotted."]' && tz1.mode === 'title' && !tz2.open && !tz2.shown && tz2.set === 0 && tz2.stored === 0 && tz2.mode === 'title' && !tz2.fs
     && tz3.mode === 'title' && tz3.shown && tz3.stored === 1 && JSON.stringify(tz3.menu) === JSON.stringify(menuBefore), { tz0, tz1, tz2, tz3 });
-  // (the Hull, which Modes opens on, has a room of its own: the room a player picks is read on a card that leaves it to him)
-  await page.click('#title #modesBtn'); await page.click('#modes ' + ARMY);
-  check('a new player gets The Sphere, and it is the room picked on Modes', await B(page, () => __holdthat.world.map === 'sphere' && document.querySelector('#modes #modeRooms [data-v="sphere"]').getAttribute('aria-checked') === 'true'));
+  // the battle behind the title is the one Play starts. The Hull, which a new player is given, has a room of its own: the room a player picks is read on a card that leaves it to him, and the title follows
+  const first = await B(page, () => ({ world: __holdthat.world.map, named: document.getElementById('chooseMap').textContent }));
+  await page.click('#title #modesBtn'); first.card = await B(page, () => document.querySelector('#modes #modeCards [aria-checked="true"]').dataset.v); await page.click('#modes ' + ARMY);
+  first.room = await B(page, () => document.querySelector('#modes #modeRooms [aria-checked="true"]').dataset.v);
+  first.after = await page.waitForFunction(() => __holdthat.world.map === 'sphere', null, { polling: 100, timeout: 10000 }).then(() => 'sphere', () => B(page, () => __holdthat.world.map));
+  check('a new player gets the Hull, behind the title and on Modes, and The Sphere on a card that leaves the room to him', first.world === 'hull' && first.named === MAPS.hull && first.card === 'hull' && first.room === 'sphere' && first.after === 'sphere', first);
   await page.click('#modes #modesBack');
   // the music: heard through the live chain, then off by the slider, by the switch, and still off after a reload
   await page.click('#settingsBtn'); await wait(4000);
@@ -92,23 +97,23 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await wait(500);
 
   // settings persist across a reload
-  await bots(page, 2); await page.click('#settingsBtn'); await shown(page, '#sPreview button[data-v="0"]'); await page.click('#sPreview button[data-v="0"]');
+  await bots(page, 2); await page.click('#settingsBtn'); await turn(page, '#sPreview', 1);
   await shown(page, '#sFov'); await page.fill('#sFov', '95'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
   await page.reload(); await wait(3000);
   const set = await B(page, () => __holdthat.SET);
-  check('settings persist (difficulty, preview, fov)', set.diff === 2 && set.preview === 0 && set.fov === 95, set);
-  await bots(page, 1); await page.click('#settingsBtn'); await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await shown(page, '#sFov'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
+  check('settings persist (difficulty, preview, fov)', set.diff === 2 && set.preview === 1 && set.fov === 95, set);
+  await bots(page, 1); await page.click('#settingsBtn'); await turn(page, '#sPreview', 0); await shown(page, '#sFov'); await page.fill('#sFov', '80'); await page.dispatchEvent('#sFov', 'input'); await page.click('#settingsClose');
 
-  // Reset to defaults: change one of everything by hand, then two real clicks. The defaults it must bring back are read off a page with nothing stored, as a new player has it
+  // Reset puts back the tab it is pressed on: change one of everything by hand, then two real clicks on each tab. The defaults it must bring back are read off a page with nothing stored, as a new player has it
   // (but for the showreel, off: the room read here is the ordinary battle's, the one the settings pick, not a recorded clip's)
   const fresh = await (async () => { const c = await _newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); await c.addInitScript(seedReelOff); watch(p); await p.goto(URL_); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 300000 }); // nothing stored is no Low graphics either: drawn in software its first frame took 50 to 85 s here, beside the other page, and over 90 on a runner
-    const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__holdthat.SET)), map: __holdthat.world.map })); await c.close(); return f; })();
+    const f = await B(p, () => ({ set: JSON.parse(JSON.stringify(__holdthat.SET)) })); f.map = await B(p, () => { __holdthat.openModes({ mode: 'army' }); return document.querySelector('#modes #modeRooms [aria-checked="true"]').dataset.v; }); await c.close(); return f; })(); // (map: the room a card that leaves it to him opens on; before the first flight the title has no way to Modes)
   const F = fresh.set;
   const seeded = await B(page, () => { const st = __holdthat.store, keep = { standings: st.get('standings', {}), arenaStandings: st.get('arenaStandings', {}), unlocked: st.get('unlocked', 1), netName: st.get('netName', ''), netServer: st.get('netServer', ''), live: __holdthat.state.unlocked }; st.set('standings', { 0: { score: 1234, rank: 'Ace', time: 60, how: 'gate', result: 'win', diff: 1, medals: [] } }); st.set('arenaStandings', { tdm: { score: 77, rank: 'Vet' } }); st.set('unlocked', 3); st.set('netName', 'Bean'); st.set('netServer', 'wss://example.test'); __holdthat.state.unlocked = 3; return keep; });
   await onMatch(page, '[data-k="map"] button[data-v="deep"]', '[data-k="arms"] button[data-v="guns"]', TEAM, '.stepper[data-side="0"] button[data-d="1"]', '#modesBots [data-v="2"]'); await wait(500);
   await page.click('#settingsBtn');
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
-  for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 0], ['sMusicOn', 0]]) { await shown(page, `#${id}`); await page.click(`#${id} button[data-v="${v}"]`); }
+  for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 1], ['sMusicOn', 0]]) await turn(page, '#' + id, v);
   await B(page, () => { const S = __holdthat.SET; S.autoCatch = 0; S.trim = 0; }); // no longer rows in Settings, still stored: Reset puts them back too
   await B(page, () => __holdthat.showTab('keys')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
@@ -122,7 +127,11 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   Object.assign(guard, { armed: await label(), armedFov: await B(page, () => __holdthat.SET.fov) }); await page.waitForFunction(() => __reset.length > 1, null, { polling: 100, timeout: 60000 }).catch(() => { });
   Object.assign(guard, { later: await label(), laterFov: await B(page, () => __holdthat.SET.fov), after: await B(page, () => __reset.length > 1 ? __reset[1].at - __reset[0].at : null), seen: await B(page, () => __reset.map(r => r.text)) });
   check('the reset button reads "Reset", one click only arms it and changes nothing, and left alone it reverts and still changes nothing', guard.start === 'Reset' && guard.armed === 'Again to reset' && guard.armedFov === 100 && guard.later === 'Reset' && guard.laterFov === 100, guard);
-  await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 2); await wait(2500);
+  // each tab in turn, by its own button; what stood on the others is read after each (tabs), so a Reset that took more than its own would show
+  const resetOn = async tab => { await page.click('#setTab-' + tab); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 2); return B(page, () => { const S = __holdthat.SET; return { sens: S.sens, fov: S.fov, music: S.music, follow: __holdthat.store.get('keys', {}).follow, setup: [S.map, S.arms, S.diff, S.teams[0]] }; }); };
+  const tabs = {}; for (const tab of ['look', 'screen', 'sound', 'keys']) tabs[tab] = await resetOn(tab);
+  // the lobby's Play tab, which holds a battle's setup, is the one that puts everything back
+  await page.click('#settingsClose'); await B(page, () => __holdthat.openSettings('mp')); tabs.play = await resetOn('play'); await page.click('#settingsClose'); await B(page, () => { __holdthat.toTitle(); __holdthat.openSettings('title'); }); await wait(2500);
   const afterReset = await B(page, async () => { const R = __holdthat, S = R.SET, on = id => document.querySelector(`#${id} button[aria-pressed="true"]`).dataset.v, $ = id => document.getElementById(id); let music = 0, sfx = 0; for (let i = 0; i < 12; i++) { music = Math.max(music, R.Music.level()); sfx = Math.max(sfx, R.Audio.sfxLevel()); await new Promise(r => setTimeout(r, 120)); }
     return { set: { sens: S.sens, padLook: S.padLook, fov: S.fov, invert: S.invert, diff: S.diff, quality: S.quality, motion: S.motion, music: S.music, musicOn: S.musicOn, sfx: S.sfx, preview: S.preview, autoCatch: S.autoCatch, trim: S.trim, hints: S.hints, arms: S.arms, teams: S.teams, map: S.map },
       level: R.GFX.level, auto: R.GFX.auto, ratio: R.renderer.getPixelRatio(), wantRatio: R.QUALITY[2].scale, note: $('qualityNote').textContent, music, sfx, label: $('resetSettings').textContent, world: R.world.map, modeNow: R.state.mode,
@@ -136,6 +145,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const D = afterReset.set, U = afterReset.ui, K = afterReset.keys, str = v => String(v);
   const keptOk = k => k.standings === 1234 && k.arena === 77 && k.unlocked === 3 && k.live === 3 && k.name === 'Bean' && k.server === 'wss://example.test';
   const parts = {
+    tabs: tabs.look.sens === F.sens && tabs.look.fov === 100 && tabs.screen.fov === F.fov && tabs.screen.music === 30 && tabs.sound.music === F.music && tabs.sound.follow === 'KeyN' && tabs.keys.follow === 'KeyZ' && JSON.stringify(tabs.keys.setup) === '["deep","guns",2,5]',
     changed: changedOk, // before it: the changes took effect, so a reset that did nothing could not pass
     stored: Object.keys(D).every(k => JSON.stringify(D[k]) === JSON.stringify(F[k])) && Object.keys(D).filter(k => k !== 'map').every(k => F[k] !== undefined) && D.map === undefined,
     applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset',
@@ -143,7 +153,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     keys: K.follow === 'Z' && K.push === 'Space' && K.order === 'Z' && K.stored === 'Space',
     modes: Bk.map === fresh.map && Bk.arms === F.arms && Bk.bots === str(F.diff) && Bk.teams.length === 2 && Bk.teams.every(t => t === '4'),
     kept: keptOk(afterReset.kept) };
-  check('Reset to defaults brings every setting back to what a new player has, in storage, in effect, on the Settings screen, on the keys and on the Modes screen (the room, the arms, the bots, a team fight\'s four a side), and keeps the stored bests, what is unlocked, the name and the server address', Object.values(parts).every(Boolean), { parts, fresh, afterReset, Bk, changed });
+  check('Reset puts back the tab it is on and no other, nor what a battle is set up with; and with the lobby\'s Play tab reset too every setting is what a new player has, in storage, in effect, on the Settings screen, on the keys and on the Modes screen (the room, the arms, the bots, a team fight\'s four a side), and keeps the stored bests, what is unlocked, the name and the server address', Object.values(parts).every(Boolean), { parts, tabs, fresh, afterReset, Bk, changed });
   await page.reload(); await wait(3000);
   const reloaded = await B(page, () => ({ fov: __holdthat.SET.fov, musicOn: __holdthat.SET.musicOn, map: __holdthat.world.map, standings: __holdthat.store.get('standings', {})[0]?.score, unlocked: __holdthat.state.unlocked }));
   check('after a reload the defaults and the stored bests are both still there', reloaded.fov === F.fov && reloaded.musicOn === F.musicOn && reloaded.map === fresh.map && reloaded.standings === 1234 && reloaded.unlocked === 3, reloaded);
@@ -155,13 +165,13 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#pauseSettings'); await shown(page, '#sFov'); eyes.push(await B(page, () => __holdthat.state.mode === 'settings' && __holdthat.ownEyes)); check('the pause, and Help and Settings over it, keep the picture from your own eyes', eyes.every(x => x === true), eyes); await page.fill('#sFov', '100'); await page.dispatchEvent('#sFov', 'input'); const raised = await B(page, () => __holdthat.camera.fov); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 3); // the camera behind the title menu has its own fixed view: in a battle is where this setting shows
   const paused = await B(page, () => ({ fov: __holdthat.camera.fov, set: __holdthat.SET.fov, world: __holdthat.world.map, picked: __holdthat.SET.map, mode: __holdthat.state.mode, attract: __holdthat.state.attract }));
   await page.click('#settingsClose');
-  check('reset from the pause menu: applied at once, the battle in progress is left alone, and Back goes back to pause', raised === 100 && paused.fov === F.fov && paused.set === F.fov && paused.world === 'steel' && paused.picked === undefined && !paused.attract && await B(page, () => __holdthat.state.mode === 'pause' && !document.getElementById('pause').hidden), paused);
+  check('reset from the pause menu: applied at once, the battle in progress is left alone, and Back goes back to pause', raised === 100 && paused.fov === F.fov && paused.set === F.fov && paused.world === 'steel' && paused.picked === 'steel' && !paused.attract && await B(page, () => __holdthat.state.mode === 'pause' && !document.getElementById('pause').hidden), paused);
   await B(page, () => __holdthat.toTitle()); await wait(500);
   // back to what the rest of these checks were written against
   await B(page, k => { const st = __holdthat.store; st.set('standings', k.standings); st.set('arenaStandings', k.arenaStandings); st.set('unlocked', k.unlocked); st.set('netName', k.netName); st.set('netServer', k.netServer); __holdthat.state.unlocked = k.live; }, seeded);
-  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await shown(page, '#sQuality button[data-v="0"]'); await page.click('#sQuality button[data-v="0"]');
+  await onMatch(page, '[data-k="map"] button[data-v="steel"]'); await page.click('#settingsBtn'); await turn(page, '#sQuality', 0);
   // the landing preview is off by default since #50; the push and drift checks below read it, so it is turned on as a player would
-  await shown(page, '#sPreview button[data-v="1"]'); await page.click('#sPreview button[data-v="1"]'); await page.click('#settingsClose'); await wait(500);
+  await turn(page, '#sPreview', 1); await page.click('#settingsClose'); await wait(500);
 
   // Play, the real button: the fight last set up on Modes (the armies: onMatch leaves their card picked), at once, its intro card and no menu between
   await page.click('#title #startBtn'); await wait(300);
@@ -199,18 +209,18 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const crawl = await (async () => { const p0 = await B(page, () => __holdthat.player.pos.toArray()); await page.keyboard.down('KeyD'); await B(page, () => __holdthat.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __holdthat.step(2));
     return B(page, p0 => { const s = __holdthat.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
   check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
-  // tuck, set down (a setting: off as it comes, where R does nothing), toon select, orders via keys
+  // tuck, set down (on the semicolon, and a setting: off, the key does nothing), toon select, orders via keys
   await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
   await page.keyboard.press('KeyC'); await page.keyboard.press('Semicolon'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
   const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   await B(page, () => { __holdthat.SET.rollKeys = 0; });
   await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
-  check('C tucks, R sets down only with its setting on, 7 selects squad 3 (the squads are on 5 to 9), V orders it to the gate, and 0 selects every squad again', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
-  // R: the room's up is your up again, and you look where you looked. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
+  check('C tucks, the semicolon sets down only with its setting on, 7 selects squad 3 (the squads are on 5 to 9), V orders it to the gate, and 0 selects every squad again', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
+  // The semicolon: the room's up is your up again, and you look where you looked. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
   const upright = await B(page, () => { const b = __holdthat, { Quaternion: Q, Vector3: V } = b.THREE, look = () => new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), b.P.pitch).applyQuaternion(b.P.bodyQ), q0 = b.P.bodyQ.clone(), p0 = b.P.pitch, r = b.SET.rollKeys; b.SET.rollKeys = 1;
     b.P.setDown = null; b.P.bodyQ.setFromAxisAngle(new V(0.3, 1, 0.2).normalize(), 0.7).multiply(new Q().setFromAxisAngle(new V(0, 0, 1), 2.4)); b.P.pitch = 0.3; const was = look(); window.__R = { q0, p0, r, was, look }; return new V(0, 1, 0).applyQuaternion(b.P.bodyQ).y; });
   await page.keyboard.press('Semicolon'); await page.waitForFunction(() => !__holdthat.P.setDown); const after = await B(page, () => { const b = __holdthat, R = window.__R, up = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, off = R.look().angleTo(R.was); b.P.bodyQ.copy(R.q0); b.P.pitch = R.p0; b.SET.rollKeys = R.r; return { up, off }; });
-  check('R turns you upright, and you go on looking at the same spot', upright < 0 && after.up > 0.999 && after.off < 0.02, { upright, ...after });
+  check('the semicolon turns you upright, and you go on looking at the same spot', upright < 0 && after.up > 0.999 && after.off < 0.02, { upright, ...after });
   const wheel = await B(page, async () => { const b = __holdthat, d = b.P.dragLook; b.P.dragLook = true; const turn = async y => { window.dispatchEvent(new WheelEvent('wheel', { deltaY: y, cancelable: true })); b.step(3); await new Promise(r => setTimeout(r, 150)); return b.player.hand; }, h = [b.player.hand, await turn(100), await turn(-100)]; b.P.dragLook = d; return h; });
   check('the mouse wheel draws the next weapon, and turned back, the one before', wheel[1] && wheel[1] !== wheel[0] && wheel[2] === wheel[0], wheel);
   // fire: aim at the nearest visible enemy and click
@@ -318,17 +328,18 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   }
   check('every arena mode boots on the side asked for and runs 10 s cleanly, with the arena HUD; Dead Orbit has its first wave, and on the Drift\'s side you are a zombie', arenas.length === modeCount + 1 && arenas.every(a => a.ok), arenas);
   await page.mouse.move(400, 225); // the pointer is in place before the duel, so the right click below turns nothing
-  const blade = await B(page, async () => {
+  await B(page, EYE => {
     const b = __holdthat; b.startBattle('duel', { side: 0 }); b.skipIntro(); b.setManual(true); b.step(2);
     const me = b.player, foe = b.world.soldiers.find(s => s !== me);
-    me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.pos.set(0, 20, 7.6); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
-    b.P.dragLook = true; b.step(1); return { me: me.id, glances: b.swings.glances }; // drag-look: the canvas takes the right button whether or not the pointer is locked
-  });
-  // a real right click with the gun in hand: the press draws the blade and cuts, the lift does nothing more
-  await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await B(page, () => __holdthat.step(2));
-  const cut = await B(page, () => { const b = __holdthat, w = b.world, foe = w.soldiers.find(s => s !== b.player); return { hand: b.player.hand, cut: Object.values(foe.fr).some(Boolean), shoved: foe.vel.length() > 0.5, reeling: foe.staggerT > w.time, glances: b.swings.glances, cuts: b.pilot.stats.cuts }; });
-  // standing, the cut has no flight behind it (ARC.fly): it reaches the body, reels it and shoves it, and freezes nothing
-  check('a cut from a standstill draws the blade and lands on the body in front: it reels it and shoves it away, no part frozen', cut.hand === 'blade' && cut.glances > blade.glances && cut.reeling && cut.shoved && !cut.cut && cut.cuts === 0, cut);
+    // (upright and facing us, and our eye level with his shins: the blade meets the body as it is drawn, and lands on the part under the crosshair)
+    me.pos.set(0, 19.5 - EYE, 10); me.vel.set(0, 0, 0); me.grab = false; me.contact = null; foe.q.set(0, 1, 0, 0); foe.ai.cmd.q = [0, 1, 0, 0]; foe.pos.set(0, 20, 8.4); foe.vel.set(0, 0, 0); foe.grab = false; foe.contact = null; foe.ai.think = 99; foe.shieldT = -99;
+    b.P.dragLook = true; b.step(1); // drag-look: the canvas takes the right button whether or not the pointer is locked
+  }, EYE);
+  // a real right click with the gun in hand: the press draws the blade and starts the swing (ARC: 2 ticks drawn back, 7 of sweep), the lift does nothing more
+  // (with the gun out a tap cuts and a longer press aims: the battle's first frames, which take long, are let go by, or they would stretch the tap)
+  await frames(page, 3); await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' });
+  const cut = await B(page, () => { const b = __holdthat, foe = b.world.soldiers.find(s => s !== b.player), now = () => ({ hand: b.player.hand, swinging: !!b.player.arc, frozen: Object.keys(foe.fr).filter(k => foe.fr[k]), speed: +foe.vel.length().toFixed(2), cuts: b.pilot.stats.cuts }); b.step(2); const press = now(); b.step(12); return { press, after: now() }; });
+  check('a cut from a standstill draws the blade, sweeps, and lands a few ticks after the press on the body in front: the part under the crosshair freezes and he is shoved away', cut.press.hand === 'blade' && cut.press.swinging && !cut.press.frozen.length && !cut.after.swinging && cut.after.frozen.join() === 'legs' && cut.after.cuts === 1 && cut.after.speed > 0.5, cut);
   // the blade is out now: the same button is the guard, for as long as it is held
   await B(page, () => { __holdthat.P.dragLook = true; __holdthat.step(40); }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); const gUp = await B(page, () => { const b = __holdthat; b.step(2); return { guard: b.player.guard, cd: b.player.slashCd > 0 }; });
   await page.mouse.up({ button: 'right' }); const gDown = await B(page, () => { const b = __holdthat; b.step(2); return b.player.guard; });
@@ -338,12 +349,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
   // with none left, a frozen body's blade: the hint points at it on the way in, touching it moves the blade and says so.
   // The HUD does not run under the freecam, so it is read first and the camera only goes behind the body for the picture
-  const near = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/Take a blade/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
-  check('with no blade, a frozen body nearby that has one raises the hint', /Take a blade/.test(near.hint) && !near.blade && near.body, near);
+  const near = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/Take a knife/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
+  check('with no blade, a frozen body nearby that has one raises the hint', /Take a knife/.test(near.hint) && !near.blade && near.body, near);
   const behind = () => { const b = __holdthat, foe = b.world.soldiers.find(s => s !== b.player), c = new b.THREE.Vector3(0.6, 0.5, -2.6).applyQuaternion(foe.q).add(foe.pos); b.freecam(c.toArray(), foe.pos.toArray()); };
   await B(page, behind); await wait(800); await shot(page, '09-loot-before'); await B(page, () => __holdthat.freecam(null));
-  const took = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'), lab = document.getElementById('bladeV'); foe.pos.set(0, 20, me.pos.z - 1.5); b.step(1); const feed = document.getElementById('feed').textContent; for (let i = 0; i < 150 && (/Take a blade/.test(hint.textContent) || lab.textContent === 'None'); i++) await new Promise(r => setTimeout(r, 100)); return { blade: me.blade, body: foe.blade, feed, hint: hint.textContent, label: lab.textContent, stat: b.pilot.stats.pickups }; });
-  check('touching it moves the blade off the body, with a message and the stat', took.blade && !took.body && /You took a blade/.test(took.feed) && !/Take a blade/.test(took.hint) && took.label !== 'None' && took.stat === 1, took);
+  const took = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'), lab = document.getElementById('bladeV'); foe.pos.set(0, 20, me.pos.z - 1.5); b.step(1); const feed = document.getElementById('feed').textContent; for (let i = 0; i < 150 && (/Take a knife/.test(hint.textContent) || lab.textContent === 'None'); i++) await new Promise(r => setTimeout(r, 100)); return { blade: me.blade, body: foe.blade, feed, hint: hint.textContent, label: lab.textContent, stat: b.pilot.stats.pickups }; });
+  check('touching it moves the blade off the body, with a message and the stat', took.blade && !took.body && /You took a knife/.test(took.feed) && !/Take a knife/.test(took.hint) && took.label !== 'None' && took.stat === 1, took);
   await B(page, behind); await wait(800); await shot(page, '09-loot-after');
   await B(page, () => __holdthat.freecam(null));
   await B(page, () => __holdthat.setManual(false));
@@ -354,31 +365,31 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const T = b.THREE, w = () => b.world, s = () => b.player, seen = [];
     const steps = b.tutorial.steps, air = () => { s().contact = null; s().grab = false; s().crawl = null; s().absorb = null; s().swing = null; if (s().hold) s().holdS.until = 0; };
     for (let guard = 0; guard < 60 && !b.tutorial.done; guard++) {
-      const st = steps[b.tutorial.step]; seen.push(st.t); const nearStar = w().stars.slice().sort((x, y) => y.h.x - x.h.x)[2];
-      switch (st.t) {
-        case 'Look around': b.look(400, 0); break;
-        case 'Push off the wall': case 'A long push': air(); s().pos.set(0, -7, 58.9); s().vel.set(0, 0, 0); s().grab = true; b.step(3); b.pushDown(); await new Promise(r => setTimeout(r, st.t === 'A long push' ? 650 : 10)); b.step(1); b.pushUp(); break;
-        case 'Catch a star': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.step(60); break;
-        case 'Crawl along it': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
-        case 'Steer in the air': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
-        case 'Kick through': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
-        case 'Swing round a star': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
+      const st = steps[b.tutorial.step]; seen.push(st.id); const nearStar = w().stars.slice().sort((x, y) => y.h.x - x.h.x)[2];
+      switch (st.id) { // (by id: a step's title is words, and changes)
+        case 'look': b.look(400, 0); break;
+        case 'push': case 'longPush': air(); s().pos.set(0, -7, 58.9); s().vel.set(0, 0, 0); s().grab = true; b.step(3); b.pushDown(); await new Promise(r => setTimeout(r, st.id === 'longPush' ? 650 : 10)); b.step(1); b.pushUp(); break;
+        case 'catch': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.step(60); break;
+        case 'crawl': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
+        case 'trim': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
+        case 'kick': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
+        case 'swing': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
         // the keys are real events on the page; the room around them is placed, somewhere a rope reaches
-        case 'Two ropes': case 'Cut a rope': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
+        case 'ropes': case 'cutRope': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
           for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), w()); }
-          s().vel.set(0, 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(1); if (st.t === 'Two ropes') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); b.step(30); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); } else { b.bladeSlash(); b.step(30); } window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
-        case 'Fire a rope': case 'The whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
+          s().vel.set(0, 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(1); if (st.id === 'ropes') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); b.step(30); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); } else { b.bladeSlash(); b.step(30); } window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
+        case 'rope': case 'whip': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
           for (let y = -24; y <= 24 && !spot; y += 8) for (let x = -24; x <= 24 && !spot; x += 8) { s().pos.set(x, y, -30); spot = w().stars.every(c => c.c.distanceTo(s().pos) > 14 + c.h.x) && !!b.pickAnchor(s(), w()); }
-          s().vel.set(0, st.t === 'The whip' ? 20 : 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(20); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
-        case 'The flying balls': b.pilot.stats.kills = 5; break;
-        case 'Kick off a ball': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
-        case 'Hold a body as a shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
-        case 'Knees up': b.toggleTuck(true); break;
-        case 'Draw your blade': b.bladeSlash(); b.step(2); break;
-        case 'Guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
-        case 'Both hands free': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
-        case 'Give an order': b.orderFromPlayer('hold'); break;
-        case 'Through the far gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
+          s().vel.set(0, st.id === 'whip' ? 20 : 0, 0); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); b.step(20); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); b.step(2); break; }
+        case 'balls': b.pilot.stats.kills = 5; break;
+        case 'kickBall': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
+        case 'shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
+        case 'tuck': b.toggleTuck(true); break;
+        case 'blade': b.bladeSlash(); b.step(2); break;
+        case 'guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
+        case 'hands': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
+        case 'order': b.orderFromPlayer('hold'); break;
+        case 'gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
       }
       b.step(40);
     }
@@ -404,7 +415,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < px.length; i += 4) if (Math.max(px[i], px[i + 1], px[i + 2]) > 150) for (let c = 0; c < 3; c++) sum[c] += px[i + c];
       b.freecam(null); done(sum); }; requestAnimationFrame(f); }), n);
   // Comic, the default look since #56, inks every star the same cream and greys the colours this reads: it is turned off for it, as a player would, and back on after
-  const comic = async v => { await B(page, () => __holdthat.toTitle()); await page.click('#title #settingsBtn'); await shown(page, '#sComic'); await page.click(`#sComic button[data-v="${v}"]`); await page.click('#settingsClose'); await wait(300); };
+  const comic = async v => { await B(page, () => __holdthat.toTitle()); await page.click('#title #settingsBtn'); await turn(page, '#sComic', v); await page.click('#settingsClose'); await wait(300); };
   await comic(0); const halfOrange = await halfColor(0), halfPurple = await halfColor(2), redOverBlue = c => c[0] / c[2]; await comic(1);
   check('the enemy\'s half of the room takes the enemy army\'s colour: redder against orange than against purple', redOverBlue(halfOrange) > redOverBlue(halfPurple) * 1.1, { halfOrange, halfPurple });
   await B(page, () => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await wait(300); await onMatch(page, '[data-k="map"] button[data-v="steel"]');

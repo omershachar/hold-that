@@ -74,13 +74,6 @@ test('only the last rope off can start a whip', () => {
   cmd(w, 0, { line: 1 }); step(w); assert.equal(a.whip, null, 'one still holding'); assert.ok(a.line); for (let i = 0; i < 0.3 / STEP; i++) { cmd(w, 0, { line: 1 }); step(w); } cmd(w, 0, { line: 0 }); step(w); assert.ok(a.whip, 'the last one off');
 });
 
-test('a blade cuts a rope it passes close to: the one on you, your own, and not one it misses', () => {
-  { const { w, a, b } = clear(); b.pos.set(0, 0, -18); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line.body, b); assert.equal(b.hookedBy, a); setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [0, 0, 1], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'cut by the one it was on'); assert.equal(b.hookedBy, null); assert.ok(drainEvents(w).some(e => e.type === 'ropecut' && e.by === b.id)); assert.equal(w.pilots[1].stats.ropeCuts, 1); }
-  { const { w, a } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line); a.fr.arms = false; cmd(w, 0, { line: 1, slash: true }); step(w); assert.equal(a.line, null, 'your own, looking along it'); }
-  { const { w, a } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); cmd(w, 0, { line: 1, aim: [1, 0, 0], slash: true }); step(w); assert.ok(a.line, 'swinging the other way does nothing to it'); }
-  { const { w, a, b } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); b.pos.set(0, 0, -36); b.vel.set(0, 0, 0); setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [1, 0, 0], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.ok(a.line, 'facing away from a rope beside it, no cut'); assert.equal(a.line.side, 1); }
-  { const { w, a, b } = clear(); a.pos.set(0, 0, -30); cmd(w, 0, { line: 1 }); step(w); b.pos.set(2, 0, -40); b.vel.set(0, 0, 0); b.shieldT = 0; setCommand(w, 1, { ...emptyCommand(), q: [0, 0, 0, 1], aim: [-1, 0, 0], slash: true }); cmd(w, 0, { line: 1 }); step(w); assert.equal(a.line, null, 'a third party, swinging across it'); }
-});
 
 test('a bot cuts a rope on it, a moment later, by the same cut', () => {
   const w = createWorld({ battle: 'duel', seats: [0], map: 'steel', seed: 3, arms: 'blades' }); bind(w); w.stars = []; w.cover = []; const a = w.pilots[0].soldier, b = w.soldiers.find(s => s !== a && s.army !== a.army); a.grab = false; a.contact = null; a.pos.set(0, 0, 0); a.vel.set(0, 0, 0); a.up.set(0, 1, 0); b.dormant = false; b.pos.set(0, 0, -15); b.vel.set(0, 0, 0); b.shieldT = -9; b.contact = null; b.grab = false; let cut = false;
@@ -199,20 +192,7 @@ test('let go fast and the whip is on, for its window; a slow line gives none, an
   const noBlade = clear(); noBlade.a.blade = false; noBlade.a.vel.set(0, 0, -18); anchorAt(noBlade.a, V3(25, 0, 0)); noBlade.a.wasLine = 1; hold(noBlade.w, null, 0.5, { line: 1 }); cmd(noBlade.w, 0, { line: 0 }); step(noBlade.w); assert.equal(noBlade.a.whip, null, 'nothing to whip with');
 });
 
-test('a whip cannot be absorbed: a frozen limb, a plate, a held-up frozen body or a tuck does not stop it', () => {
-  const place = o => { const { a, b } = o, d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 3.2); b.vel.set(0, 0, 0); return o; };
-  { const o = place(whipUp()), { w, a, b } = o; freezePart(b, 'arms', null); freezePart(b, 'legs', null); b.tucked = true; b.armor = 1; cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'through limbs, knee and plate'); assert.equal(w.pilots[0].stats.whipCuts, 1); }
-  { const o = place(whipUp()), { w, a, b } = o, shield = w.soldiers.find(s => s.dormant); shield.dormant = false; freezePart(shield, 'torso', null); shield.respawnAt = null; shield.pos.copy(a.pos).lerp(b.pos, 0.5); shield.vel.set(0, 0, 0); cmd(w, 0, { aim: toward(a, b), slash: true }); step(w); assert.equal(b.full, true, 'past the frozen body between them'); }
-  // the same cut with no whip on: the limb takes it
-  { const o = clear(), { w, a, b } = o; b.pos.set(0, 0, -2.5); a.vel.set(4, 0, 0); freezePart(b, 'torso', null); b.armor = 0; cmd(w, 0, { aim: [0, 0, -1], slash: true }); step(w); assert.ok(drainEvents(w).some(e => e.type === 'absorb')); }
-});
 
-test('a whip cannot be stopped by a shot that freezes the suit whole: the blade still arrives', () => {
-  for (const part of ['torso']) {
-    const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, part, b);
-    for (let i = 0; i < 30 && !b.full; i++) { cmd(w, 0, {}); step(w); } assert.equal(b.full, true, `${part} frozen, the cut still lands`);
-  }
-});
 
 test('weightless, frozen arms in a whip take the blade out of the hand, and the whip ends with no cut', () => {
   const { w, a, b } = whipUp(), d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 9); b.vel.set(0, 0, 0); freezePart(a, 'arms', b);
@@ -232,10 +212,6 @@ test('a whip can be dodged: it is a fixed line, with no jets, and a miss spends 
   cmd(w, 0, { slash: true }); step(w); assert.equal(a.whip, null, 'the swing was the whip'); assert.equal(b.full, false);
 });
 
-test('the whip hands the speed over, both ways, and the total is what it was', () => {
-  const { w, a, b } = whipUp(); const d = a.vel.clone().normalize(); b.pos.copy(a.pos).addScaledVector(d, 3.2); b.vel.set(0, 0, 0); const v0 = a.vel.clone(), P = v0.clone();
-  cmd(w, 0, { aim: d.toArray(), slash: true }); step(w); assert.ok(b.vel.length() > 3, `sent off at ${b.vel.length().toFixed(1)}`); assert.ok(a.vel.length() < v0.length()); assert.ok(a.vel.clone().add(b.vel).distanceTo(P) < 1e-6);
-});
 
 test('lines are deterministic, and a bad command is no command', () => {
   const once = () => { const { w, a } = clear(); a.vel.set(0, 0, -15); anchorAt(a, V3(25, 0, 0)); a.wasLine = 1; hold(w, null, 1, { line: 1 }); hold(w, null, 0.5); return stateHash(w); }; assert.equal(once(), once());
@@ -248,4 +224,12 @@ test('weightless, a held rope stays on: ten seconds of holding, a guard, a cut a
   hold(w, null, 0.5, { line: 1, guard: true }); assert.ok(a.line, 'still on through a guard');
   a.vel.set(-30, 0, 0); hold(w, null, 0.3, { line: 1 }); assert.ok(a.line, 'a kick out past its length pays it out');
   hold(w, null, 0.2, {}); assert.ok(!a.line, 'letting go takes it');
+});
+
+test('a cut frees you: along your own rope, and along one an enemy has on you, with the sword every battle has', () => {
+  for (const own of [true, false]) { const w = createWorld({ battle: 'tdm', map: 'steel', seats: [0], seed: 3, crouch: true, lines: true }), s = w.pilots[0].soldier, o = w.soldiers.find(x => x.army !== s.army);
+    const go = m => { setCommand(w, 0, { ...emptyCommand(), aim: [0, 0, -1], q: [0, 1, 0, 0], ...m }); step(w); }; for (let i = 0; i < 90; i++) go({});
+    w.stars = []; w.cover = []; for (const x of w.soldiers) if (x !== s) { x.pos.set(30, 40, x.id * 2 - 20); x.dormant = true; } s.pos.set(0, 0, -30); s.vel.set(0, 0, 0); s.grab = false; s.contact = null; s.lines = 2; go({}); s.pos.set(0, 0, -30); s.vel.set(0, 0, 0);
+    if (own) { go({ line: 1 }); assert.ok(s.line); } else { o.dormant = false; o.pos.set(0, 0, -44); o.vel.set(0, 0, 0); o.ai.think = 99; o.ai.lineFor = 99; o.ai.cmd.line = 1; o.wasLine = 1; o.line = { side: 1, at: s.pos.clone(), body: s, r: 14, u: 0, t: 0, v0: 0 }; s.hookedBy = o; }
+    const line = own ? 1 : 0; for (let i = 0; i < 6; i++) go({ line, slash: i === 0 }); assert.equal(own ? s.line : o.line, null, own ? 'his own' : 'the enemy\'s'); assert.equal(w.pilots[0].stats.ropeCuts, 1); }
 });

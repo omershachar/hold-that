@@ -7,6 +7,18 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.74.0', date: '2026-12-23', items: [
+    'A real sword: one for everyone, with a blade 1 m long. Click to cut, flick the mouse to choose the way it goes, and click again as a cut lands for up to three in a row.',
+    'Blocking has a side: hold the right button and flick the mouse to turn the sword toward the cut that is coming. From the block, hold forward and click to stab.',
+    'Hold Shift with the sword out and both hands are on it, for a slower, heavier strike.',
+    'You see your own arms from hand to shoulder, and your own body when you look down.',
+    'Your hands are a soldier\'s gloves with fingers that close round what they hold, and the watch is a field watch strapped to your wrist.',
+    'Third person: press the comma key to see yourself from behind, and again for your own eyes.',
+    'C crouches with something under you, and curls you up in the air.',
+    'Playing alone, N replays your last strike, or the last one on you.',
+    'A tap of Reload switches magazines even when the one in your gun is full. Holding it still moves rounds.',
+    'Signs and shots no longer draw lines of light across the room. Settings brings them back.',
+  ] },
   { v: '0.73.3', date: '2026-12-22', items: [
     'Kick bodies again: stand on anything, look at a body in reach and press Space. He flies off and you stay; hold Space first to kick harder.',
     'Q and E always throw a rope, also with a weapon in hand while the Sandbox has ropes on the mouse.',

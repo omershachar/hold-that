@@ -42,7 +42,7 @@ async function main() {
   else console.log(replays ? 'the clips replay; scouting all the same (--force)' : 'the rules changed under the showreel: scouting');
 
   // 2. every battle, cut into clips, in workers
-  const work = []; for (const battle of battles) for (const map of maps) for (let seed = 1; seed <= seeds; seed++) work.push({ config: { battle, map, diff: 1, arms: 'mixed', seats: [], pilots: 0, star: true }, seed });
+  const work = []; for (const battle of battles) for (const map of maps) for (let seed = 1; seed <= seeds; seed++) work.push({ config: { battle, map, diff: 1, arms: 'mixed', seats: [], pilots: 0, star: true, crouch: true }, seed });
   const parts = Array.from({ length: jobs }, (_, i) => work.filter((_, n) => n % jobs === i)).filter(p => p.length);
   const all = (await Promise.all(parts.map(p => new Promise((res, rej) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: p }); w.once('message', res); w.once('error', rej); })))).flat().sort((a, b) => b.score - a.score);
   console.log(`${all.length} clips cut from ${work.length} battles (${secs()})`);

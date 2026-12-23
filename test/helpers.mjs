@@ -23,3 +23,8 @@ export function wsClient(port, token) {
 }
 // the whole of a soldier's mind as text, ai.js and its parts in mind/: for a test about what it may and may not do
 export const mindSource = () => [new URL('../src/sim/ai.js', import.meta.url), ...fs.readdirSync(new URL('../src/sim/mind/', import.meta.url)).sort().map(f => new URL(`../src/sim/mind/${f}`, import.meta.url))].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+
+// a step that, when a swing is winding up (ARC.wind), steps on until its blade leaves, its events kept, and puts every body back where it was and as fast at the press, a raised guard as long up as it was then:
+// the tests of the sweep were staged for the moment the blade leaves, and the wind-up is its own rule (test/swingbots, test/giants)
+export const pastWindup = step => w => { step(w); if (!w.soldiers.some(s => s.arc && !s.arc.out)) return; const at = w.soldiers.map(s => [s.pos.clone(), s.vel.clone()]), t = w.time;
+  while (w.soldiers.some(s => s.arc && !s.arc.out)) step(w); w.soldiers.forEach((s, i) => { s.pos.copy(at[i][0]); s.vel.copy(at[i][1]); if (s.guard) s.guardT += w.time - t; }); };

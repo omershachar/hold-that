@@ -38,16 +38,15 @@ export function leanOf(out, felt, up, most = LEAN.most) {
   const side = Math.hypot(out.x, out.y, out.z); if (side < 1e-4) { out.x = out.y = out.z = 0; return out; }
   const ang = most * side / (side + LEAN.half), k = ang / side; out.x *= k; out.y *= k; out.z *= k; return out;
 }
+// a weightless flight: the body tips the way the jets shove it, head first, keeps a little of it while it coasts, and rights itself as it slows. acc, vel: across the body's up. Small enough that the
+// suit is still where a cut finds it: 0.3 rad moves the head 20 cm. push: the hardest shove it answers (m/s²; a bump is not a jet)
+export const GLIDE = { acc: 0.036, vel: 0.016, push: 7, most: 0.3, omega: 6 };
+export function glideOf(out, acc, vel, up) {
+  const a = Math.hypot(acc.x, acc.y, acc.z), k = GLIDE.acc * (a > GLIDE.push ? GLIDE.push / a : 1); out.x = acc.x * k + vel.x * GLIDE.vel; out.y = acc.y * k + vel.y * GLIDE.vel; out.z = acc.z * k + vel.z * GLIDE.vel;
+  const d = out.x * up.x + out.y * up.y + out.z * up.z; out.x -= up.x * d; out.y -= up.y * d; out.z -= up.z * d; const l = Math.hypot(out.x, out.y, out.z); if (l > GLIDE.most) { const m = GLIDE.most / l; out.x *= m; out.y *= m; out.z *= m; } return out;
+}
 // legs in flight: how far they trail and spread with speed (m/s), 0 to 1
 export const flightSpread = speed => smooth(clamp((speed - 3) / 22, 0, 1));
-
-/* ---------- the roll ---------- */
-// u: how far through the roll, 0 to 1. A landing or ground roll is a tuck and a full turn heels over head; an air roll a twist, a full turn round the line of flight.
-// spin: the angle of the turn (radians); tuck: how far the knees come up, 0 to 1
-export const ROLL = { land: 0.3, air: 0.3, dash: 0.3, ground: 0.67 }; // dash: the air sidestep bought with gas, drawn the same
-export function rollPose(u, out = { spin: 0, tuck: 0 }) {
-  u = clamp(u, 0, 1); out.spin = Math.PI * 2 * (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)); out.tuck = Math.sin(Math.PI * Math.min(1, u * 1.15)); return out;
-}
 
 /* ---------- landing, stumbling, falling down ---------- */
 // how deep the knees fold for a landing at `speed` into the surface (m/s), 0 to 1, and for how long (ms): a hard one folds deeper and takes longer to come back
@@ -70,10 +69,32 @@ export function collapse(t) {
 }
 
 /* ---------- the walk ---------- */
-// the stride on footing: the phase moves with the distance walked, not the clock, so feet do not slide. amp: how far a foot goes forward and back (m)
-export const STRIDE = { len: 1.1, most: 0.3, lift: 0.14, bob: 0.035 };
-export const strideStep = (phase, speed, dt) => phase + Math.PI * speed * dt / (STRIDE.len / 2);
-export const strideAmp = speed => Math.min(STRIDE.most, 0.06 + speed * 0.07);
+// the stride on footing: the phase (radians, 2 pi a cycle of two steps) moves with the ground covered, not the clock, so feet do not slide. The faster, the longer the cycle (cycle, m) and the
+// farther a foot goes forward and back (strideAmp, m). lift: how high it swings through, more at a run; bob: how far the hips rise and fall
+export const STRIDE = { len: 1, per: 0.3, longest: 2.8, most: 0.38, lift: 0.12, run: 0.035, bob: 0.03 };
+export const strideLen = speed => Math.min(STRIDE.longest, STRIDE.len + STRIDE.per * speed);
+export const strideStep = (phase, speed, dt) => phase + Math.PI * 2 * speed * dt / strideLen(speed);
+export const strideAmp = speed => Math.min(STRIDE.most, strideLen(speed) / 4);
+// where one foot is in its cycle: x from amp ahead to amp behind while it is down, going back exactly as fast as the ground does, then lifted and carried forward again
+// (short: a step to the side is that much shorter, so the feet part and close and never cross; the foot is then down for less of the time, never dragged)
+export function strideFoot(phase, speed, out = { x: 0, lift: 0 }, short = 1) {
+  const L = strideLen(speed), a = strideAmp(speed) * short, down = 2 * a / L; let u = phase / (Math.PI * 2); u -= Math.floor(u);
+  if (u < down) { out.x = a - 2 * a * u / down; out.lift = 0; } else { const v = (u - down) / (1 - down); out.x = -a + 2 * a * smooth(v); out.lift = Math.sin(Math.PI * v) * (STRIDE.lift + STRIDE.run * speed); }
+  return out;
+}
+// a body on its feet leans into the way it is speeding up, and against the way it is slowing, and a little into a steady run. acc, vel along the ground. Radians toward each axis, at most `most`
+export const GAIT = { acc: 0.016, vel: 0.022, most: 0.32, twist: 0.13, arm: 0.24, omega: 9 };
+// the legs come round after the chest: how far behind they are is kept by the caller (lag, radians) and grows by every turn of the body. In the air they swing round after it and a little past;
+// with something under them they stay where they stand until `hold`, then step round, and stay stepping until they are `home`
+export const TURN = { most: 0.85, hold: 0.5, home: 0.06, air: 7, zeta: 0.6, step: 15, lift: 0.13 };
+export function turnLag(L, turned, onFeet, moving, dt) {
+  L.x = clamp(L.x - turned, -TURN.most, TURN.most);
+  if (onFeet && !moving) { if (!L.go && Math.abs(L.x) > TURN.hold) L.go = true; if (L.go) { springTo(L, 0, TURN.step, dt); if (Math.abs(L.x) < TURN.home) L.go = false; } else L.v = 0; }
+  else { L.go = false; springTo(L, 0, onFeet ? TURN.step : TURN.air, dt, onFeet ? 1 : TURN.zeta); }
+  return L.x;
+}
+// the ball a tuck makes: how far the back curls over the knees, and how far it leans over a crouch (radians)
+export const BALLED = { ball: 0.62, crouch: 0.3, omega: 11, zeta: 0.7 };
 
 /* ---------- swords ---------- */
 // the body through a swing: u is how far through the arc (0 at the press, 1 at its end), after it the seconds since it ended.
@@ -84,8 +105,6 @@ export function swingTwist(u, since = -1) {
   if (since >= 0) { const v = since / SWING.after; return v >= 1 ? 0 : SWING.twist * 1.15 * (1 - smooth(v)); }
   u = clamp(u, 0, 1); return SWING.twist * (-1 + 2.15 * smooth(u));
 }
-// the blade after the swing: how much of the swing's last direction is left in it, from 1 at the end to 0; it goes a little past the hand's own line before it settles (a follow-through)
-export function followBlade(since) { const v = since / SWING.after; if (!(v >= 0) || v >= 1) return 0; return (1 - v) * (1 - v) * (1 + 0.6 * Math.sin(v * Math.PI)); }
 // a short kick that dies: a clash's recoil, a guard's brace, a hit in the hand. t: seconds since, dur: how long it lasts. 0 to 1 and back
 export function kick(t, dur) { if (!(t >= 0) || t >= dur) return 0; const u = t / dur; return Math.sin(Math.min(1, u * 4) * Math.PI / 2) * (1 - u) * (1 - u); }
 

@@ -6,7 +6,7 @@ import { V3, SBX } from './constants.js';
 import { W, bind } from './ctx.js';
 
 // the times of a suit that mean something when it goes on: seconds, and ticks
-const TIMES = ['respawnAt', 'shatterAt', 'pilotBackAt', 'outT', 'hitT', 'armsT0', 'guardT', 'guardDownT', 'guardCd', 'staggerT'], TICKS = ['stunT', 'cutT', 'sweepT', 'windT'];
+const TIMES = ['respawnAt', 'shatterAt', 'pilotBackAt', 'outT', 'hitT', 'armsT0', 'guardT', 'guardDownT', 'guardCd', 'riposteT', 'staggerT'], TICKS = ['stunT', 'cutT', 'sweepT', 'windT'];
 const timesOf = s => { const o = {}; for (const k of TIMES) o[k] = s[k]; for (const k of TICKS) o[k] = s[k]; return o; };
 // (a rope that hangs is neither reeled in nor paid out, nor does it grow old: its numbers are put back each tick)
 const ropesOf = s => [s.line, s.line2].filter(Boolean).map(l => [l, Object.fromEntries(Object.entries(l).filter(([, v]) => typeof v === 'number'))]);

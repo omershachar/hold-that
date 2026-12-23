@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, isBare,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef,
+  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordOf,
 } from '../sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -24,8 +24,8 @@ export const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'no
 export class AgentView {
   constructor() { this.bodyQ = new THREE.Quaternion(); this.pitch = 0; this.reset(); }
   reset() {
-    this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.autoCatch = true; this.fireHeld = false; this.reload = false;
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, lay: false, detonate: false };
+    this.line = 0; this.move = [0, 0]; this.grab = false; this.tuck = false; this.guard = false; this.guardAt = null; this.both = false; this.autoCatch = true; this.fireHeld = false; this.reload = false;
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false, stab: false };
   }
   // start a battle facing into the room from your own gate wall
   faceRoom(side) { this.bodyQ.identity(); if (side === 1) this.bodyQ.setFromAxisAngle(Y, Math.PI); this.pitch = 0; }
@@ -55,9 +55,11 @@ export class AgentView {
     c.q = this.bodyQ.toArray(); c.aim = this.aim(V3()).toArray();
     c.line = this.line; c.move = this.move.slice(); c.grab = this.grab; c.tuck = this.tuck; c.autoCatch = this.autoCatch;
     c.fire = this.fireHeld || this.edges.fire; c.reload = this.reload;
-    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.lay = this.edges.lay; c.detonate = this.edges.detonate; c.style = this.edges.style; if (this.edges.arm) c.arm = this.edges.arm;
-    c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; // a cut, a shot, a throw or a swap lowers the guard for itself
-    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, style: 0, arm: null, lay: false, detonate: false };
+    c.push = this.edges.push; c.takeover = this.edges.takeover; c.order = this.edges.order; c.slash = this.edges.slash; c.throw = this.edges.throw; c.swap = this.edges.swap; c.stow = this.edges.stow; c.slot = this.edges.slot; c.last = this.edges.last; c.use = this.edges.use; c.lay = this.edges.lay; c.detonate = this.edges.detonate; if (this.edges.arm) c.arm = this.edges.arm;
+    c.both = this.both; if (this.both) c.grab = true; // (both hands on the sword, as the page's Grab with the sword out)
+    c.guard = this.guard && !c.fire && !c.slash && !c.throw && !c.swap; if (c.guard) c.guardAt = this.guardAt; // a cut, a shot, a throw or a swap lowers the guard for itself
+    if (this.edges.stab) { c.guard = c.slash = c.thrust = true; this.guard = false; } // the stab: out of the guard, forward and the cut together
+    this.edges = { push: null, fire: false, takeover: false, order: null, slash: false, throw: false, swap: false, stow: false, slot: 0, last: false, use: false, arm: null, lay: false, detonate: false, stab: false };
     return c;
   }
 }
@@ -108,8 +110,8 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     // magazines, in a battle that has them: for each firearm, the rounds in it and in each spare, and a change under way
     ...(w.ammo != null && s.am && { magazines: Object.fromEntries(Object.entries(s.am).map(([k, A]) => [k, { in_weapon: A.in, spares: A.sp.slice() }])), ...(s.rl > 0 && { changing_magazine_s: +s.rl.toFixed(2) }) }),
     ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it; use leaves it, and so does a push, or letting go of the hold that took it' }),
-    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: ${w.swing ? `slash sweeps it through an arc that takes time (your style: ${s.style})` : 'slash cuts within 2.5 m'}, throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no blade' : 'none: touch a loose blade or a frozen body that has one to take it',
-    guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? 'asked for, but down: no blade in a working hand, or it was just knocked down (0.6 s)' : null,
+    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash sweeps the sword through an arc (${round(swordOf(w), 2)} m from your shoulder to its point), throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no blade' : 'none: touch a loose blade or a frozen body that has one to take it',
+    guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? `asked for, but down: no blade in a working hand, or it was just knocked down (${GUARD.knock} s)` : null,
     carrying_body: s.hold ? label(s.hold) : null,
     line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,
     second_line: s.line2 ? { side: s.line2.side < 0 ? 'left' : 'right', on: s.line2.body ? label(s.line2.body) : 'a surface' } : null,
@@ -120,7 +122,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     crate: hasCrates(w) && crateAt(w, side) ? (() => { const c = crateAt(w, side), b = bearing(view, eye, c); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(c)), in_reach: atCrate(w, s) }; })() : null,
     // mines, in a battle with them: how many you carry, and the ones you laid, where and whether your signal would set them off
     ...(w.minesOn && { mines: { carried: s.mines, laid: (w.mines || []).filter(m => m.owner === s.id).map(m => { const b = bearing(view, eye, m.pos); return { yaw: b.yaw, pitch: b.pitch, distance: round(s.pos.distanceTo(m.pos)), armed: w.time - m.t >= MINE.arm - 1e-9 }; }) } }),
-    whip: s.whip ? `${round(s.whip.until - w.time)} s: your next cut cannot be absorbed or stopped. Fixed line, no jets` : null,
+    whip: s.whip ? `${round(s.whip.until - w.time)} s: you fly at rope speed, and a cut lands as hard as you are moving. Fixed line, no jets` : null,
   };
   if (out && w.arena) you.respawn = s.respawnAt != null ? `thawing in ${round(s.respawnAt - w.time)} s` : w.sv ? 'a teammate can thaw you; everyone thaws at the end of the wave' : 'soon';
   else if (out) you.takeover = canTakeover(w, pilotId) ? `ready: Space jumps you into ${label(takeoverCandidates(w, pilotId)[0])}` : 'not yet';
@@ -180,7 +182,7 @@ export function narrate(w, pilotId, events) {
       case 'deny': if (e.pilot === pilotId) lines.push(e.why); break;
       case 'push': if (w.soldiers[e.id] === me) lines.push(`You pushed off${e.off != null ? ' ' + who(e.off) : ''} at ${round(e.speed)} m/s`); break;
       case 'line': if (w.soldiers[e.id] === me) lines.push(`Your rope caught ${e.body >= 0 ? who(e.body) : 'a surface'}`); else if (e.body >= 0 && w.soldiers[e.body] === me) lines.push(`${who(e.id)} has a rope on you`); break;
-      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: your next cut cannot be stopped` : `${who(e.id)} comes off a rope at ${round(e.speed)} m/s, blade first`); break;
+      case 'whip': lines.push(w.soldiers[e.id] === me ? `Whip! ${round(e.speed)} m/s: meet them this fast and your cut freezes the whole suit; a raised guard still stops it` : `${who(e.id)} comes off a rope at ${round(e.speed)} m/s, blade first`); break;
       case 'snag': if (w.soldiers[e.id] === me) lines.push('A blade caught on your rope: swing it into someone'); break;
       case 'ropecut': if (w.soldiers[e.by] === me) lines.push(w.soldiers[e.id] === me ? 'You cut your own rope' : `You cut ${who(e.id)}'s rope`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut your rope`); break;
       case 'slam': if (w.soldiers[e.id] === me) lines.push(`You held on too long and slammed into it at ${round(e.speed)} m/s`); break;
@@ -188,11 +190,12 @@ export function narrate(w, pilotId, events) {
       case 'bump': if (w.soldiers[e.id] === me) lines.push(e.caught ? `You caught the surface (arriving at ${round(e.speed)} m/s into it)` : `You hit a surface (${round(e.speed)} m/s into it) and bounced off`); break;
       case 'takeover': if (e.pilot === pilotId) lines.push(`You are now ${label(w.soldiers[e.to])}`); break;
       case 'cut': if (w.soldiers[e.by] === me) lines.push(`Your ${e.claw ? 'claws' : 'blade'} cut ${who(e.id)} in the ${e.part}${e.froze ? '' : ': absorbed'}`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} cut you: ${e.part}${e.froze ? ' frozen' : ' (absorbed)'}`); break;
-      case 'slash': if (w.soldiers[e.id] === me && e.arc) { lines.push(`Your blade is sweeping (${e.style}): it lands, if it lands, within ${e.ticks} ticks`); break; } if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody within ${e.whip ? 4 : 2.5} m in front of you`); break;
+      case 'slash': if (w.soldiers[e.id] === me && e.arc) { lines.push(`Your blade is sweeping: it lands, if it lands, within ${e.ticks} ticks`); break; } if (w.soldiers[e.id] === me && e.hit < 0 && !e.ropes) lines.push(`Your cut met nothing: nobody close enough in front of you`); break;
       case 'guard': { const what = e.kind === 'shot' ? 'shot' : e.kind === 'cut' ? 'cut' : 'thrown blade';
-        if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}, and is knocked down for 0.6 s`);
+        if (w.soldiers[e.id] === me) lines.push(e.keen ? (e.kind === 'shot' ? `Your guard sent ${who(e.by)}'s shot back along your look` : e.kind === 'cut' ? `You parried ${who(e.by)}'s cut: they are staggered` : 'Your guard knocked a thrown blade aside') : `Your guard stopped ${who(e.by)}'s ${what}${e.held ? ' and holds: both hands, square across it' : `, and is knocked down for ${GUARD.knock} s`}`);
         else if (w.soldiers[e.by] === me) lines.push(e.keen && e.kind === 'cut' ? `${who(e.id)} parried your cut: you are staggered and cannot cut for 0.75 s` : `${who(e.id)}'s guard stopped your ${what}${e.keen && e.kind === 'shot' ? ' and sent it back' : ''}`); break; }
       case 'clash': if (w.soldiers[e.a] === me || w.soldiers[e.b] === me) lines.push(`Your cut met ${who(w.soldiers[e.a] === me ? e.b : e.a)}'s cut: nobody froze, you are both shoved apart`); break;
+      case 'clang': if (w.soldiers[e.by] === me) lines.push(e.what === 'sword' ? `Your blade knocked ${who(e.id)}'s sword aside: they are staggered` : `Your blade rang off a ${e.what} and is thrown back: no cut for 0.5 s`); else if (w.soldiers[e.id] === me) lines.push(`${who(e.by)} knocked your sword aside: you are staggered`); break;
       case 'mineLaid': if (w.soldiers[e.id] === me) lines.push(`You laid a mine: detonate sets it off from anywhere in ${MINE.arm} s. A shot or a cut sets it off too, anyone's`); break;
       case 'mineGone': if (w.soldiers[e.owner] === me || w.soldiers[e.by] === me) lines.push(`${w.soldiers[e.owner] === me ? 'Your mine' : `${who(e.owner)}'s mine`} went off: ${e.how === 'signal' ? 'by its signal' : e.how === 'shot' ? `shot by ${w.soldiers[e.by] === me ? 'you' : who(e.by)}` : e.how === 'cut' ? `cut by ${w.soldiers[e.by] === me ? 'you' : who(e.by)}` : 'in another burst'}`); break;
       case 'throw': if (w.soldiers[e.id] === me) lines.push('You threw your blade. Anyone with no blade can pick it up by touching it, you included.'); break;

@@ -17,6 +17,10 @@ test('the turn since the last frame, put on the view, keeps a point turning with
   near(seen2.distanceTo(seen), 0, 1e-7);
 });
 
+test('a room lower than it is long stops the view at its own floor', () => {
+  const eye = { x: 0, y: -10, z: 0 }, down = { x: 0, y: -1, z: 0 }; near(clearAlong(eye, down, 9, [], [30, 15, 30], 0, 0.3), 4.7); near(clearAlong(eye, down, 9, [], 30, 0, 0.3), 9);
+});
+
 test('the turn is taken the short way round, whichever sign the two quaternions carry', () => {
   const was = q(0, 1, 0, 10), now = q(0, 1, 0, 25); now.set(-now.x, -now.y, -now.z, -now.w);
   const d = turnSince({}, now, was); assert.ok(d.w > 0); near(2 * Math.acos(d.w) * 180 / Math.PI, 15, 1e-6);

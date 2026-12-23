@@ -1,7 +1,7 @@
 // The dojo: a small bare cube for trying a fight in. A dev room: createWorld takes it, nothing a player can reach offers it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, bind, stateHash, setCommand, emptyCommand, MAPS, DEV_MAPS, DEFAULT_MAP, DOJO_STARS, DUEL_START, GATE_HALF, R, H, GATE_Z, V3 } from '../src/sim/index.js';
+import { createWorld, bind, step, stateHash, setCommand, emptyCommand, MAPS, DEV_MAPS, DEFAULT_MAP, DOJO_STARS, DUEL_START, GATE_HALF, R, H, GATE_Z, V3 } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
 const dojo = (o = {}) => createWorld({ map: 'dojo', battle: 'duel', pilots: 0, seed: 7, ...o });
@@ -29,6 +29,13 @@ test('every star and every soldier of a dojo duel and a dojo team battle is insi
     // (a centimetre of give: suits pushed against a wall go into it for a tick, under the old rules as under these. Every sample past 1 mm over the same seeds: 2285 before SPIN.settle, the worst 0.205 m; 1826 with it, the worst 0.107 m)
     run(w, 20); for (const s of w.soldiers) assert.ok(inside(s.pos, R - 0.01) || Math.abs(s.pos.x) < GATE_HALF && Math.abs(s.pos.y) < GATE_HALF, `soldier ${s.id} left the room: ${s.pos.toArray()}`);
   }
+});
+
+test('a suit shoved against a wall by another suit ends the tick inside the room, not in the wall', () => {
+  const w = dojo(); bind(w); w.stars = []; const [a, b] = w.soldiers;
+  for (const s of [a, b]) { s.ai.think = 9e9; s.army.inert = true; s.grab = false; s.contact = null; s.crawl = null; s.vel.set(0, 0, 0); }
+  a.pos.set(0, 6, -(14 - R)); b.pos.set(0, 6, -(14 - R) + 0.6); b.vel.set(0, 0, -4); step(w);
+  assert.ok(inside(a.pos, R), `the shoved suit at z ${a.pos.z.toFixed(3)}, the wall's limit ${-(14 - R)}`);
 });
 
 test('a suit frozen in a dojo duel comes back on its own gate wall, 14 m from the centre', () => {

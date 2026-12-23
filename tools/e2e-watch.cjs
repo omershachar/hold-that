@@ -7,7 +7,7 @@ const { wait, frames, SLOW } = require('./e2e-lib.cjs');
 
 const until = (page, fn, ms = 15000, arg) => page.waitForFunction(fn, arg, { polling: 100, timeout: ms }).then(() => true, () => false);
 const shows = (page, id, ms = 15000) => until(page, id => !document.getElementById(id).hidden, ms, id);
-const WATCHER_SAYS = new Set(['hello', 'list', 'watch', 'leave', 'ping']);
+const WATCHER_SAYS = new Set(['hello', 'list', 'watch', 'leave', 'ping', 'netstat']);
 
 async function watchChecks({ browser, url, check, watch }) {
   const open = async (to = url, opts = {}) => {
@@ -39,7 +39,7 @@ async function watchChecks({ browser, url, check, watch }) {
   await toLobby(eye, 'Eyes');
   const listed = await listRow(eye, code), joins = await eye.locator(`#mpRooms button[data-code="${code}"]`).count(), row = listed ? await rowOf(eye, code) : null;
   check('watch: a room in the list has a Watch button beside its Join, and counts two players and nobody watching yet', listed && joins === 1 && row.watching === 0 && row.players === 2, { listed, joins, row });
-  check('watch: the row\'s buttons fit on the plate, with no scrolling', await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`).getBoundingClientRect(), p = document.querySelector('#mp .plate').getBoundingClientRect(); return b.right <= p.right && b.right <= innerWidth; }, code));
+  let fits; check('watch: the row\'s buttons fit on the plate, with no scrolling', await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`).getBoundingClientRect(), p = document.querySelector('#mp .plate').getBoundingClientRect(); return { fit: b.right <= p.right && b.right <= innerWidth, b: b.right, p: p.right, w: innerWidth }; }, code).then(r => (fits = r, r.fit)), fits);
   // the list is written again every three seconds: on a slow page a real click waits for a button that holds still and never gets one. The page's listener is on the table, so a click sent to the button is the same click
   // a sent click would land on a covered button too, so the button is asked for at its own centre first: one reading at one instant, which needs no stillness
   const onTop = await eye.evaluate(code => { const b = document.querySelector(`#mpRooms button[data-watch="${code}"]`); if (!b) return false; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); }, code);
@@ -113,7 +113,7 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: a real Tab shows the players and the score, and again hides them', listUp && /Hostess/.test(listText) && /Guesty/.test(listText) && / \d+ – \d+ /.test(listText) && listDown, { listUp, listText, listDown });
   await eye.keyboard.press('Escape'); await until(eye, () => __holdthat.state.mode === 'pause');
   { const btns = await buttonsOn(eye, 'pause'), heads = await eye.evaluate(() => [...document.querySelectorAll('#pause .eyebrow, #pause h2')].filter(e => !e.hidden).map(e => e.textContent));
-    check('watch: Esc\'s menu is just Leave, under a heading that says Watching, not Paused', JSON.stringify(btns) === JSON.stringify(['Leave room']) && JSON.stringify(heads) === JSON.stringify(['Watching']), { btns, heads }); }
+    check('watch: Esc\'s menu is Resume, Settings, Help and Leave, nothing of the battle\'s own, under a heading that says Watching, not Paused', JSON.stringify(btns) === JSON.stringify(['Resume', 'Settings', 'Help', 'Leave room']) && JSON.stringify(heads) === JSON.stringify(['Watching']), { btns, heads }); }
   await eye.keyboard.press('Escape'); const escBack = await until(eye, () => __holdthat.state.mode === 'play' && document.getElementById('pause').hidden);
   await eye.click('#watchMenu'); await until(eye, () => __holdthat.state.mode === 'pause'); await eye.mouse.click(6, 6); const outside = await until(eye, () => __holdthat.state.mode === 'play');
   check('watch: Esc goes back to the battle, and the bar\'s Menu opens the menu and a click outside closes it', escBack && outside, { escBack, outside });

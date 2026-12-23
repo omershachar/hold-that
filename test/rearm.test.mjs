@@ -83,8 +83,9 @@ test('every weightless room with gates has a crate on each gate wall, inside the
 test('a bot whose frozen arms took its weapons arms itself again within 40 seconds of a duel, at its crate or with what floats loose, unless it is put Out on the way', () => {
   for (const seed of [1, 2, 3]) {
     const w = createWorld({ battle: 'duel', pilots: 0, seed, map: 'steel' }); bind(w); run(w, 3); const s = w.soldiers.find(m => m.army.side === 1); freezePart(s, 'arms', null); drainEvents(w);
-    let t = null, out = false; run(w, 40, () => { for (const e of drainEvents(w)) if (e.id === s.id && t == null && !out) { if (e.type === 'rearm' || e.type === 'pickup' || e.type === 'loot') t = w.time; if (e.type === 'out') out = true; } });
-    assert.ok(t != null || out, `seed ${seed}: never rearmed, and never put Out on the way`); if (t != null) assert.ok(s.hand, `seed ${seed}: a weapon in hand`);
+    let t = null, out = false, hand = null; run(w, 40, () => { for (const e of drainEvents(w)) if (e.id === s.id && t == null && !out) { if (e.type === 'rearm' || e.type === 'pickup' || e.type === 'loot') { t = w.time; hand = s.hand; } if (e.type === 'out') out = true; } });
+    // (the hand is read as it rearms: in the rest of the 40 s the fight may freeze those arms again)
+    assert.ok(t != null || out, `seed ${seed}: never rearmed, and never put Out on the way`); if (t != null) assert.ok(hand, `seed ${seed}: a weapon in hand`);
   }
 });
 
