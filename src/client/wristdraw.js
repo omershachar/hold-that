@@ -7,8 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORDS } from './words.js';
 import { HUE, iconOf, ICONS } from './watchicons.js';
 
-const R = 0.098, D = 0.026, S = 512, MID = S / 2, FONT = '"Big Shoulders Display","Arial Narrow",sans-serif', TAU = Math.PI * 2, TOP = -Math.PI / 2;
-export const WATCH_AT = { y: 0.111, z: 0.15 }; // the middle of its screen from the glove's, in the glove's units
+const R = 0.0385, D = 0.0165, STRAP = { x: 0.0475, y: 0.0365, z: 0.032 }, S = 512, MID = S / 2, FONT = '"Big Shoulders Display","Arial Narrow",sans-serif', TAU = Math.PI * 2, TOP = -Math.PI / 2;
+export const WATCH_AT = { y: 0.0525, z: 0.112 }; // the middle of its screen from the glove's, in the glove's units
 const C = { bg: '#070c10', text: '#f2f7f9', dim: '#8fa1ab', off: '#51616b', live: '#ff6b5e', done: '#7fe0a0' }, RING = 208, BARS = 24;
 
 // one part of the body, painted one colour, so the whole watch but its screen is one mesh
@@ -18,14 +18,19 @@ export function makeWatch() {
   const group = new THREE.Group(), face = new THREE.Group(); group.position.z = WATCH_AT.z;
   // the face lies on the back of the wrist: its right is toward the hand and its out away from the arm, so it stands upright when the forearm lies across the view
   const turn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)).setPosition(0, WATCH_AT.y, 0);
-  const disc = (r0, r1, h, z) => new THREE.CylinderGeometry(r1, r0, h, 40).rotateX(Math.PI / 2).translate(0, 0, z), lug = (x, y) => new THREE.BoxGeometry(0.03, 0.03, 0.018).translate(x, y, -D * 0.7);
-  const body = mergeGeometries([part(disc(R * 0.94, R, D, -D / 2), 0x39424a), part(new THREE.TorusGeometry(R - 0.004, 0.0065, 10, 48).translate(0, 0, 0.001), 0x56626c), part(disc(R - 0.008, R - 0.008, 0.004, 0.003), 0x0b0d0f), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => part(lug(a * 0.052, b * 0.083), 0x2b3239)),
-    part(new THREE.CylinderGeometry(0.013, 0.013, 0.016, 14).rotateZ(Math.PI / 2).translate(R + 0.007, 0, -0.012), 0xff6a3d)].map(g => g.applyMatrix4(turn)).concat(part(new THREE.CylinderGeometry(0.078, 0.078, 0.085, 20, 1, true).rotateX(Math.PI / 2), 0x20262c)));
-  group.add(new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, emissive: 0x0c0f11, side: THREE.DoubleSide })), face);
+  const disc = (r0, r1, h, z, n = 48) => new THREE.CylinderGeometry(r1, r0, h, n).rotateX(Math.PI / 2).translate(0, 0, z), bit = (w, h, d, x, y, z, a = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).rotateZ(a);
+  // a field watch: a dark case, a bezel cut for a gloved hand to turn, guards round the buttons, a woven strap close round the cuff (STRAP: half its width and height) and its keeper
+  const DARK = 0x1c2125, CASE = 0x2b3237, STEEL = 0x515b63, WOVEN = 0x30373a, flat = [part(disc(R * 0.86, R * 0.97, D * 0.7, -D * 0.62, 12), CASE), part(disc(R * 0.99, R, D * 0.34, -D * 0.17), DARK), part(new THREE.RingGeometry(R - 0.0068, R - 0.001, 48).translate(0, 0, 0.0006), STEEL)];
+  for (let i = 0; i < 12; i++) flat.push(part(bit(0.0011, 0.0036, 0.0008, 0, R - 0.0037, 0.0009, i * TAU / 12), i % 3 ? DARK : 0xc9d2d6)); // (the hours, cut into the bezel)
+  for (const y of [-1, 1]) { flat.push(part(bit(0.0062, 0.0062, D * 0.42, R + 0.0018, y * R * 0.42, -D * 0.62), STEEL), part(bit(0.0062, 0.0062, D * 0.42, -R - 0.0018, y * R * 0.42, -D * 0.62), STEEL), part(bit(STRAP.z * 1.02, 0.013, D * 0.5, 0, y * (R + 0.0035), -D * 0.72), CASE)); }
+  flat.push(part(bit(0.008, 0.0105, D * 0.5, R + 0.0024, 0, -D * 0.62), 0xb8542e)); // (the button you talk with)
+  const band = (k, w) => { const g = new THREE.CylinderGeometry(1, 1, w, 40, 1, true).rotateX(Math.PI / 2).scale(STRAP.x + k, STRAP.y + k, 1); return g; };
+  const body = mergeGeometries([...flat.map(g => g.applyMatrix4(turn)), part(band(0, STRAP.z), WOVEN), part(band(0.0022, STRAP.z * 0.62), DARK), part(band(0.0034, STRAP.z * 0.16).translate(0, 0, STRAP.z * 0.05), WOVEN), part(new THREE.BoxGeometry(0.022, 0.006, STRAP.z * 1.12).translate(0, -STRAP.y - 0.002, 0), STEEL)]);
+  group.add(new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25, emissive: 0x090b0d, side: THREE.DoubleSide })), face);
   const lit = makeScreen(), tex = new THREE.CanvasTexture(lit.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const screen = new THREE.Mesh(new THREE.CircleGeometry(R - 0.009, 48), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0062; face.applyMatrix4(turn); face.add(screen);
+  const screen = new THREE.Mesh(new THREE.CircleGeometry(R - 0.0065, 48), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0012; face.applyMatrix4(turn); face.add(screen);
   // onGlass: the dial is being shown by the page itself, sharp, over the picture (render.js dialOnGlass): its place on the arm is dark meanwhile and nothing is sent to the GPU
-  let onGlass = false, stale = false; const r = R - 0.009, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
+  let onGlass = false, stale = false; const r = R - 0.0065, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
   return { group, flat: null, flatTall: 0, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
     // the dial's four corners as the camera sees them, in its own -1 to 1
     // (lens: how the view model's own shader places a point, render.js vmLensed; without it the page's dial and the arm's would part)

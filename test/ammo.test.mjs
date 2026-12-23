@@ -38,14 +38,14 @@ test('A tap of reload puts the fullest spare in and keeps the one that came out,
   a.am.gun = { in: 20, sp: [20, 4] }; run(w, 3, { reload: true }); assert.deepEqual(mags(a), [20, 20, 4], 'one part-full magazine is as good as it gets');
 });
 
-test('With both magazines part full a tap of reload switches between them, there and back, whichever holds more; a hold only moves rounds, and a full magazine stays in', () => {
+test('With both magazines part full a tap of reload switches between them, there and back, whichever holds more, a full one too; a hold only moves rounds', () => {
   const { w, a } = room(), K = AMMO.gun.keep, tap = () => { run(w, 0.1, { reload: true }); return run(w, K.t + 0.1); };
   a.am.gun = { in: 12, sp: [3] }; tap(); assert.deepEqual(mags(a), [3, 12]); tap(); assert.deepEqual(mags(a), [12, 3]); tap(); assert.deepEqual(mags(a), [3, 12], 'and again');
   a.am.gun = { in: 9, sp: [9] }; assert.ok(tap().some(e => e.type === 'loaded'), 'as full as each other: they still change places');
   a.am.gun = { in: 12, sp: [9, 4] }; tap(); assert.deepEqual(mags(a), [9, 12, 4], 'the fullest of the spares');
   a.am.gun = { in: 12, sp: [3] }; const ev = run(w, AMMO.hold + 3 * AMMO.gun.top + 0.2, { reload: true }); ev.push(...run(w, 1)); assert.deepEqual(mags(a), [15]); assert.ok(!ev.some(e => e.type === 'reload'), 'a hold changes nothing first');
   a.am.gun = { in: 12, sp: [8] }; run(w, AMMO.hold + AMMO.gun.top + 0.05, { reload: true }); run(w, 1); assert.equal(a.rl, 0); assert.equal(a.am.gun.in, 13, 'let go after a hold: no change');
-  a.am.gun = { in: 20, sp: [7] }; assert.ok(!tap().some(e => e.type === 'reload'), 'a full one stays in'); a.am.gun = { in: 7, sp: [] }; assert.ok(!tap().some(e => e.type === 'reload'), 'no spare');
+  a.am.gun = { in: 20, sp: [7] }; tap(); assert.deepEqual(mags(a), [7, 20], 'a full one comes out when he asks'); a.am.gun = { in: 20, sp: [20] }; assert.ok(tap().some(e => e.type === 'loaded'), 'and for another full one'); a.am.gun = { in: 7, sp: [] }; assert.ok(!tap().some(e => e.type === 'reload'), 'no spare');
   a.am.gun = { in: 12, sp: [3] }; for (const c of [{ reload: true }, {}, { reload: true }, {}]) run(w, 0.05, c); assert.equal(a.rlD, true, 'two taps: the old one is dropped'); run(w, 3); assert.deepEqual(mags(a), [3]);
   a.am.gun = { in: 6, sp: [20] }; run(w, 0.1, { reload: true }); run(w, K.t - 0.2); assert.ok(a.rl > 0); run(w, 0.2, { reload: true }); run(w, 1); assert.deepEqual(mags(a), [20, 6], 'a press at the end of a change does not begin another');
 });

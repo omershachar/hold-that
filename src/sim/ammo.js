@@ -1,6 +1,6 @@
 // Magazines (constants.AMMO), in a world made with `ammo` (createWorld: the spare magazines a suit is issued; a world made without is endless, as every world was).
 // A firearm fires from the magazine in it; each magazine keeps its own count. The command's `reload`, pressed, changes it for the fullest spare, in stages that are true in the rules (changeAt): the old
-// magazine comes out, for a while the weapon has none (`no`), the new one goes home, and then the weapon fires again. Where no spare holds more than a part-full one in the weapon, a press may be a tap
+// magazine comes out, for a while the weapon has none (`no`), the new one goes home, and then the weapon fires again. Where no spare holds more than the one in the weapon, a press may be a tap
 // (the fullest spare goes in all the same, when he lets go: relS) or the start of a hold (rounds move, and nothing is changed first). Pressed once, the old one goes back on the belt with what it holds; pressed again
 // before it is out, it is dropped, which is quicker, and floats off with its rounds for anyone to take (W.mags, MAGS). An empty one is always dropped, and is nothing to the rules. A change stopped after the
 // old one is out leaves the weapon without a magazine, and the next change starts from there. Held on after a change, rounds go one at a time (`top` seconds each) from the emptiest magazine into the
@@ -36,9 +36,9 @@ function topStep(A, mag) {
 // the stages of a change (AMMO's keep or drop), and how far into them a suit is: seconds since the start, or null when he is not changing. Read by the rules and by whoever draws it, on a mirror too
 export const changePlan = (kind, drop) => AMMO[kind][drop ? 'drop' : 'keep'];
 export const changeAt = s => s.rl > 0 && s.rlK ? changePlan(s.rlK, s.rlD).t - s.rl : null;
-// the change: the fullest spare into the weapon, where it holds more than the one in it, or, asked for (`any`), wherever the one in it is not full. An empty magazine, or none, is never kept; with none in the weapon the change starts where the old one is out
+// the change: the fullest spare into the weapon, where it holds more than the one in it, or, asked for (`any`), whatever is in either: which one to have in is his to choose. An empty magazine, or none, is never kept; with none in the weapon the change starts where the old one is out
 export function startReload(s, kind, any = false) {
-  const A = s.am && s.am[kind]; if (!A || s.rl > 0) return false; const i = fullest(A); if (i < 0 || (A.sp[i] <= A.in && !(any && A.in < AMMO[kind].mag))) return false;
+  const A = s.am && s.am[kind]; if (!A || s.rl > 0) return false; const i = fullest(A); if (i < 0 || (A.sp[i] <= A.in && !(any && A.sp[i] > 0))) return false;
   A.nx = null; s.rlD = A.no ? !!A.let : A.in <= 0; const C = changePlan(kind, s.rlD); s.rl = C.t - (A.no ? C.out : 0); s.rlK = kind; emit('reload', { id: s.id, weapon: kind }); return true;
 }
 // pressed again before the old magazine is out: it will be dropped, not kept. The hand is as far through taking it out as it was

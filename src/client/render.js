@@ -11,7 +11,7 @@ import { guardLine, RECOIL, swingPose, swingAngle, arcAngle, LAB, GRENADE, HOLD,
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
-import { makeWatch, WATCH_AT } from './wristdraw.js';
+import { makeWatch, WATCH_AT } from './wristdraw.js'; import { makeHand, handGeometry, POSES as HAND_POSES, GRIP as HAND_GRIP, WRIST as HAND_WRIST } from './handmodel.js'; import HAND_FILE from './models/hand.json';
 import { fuseBlink } from './scope.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
@@ -1024,22 +1024,25 @@ const vmSleeve = (parent, w, len, x, y, z) => { const sl = vmReg(new THREE.Mesh(
   const band = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.64, w * 0.64, 0.035, 14, 1, true).rotateX(Math.PI / 2), vmBandMat); band.position.z = len / 2 - 0.07; band.visible = false; sl.add(band); VM_BANDS.push(band); return sl; };
 const vmGlove = (w, h, d) => vmReg(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), vmGloveMat), new RoundedBoxGeometry(w, h, d, 3, 0.042));
 function vmPilot(on, op = false, body = false) { for (const v of VM_SWAP) { v.m.geometry = on || op ? v.geo : v.box; v.m.material = body && v.op === vmOpGloveMat ? v.op : on ? v.mat : op ? v.op : v.boxMat; } for (const c of VM_CUFFS) c.visible = on; for (const b of VM_BANDS) b.visible = op; }
-// fingers for a first-person glove: a slab hinged at the knuckles, folded down round what the hand holds or laid out flat when it is open
-const vmFingers = (hand, w = 0.11) => { const hinge = new THREE.Group(); hinge.position.set(0, 0.035, -0.065); const f = vmReg(new THREE.Mesh(new THREE.BoxGeometry(w, 0.045, 0.11), vmGloveMat), new RoundedBoxGeometry(w, 0.045, 0.11, 2, 0.02)); f.position.z = -0.055; hinge.add(f); hand.add(hinge); return hinge; };
-const CURL = -1.45; // radians at the knuckles when closed
-{ const g = vmGlove(0.1, 0.12, 0.13); g.position.set(0, -0.12, 0.1); vmGun.add(g); vmFingers(g, 0.1).rotation.x = CURL; // round the grip, always
-  // a short sleeve behind the glove, a cuff and no more: a long tube of arm reaching in from the corner read badly
-  vmSleeve(vmGun, 0.12, 0.16, 0.02, -0.15, 0.25); }
+/* the hands themselves (handmodel.js): a soldier's glove, every finger its own, in one material whose shades are in the mesh. In a glove's units (one is 0.75 m) and in the glove's frame: the palm at the
+   middle, the fingers along -Z, the back of the hand up. vmHandOnGrip: a hand closed round a handle that runs along the frame's Z, the first finger toward -Z, the wrist down (-Y) */
+const vmHandMat = new THREE.MeshStandardMaterial({ color: GLOVE_VM, vertexColors: true, roughness: 0.82, metalness: 0.04 }), HAND_GEO = handGeometry(HAND_FILE), HAND_U = 1 / 0.75;
+export const vmHand = (parent, left = false, pose = null) => { const h = makeHand(HAND_GEO, vmHandMat, left); h.scale.multiplyScalar(HAND_U); if (pose) h.pose(pose); parent.add(h); return h; };
+const HAND_ON_GRIP = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(0, 0, 1), V3(-1, 0, 0), V3(0, -1, 0)));
+const handHold = (h, q, at) => { h.quaternion.copy(q); h.position.copy(HAND_GRIP).multiplyScalar(-HAND_U).applyQuaternion(q).add(at); return V3(0, 0, HAND_WRIST * HAND_U).applyQuaternion(q).add(h.position); }; // (puts the handle's middle at `at`; returns where the wrist comes)
+const VM_W_GUN = V3(); // the wrist of the hand on the weapon's grip, in the weapon's frame
+{ const q = new THREE.Quaternion().setFromAxisAngle(V3(1, 0, 0), -0.28).multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(0, -1, 0), V3(1, 0, 0), V3(0, 0, 1))));
+  VM_W_GUN.copy(handHold(vmHand(vmGun, false, HAND_POSES.trigger), q, V3(0, -0.125, 0.085))); }
 // the right hand with no gun in it: only seen with the weapon on its clip
 const vmRight = new THREE.Group(); vmRight.scale.setScalar(0.75); vmRight.position.set(0.3, -0.31, -0.62); vmRight.rotation.set(0.12, -0.15, -0.35); vmRight.visible = false; vmRig.add(vmRight);
-const vmRightF = vmFingers(vmRight);
+const vmRightF = { hand: vmHand(vmRight), k: 0.1, pt: 0 }; // (k: how far shut, 0 to 1; pt: how far the first finger is out, pointing)
 const vmSleeves = [null, null]; // each glove's sleeve, drawn longer while the hand is out on what it holds (vmGrip)
 // a free glove's own sleeve is a short cuff (VM_SL long, about 9 cm): drawn longer only while the hand is out on a grip, or the forearm raised to the watch
 const VM_SL = 0.12;
-{ vmRight.add(vmGlove(0.11, 0.12, 0.13)); vmSleeves[1] = vmSleeve(vmRight, 0.11, VM_SL, 0, 0, 0.05 + VM_SL / 2); }
+{ vmSleeves[1] = vmSleeve(vmRight, 0.11, VM_SL, 0, 0, 0.05 + VM_SL / 2); }
 const vmRightHand = new THREE.Group(); vmRightHand.add(...vmRight.children); vmRight.add(vmRightHand);
 const vmLeft = new THREE.Group(); vmLeft.name = 'vmLeft'; vmLeft.scale.setScalar(0.75); vmRig.add(vmLeft);
-const vmLeftF = vmFingers(vmLeft);
+const vmLeftF = { hand: vmHand(vmLeft, true), k: 0.5, pt: 0 };
 // a first-person sword, in the glove's units (the glove is scaled 0.75, so a unit is 0.75 m), its length along -Z from the glove: the ice blade, the dojo's, in every room. A sword's length
 // only ever stretches its blade along -Z, never across, so a blade the rules' length is still a blade a few centimetres wide and not a cone out of the fist
 const VM_GRIP = 0.17; // where the blade starts (the guard)
@@ -1098,7 +1101,6 @@ let vmLit = 1;
 const vmEdge = (g, u) => { g.userData.tip.visible = vmLit > 0.12; knifeLength(g, Math.max(0.03, u * vmLit)); };
 {
   vmSleeves[0] = vmSleeve(vmLeft, 0.11, VM_SL, 0, 0, 0.05 + VM_SL / 2);
-  vmLeft.add(vmGlove(0.11, 0.12, 0.13));
 }
 // the free-hand glove of vmLeft (its fingers, sleeve, cuff, band, glove) as one group: hidden while the fist holds the sword (vmFist), shown for every other thing the hand does
 const vmLeftHand = new THREE.Group(); vmLeftHand.add(...vmLeft.children); vmLeft.add(vmLeftHand);
@@ -1108,9 +1110,9 @@ function vmBone(m, a, b) { _vAp.subVectors(b, a); const len = _vAp.length(); m.p
 /* the watch, on the left wrist. Raised (updateViewModel's o.watch) the forearm comes up and lies across the lower left of the view, the screen to your eye, and what the hand holds dips out of the way.
    vmWatchK: how far up it is, 0 to 1. A cut, a throw or a swing has the arm first: it goes at once (in about 50 ms, a fifth of the cut), and the watch comes back after it. The arm's own place is kept aside (vmWatchWas) and given back
    before the next frame's easing, so the raise is laid over every pose and changes none */
-export const wristWatch = makeWatch(); vmLeft.add(wristWatch.group);
+export const wristWatch = makeWatch(); vmLeftHand.add(wristWatch.group); // (on the glove's cuff: it goes with the hand)
 // tall: how much of the view's height its dial takes, right and up: its middle from the middle of the view, in half heights, whatever the angle of view
-const WATCH_UP = { tall: 0.42, right: -0.98, up: -0.53, near: 0.16, along: V3(0.985, 0.13, -0.06), out: V3(0.16, 0.16, 1), secs: 0.26, sleeve: 8, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchO = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
+const WATCH_UP = { tall: 0.42, right: -1.05, up: -0.55, near: 0.12, along: V3(0.955, 0.1, -0.24), out: V3(0.16, 0.16, 1), secs: 0.26, sleeve: 8, dip: -1.25 }, vmWatchQ = new THREE.Quaternion(), vmWatchP = V3(), vmWatchO = V3(), vmWatchWas = { on: false, p: V3(), q: new THREE.Quaternion(), s: 1, z: 0.2 }; let vmWatchK = 0;
 { const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
   vmWatchO.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate(); }
 function watchPlace() { const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(WATCH_UP.near, wristWatch.radius * 0.75 / (WATCH_UP.tall * t)); vmWatchP.set(WATCH_UP.right * t * d * Math.min(1, camera.aspect / 1.6), WATCH_UP.up * t * d, -d).add(vmWatchO); }
@@ -1138,14 +1140,7 @@ const vmFlatQ = (d, at, lead) => { _vfz.copy(d).negate(); _vfx.copy(at).negate()
 const vmFist = new THREE.Group(); vmFist.position.z = -0.082; vmBlade.add(vmFist);
 // the other hand's, below it on the same grip, while both are on it (o.two); it is the other hand, so the mirror of this one
 const vmFist2 = new THREE.Group(); vmFist2.position.z = 0.04; vmFist2.visible = false; vmBlade.add(vmFist2); const vmFists = new Set([vmFist, vmFist2]);
-const vmFistPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { for (const f of vmFists) { const m = vmReg(new THREE.Mesh(geo, mat), geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); f.add(m); } };
-{ const box = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
-  // the palm behind the grip and the back of the hand down its outside, narrowing to the wrist
-  vmFistPart(box(0.066, 0.084, 0.112, 0.028), vmGloveMat, -0.014, -0.044, 0.002); vmFistPart(box(0.036, 0.1, 0.108, 0.017), vmGloveMat, -0.042, -0.012, 0, 0, 0, -0.14); vmFistPart(box(0.07, 0.05, 0.08, 0.022), vmGloveMat, -0.012, -0.088, 0.008);
-  // four fingers from the knuckles across the far side of the grip, and their ends back round to the palm; the first nearest the guard, the last smallest
-  [[-0.043, 1], [-0.0145, 1.05], [0.014, 1], [0.0415, 0.86]].forEach(([z, s]) => { vmFistPart(box(0.082, 0.034 * s, 0.027, 0.012), vmGloveMat, -0.006, 0.04 * s, z); vmFistPart(box(0.034, 0.062 * s, 0.026, 0.012), vmGloveMat, 0.036, 0.012, z, 0, 0, 0.12); });
-  // the thumb, from the heel of the hand up the near side and over the first finger
-  vmFistPart(box(0.036, 0.062, 0.036, 0.016), vmGloveMat, 0.022, -0.05, -0.03, 0.5, 0, -0.35); vmFistPart(box(0.03, 0.064, 0.03, 0.014), vmGloveMat, 0.05, -0.008, -0.052, 0.12, 0, 0.1); }
+const vmFistWrist = handHold(vmHand(vmFist, false, HAND_POSES.grip), HAND_ON_GRIP, V3()); handHold(vmHand(vmFist2, false, HAND_POSES.grip), HAND_ON_GRIP, V3());
 // turn the fist about the grip until its wrist faces `to` (the rig's frame)
 const _vfF = V3();
 function vmFistTurn(to, fist = vmFist) { vmBlade.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmBlade.worldToLocal(vmRig.localToWorld(_vfF.copy(to))); if (Math.hypot(_vfF.x, _vfF.y) > 1e-4) fist.rotation.set(0, 0, Math.atan2(_vfF.x, -_vfF.y)); }
@@ -1153,12 +1148,12 @@ function vmFistTurn(to, fist = vmFist) { vmBlade.updateWorldMatrix(true, false);
    starts at your own body's shoulder, where renderSoldiers draws it, so looking down you follow it from the hand to where it joins you; the hands with the gun keep a shoulder under the view's corner,
    as their lens is not the room's (VM_LENS). A lathe turned from a profile: radius at a share of the bone, joint to joint */
 const vmLathe = P => new THREE.LatheGeometry(P.map(([t, r]) => new THREE.Vector2(r, t)), 18);
-const vmGuardMat = new THREE.MeshStandardMaterial({ color: 0x4b525a, roughness: 0.55, metalness: 0.35 }), vmLeatherMat = new THREE.MeshStandardMaterial({ color: 0x5a3d28, roughness: 0.8 });
-const VM_FA = { upper: 0.36, fore: 0.34, wrist: V3(-0.012, -0.112, 0.01) };
+const vmGuardMat = new THREE.MeshStandardMaterial({ color: 0x4b525a, roughness: 0.55, metalness: 0.35 }), vmLeatherMat = new THREE.MeshStandardMaterial({ color: 0x2c3236, roughness: 0.85 });
+const VM_FA = { upper: 0.36, fore: 0.34, wrist: vmFistWrist };
 const vmArmBuild = () => { const part = (geo, mat = vmSleeveMat, reg = true) => { const m = reg ? vmReg(new THREE.Mesh(geo, mat), geo, mat === vmSleeveMat ? vmSuitMat : mat) : new THREE.Mesh(geo, mat); m.visible = false; vmRig.add(m); return m; };
-  const fore = part(vmLathe([[-0.02, 0.03], [0, 0.05], [0.1, 0.06], [0.28, 0.063], [0.6, 0.052], [0.82, 0.043], [0.9, 0.045], [0.97, 0.041], [1, 0.03]]));
+  const fore = part(vmLathe([[-0.02, 0.03], [0, 0.05], [0.1, 0.06], [0.28, 0.063], [0.6, 0.052], [0.82, 0.042], [0.9, 0.04], [0.97, 0.036], [1, 0.028]]));
   const on = (P, mat) => { const m = new THREE.Mesh(vmLathe(P), mat); fore.add(m); return m; };
-  on([[0.24, 0.06], [0.25, 0.071], [0.5, 0.066], [0.76, 0.055], [0.77, 0.046]], vmGuardMat); on([[0.43, 0.064], [0.435, 0.0705], [0.53, 0.0675], [0.535, 0.062]], vmSleeveMat); on([[0.85, 0.042], [0.86, 0.05], [0.98, 0.049], [0.99, 0.038]], vmLeatherMat);
+  on([[0.24, 0.06], [0.25, 0.071], [0.5, 0.066], [0.76, 0.055], [0.77, 0.046]], vmGuardMat); on([[0.43, 0.064], [0.435, 0.0705], [0.53, 0.0675], [0.535, 0.062]], vmSleeveMat); on([[0.86, 0.039], [0.865, 0.0445], [0.95, 0.042], [0.955, 0.036]], vmLeatherMat);
   const up = part(vmLathe([[-0.05, 0.02], [0, 0.062], [0.12, 0.074], [0.4, 0.071], [0.8, 0.06], [0.97, 0.056], [1, 0.03]])), el = part(new THREE.SphereGeometry(0.058, 16, 12)), pad = part(new RoundedBoxGeometry(0.086, 0.1, 0.05, 2, 0.02), vmGuardMat, false);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.076, 0.1, 18, 1, true), vmBandMat); band.position.y = 0.4; band.visible = false; up.add(band); VM_BANDS.push(band); // (a child of the upper arm: shown with it, in the operator's look)
   return { fore, up, el, pad }; };
@@ -1184,7 +1179,7 @@ function vmArmTo(side, src, w, k = 1, me = null) {
   // the pad on the point of the elbow, along the forearm
   _faD.subVectors(_faE, _faS).normalize().addScaledVector(_vAp.subVectors(_faE, _faW).normalize(), 1).normalize(); A.pad.position.copy(_faE).addScaledVector(_faD, 0.045 * k); A.pad.quaternion.setFromUnitVectors(VM_FWD, _faD); A.pad.scale.setScalar(k); A.pad.visible = true;
 }
-const VM_W_GUN = V3(0.02, -0.15, 0.3), VM_W_FREE = V3(0, 0, 0.07); // (the free glove's own back edge: any further and the hand stands off its arm)
+const VM_W_FREE = V3(0, 0, HAND_WRIST * HAND_U);
 // a free hand on its arm: the wrist bends as far as a wrist does (WRIST_MAX) and past that the glove turns to follow the forearm, about the wrist. g: the glove's own group, inside the hand the poses move
 const WRIST_MAX = 0.45, _wrQ = new THREE.Quaternion();
 function vmWristTo(g, side) {
@@ -1318,7 +1313,7 @@ function vmSignStep(o, bladeL, us, ut, dt) {
   // and the glove itself inside the lower part of the view, whatever it shows: a star under you is palmed from the bottom edge, not from below it
   const zz = -_vsp.z; _vsp.y = Math.max(_vsp.y, -0.5 * zz); _vsp.x = Math.max(-0.75 * zz, Math.min(0.75 * zz, _vsp.x));
   hand.position.lerp(_vsp, w); _vsq.setFromUnitVectors(VM_FWD, _vsd); hand.quaternion.slerp(_vsq, w); hand.visible = true;
-  fing.rotation.x += (shut * CURL - fing.rotation.x) * w;
+  fing.k += (shut - fing.k) * w; fing.pt = arm === 'point' ? w : 0;
 }
 // the glove that signs, in the room (signHandAt), or null when your hands are not signing
 export function vmSignHand(out) { if (!vmSignG || vmSignW < 0.3 || !viewModel.visible) return null; vmSignG.updateWorldMatrix(true, false); return vmSignG.getWorldPosition(out); }
@@ -1365,13 +1360,14 @@ export function updateViewModel(o, dt) {
     vmRight.rotation.set(0.12, -0.15 * fx, -0.35 * fx); }
   vmGrip(o, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
-  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.1 : reachL ? (o.reach === 'near' ? 0.45 : 0) : 0.7, shutR = o.grab || o.crawl || o.hold || vmTaking() || (bladeL && o.me && (o.me.line || o.me.line2)) ? 1 : reachR ? (o.reach === 'near' ? 0.45 : 0) : 0.1;
-  vmLeftF.rotation.x += ((bgun || bblade ? 1 : shutL) * CURL - vmLeftF.rotation.x) * k; vmRightF.rotation.x += ((bblade ? 1 : shutR) * CURL - vmRightF.rotation.x) * k;
+  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.3 : reachL ? (o.reach === 'near' ? 0.4 : 0) : o.watch ? 0.8 : 0.5, shutR = o.grab || o.crawl || o.hold || vmTaking() || (bladeL && o.me && (o.me.line || o.me.line2)) ? 1 : reachR ? (o.reach === 'near' ? 0.4 : 0) : 0.4;
+  vmLeftF.k += ((bgun || bblade ? 1 : shutL) - vmLeftF.k) * k; vmRightF.k += ((bblade ? 1 : shutR) - vmRightF.k) * k; vmLeftF.pt = vmRightF.pt = 0;
   vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || (bladeL && vmWatchK <= 0.02) || reachR || bblade || vmGripW[1] > 0.02) && !o.out; // (with the knife out the free arm is always yours, resting low: without it the body's own was drawn, as the others see it, and in flight that one reaches ahead, a huge white arm before your eye)
   vmSignStep(o, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   if (!vmSw.on) vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.knife * bk)); // one knife in every room
   if (o.carry && o.flagColor != null) vmFlag.userData.cloth.material.color.setHex(o.flagColor);
+  vmHandMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : opOn || bodyOn ? OP_GLOVE_VM : GLOVE_VM); vmHandMat.emissive.setHex(pilotOn ? 0x000000 : 0x14181b);
   vmGloveMat.emissive.setHex(pilotOn && !o.frozen && !o.zombie ? 0x000000 : 0x2a2924); // (a pilot's glove is brown leather, as the others see it: lit from within it went to the suit's teal)
   vmGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : pilotOn ? GLOVE_PILOT : GLOVE_VM);
   if (opOn || bodyOn) { vmOpGloveMat.color.set(o.frozen ? FROZEN_COLOR_VM : o.zombie ? 0x6f9a3e : OP_GLOVE_VM); vmCamoMat.color.copy(o.frozen ? FROZEN_COLOR_VM : vmSleeveC); }
@@ -1408,7 +1404,7 @@ export function updateViewModel(o, dt) {
   vmArmTo(fist ? fa : 1, !show ? null : fist && vmLeft.visible ? vmFist : gunR ? vmGun : freeR ? vmRight : null, fist ? VM_FA.wrist : gunR ? VM_W_GUN : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
   vmArmTo(fist ? 1 - fa : 0, freeL ? vmLeft : both && show ? vmFist2 : fist && freeR ? vmRight : null, both ? VM_FA.wrist : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
   if (freeL && vmWatchK <= 0 && !vmTaking()) vmWristTo(vmLeftHand, 0); else { vmLeftHand.quaternion.identity(); vmLeftHand.position.set(0, 0, 0); }
-  vmWristTo(vmRightHand, fist ? 1 - fa : 1);
+  vmWristTo(vmRightHand, fist ? 1 - fa : 1); for (const f of [vmLeftF, vmRightF]) f.hand.close(f.k, f.pt);
   if (freeL && vmWatchK <= 0) { const sl = vmSleeves[0]; sl.scale.z = 1; sl.position.z = 0.05 + VM_SL / 2; } // the arm is the sleeve now: the glove's own stays a cuff, never a long tube beside it
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);
@@ -1441,7 +1437,7 @@ function poseMag(o, dt) {
   if (w <= 0) return; const sl = vmSleeves[0]; Object.assign(vmMagWas, { on: true, s: sl.scale.z, z: sl.position.z }); vmMagWas.p.copy(vmLeft.position); vmMagWas.q.copy(vmLeft.quaternion);
   // the glove, round its lower half, the forearm back toward the shoulder
   _mh.set(-0.01, -M.len * 0.75 - 0.02, 0.01).applyQuaternion(_mgq).add(_mp); _md.subVectors(_mh, VM_MAG_SHOULDER); const len = _md.length(); _md.divideScalar(len); _mh.addScaledVector(_md, -0.05); _mq2.setFromUnitVectors(VM_FWD, _md).multiply(vmWristQ);
-  vmLeft.position.lerp(_mh, w); vmLeft.quaternion.slerp(_mq2, w); const L = Math.min(1.1, Math.max(0.3, len / 0.75)); sl.scale.z += (L / VM_SL - sl.scale.z) * w; sl.position.z = 0.05 + VM_SL / 2 * sl.scale.z; vmLeft.visible = true; if (w > 0.4) { vmLeftF.rotation.x = (P.held || b < 0.2 ? 1 : 0.35) * CURL; vmBlade.visible = false; }
+  vmLeft.position.lerp(_mh, w); vmLeft.quaternion.slerp(_mq2, w); const L = Math.min(1.1, Math.max(0.3, len / 0.75)); sl.scale.z += (L / VM_SL - sl.scale.z) * w; sl.position.z = 0.05 + VM_SL / 2 * sl.scale.z; vmLeft.visible = true; if (w > 0.4) { vmLeftF.k = P.held || b < 0.2 ? 0.8 : 0.35; vmBlade.visible = false; }
 }
 // where your own magazine is in the room now (world), for one let go to start from; false when your hands are not in the picture
 function myMagAt(kind, p, q) { const g = vmMags[kind]; if (!g || !vmGun.visible) return false; g.updateWorldMatrix(true, false); g.getWorldPosition(p); g.getWorldQuaternion(q); return true; }
