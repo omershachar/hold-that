@@ -7,7 +7,7 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { AMMO, TAKE } from './constants.js';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_CD, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, WALK_IN, STAB } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, TRIM, FIRE_RATE, cleanFireRate, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, WALK_IN, STAB } from './constants.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants } from './giants.js';
@@ -186,6 +186,7 @@ function deploy(w, a, ai, n, training) {
 // (giants.js ambushGiants; w.ambush is true where it took effect, and absent everywhere else).
 // botRespawn: seconds a frozen bot stays out in a duel, tdm or ctf (battles.BOT_RESPAWN, BOT_RESPAWN.out when unset); a pilot keeps the mode's respawn.
 // grenades: true gives every soldier, bots too, grenades on top of his loadout (weapons.withGrenades; w.grenadesOn only where it is true: anything else is nothing).
+// fireRate: how fast the guns fire, times Normal (constants.FIRE_RATE: the flash gun, the M24 and the machine gun; w.fireRate only where it is one of the rates and not 1).
 // mines: true gives every soldier, bots too, MINE.carry mines (mine.js; w.minesOn only where it is true). Off everywhere unless chosen: a world without them is as it was
 // guns: a sandbox world only: machine guns of its own, [{ pos: [x, y, z], up: [x, y, z] }], in any room.
 // sandbox: true makes a battle of your own that the command's `sbx` changes (sandbox.js). A page's alone: a room server never passes it
@@ -195,7 +196,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, crouch = false, blade } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, crouch = false, blade } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -219,6 +220,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true) w.hands = true; // hand over hand takes its time and cannot shoot (CRAWL): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
   w.rng = mulberry(w.seed); if (grenades === true) w.grenadesOn = true; if (mines === true) w.minesOn = true; if (own === true) w.own = true;
+  if (cleanFireRate(fireRate) !== 1) w.fireRate = fireRate;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
   const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
@@ -478,7 +480,7 @@ function applyCommand(s, c, dt, p) {
     }
   }
   // the trigger works whatever is in hand (the Drift has no gun: its trigger is its claws)
-  if (s.fireCd > 0) s.fireCd -= dt;
+  if (s.fireCd > (W.fireRate ? 1e-6 - FIRE_RATE.carry : 0)) s.fireCd -= dt;
   if (c.stow) { c.stow = false; if (!s.fr.arms) stow(s); }
   if (s.stowed && c.fire && !s.fr.arms) { c.fire = false; if (stow(s)) s.fireCd = Math.max(s.fireCd, 0.25); } // the trigger finger takes it back out, and that is all it does this time
   if (c.swap) { c.swap = false; const nx = nextWeapon(s); if (nx && draw(s, nx) && nx === 'blade' && p) p.stats.draws++; }
@@ -720,7 +722,7 @@ export function stateHash(w) {
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
   if (w.ammo != null) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); if (A.nx != null) mix(-4 - A.nx); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
   if (w.ball) cometHash(w, mix); // (Comet's ball and firefly: only a world that has them)
-  mix(w.time); mix(1); /* (every world swings now: folded in as when the swing was a world's own, so those hashes hold) */ if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
+  mix(w.time); mix(1); /* (every world swings now: folded in as when the swing was a world's own, so those hashes hold) */ if (w.fireRate) mix(w.fireRate); if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');
 }
 

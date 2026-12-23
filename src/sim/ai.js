@@ -65,7 +65,8 @@ function brain(s, dt) {
     const urgent = s.army.commander === 'ai' && Math.abs(t.pos.z - GATE_Z[s.army.side]) < 12; // someone on our gate: fire as fast as aiming allows
     if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
     else if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && (s.hand === firearmOf(W, s) || (W.star === s.id && s.hand === 'gun')) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c)) {
-      s.ai.cd = W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1); }
+      // (the battle's fire rate is a bot's too: it waits as much less, or more, between its shots)
+      s.ai.cd = (W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1)) / (W.fireRate || 1); }
   }
   if (handToHand(s) || s.block) { because(s, s.block ? 'in-block' : 'held'); if (!s.grab) c.grab = false; return; }
   const spoil = lootGoal(s); if (spoil) { because(s, 'fetch-blade'); s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }

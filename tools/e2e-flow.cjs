@@ -523,6 +523,21 @@ async function flowChecks({ browser, check, watch }) {
     await page.context().close(); await app.close();
   }
 
+  /* ---------- the fire rate: chosen on Modes or for a new room, kept, and the same for everyone in the battle ---------- */
+  {
+    const { app, url } = await serve(), host = await open(url), guest = await open(url), row = (page, id) => page.evaluate(id => { const r = document.getElementById(id); return { shown: r.getClientRects().length > 0, on: r.querySelector('[aria-pressed="true"]')?.dataset.v ?? null }; }, id), rateOf = page => page.evaluate(() => __holdthat.world.fireRate ?? 1);
+    await host.click('#title #modesBtn'); await host.click('#modes #modeCards [data-v="tdm"]'); await host.click('#modes #modeArms [data-v="guns"]'); const first = await row(host, 'modesRate');
+    await host.click('#modes #modesRate [data-v="2"]'); const note = await host.evaluate(() => document.getElementById('modesArmsNote').textContent); await host.click('#modes #modesStart'); await until(host, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract); const own = await rateOf(host);
+    await host.reload(); await until(host, () => window.__holdthat && __holdthat.state.mode === 'title'); await host.click('#title #modesBtn'); const kept = await row(host, 'modesRate');
+    await host.click('#modes #modeArms [data-v="blades"]'); const blades = await row(host, 'modesRate'); await host.click('#modes #modeArms [data-v="guns"]'); await host.click('#modes #modesBack');
+    check('flow: Fire rate on Modes is Normal until it is changed, Max starts a battle that has it and changes the arms\' line, it is kept after a reload, and blades alone have no such row', first.shown && first.on === '1' && /0\.12 s/.test(note) && own === 2 && kept.on === '2' && !blades.shown, { first, note, own, kept, blades });
+    await toLobby(host); const inLobby = await row(host, 'mpRate'); await host.click('#mpRate [data-v="1.5"]'); const code = await makeRoom(host, 'tdm'); await toLobby(guest, 'Bravo'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
+    const said = []; for (const pg of [host, guest]) said.push(await pg.evaluate(() => document.getElementById('mpRoomMode').textContent));
+    await until(host, () => document.querySelectorAll('#mpSides li:not(.away)').length === 2); await startRoom(host); await until(guest, () => ['intro', 'play'].includes(__holdthat.state.mode)); const worlds = [app.rooms.world(code).fireRate, await rateOf(host), await rateOf(guest)];
+    check('flow: a new room takes the fire rate its host picks, the one who joins reads it, and the battle has it on the server and on both pages', inLobby.on === '2' && said.every(t => /· fast fire rate/.test(t)) && worlds.every(r => r === 1.5), { inLobby, said, worlds });
+    await host.context().close(); await guest.context().close(); await app.close();
+  }
+
   /* ---------- the sword: one of them, everywhere ---------- */
   {
     const { app, url } = await serve(), host = await open(url), guest = await open(url);

@@ -8,8 +8,8 @@ const battles = [...BATTLES.keys(), 'versus', ...Object.keys(MODES)];
 const otherArms = Object.keys(LOADOUTS).find(a => a !== DEFAULT_ARMS);
 const options = [
   {}, { diff: 2 }, { diff: 0 }, ...Object.keys(MAPS).map(map => ({ map })), { arms: otherArms }, { lines: 'endless' }, { lines: false }, { swing: true },
-  { team: [3, 4] }, { botRespawn: 20 }, { grenades: true }, { ammo: 3 }, { mines: true }, { crouch: true },
-  { diff: 2, map: 'sphere', arms: otherArms, lines: 'endless', swing: true, team: [5, 2], botRespawn: 12, grenades: true, ammo: 2, mines: true },
+  { team: [3, 4] }, { botRespawn: 20 }, { grenades: true }, { ammo: 3 }, { mines: true }, { fireRate: 2 }, { crouch: true },
+  { diff: 2, map: 'sphere', arms: otherArms, lines: 'endless', swing: true, team: [5, 2], botRespawn: 12, grenades: true, ammo: 2, mines: true, fireRate: 0.5 },
 ];
 const flat = w => w.stars.map(s => [s.c.x, s.c.y, s.c.z, s.s || 0, s.h.x, s.h.y, s.h.z, s.part || '', !!s.minor]);
 

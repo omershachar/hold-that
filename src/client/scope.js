@@ -27,6 +27,9 @@ export function bladePress(s, scopeOk = true) {
 // A phone has no swap key: a tap of its Blade button is the swap whenever the hand holds something the blade button does not draw from
 // (the blade itself, or a grenade), and the swap has somewhere else to go. next: what the sim's nextWeapon gives
 export const tapSwaps = (s, next) => !!s && !s.zombie && (s.hand === 'blade' || s.hand === 'grenade') && !!next && next !== 'blade';
+// Does the left mouse button, held down, keep the flash gun firing: only where the battle's fire rate is above Normal, which is faster than a finger clicks. At Normal and Slow a click is one shot, as it always was
+// (a thumb on Fire and a pad's trigger fire for as long as they are held at every rate)
+export const holdFires = (w, s) => w.fireRate > 1 && !!s && s.hand === 'gun';
 // how far in the scope is, 0 to 1, a frame of dt later
 export const scopeEase = (k, want, dt) => { const to = want ? 1 : 0, n = k + (to - k) * (1 - Math.exp(-dt * SCOPE.ease)); return Math.abs(to - n) < 0.004 ? to : n; };
 // the field of view (degrees) and the look's speed, k of the way in. The look slows as the picture grows, so a turn of the hand moves the picture as far as it did

@@ -228,6 +228,18 @@ export const HOLD = { shoulder: 0.47, arm: 0.6, body: [-0.8, 0.8], waist: 0.2, t
 // departure as SPIN.torque, so a typical oblique launch turns at 0.3-0.6 rad/s. maxSpin: the fastest a grip can hold a block together
 export const FORMATION = { gap: 1.15, perRank: 8, linkReach: 4, closeRate: 3, turn: 1, relink: 1.5, launchCd: 0.6, launchTorque: 0.05, maxSpin: 1.5 };
 export const FIRE_CD = 0.22;
+// How fast the guns fire (a battle's `fireRate`, chosen when it is set up, the same for everyone in it, bots too): times Normal's shots a second. 1 is Normal, and a world of it has no fireRate at all.
+// No faster than 2: a bot pulls the trigger once a thought, about three times a second, so its shots go up by less than a player's do (at 2, 1.7 times Normal's: tools/pace-probe.mjs --rate). carry: seconds a gun may be behind its rate and still catch up. A gun is asked to
+// fire on a tick (or, online, on the tick a command lands, one in two or three), which is late by a part of the wait: that part comes off the next wait, or a faster rate would be lost to rounding. A gun further behind than that was at rest, and is owed nothing
+export const FIRE_RATE = { rates: [0.5, 1, 1.5, 2], carry: 0.05 };
+export const cleanFireRate = x => (FIRE_RATE.rates.includes(x) ? x : 1);
+// seconds between two shots of a gun in world `w` ('gun', 'm24' or 'mg'). Normal's waits are the numbers in the data, met on whole ticks (0.22 s is 14 ticks); another rate divides what Normal really waits
+const GUN_CD = { gun: () => FIRE_CD, m24: () => M24.cd, mg: () => MG.cd };
+export const gunGap = (w, kind) => { const cd = GUN_CD[kind](), r = w && w.fireRate; return !r ? cd : kind === 'mg' ? cd / r : Math.ceil(cd / STEP - 1e-6) * STEP / r; };
+// a hand gun's wait: is it over, and the next one, begun by a shot
+export const gunReady = (w, s) => (w.fireRate ? s.fireCd <= 1e-9 : !(s.fireCd > 0));
+export const owed = cd => (cd > 1e-6 - FIRE_RATE.carry ? cd : 0);
+export const gunWait = (w, s, kind) => (w.fireRate ? owed(s.fireCd) : 0) + gunGap(w, kind);
 // The crouch (a world made with `crouch`, as the game's own and its servers' are; an old recording's is not): a player's Tuck while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
 export const CROUCH = { eye: 0.4, walk: 0.5 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up

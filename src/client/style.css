@@ -712,6 +712,8 @@ body.touch .iconbtn{width:46px;height:46px}
 #mpRooms td:nth-child(2){white-space:normal}#mpRooms td:last-child{white-space:nowrap}#mpRooms th,#mpRooms td{padding-inline:var(--sp-1)}#mpRooms button{padding-inline:5px;letter-spacing:var(--ls-2)}@media (max-width:960px){#mpRooms th,#mpRooms td{padding-inline:3px}}
 /* a long row of choices takes what the label leaves and wraps, where it used to take the whole row and print over the label */
 @media (min-width:421px){#mpLobby .setting{grid-template-columns:minmax(min-content,1fr) auto}}
+/* the fire rate's four choices beside its label on one line, and on a desk the rows a little closer, so that the new room still fits 800 px with no scrolling */
+#mpLobby #mpRate button{padding-inline:7px}@media (min-width:641px) and (min-height:601px){#mpLobby .setting{padding:5px 0}}
 /* ---------- help ---------- */
 .flow{margin:var(--sp-2) 0 14px;padding-left:18px;max-width:70ch}.flow li{margin:6px 0}
 #help kbd,#hint kbd,#prompt kbd{white-space:nowrap}
