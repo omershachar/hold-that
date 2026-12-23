@@ -77,7 +77,7 @@ import { BACK, makeTale, tell, startBack, runBack, endBack, stillTrue } from './
 import { shotCam, subjectOf, middle, SHOTS, SHOT } from './shots.js';
 import { makeGhost, leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, reel as ghostReel, turnTime, TIMES, NORMAL, MIND, FLY } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach, missing } from '../sim/index.js';
-import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, canvas as glCanvas, startGuns, VM_LENS, FP_OFF } from './render.js';
+import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, gunPlace, canvas as glCanvas, startGuns, VM_LENS, FP_OFF } from './render.js';
 import { initTell, openTell, closeTell, tellSend, tellKey, tellOn, reportNow, sendReport, tellKeeps, hasNotes, openNotes } from './tellpanel.js';
 import { startExtras, extrasFrame, extrasStep, XAPPS } from './extras.js'; import { makeWrist } from './wrist.js'; import { makeApps } from './watchapps.js'; import { menuWatch } from './menuwatch.js'; import { HUE, iconOf } from './watchicons.js';
 import { listen, hearing, askToHear } from './voice.js';
@@ -921,7 +921,7 @@ function handleEvents() {
         else if (mg) beam(from, to);
         else if (own && !e.back) { if (vmGun.visible && !TP.on) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else if (TP.on) muzzle.copy(from); else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); if (vmGun.visible && beams.length) beams[beams.length - 1].own = true; } // (one sent back leaves the blade, not the gun)
         else beam(from, to, col);
-        _v.subVectors(to, from).normalize(); { const own2 = own && !e.back && !mg; if (own2 && vmGun.visible && !TP.on) vmFlare(rifle ? RIFLE_BEAM : col, rifle ? 1.5 : 1); else if (!e.back) fx.muzzle(own2 && !TP.on ? muzzle : _gv.copy(from).addScaledVector(_v, mg ? 3.5 : 0.55), _v, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.6 : mg ? 1.2 : 1, own2); }
+        _v.subVectors(to, from).normalize(); if (!e.back && !mg && shooter) shooter.fxAim = { t: performance.now(), d: _v.clone() }; { const own2 = own && !e.back && !mg; if (own2 && vmGun.visible && !TP.on) vmFlare(rifle ? RIFLE_BEAM : col, rifle ? 1.5 : 1); else if (!e.back) fx.muzzle(own2 && !TP.on ? muzzle : _gv.copy(!mg && gunPlace(shooter) || from).addScaledVector(_v, mg ? 3.5 : 0.55), _v, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.6 : mg ? 1.2 : 1, own2); }
         // where it lands on the room: the face it met, found from the rules' own geometry
         if (e.hit < 0 && !e.back && _cp.distanceTo(to) < 130) { const near = nearestSurface(to, _gd, 1.5); if (near && near.d < 0.6) fx.wall(to, _gd, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.7 : mg ? 0.7 : 1); }
         if (rifle && e.through) for (const id of e.through) { const f = world.soldiers[id]; if (f) { emit(f.pos, _v.clone().multiplyScalar(5), ICE, 0.3, 0.45, 14, 2.2); frostBurst(f.pos, 8); } }

@@ -21,6 +21,7 @@ import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding } from './r
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, glideOf, GLIDE, stumble, collapse, COLLAPSE, swingTwist, kick, spring, cutLean, pushLean, LANDFOLD, GAIT, TURN, BALLED, turnLag, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
+import { GUN_AIM, gunTurn, gunHand } from './gunaim.js';
 import { makeFigures, dropFigures, poseFigures, figureEvent, mouthOf, setFigureGore, setFigureBleed, setFigureDetail } from './giantfig.js';
 import { bladesToDraw } from './bladelist.js';
 import { makePost } from './post.js'; import { makeMover } from './weaponmove.js';
@@ -1529,6 +1530,20 @@ function poseChange(s, r) {
   _v.copy(_tr).add(MAG_WELL[s.hand]); _v.y -= 0.12 * P.slide; _v.lerp(MAG_BELT, P.belt); _tl.lerp(_v, P.hand);
 }
 const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is down, in a room with gravity: the hands hang at its sides
+/* the gun in a soldier's hand points where his shots go (gunaim.js), whatever his body is doing: along the shot he has just fired, else along his look. A.gun is its turn in the world, eased from one aim
+   to the next, but on the line of a shot at once. False: no gun in hand, or nobody aiming it (frozen, down), and it lies the way the body does */
+const _gd3 = V3(), _gq = new THREE.Quaternion(), _grel = new THREE.Quaternion();
+function gunDir(s, now, out) { const f = s.fxAim; return f && now - f.t < GUN_AIM.life * 1000 ? out.copy(f.d) : out.copy(s.aim); }
+const gunUp = (s, limp) => (s.hand === 'gun' || s.hand === 'm24') && !s.stowed && !s.zombie && !limp && !s.full && !s.fr.arms && !s.block;
+function chestAim(s, A, q, now, dt, on) { // the chest turns part of the way after the gun
+  let x = 0, y = 0; if (on) { gunDir(s, now, _gd3).applyQuaternion(_grel.copy(q).invert()); const h = Math.hypot(_gd3.x, _gd3.z); y = h > 0.05 ? clamp(Math.atan2(_gd3.x, _gd3.z), -GUN_AIM.twist, GUN_AIM.twist) : 0; x = clamp(-Math.atan2(_gd3.y, h), -GUN_AIM.bend, GUN_AIM.bend); }
+  const k = 1 - Math.exp(-dt * GUN_AIM.ease); A.gunX += (x - A.gunX) * k; A.gunY += (y - A.gunY) * k;
+}
+function aimGun(s, A, qd, now, dt, on) {
+  if (!on) { A.gunOn = false; return false; }
+  gunTurn(gunDir(s, now, _gd3), qd, _gq); const fresh = !!s.fxAim && now - s.fxAim.t < 120, P = s.rig && s.rig.mag; if (P) _gq.slerp(qd, P.gun); // (a magazine being changed: the gun comes back to the chest)
+  if (!A.gunOn || fresh || !(dt > 0)) A.gun.copy(_gq); else A.gun.slerp(_gq, 1 - Math.exp(-dt * GUN_AIM.ease)); A.gunOn = true; return true;
+}
 // where the hands want to be this frame, in the body's frame (X right, Y head, Z chest). Frozen arms stay put
 // qd: the orientation the upper body is drawn at (every world point a hand goes to is taken into its frame)
 function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
@@ -1538,6 +1553,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   if ((s.fr.arms || s.full) && r.init) return r;
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
+  if (s.anim && s.anim.gunOn) { _grel.copy(qd).invert().multiply(s.anim.gun); gunHand(REST_GUN, SHOULDER[1], _grel, _tr); if (!s.carry) { gunHand(REST_SUPPORT, SHOULDER[1], _grel, _t1); if (_t1.distanceTo(SHOULDER[0]) < ARM.upper + ARM.fore) _tl.copy(_t1); } } // both hands go where the gun points; the second lets go of what it cannot reach
   if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
   let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' ? 1 : 0.15; r.on = false; r.grip = -1;
@@ -1563,7 +1579,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
     if (s.hand === 'blade') { _tl.set(-0.1, 0.3, 0.5); _tr.set(0.07, 0.31, 0.49); } else { /* a rifle or gun: both hands keep their rest places on it (REST_GUN, REST_SUPPORT), closed */ } // (the left hand's place is inside an arm's length of its shoulder: ARM.upper + ARM.fore, 0.61 m)
     gL = gR = 1;
   }
-  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open
+  else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); if (!(s.anim && s.anim.gunOn)) _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open (a hand that aims a gun stays on it)
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb) && s.contact.n.dot(s.up) > 0.6) { // on its feet: no hand is on the room. The sword stays ready, the free arm swings against the leg on its side; a gun is held as it is
     const st = s.crawl ? legs.stride || 0 : 0, sw1 = st * GAIT.arm, armed = !!s.blade && s.hand === 'blade' && !s.stowed;
@@ -1721,7 +1737,7 @@ const TW_LIFT = V3(0, 0.55, 0.35), ROPE_BLADE = V3(-0.35, -0.55, 0.75);
 /* weight: what a body's drawing keeps from frame to frame (s.anim, made once a soldier): the force it feels and the lean that follows it on a spring, the swing's twist of the
    shoulders, the blade's direction at a swing's end, when it went down, and where its hands are (a rope leaves from the hand). Events set s.fxStagger, s.fxClash, s.fxLine (main.js) */
 const makeAnim = s => ({ pv: s.vel.clone(), felt: V3(), lean: V3(), leanV: V3(), tw: spring(), sweep: 1, hadArc: false, arcEnd: -1e9, downT: -1, gw: false, braceT: -1e9, hand: [V3(), V3()], handF: -1, hip: [V3(), V3()], hipF: -1,
-  acc: V3(), fold: spring(), hw: [V3(), V3()], hv: [V3(), V3()], hOn: [false, false], look: [spring(), spring()], lookT: 0, foe: null, pq: s.q.clone(), lag: { x: 0, v: 0, go: false }, curl: spring() });
+  acc: V3(), fold: spring(), hw: [V3(), V3()], hv: [V3(), V3()], hOn: [false, false], look: [spring(), spring()], lookT: 0, foe: null, pq: s.q.clone(), lag: { x: 0, v: 0, go: false }, curl: spring(), gun: s.q.clone(), gunOn: false, gunAt: V3(), gunF: -1, gunX: 0, gunY: 0 }); // gun: which way the gun in his hand is drawn; gunAt: the hand on it, on the frame gunF
 // a pilot's flight (a room with gravity): the scarf's wind in the body's frame, a puff of gas, the streak behind one going fast
 const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 1 : 0, 0); };
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
@@ -1746,9 +1762,9 @@ function magAt(kind, n, pos, q, sc) {
   if (mg3 >= MAG_TP) return; const M = MAG[kind], len = M.len * 0.9, f = clamp(n / AMMO[kind].mag, 0, 1); _mo.set(0, -len / 2, 0).multiplyScalar(sc).applyQuaternion(q).add(pos); magBox.setMatrixAt(mg3, _m4.compose(_mo, q, _s.set(M.w * sc, len * sc, M.d * sc)));
   const h = Math.max(0.02, len * 0.8 * f); _mo.set(0, -len * 0.9 + h / 2, 0).multiplyScalar(sc).applyQuaternion(q).add(pos); magWin.setMatrixAt(mg3, _m4.compose(_mo, q, _s.set(M.w * 1.15 * sc, h * sc, M.d * 0.4 * sc))); magWin.setColorAt(mg3++, MAG_LIT[magTone(kind, n)].color);
 }
-function magsOf(s, rig, pos, q, sc, A) {
+function magsOf(s, rig, pos, q, sc, A, gq) {
   const k = s.hand === 'gun' || s.hand === 'm24' ? s.hand : null, am = s.am, P = rig.mag;
-  if (k) { const a = am && am[k]; if (!(a && a.no) && (!P || P.seated)) magAt(k, a ? a.in : AMMO[k].mag, _mw.copy(MAG_OFF[k]).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos), q, sc);
+  if (k) { const a = am && am[k]; if (!(a && a.no) && (!P || P.seated)) magAt(k, a ? a.in : AMMO[k].mag, _mw.copy(MAG_OFF[k]).multiplyScalar(sc).applyQuaternion(gq).add(A.hand[1]), gq, sc);
     if (P && P.held && !s.hold && !s.carry) magAt(k, P.held === 'old' ? rig.magN : a && a.sp.length ? a.sp[0] : 0, _mw.set(0, 0.1, 0.03).multiplyScalar(sc).applyQuaternion(q).add(A.hand[0]), q, sc); }
   // the spares on the belt: only near (BELT_NEAR m from the eye), shrinking away over its last BELT_FADE m so none pops out in plain sight; a magazine is a few pixels further off
   const fade = clamp((BELT_NEAR - Math.sqrt(_camB.distanceToSquared(pos))) / BELT_FADE, 0, 1); if (!am || s.full || fade <= 0) return;
@@ -1766,7 +1782,9 @@ function ownBodyAt(s, out) { return out.copy(s.rpos || s.pos).add(FP_OFF).addSca
 const FP_HIDE = ['head', 'visor', 'gun', ...KNIFE_KEYS], FP_ARM = [['upperR', 'foreR', 'handR', 'fingR'], ['upperL', 'foreL', 'handL', 'fingL']]; // FP_ARM: the body's arm on the view's left, and on its right (the body faces the way you look, so its +X arm, 'R' here, is your left)
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 // what the page hangs on a suit, given to every one of them as a battle is first drawn, for the reason world.js makeSoldier gives: one kind of object is read fast, a dozen kinds slowly
-const SUIT_KEYS = ['ppos', 'rpos', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'relS', 'wasReload', 'suit', 'look', 'fxFlag', 'fxGuard', 'fxKnock', 'fxKick', 'fxKickO', 'fxLine', 'fxPush', 'fxRoll', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow'], suited = new WeakSet();
+const SUIT_KEYS = ['ppos', 'rpos', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'relS', 'wasReload', 'suit', 'look', 'fxFlag', 'fxAim', 'fxGuard', 'fxKnock', 'fxKick', 'fxKickO', 'fxLine', 'fxPush', 'fxRoll', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow'], suited = new WeakSet();
+// where a soldier's drawn gun is, for the flash of its shot: null when he was not drawn with one on the last frame
+export const gunPlace = s => { const A = s && s.anim; return A && A.gunF === drawFrame && !A.unseen ? A.gunAt : null; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = null) { // (me: you, seen from behind: no ally's marker over your own head)
   if (!suited.has(world)) { suited.add(world); for (const s of world.soldiers) for (const k of SUIT_KEYS) if (s[k] === undefined) s[k] = undefined; }
   swW = world; mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
@@ -1833,8 +1851,9 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     // the legs come round after the chest does, and a stride turns the hips and the shoulders against each other
     if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const held = s.fr.legs || s.full || limp || s.block; turnLag(A.lag, held ? 0 : 2 * Math.atan(_dqa.y / (Math.abs(_dqa.w) < 1e-3 ? 1e-3 : _dqa.w)), !!onLegs, !!s.crawl, dt); }
     const stride = !limp && s.legs && s.crawl ? s.legs.stride * GAIT.twist : 0;
-    const bend = cut + A.fold.x + _fl.pitch + A.curl.x;
-    let qUp = q; const tw = A.tw.x - stride; if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
+    const gunny = !own && gunUp(s, limp); chestAim(s, A, q, now, dt, gunny);
+    const bend = cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX;
+    let qUp = q; const tw = A.tw.x - stride + A.gunY; if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
     // your own body under your own eyes: no lean, twist or fold, which would swing its shoulders up in front of them
     if (own) q = qUp = _ownQ;
     // a guard taken braces: a small dip, as both blades come across
@@ -1888,7 +1907,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
       partMeshes['boot' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, _v2, _v3, sc) : boneMatrix(pos, qHip, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? fz : bd ? armyCol : pl ? WHITE : SUIT_DARK); if (s.fr.legs) frost();
     }
-    const sw = swordHands(s), rig = (s.rig && (s.rig.level = A.curl.x), poseHands(s, now, dt, legs, sw, limp, qUp)), armsCol = s.fr.arms ? fz : cloth;
+    const aimed = aimGun(s, A, qUp, now, dt, gunny), sw = swordHands(s), rig = (s.rig && (s.rig.level = A.curl.x), poseHands(s, now, dt, legs, sw, limp, qUp)), armsCol = s.fr.arms ? fz : cloth;
     const recoil = kick(s.fxClash ? (now - s.fxClash) / 1000 : -1, 0.24), gj = kick(s.fxGuard ? (now - s.fxGuard) / 1000 : -1, 0.3); q = qUp;
     for (let side = 0; side < 2; side++) {
       // a clash throws both blades back toward the chest; a guard taken pushes them out a little and settles; a stumble flings the arms out
@@ -1930,15 +1949,15 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
           const B = fig ? BACK_FIG : op || bd ? BACK_OP : BACK_SUIT; _v3.copy(B[0]).multiplyScalar(sc).applyQuaternion(q).add(pos); _kfD.subVectors(B[2], B[0]); const L = _kfD.length() * sc; _kfD.normalize().applyQuaternion(q); soldierKnife(i, _v3, _kfD, Math.min(KNIFE_REACH * sc, L), sc);
         } else soldierKnifeHide(i);
       } else if (!own && !s.zombie && farGuns[s.hand]) { // the model, its grip in the glove
-        _v3.copy(FAR_AT).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); farGuns[s.hand].setMatrixAt(farN[s.hand]++, _m4.compose(_v3, q, _s.setScalar(FAR_SIZE * sc))); partMeshes.gun.setMatrixAt(i, HIDE);
-      } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove, pointing where the body faces
-        _v3.set(0, 0.03, 0.2).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
+        const gq = aimed ? A.gun : q; _v3.copy(FAR_AT).multiplyScalar(sc).applyQuaternion(gq).add(A.hand[1]); A.gunAt.copy(_v3); A.gunF = drawFrame; farGuns[s.hand].setMatrixAt(farN[s.hand]++, _m4.compose(_v3, gq, _s.setScalar(FAR_SIZE * sc))); partMeshes.gun.setMatrixAt(i, HIDE);
+      } else if (!s.zombie && s.hand === 'gun') { // the gun in the right glove
+        const gq = aimed ? A.gun : q; _v3.set(0, 0.03, 0.2).multiplyScalar(sc).applyQuaternion(gq).add(A.hand[1]); A.gunAt.copy(_v3); A.gunF = drawFrame; _s.set(0.08, 0.1, 0.5); _m4.compose(_v3, gq, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else if (!s.zombie && s.hand === 'm24') { // the M24: twice the flash gun's length and half as thick, so a sniper is told from across the room
-        _v3.set(0, 0.03, 0.42).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.05, 0.07, 1.15); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
+        const gq = aimed ? A.gun : q; _v3.set(0, 0.03, 0.42).multiplyScalar(sc).applyQuaternion(gq).add(A.hand[1]); A.gunAt.copy(_v3); A.gunF = drawFrame; _s.set(0.05, 0.07, 1.15); _m4.compose(_v3, gq, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else if (!s.zombie && s.hand === 'grenade') { // a grenade: a block in the fist
         _v3.set(0, 0.03, 0.08).add(_hd).multiplyScalar(sc).applyQuaternion(q).add(pos); _s.set(0.16, 0.16, 0.16); _m4.compose(_v3, q, _s); partMeshes.gun.setMatrixAt(i, _m4);
       } else partMeshes.gun.setMatrixAt(i, HIDE);
-      if (side === 1 && !s.zombie && !own) magsOf(s, rig, pos, q, sc, A);
+      if (side === 1 && !s.zombie && !own) magsOf(s, rig, pos, q, sc, A, aimed ? A.gun : q);
     }
     // looking down you see your chest, belt and legs; the head is the eye, and an arm the view model draws is not drawn twice: the other one hangs at your side as it does for the others
     if (fig) { for (const k of FIG_OFF) partMeshes[k].setMatrixAt(i, HIDE); const u = suitOf(s), F = FIG_HID; F.head = own ? 2 : s.fr.head ? 1 : 0; F.torso = s.fr.torso ? 1 : 0; F.legs = s.fr.legs ? 1 : 0; F.arms = own ? vmArmSets[0].fore.visible ? 2 : 3 : s.fr.arms ? 1 : 0; fig.add(FJ, armyCol, _fig2.setHex(u.second), _fig3.setHex(u.accent), F, _camB.distanceTo(pos)); }

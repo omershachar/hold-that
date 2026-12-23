@@ -136,7 +136,7 @@ export function applySnapshot(w, snap, nowSec) {
     // your own suit after a push, a rope or a let-go of yours (ownMove): a snapshot sent before the server stepped it would put you back on the old path for a round trip, so until one says it has (ack), yours stands. A server that sends no ack is believed as before
     const waits = m.waitN != null && w.selfPilot != null && m.pilot === w.selfPilot && snap.ack != null && snap.ack < m.waitN && nowSec - m.waitT < 1;
     if (!waits) { m.waitN = null; m.rebased = false; m.netPos.set(s[o], s[o + 1], s[o + 2]); m.netVel.set(s[o + 3], s[o + 4], s[o + 5]); m.vel.copy(m.netVel); m.netT = nowSec; }
-    m.q.set(s[o + 6], s[o + 7], s[o + 8], s[o + 9]); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q);
+    m.q.set(s[o + 6], s[o + 7], s[o + 8], s[o + 9]); m.up.set(0, 1, 0).applyQuaternion(m.q); m.fwd.set(0, 0, 1).applyQuaternion(m.q); m.aim.copy(m.fwd); // (his look is not sent: which way he faces is the nearest to it. Your own is the page's, every frame)
     const f = s[o + 10]; if (snap.arms) m.arms = ARMS_WIRE[snap.arms[i]] || (isMixed(w) ? m.arms : null); else if (!isMixed(w)) m.arms = null; if (m.arms === BARE) m.armsWas = snap.was && ARMS_WIRE[snap.was[i]] || null;
     PARTS.forEach((k, j) => { m.fr[k] = !!(f & (1 << j)); });
     m.full = !!(f & 16); m.disabled = !!(f & 32); m.tucked = !!(f & 64); m.grab = !!(f & 128); m.crawl = (f & 256) ? (m.crawl || V3()) : null;
