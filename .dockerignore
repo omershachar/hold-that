@@ -14,6 +14,7 @@ notes/
 desktop/build
 mise.local.toml
 .claude/settings.local.json
+dist-itch
 dist-try
 dist-try-next
 dist-try-check

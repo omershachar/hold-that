@@ -49,3 +49,61 @@
     !insertmacro removeOldGame HKLM "/allusers"
   ${endif}
 !macroend
+
+# How it looks: the game's own night behind white words, and a picture from the game over the whole first page
+# (tools/installer-art.cjs draws the pictures; this colour is DARK there).
+!define MUI_BGCOLOR "080A12"
+!define MUI_TEXTCOLOR "DDE4E8"
+
+# The first page. MUI's welcome page is a strip of picture with words beside it: before it shows, the picture is spread
+# over the page and the words, which the picture says itself, are hidden. An update asks nothing, so it has no first page;
+# nor has the copy of the installer that Windows starts again as an administrator, whose player has seen it.
+!macro customWelcomePage
+  Function holdWelcomePre
+    ${if} ${isUpdated}
+      Abort
+    ${endif}
+    ${if} ${UAC_IsInnerInstance}
+      Abort
+    ${endif}
+  FunctionEnd
+
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE holdWelcomePre
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW holdWelcomeShow
+  !insertmacro MUI_PAGE_WELCOME
+
+  Function holdWelcomeShow
+    ShowWindow $mui.WelcomePage.Title ${SW_HIDE}
+    ShowWindow $mui.WelcomePage.Text ${SW_HIDE}
+    File "/oname=$PLUGINSDIR\welcome.bmp" "${PROJECT_DIR}\art\welcome.bmp"
+    System::Call '*(i, i, i, i) p.r0'
+    System::Call 'user32::GetClientRect(p $mui.WelcomePage, p r0)'
+    System::Call '*$0(i, i, i.r1, i.r2)'
+    System::Free $0
+    System::Call 'user32::MoveWindow(p $mui.WelcomePage.Image, i 0, i 0, i r1, i r2, i 1)'
+    ${NSD_FreeImage} $mui.WelcomePage.Image.Bitmap
+    ${NSD_SetStretchedImage} $mui.WelcomePage.Image "$PLUGINSDIR\welcome.bmp" $mui.WelcomePage.Image.Bitmap
+  FunctionEnd
+!macroend
+
+# The last page, as electron-builder makes it (assistedInstaller.nsh), but for one thing: Windows draws a themed box's
+# words in black whatever colour they are given, which cannot be read on the dark, so this box goes without the theme.
+!macro customFinishPage
+  Function StartApp
+    ${if} ${isUpdated}
+      StrCpy $1 "--updated"
+    ${else}
+      StrCpy $1 ""
+    ${endif}
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+  FunctionEnd
+
+  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW holdFinishShow
+  !insertmacro MUI_PAGE_FINISH
+
+  Function holdFinishShow
+    System::Call 'UXTHEME::SetWindowTheme(p $mui.FinishPage.Run, w " ", w " ")'
+  FunctionEnd
+!macroend
