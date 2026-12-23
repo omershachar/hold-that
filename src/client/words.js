@@ -81,7 +81,7 @@ export const WORDS = {
     heading: 'Modes', start: 'Start', back: 'Back',
     room: 'Map', side: 'Your side', arms: 'Arms', bots: 'Bots', ropes: 'Ropes', teams: 'Teams',
     // how long a frozen bot's body stays in the room (the duel and the team fights): a choice's name from its seconds (a.s; none: the mode's own), and the line under the row
-    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', mines: 'Mines', minesOpts: a => a.on ? 'On' : 'Off', mags: 'Magazines', magsOpts: a => a.n ? `${a.n}` : 'Endless', magsNote: 'How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
+    bodies: 'Bodies stay', bodiesOpts: a => `${a.s ?? a.normal ?? 60} s`, nades: 'Grenades', nadesOpts: a => a.on ? 'On' : 'Off', mines: 'Mines', minesOpts: a => a.on ? 'On' : 'Off', fireRate: 'Fire rate', rates: { 0.5: 'Slow', 1: 'Normal', 1.5: 'Fast', 2: 'Max' }, mags: 'Magazines', magsOpts: a => a.n ? `${a.n}` : 'Endless', magsNote: 'How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.', bodiesNote: 'Frozen bots float this long. Grab one as a shield, or for its weapons.',
     names: { army: 'Armies', hull: 'The Hull', command: 'Command Range' },
     // a card's one line: what you do and how many a side. a: ours and theirs (how many), scoreTo, waves
     cards: {
@@ -131,6 +131,23 @@ export const WORDS = {
     newLane: 'A new column', laneName: 'Name of the column', laneAdd: 'Add', unlane: ({ area = '' } = {}) => `Take ${area} away`, zoomIn: 'Closer', zoomOut: 'Farther', fit: 'Fit all', real: 'Full size',
     why: { full: 'The board is full. Put something away first.', lanes: 'There are enough new columns. Take an empty one away first.', same: 'There is a column with that name.', busy: 'Move its notes out first.', lane: 'That column was taken away.', gone: 'Somebody put that note away.', changed: 'Somebody changed this note while you wrote. Close it again to use yours.', often: 'Too many changes. Wait a few minutes.', lost: 'No connection. It was not kept.' } },
   news: { open: 'What\'s new', eyebrow: 'The latest versions', eyebrowAll: 'Every version', heading: 'What\'s new', all: 'Every version', back: 'Back' },
+  // the download panel, from a version in What's new (getgame.js). Each step is true of what desktop/package.json builds: the files are not signed, and nothing here ever turns a system's protection off
+  get: {
+    open: 'Download', openLabel: v => `Download version ${v}`, eyebrow: 'Download', heading: v => `Version ${v}`, pick: 'Your computer', go: 'Download', back: 'Back', how: 'How to install', know: 'Good to know',
+    kinds: { win: 'Windows', appimage: 'Linux AppImage', deb: 'Linux .deb', mac: 'Mac' }, systems: { win: 'Windows', linux: 'Linux', mac: 'Mac' }, size: mb => `${mb} MB`, about: mb => `about ${mb} MB`,
+    missing: ({ system, last }) => `This version has no ${system} file.${last ? ` The newest one with it is ${last}.` : ''} The latest version plays in the browser.`,
+    from: 'The file comes from this project\'s releases on GitHub. It is not signed, so your computer may warn you. Go on only with a file from there.',
+    phone: 'This download is for a computer with Windows, Linux or a Mac.', phonePlay: 'On this device, play in the browser. It has the latest version.',
+    steps: {
+      win: () => [{ text: 'Close Hold That if it is open. Then open the file you downloaded.' }, { text: 'Windows may stop it, because the file is not signed. Press More info, then Run anyway.' }, { text: 'Follow the installer. It puts Hold That on the desktop and in the Start menu.' }],
+      appimage: file => [{ text: 'Open a terminal in the folder with the file.' }, { text: 'Let the file run:', code: `chmod +x ${file}` }, { text: 'Start the game:', code: `./${file}` }, { text: 'On Ubuntu or Debian, if it does not start, take the .deb instead.' }],
+      deb: file => [{ text: 'For Ubuntu and Debian. Open a terminal in the folder with the file.' }, { text: 'Install it:', code: `sudo apt install ./${file}` }, { text: 'Start Hold That from your apps.' }],
+      mac: () => [{ text: 'You need a Mac with an Apple chip (M1 or newer).' }, { text: 'Open the file and drag Hold That to Applications.' }, { text: 'Open Hold That. The Mac may stop it, because Apple has not checked it.' }, { text: 'Then go to System Settings, Privacy & Security, and press Open Anyway. If it is not there, play in the browser.' }],
+    },
+    replaces: 'It takes the place of the version you have.', beside: 'It runs from its own file. A version you installed stays.',
+    saves: 'Your saves and settings stay.', savesOlder: 'Your saves and settings stay, but an older version may change a few settings.',
+    offline: 'It is too old to play online with today\'s version.', noUpdate: 'It does not update itself. For a new version, download again.',
+  },
   // the desktop app only, beside the version on the title: a newer version that is out, the button that fetches it (again: after a fetch that failed), the fetch as it runs, and the version fetched. On a Mac it is only named
   update: {
     ready: ({ version }) => `Version ${version} is ready. It installs when you close the game.`, out: ({ version }) => `Version ${version} is out.`, button: 'Update', again: 'Try again',
@@ -159,7 +176,7 @@ export const WORDS = {
     noneHunt: 'A hunt needs giants.', levels: ['Easy', 'Even', 'Hard'],
     best: a => `Best here: ${a.rank ?? ''} · ${a.score ?? 0}`,
   },
-  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes', copyLink: 'Copy link', linkCopied: 'Link copied', share: 'Come and play with me', joining: a => `Joining room ${a.code ?? ''}…`, lost: 'Connection lost, trying again…', roomGone: 'That room has closed or the code is wrong.', lostEnd: 'Lost the connection to the room.' },
+  mp: { eyebrow: 'Shared room', heading: 'Multiplayer', back: 'Back', disconnect: 'Back', start: 'Start', leave: 'Leave room', swingOn: 'Real swing: on', noRopes: 'no ropes', endlessRopes: 'endless ropes', fireRate: a => `${a.name ?? ''} fire rate`, copyLink: 'Copy link', linkCopied: 'Link copied', share: 'Come and play with me', joining: a => `Joining room ${a.code ?? ''}…`, lost: 'Connection lost, trying again…', roomGone: 'That room has closed or the code is wrong.', lostEnd: 'Lost the connection to the room.' },
   // the network readout of an online battle (Shift+N, netstat.js): what this page sees of its connection, the last 2 s. Before the slash the mean, after it the worst
   netstat: { head: 'Network', wait: 'measuring…', rows: m => [['Ping', `${m.rtt} ms`], ['Jitter', `${m.jit} ms`], ['Snapshots', `${m.gap} / ${m.gapMax} ms`], ['Picture jump', `${m.corr.toFixed(2)} / ${m.corrMax.toFixed(2)} m`], ['Frames', `${m.fps} a second`], ['Commands', `${m.hz} a second`]] },
   // modes: after the training, on to the Modes screen; coop: an army battle in a shared room, by its number (a: n); against: a team fight's sides, yours first (a: ours, theirs)

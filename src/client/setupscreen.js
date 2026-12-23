@@ -1,6 +1,6 @@
 // Modes, the one screen a single-player battle is set up on, with no DOM in it: which cards there are, the battle each one starts, what a card leaves to choose,
 // who fights whom, and each card's picture. The game has no image files: a picture is an <svg> built here. node --test loads this file (test/setupscreen.test.mjs).
-import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY, COMMAND_RANGE, cleanBotRespawn, BOT_RESPAWN } from '../sim/index.js';
+import { BATTLES, MODES, ARENA_SIDES, OUR_ARMY, COMMAND_RANGE, cleanBotRespawn, BOT_RESPAWN, FIRE_RATE, cleanFireRate } from '../sim/index.js';
 import { hullBattle } from './chooser.js';
 
 // the cards, in the order they are shown: the Hull (what Play starts until something else is set up), the four fights of the rules' MODES, the Command Range, and the two armies
@@ -44,6 +44,11 @@ export const bodyStays = mode => !bodiesRow(mode) ? [] : mode === 'duel' ? BODY_
 export const bodiesNormal = mode => mode === 'duel' ? MODES.duel.respawn : BOT_RESPAWN.out;
 // the stored choice as createWorld's botRespawn: seconds on a card with the row, undefined anywhere else (Normal, a card without it, anything stored that is no choice of the row's)
 export const botRespawnOf = (mode, v) => v != null && bodyStays(mode).includes(v) && cleanBotRespawn(v) != null ? v : undefined;
+/* ---- how fast the guns fire ---- */
+// every battle has the row but one of blades alone, which has no gun to fire. The stored choice as createWorld's fireRate: undefined at Normal and for anything stored that is no rate of the rules'
+export const RATES = FIRE_RATE.rates;
+export const rateRow = arms => arms !== 'blades';
+export const fireRateOf = v => cleanFireRate(v) !== 1 ? v : undefined;
 /* ---- grenades for everyone ---- */
 // the same cards as Bodies stay: Off (stored false) or On, which asks createWorld for `grenades: true`; anywhere else, and Off, it asks for nothing
 export const nadesRow = bodiesRow;

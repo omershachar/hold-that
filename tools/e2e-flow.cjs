@@ -375,6 +375,17 @@ async function flowChecks({ browser, check, watch }) {
     const news = await alone.evaluate(() => ({ mode: __holdthat.state.mode, open: !document.getElementById('news').hidden, button: document.querySelector('#title #newsBtn').textContent, heads: [...document.querySelectorAll('#news #newsList h3')].map(e => e.textContent), items: document.querySelectorAll('#news #newsList li').length }));
     await alone.click('#news #newsAll'); const every = await alone.evaluate(() => ({ heads: document.querySelectorAll('#news #newsList h3').length, button: !document.getElementById('newsAll').hidden }));
     check("flow: What's new's Every version lists every version there is, back to the first, and its button goes", every.heads > 50 && !every.button, every);
+    // a version's Download: its panel gives the file and the steps, which stay when the link is pressed; Escape closes the panel, then What's new. A version with no installer has no button
+    { const P = () => alone.evaluate(() => { const l = document.getElementById('getLink'); return { mode: __holdthat.state.mode, open: !document.getElementById('get').hidden, head: document.getElementById('getHead').textContent, href: l.href, out: l.target, kinds: [...document.querySelectorAll('#get #getKinds button')].map(b => b.dataset.kind), kind: (document.querySelector('#get #getKinds [aria-pressed="true"]') || {}).dataset?.kind, steps: document.querySelectorAll('#get #getSteps li').length, know: document.querySelectorAll('#get #getKnow li').length }; });
+      const none = await alone.evaluate(() => [...document.querySelectorAll('#news .news-v')].find(r => r.textContent.startsWith('v0.70.0 ')).querySelector('button') === null);
+      await alone.context().route('https://github.com/**', r => r.fulfill({ status: 200, contentType: 'text/plain', body: 'the file' }));
+      await alone.click('#news #newsList button[data-v="0.68.0"]'); await alone.click('#get #getKinds [data-kind="win"]'); const win = await P(); await alone.click('#get #getKinds [data-kind="deb"]'); const deb = await P();
+      const [tab] = await Promise.all([alone.context().waitForEvent('page'), alone.click('#get #getLink')]); const asked = tab.url(); await tab.close(); const after = await P();
+      await alone.keyboard.press('Escape'); const back = await alone.evaluate(() => ({ mode: __holdthat.state.mode, at: document.activeElement.dataset.v }));
+      const base = 'https://github.com/omershachar/hold-that/releases/download/v0.68.0/HoldThat-0.68.0-';
+      check("flow: a version's Download in What's new gives its file and how to install it, the steps stay after the press, and Escape is back at that version", none && win.open && win.mode === 'get' && win.head.includes('0.68.0') && win.kinds.join() === 'win,appimage,deb,mac' && win.href === base + 'win-x64.exe' && win.steps >= 3 && win.know >= 3 && deb.kind === 'deb' && deb.href === base + 'linux-amd64.deb' && deb.out === '_blank' && (asked === deb.href || asked === 'about:blank') && after.open && after.steps === deb.steps && back.mode === 'news' && back.at === '0.68.0', { none, win, deb, asked, after, back }); }
+    await alone.keyboard.press('Escape'); const newsShut = await onTitle(); await alone.click('#title #newsBtn');
+    check("flow: Escape after the download panel closes What's new too", newsShut, { newsShut });
     await alone.click('#news #newsClose');
     { const v = `v${require('../package.json').version}`;
       check("flow: the version on the title opens What's new, which names this version, and Back closes it", news.open && news.mode === 'news' && news.button.startsWith(v) && news.heads.length <= 3 && news.heads.some(h => h.startsWith(v + ' ')) && news.items > 0 && await onTitle() && await alone.evaluate(() => document.getElementById('news').hidden), news); }
@@ -510,6 +521,21 @@ async function flowChecks({ browser, check, watch }) {
     const { clients } = app.rooms.stats(), sockets = await page.evaluate(() => __lag.sockets);
     check('flow: a double click on Connect opens one connection, not two', up && clients === 1 && sockets === 1, { up, clients, sockets });
     await page.context().close(); await app.close();
+  }
+
+  /* ---------- the fire rate: chosen on Modes or for a new room, kept, and the same for everyone in the battle ---------- */
+  {
+    const { app, url } = await serve(), host = await open(url), guest = await open(url), row = (page, id) => page.evaluate(id => { const r = document.getElementById(id); return { shown: r.getClientRects().length > 0, on: r.querySelector('[aria-pressed="true"]')?.dataset.v ?? null }; }, id), rateOf = page => page.evaluate(() => __holdthat.world.fireRate ?? 1);
+    await host.click('#title #modesBtn'); await host.click('#modes #modeCards [data-v="tdm"]'); await host.click('#modes #modeArms [data-v="guns"]'); const first = await row(host, 'modesRate');
+    await host.click('#modes #modesRate [data-v="2"]'); const note = await host.evaluate(() => document.getElementById('modesArmsNote').textContent); await host.click('#modes #modesStart'); await until(host, () => ['intro', 'play'].includes(__holdthat.state.mode) && !__holdthat.state.attract); const own = await rateOf(host);
+    await host.reload(); await until(host, () => window.__holdthat && __holdthat.state.mode === 'title'); await host.click('#title #modesBtn'); const kept = await row(host, 'modesRate');
+    await host.click('#modes #modeArms [data-v="blades"]'); const blades = await row(host, 'modesRate'); await host.click('#modes #modeArms [data-v="guns"]'); await host.click('#modes #modesBack');
+    check('flow: Fire rate on Modes is Normal until it is changed, Max starts a battle that has it and changes the arms\' line, it is kept after a reload, and blades alone have no such row', first.shown && first.on === '1' && /0\.12 s/.test(note) && own === 2 && kept.on === '2' && !blades.shown, { first, note, own, kept, blades });
+    await toLobby(host); const inLobby = await row(host, 'mpRate'); await host.click('#mpRate [data-v="1.5"]'); const code = await makeRoom(host, 'tdm'); await toLobby(guest, 'Bravo'); await guest.fill('#mpCode', code); await guest.click('#mpJoin'); await shows(guest, 'mpRoom');
+    const said = []; for (const pg of [host, guest]) said.push(await pg.evaluate(() => document.getElementById('mpRoomMode').textContent));
+    await until(host, () => document.querySelectorAll('#mpSides li:not(.away)').length === 2); await startRoom(host); await until(guest, () => ['intro', 'play'].includes(__holdthat.state.mode)); const worlds = [app.rooms.world(code).fireRate, await rateOf(host), await rateOf(guest)];
+    check('flow: a new room takes the fire rate its host picks, the one who joins reads it, and the battle has it on the server and on both pages', inLobby.on === '2' && said.every(t => /· fast fire rate/.test(t)) && worlds.every(r => r === 1.5), { inLobby, said, worlds });
+    await host.context().close(); await guest.context().close(); await app.close();
   }
 
   /* ---------- the sword: one of them, everywhere ---------- */

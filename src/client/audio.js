@@ -69,8 +69,8 @@ export const Audio = (() => {
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.32);
     const g = ctx.createGain(); env(g, t, 0.002, 0.26 * vol, 0.38); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.5);
     const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.setValueAtTime(95, t); o2.frequency.exponentialRampToValueAtTime(34, t + 0.5); const g2 = ctx.createGain(); env(g2, t, 0.004, 0.4 * vol, 0.55); o2.connect(g2); g2.connect(p); o2.start(t); o2.stop(t + 0.7); }
-  // the bolt worked after a shot: two small clacks, up and back, then forward and down
-  function bolt(vol = 1) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(0.2, 0.15); for (const [d, f] of [[0.28, 2600], [0.5, 1700], [0.95, 2100], [1.12, 3000]]) burst(t + d, 0.03, 'bandpass', f, 0.1 * vol, p, 3); }
+  // the bolt worked after a shot: two small clacks, up and back, then forward and down. k: how long it takes, a share of Normal's wait (the battle's fire rate)
+  function bolt(vol = 1, pan = 0, k = 1) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(0.2, 0.15); for (const [d, f] of [[0.28, 2600], [0.5, 1700], [0.95, 2100], [1.12, 3000]]) burst(t + d * k, 0.03, 'bandpass', f, 0.1 * vol, p, 3); }
   // a magazine: out of the weapon (a catch, then it slides), and home into it (a thump, then the catch), each at the moment the rules move it; and the bolt let forward, ready
   function magOut(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(pan, 0.15); burst(t, 0.02, 'bandpass', 3400, 0.22 * vol, p, 3); burst(t + 0.035, 0.11, 'bandpass', 1500, 0.1 * vol, p, 1.4); burst(t + 0.12, 0.03, 'bandpass', 900, 0.12 * vol, p, 2); }
   function magIn(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(pan, 0.15); burst(t, 0.05, 'lowpass', 420, 0.5 * vol, p); burst(t, 0.03, 'bandpass', 1300, 0.28 * vol, p, 2); burst(t + 0.05, 0.02, 'bandpass', 3100, 0.2 * vol, p, 4); }

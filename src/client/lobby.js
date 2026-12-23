@@ -1,17 +1,17 @@
 // The multiplayer lobby: the connection to a room server (net), the Multiplayer screen, the room's link and the way in by one (/r/ABCD). Moved out of main.js, code unchanged:
 // what it needs of main.js comes in once, through initLobby, and main.js reads net and connecting from here.
 import { rookieName } from './firstminute.js';
-import { isArena, LOADOUTS, DEFAULT_ARMS, MODES, MAPS, DEFAULT_MAP } from '../sim/index.js';
+import { isArena, LOADOUTS, DEFAULT_ARMS, MODES, MAPS, DEFAULT_MAP, cleanFireRate } from '../sim/index.js';
 import { SET, store, saveSettings } from './settings.js';
 import { myPick, picksFor } from './arms.js';
-import { bodiesRow, botRespawnOf, nadesRow, grenadesOpt, minesOpt } from './setupscreen.js';
+import { bodiesRow, botRespawnOf, nadesRow, grenadesOpt, minesOpt, rateRow } from './setupscreen.js';
 import { recordSnap } from './lastkill.js';
 import { input } from './keys.js';
 import { WORDS } from './words.js';
 import { NetClient, probeServer, roomLink } from './net.js';
 import { Audio } from './audio.js';
 import { esc } from './util.js';
-import { bodiesSeg, bodiesVal, magsSeg, nadesSeg, minesSeg } from './modesscreen.js';
+import { bodiesSeg, bodiesVal, magsSeg, nadesSeg, minesSeg, rateSeg } from './modesscreen.js';
 
 const $ = id => document.getElementById(id);
 export let net = null; // the room server connection while a multiplayer battle runs
@@ -28,6 +28,7 @@ $('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatu
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });
 for (const [id, key] of [['mpBattle', 'battle']]) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; MP.dojo = b.dataset.v === 'dojo'; MP[key] = MP.dojo ? 'duel' : key === 'battle' && !/^\d$/.test(b.dataset.v) ? b.dataset.v : +b.dataset.v; for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b)); renderMpBodies(); Audio.click(); });
 $('mpMags').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mags = magsOf(+b.dataset.v, 0); saveSettings(); renderMpBodies(); Audio.click(); });
+$('mpRate').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.fireRate = cleanFireRate(+b.dataset.v); saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpNades').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.nades = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpMines').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.mines = b.dataset.v === '1'; saveSettings(); renderMpBodies(); Audio.click(); });
 $('mpBodies').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v == null) return; SET.bodies = bodiesVal(b.dataset.v); saveSettings(); renderMpBodies(); Audio.click(); });
@@ -75,7 +76,7 @@ async function mpConnect() {
   MP.info = info; mpStatus(''); showLobby();
 }
 export function showLobby() {
-  mpView('mpLobby'); net.send({ t: 'list' });
+  mpView('mpLobby'); renderMpBodies(); net.send({ t: 'list' }); // (its rows are stored settings, which Modes and Settings may have changed since)
   $('mpServerLine').textContent = `${MP.info ? 'Server ' + MP.info.version : ''}${net.rtt ? ` · ${Math.round(net.rtt)} ms` : ''}`;
   clearInterval(MP.listTimer); MP.listTimer = setInterval(() => { if (state.mode === 'mp' && !$('mpLobby').hidden && net) net.send({ t: 'list' }); else clearInterval(MP.listTimer); }, 3000);
 }
@@ -97,7 +98,7 @@ function renderRoom(r) {
   // the room's buttons appear where the lobby's were: a second tap on Create must not walk straight back out
   if ($('mpRoom').hidden && !input.pad) { for (const id of ['mpLeave', 'mpStart']) { $(id).disabled = true; setTimeout(() => { $(id).disabled = false; }, 600); } }
   mpView('mpRoom'); const meId = net.id, mine = r.players.find(p => p.id === meId), host = r.host === meId, versus = r.config.battle === 'versus' || isArena(r.config.battle);
-  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}${r.config.lines === false ? ` · ${WORDS.mp.noRopes}` : r.config.lines === 'endless' ? ` · ${WORDS.mp.endlessRopes}` : ''}${r.config.swing === true ? ` · ${WORDS.mp.swingOn}` : ''}`;
+  $('mpRoomCode').textContent = r.code; $('mpRoomMode').textContent = `${battleName(r.config.battle)} · ${MAPS[r.config.map] || MAPS[DEFAULT_MAP]} · ${(LOADOUTS[r.config.arms] || LOADOUTS[DEFAULT_ARMS]).name}${r.config.lines === false ? ` · ${WORDS.mp.noRopes}` : r.config.lines === 'endless' ? ` · ${WORDS.mp.endlessRopes}` : ''}${WORDS.modes.rates[r.config.fireRate] && r.config.fireRate !== 1 && r.config.arms !== 'blades' ? ` · ${WORDS.mp.fireRate({ name: WORDS.modes.rates[r.config.fireRate].toLowerCase() })}` : ''}${r.config.swing === true ? ` · ${WORDS.mp.swingOn}` : ''}`;
   $('mpRoomNote').textContent = (r.state === 'live' ? 'Battle in progress: joining puts you into it.' : host ? 'You host this room. Start when everyone is in. Others join with the code.' : mine ? 'Waiting for the host to start.' : 'You are watching. Waiting for the host to start.') + (r.watchers ? ` ${+r.watchers} watching.` : '');
   const sides = versus ? [0, 1] : [0];
   const names = sideNames(r.config.battle);
@@ -135,7 +136,7 @@ export let connecting = null; export const connectOnce = () => connecting ||= mp
 export function leaveOnline() { const n = net; net = null; state.online = false; if (n) n.close(); }
 export function backToLobby() { if (state.watching && net) net.send({ t: 'leave' }); state.online = false; startBattle(0, { attract: true }); state.mode = 'mp'; if (net && net.ws) { net.world = null; net.room = null; showOnly('mp'); showLobby(); } else openMp(); for (const id of ['hud', 'frozenbanner', 'wavebanner', 'touch']) $(id).hidden = true; }
 // the new room's Bodies stay: only when the battle picked is a duel or a team fight, and the same stored choice Modes writes
-export function renderMpBodies() { $('mpMags').innerHTML = magsSeg(SET.mags); const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; $('mpMinesRow').hidden = !nadesRow(MP.battle); $('mpMines').innerHTML = nadesRow(MP.battle) ? minesSeg(SET.mines) : ''; }
+export function renderMpBodies() { $('mpMags').innerHTML = magsSeg(SET.mags); const guns = !MP.dojo && rateRow(SET.arms); $('mpRateRow').hidden = !guns; $('mpRate').innerHTML = guns ? rateSeg(SET.fireRate) : ''; const on = bodiesRow(MP.battle); $('mpBodiesRow').hidden = !on; $('mpBodies').innerHTML = on ? bodiesSeg(SET.bodies, MP.battle) : ''; $('mpNadesRow').hidden = !nadesRow(MP.battle); $('mpNades').innerHTML = nadesRow(MP.battle) ? nadesSeg(SET.nades) : ''; $('mpMinesRow').hidden = !nadesRow(MP.battle); $('mpMines').innerHTML = nadesRow(MP.battle) ? minesSeg(SET.mines) : ''; }
 export const joinCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'join', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 export const watchCode = code => { if (/^[a-z]{4}$/i.test(code)) { mpStatus(''); net && net.send({ t: 'watch', code: code.toUpperCase() }); } else mpStatus('A room code is four letters.', true); };
 // the room's link, copied (a phone offers its share sheet instead); done() once it has gone out

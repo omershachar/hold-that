@@ -1,6 +1,6 @@
 // Battle setup with no DOM in it: what a room's card draws and says, what an arms card draws and says, and the battle the title's Hull button starts.
-// Every number comes from the rules' own tables (the layouts, LOADOUTS, MIXED, FIRE_CD, M24, BLADE, GRENADE). node --test loads this file (test/chooser.test.mjs).
-import { isArenaRoom, MAPS, BOX_MAPS, MODES, LOADOUTS, MIXED, FIRE_CD, M24, BLADE, GRENADE, HULL, createWorld, setRoomSize, L, SPHERE_R, H, HX } from '../sim/index.js';
+// Every number comes from the rules' own tables (the layouts, LOADOUTS, MIXED, gunGap, BLADE, GRENADE). node --test loads this file (test/chooser.test.mjs).
+import { isArenaRoom, MAPS, BOX_MAPS, MODES, LOADOUTS, MIXED, gunGap, cleanFireRate, BLADE, GRENADE, HULL, createWorld, setRoomSize, L, SPHERE_R, H, HX } from '../sim/index.js';
 
 // the fight Battle setup and the Hull button start: the team fight
 export const SETUP_BATTLE = 'tdm';
@@ -34,15 +34,16 @@ export const roomFacts = p => ({ gates: p.gates, stars: isArenaRoom(p.map) ? 0 :
   guns: p.guns.length });
 export const ROOM_IDS = Object.keys(MAPS), ARMS_IDS = Object.keys(LOADOUTS);
 
-// what one weapon's line reads from: [which line, the number in it]
-const WEAPON_FACT = { gun: () => ['gun', FIRE_CD], m24: () => ['m24', M24.cd], blade: () => ['blade', BLADE.cd], grenade: l => ['grenade', l.grenades || 0, GRENADE.fuse] };
+// what one weapon's line reads from: [which line, the number in it]. r: the battle's fire rate, which the guns' waits follow
+const wait = (kind, r) => { const f = cleanFireRate(r); return +gunGap(f === 1 ? null : { fireRate: f }, kind).toFixed(2); };
+const WEAPON_FACT = { gun: (l, r) => ['gun', wait('gun', r)], m24: (l, r) => ['m24', wait('m24', r)], blade: () => ['blade', BLADE.cd], grenade: l => ['grenade', l.grenades || 0, GRENADE.fuse] };
 /* an arms card: { id, name, mixed, carries: the weapons drawn, facts: [[line, number, number]] }, two or three facts.
    Mixed draws every weapon a pick can carry, and its facts are that each soldier carries their own, what the bots are dealt, and how long a changed pick takes */
-export function armsCard(id) {
+export function armsCard(id, rate = 1) {
   const l = LOADOUTS[id]; if (!l) return null;
   if (l.mixed) { const all = [...new Set(MIXED.pick.flatMap(k => LOADOUTS[k].carries))], deal = [...new Set(MIXED.deal)].map(k => LOADOUTS[k].name);
     return { id, name: l.name, mixed: true, carries: all, facts: [['own'], ['deal', deal], ['swap', MIXED.swapFor]] }; }
-  return { id, name: l.name, mixed: false, carries: l.carries.slice(), facts: l.carries.map(k => WEAPON_FACT[k] ? WEAPON_FACT[k](l) : null).filter(Boolean).slice(0, 3) };
+  return { id, name: l.name, mixed: false, carries: l.carries.slice(), facts: l.carries.map(k => WEAPON_FACT[k] ? WEAPON_FACT[k](l, rate) : null).filter(Boolean).slice(0, 3) };
 }
 // a weapon's silhouette, drawn in a 48 by 20 box: the flash gun, the blade, the M24, a grenade
 const SHAPES = {

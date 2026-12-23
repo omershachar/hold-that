@@ -1,7 +1,7 @@
 // The machine gun (constants.MG, battles.HULL.guns): an emplacement a soldier takes with the action (the command's `use`) and leaves with it, fires with the trigger until he leaves, pushes off or is put Out,
 // and whose crate refills his grenades. A pilot who holds Grab on a fresh press beside it is on it too, for as long as he holds. A world has guns only on a map whose data places some: every other world has no `guns` at all.
 import { W, emit } from './ctx.js';
-import { V3, MG, dsin, dcos } from './constants.js';
+import { V3, MG, FIRE_RATE, gunGap, owed, dsin, dcos } from './constants.js';
 import { fireRay, castShot, spreadDir, lowerGuard, hitR } from './combat.js';
 import { releaseLine } from './line.js';
 import { grenadesOf } from './weapons.js';
@@ -58,7 +58,8 @@ export function gunSeat(s, c, piloted, dt) {
   // the gun goes where he looks every tick, fired or not, and he goes round behind it. Nothing but what is in the line stops the shot (combat.fireRay: the ship, a star, a body that is not his own)
   const g = W.guns[s.mount]; aimGun(g, _a.fromArray(c.aim)); sit(s, g);
   if (c.fire && g.jam <= 0 && g.cd <= 1e-9) {
-    g.cd = Math.max(g.cd, -dt) + MG.cd; g.heat += MG.heat;
+    // (another fire rate: a bullet heats it as much less as there are more of them, so it jams after the same seconds of fire)
+    g.cd = (W.fireRate ? owed(g.cd) : Math.max(g.cd, -dt)) + gunGap(W, 'mg'); g.heat += MG.heat / (W.fireRate || 1);
     fireRay(s, _o.copy(g.muzzle), spreadDir(g.aim, MG.spread, _d), null, false, false, 'mg');
     if (g.heat >= 1) { g.heat = 1; g.jam = MG.jam; emit('jam', { gun: g.id, id: s.id }); }
   }
@@ -68,7 +69,7 @@ export function gunSeat(s, c, piloted, dt) {
 // each tick, after everything that can freeze a suit: the gun cools, a jam runs down, a gunner put Out this tick is off it, and one still on it is where the seat is
 export function gunsStep(dt) {
   for (const g of W.guns) {
-    g.heat = Math.max(0, g.heat - MG.cool * dt); if (g.jam > 0) g.jam = Math.max(0, g.jam - dt); if (g.cd > -dt) g.cd -= dt;
+    g.heat = Math.max(0, g.heat - MG.cool * dt); if (g.jam > 0) g.jam = Math.max(0, g.jam - dt); if (g.cd > (W.fireRate ? 1e-6 - FIRE_RATE.carry : -dt)) g.cd -= dt;
     if (g.by == null) continue; const s = W.soldiers[g.by];
     if (s.full || s.fr.arms || s.dormant) dismount(s, 'out'); else sit(s, g);
   }

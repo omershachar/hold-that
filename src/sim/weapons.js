@@ -1,13 +1,12 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit, rand } from './ctx.js';
-import { V3, M24, GRENADE, STAR, LOOSE, MINE, BRACE } from './constants.js';
+import { V3, gunReady, gunWait, M24, GRENADE, STAR, LOOSE, MINE, BRACE } from './constants.js';
 import { braceK } from './brace.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
 import { throwGrenade } from './grenade.js';
 import { anchored } from './physics.js';
-import { FIRE_CD } from './constants.js';
 import { issueAmmo, spend, dryOf } from './ammo.js';
 
 const _o = V3(), _d = V3(), _a = V3();
@@ -59,7 +58,7 @@ export const WEAPONS = {
     gun: true,
     has: () => true,
     // a pilot's trigger: returns true when a shot left the barrel
-    trigger(s, aim) { if (s.fireCd > 0 || !spend(s, 'gun')) return false; s.fireCd = FIRE_CD; fireRay(s, eyeOf(s, _o), spreadDir(_a.copy(aim), pilotSpread(s), _d)); return true; },
+    trigger(s, aim) { if (!gunReady(W, s) || !spend(s, 'gun')) return false; s.fireCd = gunWait(W, s, 'gun'); fireRay(s, eyeOf(s, _o), spreadDir(_a.copy(aim), pilotSpread(s), _d)); return true; },
   },
   blade: {
     has: s => s.blade,
@@ -70,7 +69,7 @@ export const WEAPONS = {
     gun: true,
     has: () => true,
     trigger(s, aim) {
-      if (s.fireCd > 0 || !spend(s, 'm24')) return false; s.fireCd = M24.cd;
+      if (!gunReady(W, s) || !spend(s, 'm24')) return false; s.fireCd = gunWait(W, s, 'm24');
       // (the star's rifle is steadier in flight: constants.STAR)
       spreadDir(_a.copy(aim), m24Spread(W, s) * (W.star === s.id ? STAR.steady : 1), _d); fireRay(s, eyeOf(s, _o), _d, null, false, true);
       if (!anchored(s)) s.vel.addScaledVector(_d, -M24.recoil * (W.brace ? 1 - (1 - BRACE.recoil) * braceK(W, s) : 1)); // (the brace draft: held steady in both hands it kicks less)

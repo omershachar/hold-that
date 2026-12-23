@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { BOARD, AREAS } from '../src/net/board.js';
 import { LocalSession, RemoteSession } from '../src/agent/session.js';
 import { observe, asciiMap, label, aimPoint } from '../src/agent/agent.js';
-import { MAPS, rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, FIRE_CD, M24, GRENADE, MIXED, isMixed, SLOTS, kitOf, canReclaim, GUARD, swordOf } from '../src/sim/index.js';
+import { MAPS, rayAABB, bind, canTakeover, isActive, EYE, GATE_Z, TAKEOVER_DELAY, CHARGE_TIME, KICK_POWER, isKick, enemyGateZ, V3, gunGap, GRENADE, MIXED, isMixed, SLOTS, kitOf, canReclaim, GUARD, swordOf } from '../src/sim/index.js';
 
 const REACH = swordOf({}).toFixed(2); // metres from the shoulder to the sword's point
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -159,7 +159,7 @@ export function buildServer() {
   }, async ({ side }) => { need(); S.view.line = side === 'left' ? -1 : side === 'right' ? 1 : side === 'both' ? 2 : 0; await S.act(); return { did: side === 'off' ? 'let go of the line' : `line ${side}` }; });
 
   // the trigger works whatever is in the hand, and each press waits out that weapon's own pause: the flash gun's, the M24's bolt, the time between two grenades
-  const triggerGap = () => ({ m24: M24.cd, grenade: GRENADE.cd }[me().hand] || FIRE_CD) + 0.01;
+  const triggerGap = () => (me().hand === 'grenade' ? GRENADE.cd : gunGap(S.world, me().hand === 'm24' ? 'm24' : 'gun')) + 0.01;
   tool('fire', 'Pull the trigger where the crosshair is, with what is in your hand (observe: you.in_hand). The flash gun freezes the part it hits, 0.22 s apart. The M24 (the Sniper loadout) goes through frozen suits and locks the first live one whole wherever it lands, 1.5 s apart, and is only accurate braced: holding a surface, on frozen legs, or holding a body. A grenade in hand (the Grenadier loadout, swap_weapon reaches it) is thrown: it bounces, bursts after 2 s or on touching a suit, and freezes everyone within 4 m, you included. shots pulls it that many times, as fast as the weapon allows.', { shots: z.number().int().min(1).max(10).default(1) }, async ({ shots }) => {
     need(); const hand = me().hand, had = me().grenades || 0; for (let i = 0; i < shots; i++) { S.view.edges.fire = true; await S.advance(triggerGap()); }
     return { did: hand === 'grenade' ? `threw ${had - (me().grenades || 0)}: ${me().grenades || 0} left` : hand === 'blade' ? `cut ${shots}` : `fired ${shots}` };

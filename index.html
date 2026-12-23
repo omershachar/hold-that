@@ -258,6 +258,7 @@
         <div class="opt"><label data-w="modes.ropes">Ropes</label><div class="seg wrap" id="modesRopes" data-k="lines"></div></div>
         <div class="opt" id="modesBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="modesBodies" data-k="bodies"></div><p class="small-note" data-w="modes.bodiesNote">Frozen bots float this long. Grab one as a shield, or for its weapons.</p></div>
         <div class="opt" id="modesMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="modesMags" data-k="mags"></div><p class="small-note" data-w="modes.magsNote">How many each gun starts with, the one in it too, and the most you can carry. The M24 gets two of five rounds.</p></div>
+        <div class="opt" id="modesRateRow"><label data-w="modes.fireRate">Fire rate</label><div class="seg wrap" id="modesRate" data-k="fireRate"></div></div>
         <div class="opt" id="modesNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="modesNades" data-k="nades"></div></div>
         <div class="opt" id="modesMinesRow" hidden><label data-w="modes.mines">Mines</label><div class="seg wrap" id="modesMines" data-k="mines"></div></div>
       </section>
@@ -282,6 +283,24 @@
     <h2 data-w="news.heading">What's new</h2>
     <div id="newsList"></div>
     <div class="actions"><button class="btn" id="newsAll" data-w="news.all">Every version</button><button class="btn" id="newsClose" data-main data-w="news.back">Back</button></div>
+  </div>
+</div>
+
+<!-- the download of one version, from its button in What's new (getpanel.js). The link opens outside the page, so the steps stay -->
+<div id="get" class="overlay open" hidden>
+  <div class="plate">
+    <div class="eyebrow" data-w="get.eyebrow">Download</div>
+    <h2 id="getHead"></h2>
+    <div id="getPhone" hidden><p data-w="get.phone"></p><p data-w="get.phonePlay"></p></div>
+    <div id="getDesk">
+      <div class="seg wrap" id="getKinds" role="group" aria-label="Your computer"></div>
+      <p id="getMissing"></p>
+      <div class="get-go"><a class="btn" id="getLink" target="_blank" rel="noopener" data-w="get.go">Download</a><div><b id="getSize"></b><span id="getFile"></span></div></div>
+      <p class="get-from" data-w="get.from"></p>
+      <h3 data-w="get.how">How to install</h3><ol class="flow" id="getSteps"></ol>
+      <h3 data-w="get.know">Good to know</h3><ul class="flow" id="getKnow"></ul>
+    </div>
+    <div class="actions"><button class="btn ghost" id="getClose" data-w="get.back">Back</button></div>
   </div>
 </div>
 
@@ -440,6 +459,7 @@
           <div class="setting"><label>Battle</label><div class="seg wrap" id="mpBattle"><button data-v="versus" aria-pressed="true">Versus</button><button data-v="duel">Duel</button><button data-v="dojo">Dojo</button><button data-v="tdm">Team DM</button><button data-v="ctf">Flag</button><button data-v="comet">Comet</button><button data-v="survival">Dead Orbit</button><button data-v="0">Co-op 1</button><button data-v="1">Co-op 2</button><button data-v="2">Co-op 3</button></div></div>
           <div class="setting" id="mpBodiesRow" hidden><label data-w="modes.bodies">Bodies stay</label><div class="seg wrap" id="mpBodies"></div></div>
           <div class="setting" id="mpMagsRow"><label data-w="modes.mags">Magazines</label><div class="seg wrap" id="mpMags"></div></div>
+          <div class="setting" id="mpRateRow"><label data-w="modes.fireRate">Fire rate</label><div class="seg wrap" id="mpRate"></div></div>
           <div class="setting" id="mpNadesRow" hidden><label data-w="modes.nades">Grenades</label><div class="seg wrap" id="mpNades"></div></div>
           <div class="setting" id="mpMinesRow" hidden><label data-w="modes.mines">Mines</label><div class="seg wrap" id="mpMines"></div></div>
           <button class="pick" data-tab="play"></button>

@@ -1,8 +1,8 @@
 // The Modes screen: the one screen a single-player battle is set up on. Moved out of main.js, code unchanged: what it needs of main.js comes in once, through initModes.
-import { LOADOUTS, DEFAULT_ARMS, MAPS } from '../sim/index.js';
+import { LOADOUTS, DEFAULT_ARMS, MAPS, cleanFireRate } from '../sim/index.js';
 import { SET, store, saveSettings } from './settings.js';
 import { roomPlan, roomFacts, planSvg, armsCard, weaponIcon, ROOM_IDS, ARMS_IDS } from './chooser.js';
-import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, nadesRow } from './setupscreen.js';
+import { MODE_IDS, cleanPick, modeFacts, startPlan, sizes, modePic, teamPic, stepTeam, TEAM_MIN, TEAM_MAX, BODY_FIGHTS, bodyStays, bodiesRow, bodiesNormal, nadesRow, RATES, rateRow } from './setupscreen.js';
 import { WORDS, say, tipFor } from './words.js';
 import { Audio } from './audio.js';
 import { esc } from './util.js';
@@ -23,6 +23,7 @@ $('modes').addEventListener('click', e => { const b = e.target.closest('button')
   else if (k === 'nades') SET.nades = v === '1';
   else if (k === 'mines') SET.mines = v === '1';
   else if (k === 'mags') SET.mags = magsOf(+v, 0);
+  else if (k === 'fireRate') SET.fireRate = cleanFireRate(+v);
   else if (['map', 'arms', 'lines'].includes(k)) { SET[k] = v; if (k === 'map' && MSEL.mode === 'hull' && v !== 'hull') { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } }
   saveSettings(); renderMatch(); renderModes();
   // the room behind the menu follows the card
@@ -44,6 +45,8 @@ export const bodiesVal = v => v === '' ? null : BODY_FIGHTS.some(m => bodyStays(
 // Grenades, on the same two screens: Off and On, stored as false and true
 // Magazines, on the same two screens: how many each gun starts with, the one in it too (2 to 4), or Endless, stored as 0
 export const magsSeg = cur => MAGS.map(v => `<button data-v="${v}" aria-pressed="${v === magsOf(cur)}">${esc(WORDS.modes.magsOpts({ n: v }))}</button>`).join('');
+// Fire rate, on the same two screens: how fast every gun in the battle fires, times Normal
+export const rateSeg = cur => RATES.map(v => `<button data-v="${v}" aria-pressed="${v === cleanFireRate(cur)}">${esc(WORDS.modes.rates[v])}</button>`).join('');
 export const nadesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.nadesOpts({ on: v }))}</button>`).join('');
 // Mines, the same: Off and On, stored as false and true, on the cards that have Grenades
 export const minesSeg = cur => [false, true].map(v => `<button data-v="${v ? 1 : ''}" aria-pressed="${v === (cur === true)}">${esc(WORDS.modes.minesOpts({ on: v }))}</button>`).join('');
@@ -77,7 +80,7 @@ function renderModes() {
   $('modeArms').innerHTML = ARMS_IDS.filter(id => !F.arms || id === F.arms).map(id => armCard(id, arms, false)).join(''); // (and only its arms)
   // under the arms: what the picked one carries. Mixed is nobody's to pick, the player's neither: one line says so
   // (All weapons: how one gets into your hand, in the keys as they are bound, comes first)
-  { const facts = F.arms ? `${U.armsFixed} ${U.mixed}` : armsCard(arms).mixed ? U.mixed : armsCard(arms).facts.map(a => U.facts[a[0]]({ n: a[1], m: a[2] })).join(' · ');
+  { const facts = F.arms ? `${U.armsFixed} ${U.mixed}` : armsCard(arms).mixed ? U.mixed : armsCard(arms, SET.fireRate).facts.map(a => U.facts[a[0]]({ n: a[1], m: a[2] })).join(' · ');
     $('modesArmsNote').innerHTML = !F.arms && arms === 'all' ? `<span class="keys">${say(U.allNote)}</span><br>${esc(facts)}` : esc(facts); }
   const seg = (opts, cur) => Object.entries(opts).map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${esc(n)}</button>`).join('');
   $('modesBotsRow').hidden = F.bots === false; $('modesBots').innerHTML = seg(Object.fromEntries(S.levels.map((n, i) => [i, n])), SET.diff);
@@ -85,6 +88,7 @@ function renderModes() {
   // how long a frozen bot floats before it thaws: only the duel and the team fights have the row (setupscreen.js BODY_FIGHTS)
   $('modesBodiesRow').hidden = !bodiesRow(MSEL.mode); $('modesBodies').innerHTML = bodiesRow(MSEL.mode) ? bodiesSeg(SET.bodies, MSEL.mode) : '';
   $('modesMags').innerHTML = magsSeg(SET.mags);
+  $('modesRateRow').hidden = !rateRow(arms); $('modesRate').innerHTML = rateRow(arms) ? rateSeg(SET.fireRate) : '';
   $('modesNadesRow').hidden = !nadesRow(MSEL.mode); $('modesNades').innerHTML = nadesRow(MSEL.mode) ? nadesSeg(SET.nades) : '';
   $('modesMinesRow').hidden = !nadesRow(MSEL.mode); $('modesMines').innerHTML = nadesRow(MSEL.mode) ? minesSeg(SET.mines) : '';
   // (a stepper's button that has reached its limit is off: the light goes to the one beside it)
