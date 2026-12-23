@@ -1123,12 +1123,13 @@ const WATCH_UP = { tall: 0.42, right: -1.05, up: -0.55, near: 0.12, along: V3(0.
 { const z = WATCH_UP.along.clone().normalize().negate(), y = WATCH_UP.out.clone(); y.addScaledVector(z, -y.dot(z)).normalize(); vmWatchQ.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z));
   vmWatchO.set(0, WATCH_AT.y, WATCH_AT.z).multiplyScalar(0.75).applyQuaternion(vmWatchQ).negate(); }
 function watchPlace() { const t = Math.tan(camera.fov * Math.PI / 360), d = Math.max(WATCH_UP.near, wristWatch.radius * 0.75 / (WATCH_UP.tall * t)); vmWatchP.set(WATCH_UP.right * t * d * Math.min(1, camera.aspect / 1.6), WATCH_UP.up * t * d, -d).add(vmWatchO); }
-/* the raised dial as the page's own canvas, laid exactly over the one on the arm: sharp at any size, and untouched by what is done to the picture (Comic's dots, the bloom). el: the box it is in, as large as the view */
+/* the raised dial as the page's own canvas, laid exactly over the one on the arm: sharp at any size, and untouched by what is done to the picture (Comic's dots, the bloom). el: the box it is in, as large as the view.
+   Only the raised one: the page's canvas is over the whole picture, so at rest, where the gun and the sleeve pass in front of the wrist, it showed through them. There the dial is the one on the arm, and what is nearer hides it */
 export function dialOnGlass(el) {
   let on = vmLeftShown() && wristWatch.group.visible; const w = innerWidth, h = innerHeight, s = wristWatch.canvas.width, P = on ? wristWatch.corners(camera, vmLensed).map(([a, b, z]) => { if (z > 1) on = false; return [(a + 1) / 2 * w, (1 - b) / 2 * h]; }) : null;
   // turned away from the eye, or nearly edge on, there is no dial to read
   if (on) { const [p, q, r, t] = P, area = ((r[0] - p[0]) * (t[1] - q[1]) - (t[0] - q[0]) * (r[1] - p[1])) / 2; on = area > 900; }
-  wristWatch.onGlass = on; if (!on) wristWatch.flat = null; if (el.hidden === on) el.hidden = !on; if (!on) return; const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = P; wristWatch.flat = [(x1 - x0 + x2 - x3) / 2 / s, (y1 - y0 + y2 - y3) / 2 / s, (x3 - x0 + x2 - x1) / 2 / s, (y3 - y0 + y2 - y1) / 2 / s]; wristWatch.flatTall = Math.hypot(wristWatch.flat[1], wristWatch.flat[3]) * s;
+  const glass = on && vmWatchK > 0.5; wristWatch.onGlass = glass; if (!on) wristWatch.flat = null; if (el.hidden === glass) el.hidden = !glass; if (!on) return; const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = P; wristWatch.flat = [(x1 - x0 + x2 - x3) / 2 / s, (y1 - y0 + y2 - y3) / 2 / s, (x3 - x0 + x2 - x1) / 2 / s, (y3 - y0 + y2 - y1) / 2 / s]; wristWatch.flatTall = Math.hypot(wristWatch.flat[1], wristWatch.flat[3]) * s; if (!glass) return;
   // a square onto four points
   const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, q = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / q, k = (dx1 * dy3 - dx3 * dy1) / q;
   const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, c = y1 - y0 + g * y1, d = y3 - y0 + k * y3; wristWatch.canvas.style.transform = `matrix3d(${[a / s, c / s, 0, g / s, b / s, d / s, 0, k / s, 0, 0, 1, 0, x0, y0, 0, 1].join()})`;

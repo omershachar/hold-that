@@ -25,7 +25,11 @@ async function experimentCheck(page, check) {
   const was = await on(), turnedOn = await turn(), lit = await on(), turnedOff = await turn(), after = await on();
   check('experiments: the watch\'s key, the arrows and Enter turn an experiment on in the watch, and again off', !was && turnedOn && lit && turnedOff && !after, { was, turnedOn, lit, turnedOff, after });
   await start(); await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); if (await B(() => !!__holdthat.wrist.menu)) await click(); await page.mouse.move(400, 225); await page.mouse.down({ button: 'middle' }); await step(2); await page.mouse.up({ button: 'middle' }); const wk = await B(() => ({ act: (__holdthat.player.windup || {}).act, menu: !!__holdthat.wrist.menu, face: __holdthat.wrist.face }));
-  check('kick: with the watch on, the wheel\'s press is still the kick and leaves the watch alone', wk.act === 'kick' && !wk.menu && wk.face === 'rest', wk); await B(() => { __holdthat.SET.watchOn = 0; });
+  check('kick: with the watch on, the wheel\'s press is still the kick and leaves the watch alone', wk.act === 'kick' && !wk.menu && wk.face === 'rest', wk); 
+  // the page's own dial is drawn over everything, the gun too: only the raised watch has it. And the gun at your eye would go through the raised arm
+  const seen = async () => { for (let i = 0; i < 12; i++) { await step(3); await frames(page, 2); } return B(() => ({ dial: !document.getElementById('wristdial').hidden, sights: __holdthat.P.aimK || 0 })); };
+  await page.mouse.down({ button: 'right' }); const aiming = await seen(); await page.keyboard.press('F4'); const raised = await seen(); await page.keyboard.press('F4'); await page.mouse.up({ button: 'right' });
+  check('the watch: at rest its dial is on the arm, behind the gun; raised, it is on the glass and the sights come down', !aiming.dial && raised.dial && raised.sights < 0.05 && (aiming.sights > 0.5 || await B(() => __holdthat.player.hand !== 'gun')), { aiming, raised }); await B(() => { __holdthat.SET.watchOn = 0; });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
 }
 
