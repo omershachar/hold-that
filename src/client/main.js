@@ -1182,7 +1182,7 @@ function tellUs() {
   drawFrame(); openTell({ canvas: glCanvas, world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '' });
   if (state.mode === 'play') togglePause(true); state.mode = 'tell'; showOnly('tell'); if (!isTouch) $('tellText').focus();
 }
-/* the watch (wrist.js): hold the wheel, or F5, and talk; let go and it is sent. The battle goes on under it. The picture is the frame on screen at the press, read after it is drawn and packed off the
+/* the watch (wrist.js): hold its key, or F5, and talk; let go and it is sent. The battle goes on under it. The picture is the frame on screen at the press, read after it is drawn and packed off the
    main thread, so the press costs the fight no frame */
 const where = () => ({ world, side: mySide(), online: state.online, room: net && net.room ? net.room.code || '' : '' });
 let ear = null;
@@ -1200,7 +1200,7 @@ const wrist = makeWrist({ now: () => performance.now(), later: (ms, fn) => { con
   async send(r) { if (r.picture) { r.shot = await r.picture; delete r.picture; } return (await sendReport(r, true)).ok; }, keep: keepNotes, kept: store.get('tellLost', []),
   talk: { open: talkOpen, why: talkWhy },
   quick: [['broken', 'bug', 'live'], ['unfair', 'bug'], ['idea', 'idea'], ['love', 'other', 'done']].map(([id, kind, tone]) => ({ id, kind, tone, label: WORDS.watch[id] })), menu: () => { const m = wristHook.menuFor && wristHook.menuFor(); if (m) return m; watchMenu = null; watchOpening = true; watchApps.home(); watchOpening = false; return MW.up ? { ...watchMenu, ms: 60000 } : watchMenu; } });
-/* said to the watch: the wheel held. What can be said is what is on it (watchvoice.js, from the same lists) and the orders, heard by the recogniser the talk key uses, in this page. What was done is shown on its face */
+/* said to the watch: its key held. What can be said is what is on it (watchvoice.js, from the same lists) and the orders, heard by the recogniser the talk key uses, in this page. What was done is shown on its face */
 let said = [];
 const spoken = () => { said = things(watchApps.all(), WORDS.watch.say); voiceMore(sentences(said)); return said; };
 async function talkOpen() {
@@ -1370,7 +1370,7 @@ const watchPick = () => { if (!(SET.watchUsed >= 3)) { SET.watchUsed = (SET.watc
 // the menu on it: a notch of the wheel is a row
 const WROW = { sum: 0, at: -1e9 };
 function watchWheel(dy, t = performance.now()) { if (t - WROW.at > 300 || Math.sign(dy) !== Math.sign(WROW.sum)) WROW.sum = 0; WROW.at = t; WROW.sum += dy; if (Math.abs(WROW.sum) >= WHEEL.notch) { wrist.turn(Math.sign(WROW.sum)); WROW.sum = 0; Audio.tick(0.3); } }
-// the wheel: held, you talk to the watch. F5: held, a note to the developers (a server with no inbox takes none)
+// the watch's key: held, you talk to the watch. F5: held, a note to the developers (a server with no inbox takes none)
 const wristDown = (note = false) => { if (!wristHook.can()) return; Audio.init(); if (note && !tellOn()) return; wrist.press(!note); };
 initTell({ version: __APP_VERSION__, toBoard: text => { boardFrom = tellFrom; Audio.init(); state.mode = 'board'; showOnly('board'); board.open(); board.compose(text); }, ready: () => { $('pauseTell').hidden = !tellOn() || state.watching; $('tellBtn').hidden = !tellOn(); if (tellOn()) wrist.resend(); addEventListener('online', () => wrist.resend()); }, closed: () => { if (state.mode === 'tell') { state.mode = tellFrom; showOnly(tellFrom); } } });
 // everyone stopped, or going on: the cold spreads over the picture, or goes back (post.js)
@@ -1457,8 +1457,9 @@ window.addEventListener('keydown', e => {
   if (SQUAD_ACTIONS.includes(act)) { const n = SQUAD_ACTIONS.indexOf(act); P.selected = n === 5 ? 'all' : n; renderToons(); updateOrdersUI(); Audio.click(); }
   if (ORDER_ACTIONS.includes(act)) orderFromPlayer(act);
   if (act === 'talk') { if (SET.voice) talkDown(); else voiceByKey(); }
+  if (act === 'watch') { e.preventDefault(); if (!e.repeat && SET.watchOn) wristDown(); } // (the wheel's press is the kick, watch or no watch)
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5') wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+window.addEventListener('keyup', e => { keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5' || e.code === KEY.watch && !MW.up) wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 // (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
 window.addEventListener('blur', () => { P.kickAt = null; behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
@@ -1480,7 +1481,7 @@ canvas.addEventListener('mousedown', e => {
   const rope = (document.pointerLockElement || P.dragLook) && behaveMouse(e.button); // the ropes on the mouse and on the wheel press (an experiment's): the press was theirs
   if (e.button === 0 && !rope && (document.pointerLockElement || P.dragLook)) { if (me() && !isActive(mySoldier())) pushDown(); else { playerFire(); mouseFire = true; } }
   if (e.button === 2 && !rope && (document.pointerLockElement || P.dragLook)) bladeDown(e.timeStamp);
-  if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) { if (SET.watchOn) wristDown(); else kickDown(); } return; }
+  if (e.button === 1) { e.preventDefault(); if (rope) return; if (document.pointerLockElement || P.dragLook) { kickDown(); } return; }
   mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
 });
 window.addEventListener('mouseup', e => { mouseDown = false; behaveMouseUp(e.button); if (e.button === 0) { mouseFire = false; if (GH.on) ghostDrop(); } const pr = V.press; V.press = null; if (pr && !pr.far && e.button === 0 && state.watching && state.mode === 'play' && !V.free) cycleFollow(1); if (e.button === 2) bladeUp(e.timeStamp); if (e.button === 1) { P.kickAt = null; if (!MW.up) wrist.release(); } });
@@ -1534,6 +1535,7 @@ holdBtn('tBlade', e => { if (ghostAct('blade')) return; const s = mySoldier(); i
 for (const id of AIM_FROM) lookFinger($(id));
 holdBtn('tLineL', () => ghostAct('lineL') || lineDown(-1), () => lineUp(-1)); holdBtn('tLineR', () => ghostAct('lineR') || lineDown(1), () => lineUp(1));
 holdBtn('tTuck', () => ghostAct('tuck') || toggleTuck(), () => tuckUp());
+holdBtn('tKick', () => kickDown(), () => { P.kickAt = null; }); // a tap is one foot, held it is both, as on the wheel
 holdBtn('ghostOut', () => ghostOut()); // in somebody else's body: the way out of it
 holdBtn('tStow', () => stowHands()); holdBtn('tNade', () => throwNade());
 holdBtn('tUse', () => useAction());
@@ -1563,7 +1565,7 @@ const STICK_DEAD = 0.12;
    Two thumbs ('a'): the stick, one button that is what matters now, and a More pill whose fan holds the rest. Gestures ('b'): the stick comes to the left thumb, the open screen reads taps,
    holds and double taps, the weapon strip a swipe, two fingers open the same fan. Both move the rarer buttons into the fan and give them back to their own places for classic, so every
    button keeps its own handlers. Out of your body (the ghost), in the lessons and watching, the screen is classic: their words name classic's buttons */
-const FAN_IDS = ['tWeap', 'tBlade', 'tNade', 'tReload', 'tScope', 'tThrow', 'tUse', 'tLineL', 'tLineR', 'tTuck', 'tStow', 'tDown', 'tPush', 'tGrab', 'tFire', 'tOrders', 'tMap', 'tPause'];
+const FAN_IDS = ['tWeap', 'tBlade', 'tNade', 'tReload', 'tScope', 'tThrow', 'tUse', 'tLineL', 'tLineR', 'tTuck', 'tKick', 'tStow', 'tDown', 'tPush', 'tGrab', 'tFire', 'tOrders', 'tMap', 'tPause'];
 const TL = { look: lookFor(location.search, SET), on: 'classic', act: 'fire', shown: '', held: null, sightT: 0, sight: false, T: makeTeach(store.get('teach', {})), teach: null, g: null, two: null, tap: null, rope: false, fan: false, fanT: 0, cutT: 0, k: -1 };
 const haptic = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { } };
 function applyLook() {
@@ -1690,12 +1692,13 @@ $('orders').addEventListener('click', e => { const b = e.target.closest('button'
   touchResets.push(() => taps.clear());
 }
 $('toons').addEventListener('click', e => { const t = e.target.closest('.toon'); if (!t) return; pickToon(t.dataset.t); });
-// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, B the action (the machine gun), LT + Y throw (Y alone sets down, with that setting on), d-pad and R3 orders, L3 swap, LT blade, RB toons (held, a rope, and R3 with it the other hand's too)
+// gamepad: left stick crawl, right stick look, RT fire, A push (hold to charge), LB grab, X tuck, B the action (the machine gun), LT + Y throw (Y alone sets down, with that setting on), d-pad orders (up held: Lock on me), R3 the kick, L3 swap, LT blade, RB toons (held, a rope, and R3 with it the other hand's too)
 const PAD_DEAD = 0.2, PAD_TURN = 2.8 / LOOK_RAD, PAD_PITCH = 0.7, PAD_GUARD = 110; // full stick: 2.8 rad/s across, less up and down
 // a round dead zone, scaled so the stick starts from nothing at its edge instead of jumping to it
 const padStick = (x, y, dead = PAD_DEAD) => { const m = Math.hypot(x, y); if (m < dead) return [0, 0]; const k = Math.min(1, (m - dead) / (1 - dead)) / m; return [x * k, y * k]; };
 const L3_HOLD = 0.3; let padSwap = null; // L3: a tap swaps, a hold puts the weapon on its clip. Counted in capped polls, as RB is
 const RB_TAP = 0.15, PAD_CROSS = 0.6; // RB held this long is a rope, not a toon; the stick this far across the other way swaps its hand
+const LOCK_HOLD = 0.4; let padLock = null; // D-pad up: Follow me on the press, and still down this long, Lock on me
 const padPrev = []; let padRest = null, padLine = null, padBlade = 0, padGrabSpent = false;
 // a trigger is read by its travel: a browser may call one pressed at a hair of a touch
 const padDown = (gp, i) => { const b = gp.buttons[i]; return !!b && (i === 6 || i === 7 ? b.value > 0.3 : b.pressed || b.value > 0.5); };
@@ -1758,7 +1761,9 @@ function padPlay(b, hit, rel, dt) {
   if (P.pendingPush) padGrabSpent = true; if (!b(4)) padGrabSpent = false; padGrab = b(4) && !padGrabSpent;
   if (hit(2)) toggleTuck(); if (rel(2)) tuckUp(); if (hit(3)) { if (guardHeld()) bladeThrow(); else if (nadeCarried()) throwNade(); else if (SET.rollKeys) setDown(); } if (hit(1) && state.training && !state.practice) tutorialSkip(); else if (hit(1)) useAction(); // with the real swing on and the guard held, B is the blade's style; in the training it skips; anywhere else it is the action
   if (hit(10)) padSwap = 0; else if (padSwap != null && b(10)) { padSwap += Math.min(dt, 0.05); if (padSwap >= L3_HOLD) { padSwap = null; stowHands(); } } if (rel(10) && padSwap != null) { padSwap = null; drawLast(); }
-  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate'], [11, 'lock']]) if (hit(i) && !(i === 11 && padLine && padLine.side)) orderFromPlayer(kind);
+  for (const [i, kind] of [[12, 'follow'], [13, 'hold'], [14, 'spread'], [15, 'gate']]) if (hit(i)) orderFromPlayer(kind);
+  if (hit(12)) padLock = 0; else if (padLock != null && b(12)) { padLock += Math.min(dt, 0.05); if (padLock >= LOCK_HOLD) { padLock = null; orderFromPlayer('lock'); } } else padLock = null;
+  if (hit(11) && !(padLine && padLine.side)) kickDown(); if (rel(11)) P.kickAt = null; // R3 is the kick, a tap or a hold; with a rope out on RB it is the other hand's rope
   if (hit(8)) { if (cardUp()) closeHelp(); else openHelp('play'); } else if (hit(9)) togglePause(true);
 }
 /* the menus on a pad: the d-pad or left stick walks the buttons of the screen on show, A presses the lit one, B goes back, the right stick scrolls */
@@ -2133,6 +2138,7 @@ function touchButtons(s) {
   { const sc = $('tScope'); sc.hidden = !(isActive(s) && canScope(s)); sc.classList.toggle('armed', !!P.scope); }
   $('tDown').hidden = !SET.rollKeys; // the throw: there while the blade is in hand. Set down: a setting
   txt($('tFire'), s.zombie ? 'Claw' : isActive(s) && s.stowed ? 'Draw' : isActive(s) && s.hand === 'blade' ? 'Cut' : isActive(s) && s.hand === 'grenade' ? say(WORDS.arm.throwBtn, { n: s.grenades || 0 }) : 'Fire'); $('tFire').classList.toggle('off', isActive(s) && !s.zombie && !s.stowed && (!s.hand || (s.carry && s.hand === 'blade')));
+  { const b = $('tKick'); b.hidden = !!s.zombie || !isActive(s); b.classList.toggle('off', !!s.fr.legs); }
   { const b = $('tStow'); b.hidden = !!s.zombie; txt(b.firstChild, s.stowed ? 'Draw' : 'Hands'); txt(b.lastChild, s.stowed ? 'hands free' : 'free both'); b.classList.toggle('free', !!s.stowed); b.classList.toggle('off', !s.stowed && (!s.hand || !!s.carry || s.fr.arms)); } // a carrier cannot cut: both hands on the flag
   const can = canLine(s); for (const [id, side, name] of [['tLineL', -1, 'L'], ['tLineR', 1, 'R']]) { const b = $(id); b.hidden = world.lines === false; txt(b.lastChild, `${name} · ${world.lines === 'endless' ? WORDS.hud.endless : s.lines}`); b.classList.toggle('off', !can && !ropeOn(s, side)); }
   $('tPush').classList.toggle('off', s.fr.legs ? !canLetGo(s) : kneesUp(s)); $('tGrab').classList.toggle('on', touchGrab || !!s.hold || !!(s.grab && s.contact));

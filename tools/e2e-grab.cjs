@@ -16,14 +16,16 @@ async function experimentCheck(page, check) {
     await B(() => { const b = __holdthat; for (const s of b.world.soldiers) if (s !== b.player) s.dormant = true; b.step(60); }); };
   // the rows' ids are read off the watch's own menu, to know how many arrows: the keys do the walking
   const walk = async id => { const n = await B(id => { const m = __holdthat.wrist.menu, i = m ? m.items.findIndex(x => x.id === id) : -1; return i < 0 ? null : i - m.sel; }, id); if (n == null) return false; for (let i = 0; i < Math.abs(n); i++) await page.keyboard.press(n > 0 ? 'ArrowDown' : 'ArrowUp'); await page.keyboard.press('Enter'); return true; };
-  // (the watch stays up on the app last used, into the next battle: a middle click then puts it down, and the next raises it on its apps)
-  const click = async () => { await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'middle' }); await page.mouse.up({ button: 'middle' }); };
+  // (the watch stays up on the app last used, into the next battle: its key then puts it down, and again raises it on its apps)
+  const click = async () => { await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); await page.keyboard.press('F4'); };
   const turn = async () => { const was = await B(() => __holdthat.wrist.menu ? __holdthat.wrist.menu.app || 'apps' : null); if (was === 'exp') return walk('exp-capstalk'); if (was) await click(); await click();
     const up = await page.waitForFunction(() => !!__holdthat.wrist.menu, null, { polling: 50, timeout: 5000 }).then(() => true, () => false); return up && await walk('exp') && await walk('exp-capstalk'); };
   const tuck = async () => { await page.keyboard.down('KeyC'); await step(10); const r = await B(() => { const b = __holdthat, s = b.player; return { contact: !!s.contact, crouched: !!s.crouched }; }); await page.waitForTimeout(320); await page.keyboard.up('KeyC'); await step(2); r.after = await B(() => !!__holdthat.player.crouched); return r; }, on = () => B(() => !!(__holdthat.SET.exp && __holdthat.SET.exp.capstalk));
   await start(); const t = await tuck(); check('Tuck held on the ground lowers the body, with nothing to turn on first, and let go it stands again', t.contact && t.crouched && !t.after, t);
   const was = await on(), turnedOn = await turn(), lit = await on(), turnedOff = await turn(), after = await on();
-  check('experiments: a middle click, the arrows and Enter turn an experiment on in the watch, and again off', !was && turnedOn && lit && turnedOff && !after, { was, turnedOn, lit, turnedOff, after });
+  check('experiments: the watch\'s key, the arrows and Enter turn an experiment on in the watch, and again off', !was && turnedOn && lit && turnedOff && !after, { was, turnedOn, lit, turnedOff, after });
+  await start(); await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); if (await B(() => !!__holdthat.wrist.menu)) await click(); await page.mouse.move(400, 225); await page.mouse.down({ button: 'middle' }); await step(2); await page.mouse.up({ button: 'middle' }); const wk = await B(() => ({ act: (__holdthat.player.windup || {}).act, menu: !!__holdthat.wrist.menu, face: __holdthat.wrist.face }));
+  check('kick: with the watch on, the wheel\'s press is still the kick and leaves the watch alone', wk.act === 'kick' && !wk.menu && wk.face === 'rest', wk); await B(() => { __holdthat.SET.watchOn = 0; });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
 }
 
