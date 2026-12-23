@@ -27,7 +27,6 @@ function gpuName(gl) { const x = gl.getExtension('WEBGL_debug_renderer_info'); r
 export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   // settings are kept by address, so this page never sees what the owner turned on in the live game. Hands (the wheel goes to no weapon too) is how he plays: on here from the first visit, his to turn off
   if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
-  if (!store.get('trySuit', false)) { b.SET.suit = 'base'; store.set('trySuit', true); } // the new suit is what is being tried: on here from the first visit, his to change in Settings
   const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };

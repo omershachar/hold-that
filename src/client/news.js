@@ -7,6 +7,16 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.75.0', date: '2026-12-23', items: [
+    'A new suit for every soldier, and a body that moves with what he does: the sword hangs on his back and is drawn over the shoulder, and the guns ride on his pack.',
+    'Kick: press the mouse wheel for one foot, hold it for both, which is later and harder. You fly back as he does.',
+    'Free hands throw ropes: put your weapon away with Y, and the left and right mouse buttons are your two ropes.',
+    'With a grenade in your hand the left button throws it far and the right button throws it short.',
+    'With the sword out, Shift next to an enemy takes hold of him with your free hand, and Space throws him.',
+    'Use turns you upright when there is nothing to use.',
+    'In third person, aiming comes in over your shoulder.',
+    'The old outfits are still in the dressing room, and one you pick there is the one you wear.',
+  ] },
   { v: '0.74.1', date: '2026-12-23', items: [
     'A soldier\'s gun points where his shots go, however he leans, curls up or tumbles.',
   ] },

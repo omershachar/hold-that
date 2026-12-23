@@ -1,6 +1,7 @@
 // Per-viewer settings and standings, kept in this browser only.
 import { PREFIX, carrySaves } from './saves.js';
 import { expMigrate, expOn, expSet } from './experiments.js';
+import { coloursOnly } from './wardrobe.js';
 // before the first read: what a player saved under the game's old name is copied to the new keys, once (saves.js)
 try { carrySaves(localStorage); } catch (e) { }
 export const store = {
@@ -15,7 +16,7 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, lines: 'en
   mapTurn: 1, mapRange: 'mid', ordersOpen: 1, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, third: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'cadet', wardrobe: null,
+  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, third: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'base', wardrobe: null,
   // signs: a sign's light (a line to the enemy pointed at, a ring round the star, ribbons, pulses) is drawn; off (the default) none of it is, only the arm shows the sign
   // shotLines: a shot draws its line of light from gun to target; off (the default) only its flash and where it lands show
   // third: the view stands behind your shoulder (main.js TP); off (the default) you look through your own eyes
@@ -42,6 +43,9 @@ if (!store.get('ringsOff', false)) { SET.preview = 0; store.set('ringsOff', true
 if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
 // the orders panel is open from 2026-12-21 (the owner: "i want the commands to always be shown", a switch kept), the same way: once over a stored off, and a choice made after sticks
 if (!store.get('ordersOn', false)) { SET.ordersOpen = 1; store.set('ordersOn', true); store.set('settings', SET); }
+// the new suit is everyone's from 2026-12-23 (the owner), the same way: once over a stored suit and over the pieces of the old ones, colours kept. What was worn before stays under wardrobeOld, and an outfit picked after sticks
+if (!store.get('suitOn', false)) { SET.suit = 'base'; const made = store.get('wardrobeMade', null); if (SET.wardrobe || made) store.set('wardrobeOld', { worn: SET.wardrobe, made });
+  SET.wardrobe = coloursOnly(SET.wardrobe); if (made) store.set('wardrobeMade', coloursOnly(made)); store.set('suitOn', true); store.set('settings', SET); }
 export function saveSettings() { store.set('settings', SET); }
 // an experiment, on or off (experiments.js): the one place each is read and turned
 export const on = id => expOn(SET, id);
