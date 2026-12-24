@@ -1,6 +1,7 @@
 // The keyboard: what each action is bound to, kept in this browser. Everything else asks here, so a rebind reaches the
 // controls, the hints, the help screen and the tutorial's words at once.
 import { store } from './settings.js';
+import { clash } from './keyshare.js';
 
 export const ACTIONS = [
   ['Move', [['forward', 'Forward: crawl, or trim in the air', 'KeyW'], ['back', 'Back: crawl, or brake in the air', 'KeyS'], ['left', 'Left', 'KeyA'], ['right', 'Right', 'KeyD'],
@@ -50,14 +51,23 @@ export function settleKeys(saved, v = KEYS_V) {
 export const KEY = settleKeys(store.get('keys', {}), store.get('keysV', 1));
 const save = () => { store.set('keys', KEY); store.set('keysV', KEYS_V); };
 
+// every action on a key: one, or a few that may share it (keyshare.js)
+export function actionsOn(code) { const l = Object.keys(DEFAULTS).filter(id => KEY[id] === code); return !l.length && code === 'ShiftRight' && KEY.grab === 'ShiftLeft' ? actionsOn('ShiftLeft') : l; }
+// a shared key held: the ones it did not mean when it went down, which its being held must not do either
+export const quiet = new Map();
+export const means = (code, id) => KEY[id] === code && !(quiet.has(code) && quiet.get(code).has(id));
 export const actionOf = code => { for (const id in KEY) if (KEY[id] === code) return id; return code === 'ShiftRight' && KEY.grab === 'ShiftLeft' ? 'grab' : null; };
-// bind a key. A key already in use swaps with the action it came from, so nothing is ever left with no key. False: a browser's key (BROWSER_KEYS), refused
-export function rebind(id, code) { if (BROWSER_KEYS.includes(code)) return false; const other = actionOf(code); if (other && other !== id) KEY[other] = KEY[id]; KEY[id] = code; save(); return true; }
+// bind a key. What is on it already stays, if the two can share it; one that contradicts the new one takes the key the new one left, or a free one, so nothing is ever left with no key.
+// False: a browser's key (BROWSER_KEYS), refused. Else the actions that had to move
+export function rebind(id, code) {
+  if (BROWSER_KEYS.includes(code)) return false; const old = KEY[id], moved = actionsOn(code).filter(o => clash(o, id)); KEY[id] = code;
+  for (const m of moved) { KEY[m] = null; KEY[m] = old !== code && !actionsOn(old).some(o => clash(o, m)) ? old : SPARE.find(c => !actionsOn(c).length) || old; } save(); return moved;
+}
 // the keys and the controller's buttons of a setup brought from elsewhere (combos.js readSetup)
 export function takeKeys(keys) { Object.assign(KEY, settleKeys(Object.fromEntries(Object.entries(keys).filter(([id]) => Object.hasOwn(DEFAULTS, id))))); save(); }
 export function takePad(map) { Object.assign(PAD_MAP, cleanPad(map)); store.set('pad', PAD_MAP); }
 export function resetKeys() { Object.assign(KEY, DEFAULTS); save(); }
-export const held = (keys, id) => keys.has(KEY[id]) || (id === 'grab' && KEY.grab === 'ShiftLeft' && keys.has('ShiftRight'));
+export const held = (keys, id) => (keys.has(KEY[id]) && means(KEY[id], id)) || (id === 'grab' && KEY.grab === 'ShiftLeft' && keys.has('ShiftRight') && !Object.values(KEY).includes('ShiftRight') && !(quiet.has('ShiftRight') && quiet.get('ShiftRight').has('grab')));
 
 // a code as a person reads it
 export function keyName(code) {

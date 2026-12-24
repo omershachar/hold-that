@@ -39,7 +39,7 @@ export const capName = (code, keyName) => NAMES[code] || keyName(code);
 function cap(k, S) {
   if (typeof k === 'number') return '<i class="gap" style="--w:' + k + '"></i>';
   const code = codeOf(k), w = Array.isArray(k) ? k[1] : 1, a = S.about(code), name = capName(code, S.keyName), dead = FIXED_KEYS.includes(code) || !!(a && a.fixed);
-  return '<button class="cap' + (a ? ' g' + (a.group ?? 3) : ' none') + (a && a.combo ? ' combo' : '') + (dead ? ' dead' : '') + (S.sel === code ? ' sel' : '') + '" data-code="' + code + '" style="--w:' + w + '" tabindex="-1" aria-label="' + esc(name + (a ? ': ' + a.name : '')) + '"><b>' + esc(name) + '</b>' + (a ? icon(a.icon) : '') + '</button>';
+  return '<button class="cap' + (a ? ' g' + (a.group ?? 3) : ' none') + (a && a.combo ? ' combo' : '') + (dead ? ' dead' : '') + (S.sel === code ? ' sel' : '') + '" data-code="' + code + '" style="--w:' + w + '" tabindex="-1" aria-label="' + esc(name + (a ? ': ' + a.name : '')) + '"><b>' + esc(name) + '</b>' + (a ? icon(a.icon) : '') + (a && a.more ? '<em>+' + a.more + '</em>' : '') + '</button>';
 }
 // bound: every key in use, so one no drawing has (a key of another country's keyboard) still gets a cap of its own under the board
 export function keyboardHtml(S, bound = []) {
