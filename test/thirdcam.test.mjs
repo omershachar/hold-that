@@ -20,7 +20,7 @@ for (const map of ROOMS) test(`${map}: wherever a soldier can be and however he 
       if (T.k === 1) { const d = room.gap(c); least = Math.min(least, d); assert.ok(d > 0.1, `${map}: ${d.toFixed(3)} m from a surface, at ${body.toArray()}`); }
       const o = { ...T.off }; if (was && i > 5) { const st = Math.hypot(o.x - was.x, o.y - was.y, o.z - was.z); worst = Math.max(worst, st); if (st > 0.35) big++; } was = o;
       body.addScaledVector(v, 1 / 60); const d = nearestSurface(body, n, 0).d; if (d < R) { body.addScaledVector(n, R - d); v.addScaledVector(n, -v.dot(n) * 1.3); } q.premultiply(new THREE.Quaternion().setFromAxisAngle(w.clone().normalize(), w.length() / 60)); } }
-  assert.ok(least > 0.1); assert.ok(big / seen < 0.004, `${map}: ${big} of ${seen} frames moved it more than 0.35 m`); assert.ok(worst < 1.5, `${map}: a jump of ${worst.toFixed(2)} m`); assert.ok(tight / seen < 0.06, `${map}: your own eyes for ${tight} of ${seen} frames`);
+  assert.ok(least > 0.1); assert.ok(big / seen < 0.004, `${map}: ${big} of ${seen} frames moved it more than 0.35 m`); assert.ok(worst < 1.5, `${map}: a jump of ${worst.toFixed(2)} m`); assert.ok(tight / seen < 0.09, `${map}: your own eyes for ${tight} of ${seen} frames`);
 });
 
 // a stage for one case: the body at `at`, looking along `look` with `up` over its head, for `secs` at a frame rate

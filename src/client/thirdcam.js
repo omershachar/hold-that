@@ -4,8 +4,9 @@
 // before a wall arrives; in fast and out slowly; the crosshair stays in the middle, and it is the aim that is turned to what lies under it
 
 /* the arm: from close over the shoulder (s = 0) to all the way out (s = 1), in the view's own frame, metres from the eye (below 0 it goes on into the eye): right (or left, by the lean), up and back. Short of room it slides in along that line, so your
-   head and shoulders stay in the picture at the side of it even with a wall at your back. room: how near a surface the camera may come (its near plane's corners are 0.16 m away on a wide screen) */
-export const ARM = { near: [0.32, 0.42, 0.3], far: [1.05, 0.78, 3.05], room: 0.2, tight: 0.06, free: 0.2, swap: 0.75, gain: 0.25, home: 0.5 };
+   head and shoulders stay in the picture at the side of it even with a wall at your back. room: how near a surface the camera may come (its near plane's corners are 0.16 m away on a wide screen).
+   tight: less of the arm than this and the view is your own eyes, until there is `free` of it; level: how much more it takes at the height of your shoulders, where a short arm ends inside them */
+export const ARM = { near: [0.32, 0.42, 0.3], far: [1.05, 0.78, 3.05], room: 0.2, tight: 0.13, free: 0.18, level: 0.25, swap: 0.75, gain: 0.25, home: 0.5 };
 // how fast, per second (every one of them as 1 - e^-rt, the same at 30, 60 and 144 fps): in toward a wall, out again, over to the other shoulder; blend: seconds between your own eyes and the arm
 export const PACE = { in: 14, out: 3, lean: 6, blend: 0.3, wait: 0.25 };
 // the feelers: turns of the arm (yaw, pitch in radians) and how much of what they find counts; ahead: the arm where you will be so many seconds from now, and how much of that counts
@@ -42,7 +43,7 @@ export function stepThird(T, dt, eye, ax, vel, gap, want, narrow = 1) {
   T.lean = fresh ? T.side : damp(T.lean, T.side, PACE.lean, dt); T.rise = fresh ? T.up : damp(T.rise, T.up, PACE.lean, dt);
   const hard = reach(eye, ax, T.lean, T.rise, gap, narrow), room = hard;
   // no room at either shoulder: your own eyes, until there is again, with a gap and a moment between the two so it never flickers
-  const best = Math.max(hard, here); if (T.tight ? best > ARM.free : best >= ARM.tight) T.waitT = T.tight ? T.waitT + dt : 0; else T.waitT = T.tight ? 0 : T.waitT + dt;
+  const best = Math.max(hard, here) - (T.up ? 0 : ARM.level); if (T.tight ? best > ARM.free : best >= ARM.tight) T.waitT = T.tight ? T.waitT + dt : 0; else T.waitT = T.tight ? 0 : T.waitT + dt;
   if (T.waitT > (T.tight ? PACE.wait : 0.05) || fresh) { T.tight = best < (T.tight ? ARM.free : ARM.tight); T.waitT = 0; }
   let soft = room; {
     for (const [y, p, w] of FEEL) { const f = reach(eye, turned(ax, y, p), T.lean, T.rise, gap, narrow, soft); soft = Math.min(soft, room + (f - room) * w); }
