@@ -38,7 +38,18 @@ export const ORDERS = ['hold', 'gate', 'follow', 'spread', 'lock'], ACTS = KEYS.
 const cleanCmd = c => !c || typeof c !== 'object' ? null : ACTS.includes(c.id) ? { id: c.id } : ORDERS.includes(c.o) ? { o: c.o, who: Number.isInteger(c.who) && c.who >= 0 && c.who < 5 ? c.who : 'all' } : null;
 function cleanGroups(v) { const seen = new Set(), out = []; for (const g of Array.isArray(v) ? v : []) { if (!g || !Number.isInteger(g.k) || g.k < 0 || g.k >= GROUPS_MAX || seen.has(g.k)) continue; seen.add(g.k);
   out.push({ k: g.k, n: String(g.n ?? '').slice(0, 14), i: GROUP_ICONS.includes(g.i) ? g.i : GROUP_ICONS[0], all: g.all ? 1 : 0, c: (Array.isArray(g.c) ? g.c : []).map(cleanCmd).filter(Boolean).slice(0, 12) }); } return out; }
-export const cleanKeys = v => { const look = {}; for (const id of ['*', ...KEYS, ...SLOTS]) { const l = cleanLook(v && v.look && v.look[id]); if (Object.keys(l).length) look[id] = l; } return { wide: cleanSide(v && v.wide), tall: cleanSide(v && v.tall), look, groups: cleanGroups(v && v.groups) }; };
+export const cleanKeys = v => { const look = {}; for (const id of ['*', ...KEYS, ...SLOTS]) { const l = cleanLook(v && v.look && v.look[id]); if (Object.keys(l).length) look[id] = l; } return { wide: cleanSide(v && v.wide), tall: cleanSide(v && v.tall), look, groups: cleanGroups(v && v.groups), ...(v && PRESETS.includes(v.from) ? { from: v.from } : {}), ...(v && Number.isInteger(v.slot) && v.slot >= 0 && v.slot < MINE_MAX ? { slot: v.slot } : {}) }; };
+// which ready layout this is: the one it was put on from, until a button is changed (from); as the game makes them, standard; else the player's own
+export const layoutOf = v => { const c = cleanKeys(v); return c.from || (c.wide || c.tall || Object.keys(c.look).length ? 'mine' : 'standard'); };
+// a ready layout, under the groups there are
+export const layoutTo = (stored, kind, vmin) => cleanKeys({ ...presetOf(kind, vmin), groups: cleanKeys(stored).groups, from: kind === 'standard' ? '' : kind });
+// the player's own layouts, kept while another is on (SET.touchMine): each { wide, tall, look }. The one on now is its slot of them, or a new one, not kept yet
+export const MINE_MAX = 6, cleanMine = l => (Array.isArray(l) ? l : []).slice(0, MINE_MAX).map(v => { const { wide, tall, look } = cleanKeys(v); return { wide, tall, look }; });
+// what there is to choose from: { on: the one on now, own: [{ v, keys }] } (v: mine0 to mine5, or mine, the new one)
+export function ownLayouts(stored, list) { const c = cleanKeys(stored), at = layoutOf(c), own = cleanMine(list).map((keys, k) => ({ v: `mine${k}`, keys })); if (at !== 'mine') return { on: at, own }; const mine = own[c.slot]; if (mine) mine.keys = c; else own.push({ v: 'mine', keys: c }); return { on: mine ? mine.v : 'mine', own }; }
+// one of them chosen: { keys, mine } to store. An own layout that is on is kept in its place first, so nothing made is lost by looking at another (past the last place, the last gives way)
+export function layoutPick(stored, list, v, vmin) { const c = cleanKeys(stored), mine = cleanMine(list), on = ownLayouts(c, mine).on; if (v === on) return { keys: c, mine }; if (layoutOf(c) === 'mine') { const k = mine[c.slot] ? c.slot : Math.min(mine.length, MINE_MAX - 1); mine[k] = cleanMine([c])[0]; }
+  const k = /^mine[0-5]$/.test(v) ? +v[4] : -1; return { keys: k >= 0 ? cleanKeys({ ...mine[k], groups: c.groups, slot: k }) : layoutTo(c, v, vmin), mine }; }
 // the buttons there are: the game's, and one for each group
 export const idsOf = v => [...KEYS, ...((v && v.groups) || []).map(g => `tG${g.k}`)];
 // whether a button is put away on this side (side: the layout of the way the phone is held). A group is, until it is given a place on the screen
@@ -81,6 +92,14 @@ export function presetOf(kind, vmin) {
 // every button on the other side of the screen, for the other hand; Pause and More keep their corner
 export function swapSides(own) { const out = {}; for (const [id, p] of Object.entries(own)) out[id] = id === 'tPause' || id === 'tAll' ? p : { ...p, ax: 1 - p.ax }; return out; }
 
+// a button near in line with another stands in line with it: r's middle to the nearest of the others' middles within SNAP px, across and down each on its own. x, y: the lines it took, null when none
+export const SNAP = 5;
+export function snapTo(r, others) { const near = (c, at) => { let best = null; for (const o of at) if (Math.abs(o - c) <= SNAP && (best === null || Math.abs(o - c) < Math.abs(best - c))) best = o; return best; }, x = near(r.left + r.width / 2, others.map(o => o.left + o.width / 2)), y = near(r.top + r.height / 2, others.map(o => o.top + o.height / 2));
+  return { left: x === null ? r.left : x - r.width / 2, top: y === null ? r.top : y - r.height / 2, x, y }; }
+// a layout as a small picture, 64 by 36: a phone on its side, each button a dot of its colour. null when it has no places of its own that way round
+export function smallPic(v) { const c = cleanKeys(v), W = 844, H = 390, S = { left: 0, top: 0, right: W, bottom: H }; if (!c.wide) return null;
+  return Object.keys(c.wide.own).filter(id => !c.wide.own[id].off).map(id => { const r = keyRect(c.wide.own[id], madeSize(id, H), S, c.wide.all), L = lookOf(c, id); return { id, x: 2 + (r.left + r.width / 2) / W * 60, y: 1 + (r.top + r.height / 2) / H * 34, r: r.width / W * 28, c: L.c ? COLOURS[L.c] : '' }; }); }
+
 /* ---------- the page ---------- */
 const PROPS = ['left', 'top', 'right', 'bottom', 'width', 'height', 'transform', 'transformOrigin', 'boxSizing'], el = id => document.getElementById(id);
 // the screen inside its notch, read off a box style.css lays there (#touchsafe)
@@ -104,32 +123,39 @@ export function applyKeys(stored, on) {
     // the stick is made larger, not scaled: its knob's travel is counted in its own px
     if (id === 'stick') { e.style.width = e.style.height = `${r.width}px`; e.style.boxSizing = 'border-box'; } else { e.style.transform = `scale(${r.width / made})`; e.style.transformOrigin = '0 0'; } }
 }
-/* the editor. get, set: the stored layout; save: after a change is finished; changed: to redraw the bar. A press on a button takes it up and a drag moves it; a tap on the open screen is every button at once.
+// the battle screen's buttons as they stand now under a layout, for its picture in Settings: laid out unseen, read, and put back in the same breath
+export function keysNow(stored) { const v = cleanKeys(stored), t = el('touch'), was = t.hidden, b = document.body, side = v[sideOf(innerWidth, innerHeight)], rest = restOf(v, side); b.classList.add('touchedit'); t.hidden = false; applyKeys(stored, true);
+  const out = idsOf(v).filter(id => !isAway(side, id) && (id !== 'tAll' || rest.length)).map(id => { const r = el(id).getBoundingClientRect(), L = lookOf(v, id); return { id, left: r.left, top: r.top, w: r.width, sh: L.sh, c: L.c ? COLOURS[L.c] : '', o: L.o, icon: id === 'stick' || L.i === 'word' ? '' : L.g || iconOf(v, id) }; }).filter(q => q.w);
+  b.classList.remove('touchedit'); t.hidden = was; return out; }
+/* the editor. get, set: the stored layout; save: after a change is finished; changed: to redraw the bar. A press on a button takes it up and a drag moves it; a second finger beside it sizes it, a tap on the open screen lets it go (pickAll: every button at once).
    The buttons themselves hear nothing while it is open: pad, over them, takes every finger */
 export function makeKeysEditor({ pad, get, set, save, changed }) {
-  let on = false, lit = null, drag = null, past = [], sizing = false;
+  let on = false, lit = null, drag = null, pinch = null, past = [], sizing = false;
   const side = () => sideOf(innerWidth, innerHeight), all = () => cleanKeys(get()), kept = () => all()[side()], ids = () => idsOf(all()), seen = id => { const r = el(id).getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
   // the layout with every button in it: the first change makes them all the player's own, each where it is seen
   const full = () => { const k = kept(), all = k ? k.all : 1, own = { ...(k ? k.own : {}) }, S = safe(); for (const id of ids()) if (!own[id]) own[id] = slotOf(id) >= 0 ? { ...keyAt(home(slotOf(id), S), S, 1, all), off: 1 } : keyAt(seen(id), S, 1, all); return { all, own }; },
     // where a group's button first stands when it gets one: under the crosshair, in a row
     home = (k, S) => { const w = madeSize('tG0', vmin()); return { left: (S.left + S.right) / 2 + (k - 3) * (w + 6) + 3, top: S.top + (S.bottom - S.top) * 0.58, width: w, height: w }; };
-  const put = v => store({ ...all(), [side()]: v }), store = v => { set(v); applyKeys(get(), true); light(lit && ids().includes(lit) ? lit : null); };
+  const put = v => store({ ...all(), [side()]: v, from: '' }), store = v => { set(v); applyKeys(get(), true); light(lit && ids().includes(lit) ? lit : null); };
   const keep = () => { past.push(JSON.stringify(cleanKeys(get()))); if (past.length > 40) past.shift(); };
   const light = id => { lit = id; for (const k of [...KEYS, ...SLOTS]) el(k).classList.toggle('lit', k === id); changed(); };
   const done = () => { sizing = false; save(); changed(); };
   const hit = (x, y) => { let best = null, bd = 1e9; for (const id of ids()) { const r = seen(id); if (!r.width) continue; const d = Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) - (id === lit ? 6 : 0); if (d < r.width / 2 + 10 && d < bd) { bd = d; best = id; } } return best; };
+  const apart = () => Math.max(20, Math.hypot(pinch.a[0] - pinch.b[0], pinch.a[1] - pinch.b[1]));
+  // two thin lines that show what a dragged button has lined up with
+  const rule = ['v', 'h'].map(c => { const e = document.createElement('i'); e.className = `tkline ${c}`; e.hidden = true; pad.append(e); return e; }), lines = (x = null, y = null) => { rule[0].hidden = x === null; rule[1].hidden = y === null; if (x !== null) rule[0].style.left = `${x}px`; if (y !== null) rule[1].style.top = `${y}px`; };
+  const lined = (r, id) => { const s = snapTo(r, ids().filter(k => k !== id && !api.isOff(k)).map(seen).filter(q => q.width)); lines(s.x, s.y); return { ...r, left: s.left, top: s.top }; };
   const api = {
-    low: false, drop() { light(null); }, pick: id => light(id), // low: the bar stands at the foot of the screen
-    get on() { return on; }, get lit() { return lit; }, get dragging() { return !!drag && drag.moved; }, get canUndo() { return past.length > 0; }, get own() { return !!kept() || Object.keys(all().look).length > 0; }, get groups() { return all().groups; },
+    whole: false, drop() { api.whole = false; light(null); }, pick(id) { api.whole = false; light(id); }, pickAll() { api.whole = true; light(null); }, // whole: what is changed is every button at once
+    get on() { return on; }, get lit() { return lit; }, get dragging() { return !!drag && drag.moved; }, get canUndo() { return past.length > 0; }, get own() { return layoutOf(get()) !== 'standard'; }, get groups() { return all().groups; }, get ids() { return ids(); }, vmin,
     isOff: id => isAway(kept(), id), look: () => lookOf(all(), lit || '*'),
     // one field of the look: the lit button's, or every button's at once (and then none keeps one of its own)
-    dress(k, val, more) { if (!more || !sizing) keep(); sizing = !!more; const v = all(), L = v.look; if (lit) L[lit] = { ...L[lit], [k]: val }; else { for (const id of Object.keys(L)) delete L[id][k]; L['*'] = { ...L['*'], [k]: val }; } store(v); if (!more) done(); },
-    preset(kind) { keep(); store({ ...all(), ...presetOf(kind, vmin()) }); done(); },
+    dress(k, val, more) { if (!more || !sizing) keep(); sizing = !!more; const v = all(), L = v.look; if (lit) L[lit] = { ...L[lit], [k]: val }; else { for (const id of Object.keys(L)) delete L[id][k]; L['*'] = { ...L['*'], [k]: val }; } v.from = ''; store(v); if (!more) done(); },
     // the groups: f changes the list it is given
     group(f, quiet) { if (!quiet) keep(); const v = all(); f(v.groups); const live = idsOf(v); for (const s of ['wide', 'tall']) if (v[s]) for (const id of SLOTS) if (!live.includes(id)) delete v[s].own[id]; for (const id of SLOTS) if (!live.includes(id)) delete v.look[id]; store(v); done(); },
     putAll(away) { keep(); const v = full(); for (const id of ids()) if (!CORE.includes(id) && (away || slotOf(id) < 0)) { const p = { ...v.own[id] }; if (away) p.off = 1; else delete p.off; v.own[id] = p; } put(v); done(); }, get anyOff() { return restOf(all(), kept()).some(id => slotOf(id) < 0); }, size: () => { const k = kept(); return !k ? 1 : lit ? (k.own[lit] || { s: 1 }).s : k.all; }, range: () => lit ? KSIZE : KALL, rect: seen,
-    open() { on = true; past = []; api.low = false; document.body.classList.add('touchedit'); applyKeys(get(), true); light(null); },
-    close() { if (!on) return; on = false; drag = null; light(null); document.body.classList.remove('touchedit'); save(); },
+    open() { on = true; past = []; api.whole = false; document.body.classList.add('touchedit'); applyKeys(get(), true); light(null); },
+    close() { if (!on) return; on = false; drag = pinch = null; lines(); light(null); document.body.classList.remove('touchedit'); save(); },
     // from the slider: many small steps, one thing to undo
     resize(s) { if (!sizing) { keep(); sizing = true; } const v = full(), S = safe();
       if (!lit) v.all = fitAll(v.own, s, S, vmin());
@@ -138,16 +164,20 @@ export function makeKeysEditor({ pad, get, set, save, changed }) {
     done,
     hide() { if (!lit || ALWAYS.includes(lit)) return; keep(); const v = full(), p = { ...v.own[lit] }; if (p.off) delete p.off; else p.off = 1; v.own[lit] = p; put(v); done(); },
     swap() { keep(); const v = full(); v.own = swapSides(v.own); put(v); done(); },
-    reset() { if (!api.own) return; keep(); store({ ...all(), [side()]: null, look: {} }); done(); }, // (the groups stay: they are work, not a layout)
+    reset() { if (!api.own) return; keep(); store({ groups: all().groups }); done(); }, // Standard, whichever way the phone is held (the groups stay: they are work, not a layout)
     undo() { if (!past.length) return; store(JSON.parse(past.pop())); done(); },
-    redraw() { if (on) { drag = null; applyKeys(get(), true); light(lit); } },
+    redraw() { if (on) { drag = pinch = null; sizing = false; lines(); applyKeys(get(), true); light(lit); } },
   };
   // the bar moves as a finger comes down on the open screen, and the click made from that touch would press whatever of it came under the finger
   pad.addEventListener('touchend', e => { if (e.target === pad && e.cancelable) e.preventDefault(); }, { passive: false });
-  pad.addEventListener('pointerdown', e => { if (!on || e.target !== pad || drag) return; e.preventDefault(); const id = hit(e.clientX, e.clientY); light(id); if (!id) return; try { pad.setPointerCapture(e.pointerId); } catch (err) { } drag = { id, p: e.pointerId, x: e.clientX, y: e.clientY, r: seen(id), moved: false }; });
-  pad.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.p) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved) { if (Math.hypot(dx, dy) < 5) return; keep(); drag.v = full(); drag.moved = true; }
-    const v = drag.v, was = v.own[drag.id]; v.own[drag.id] = { ...keyAt({ ...drag.r, left: drag.r.left + dx, top: drag.r.top + dy }, safe(), was.s, v.all), ...(was.off ? { off: 1 } : {}) }; put(v); });
-  const up = e => { if (!drag || e.pointerId !== drag.p) return; const moved = drag.moved; drag = null; if (moved) done(); else changed(); };
+  pad.addEventListener('pointerdown', e => { if (!on || e.target !== pad) return; e.preventDefault();
+    // a second finger beside the one on a button: the two of them size it
+    if (drag) { if (!pinch && !drag.moved) { pinch = { p: e.pointerId, a: [drag.x, drag.y], b: [e.clientX, e.clientY], s: api.size() }; pinch.d = apart(); try { pad.setPointerCapture(e.pointerId); } catch (err) { } } return; }
+    const id = hit(e.clientX, e.clientY); api.whole = false; light(id); if (!id) return; try { pad.setPointerCapture(e.pointerId); } catch (err) { } drag = { id, p: e.pointerId, x: e.clientX, y: e.clientY, r: seen(id), moved: false }; });
+  pad.addEventListener('pointermove', e => { if (pinch) { if (e.pointerId === pinch.p) pinch.b = [e.clientX, e.clientY]; else if (drag && e.pointerId === drag.p) pinch.a = [e.clientX, e.clientY]; else return; api.resize(pinch.s * apart() / pinch.d); return; }
+    if (!drag || e.pointerId !== drag.p) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved) { if (Math.hypot(dx, dy) < 5) return; keep(); drag.v = full(); drag.moved = true; }
+    const v = drag.v, was = v.own[drag.id], r = lined({ ...drag.r, left: drag.r.left + dx, top: drag.r.top + dy }, drag.id); v.own[drag.id] = { ...keyAt(r, safe(), was.s, v.all), ...(was.off ? { off: 1 } : {}) }; put(v); });
+  const up = e => { if (pinch && (e.pointerId === pinch.p || (drag && e.pointerId === drag.p))) { pinch = drag = null; done(); return; } if (!drag || e.pointerId !== drag.p) return; lines(); const moved = drag.moved; drag = null; if (moved) done(); else changed(); };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
   return api;
 }

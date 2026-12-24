@@ -25,6 +25,8 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 
   touchLook: 'classic', touchSens: 1,
   // touchKeys: where the player put Classic's buttons and how large (touchkeys.js); null, as they are made
   touchKeys: null,
+  // touchMine: the player's own layouts, kept while another is on
+  touchMine: [],
   // teaser: the hat on the title (teaser.js), shown until its film has been watched once; the switch in Settings shows it again
   teaser: 1 });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
