@@ -346,6 +346,8 @@
 <div id="settings" class="overlay open" hidden>
   <div class="plate wide">
     <div class="set-top"><h2 data-w="set.heading">Settings</h2></div>
+    <!-- over the room while the settings are tried on somebody in it (livetry.js) -->
+    <div id="liveBar" hidden><button class="btn" id="liveDone" data-w="set.live.done">Done</button><button class="chip" id="liveStill" aria-pressed="false" data-w="set.live.still">Freeze everyone</button><button class="chip" id="liveView" aria-pressed="true" data-w="set.live.view">From behind</button><span id="liveSay" role="status"></span></div>
     <div class="set-tabs" role="tablist" id="setTabs">
       <button role="tab" id="setTab-play" data-tab="play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg><span data-w="set.tabs.play">Play</span></button>
       <button role="tab" id="setTab-keys" data-tab="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h1M10 10h1M14 10h1M18 10h0M7 14h10"/></svg><span data-w="set.tabs.keys">Keys</span></button>
@@ -366,6 +368,8 @@
       <div class="seg" id="setDev" role="group"><button class="touch-only" data-dev="touch" data-w="set.devs.touch">Phone</button><button class="desk-only" data-dev="key" data-w="set.devs.key">Keyboard</button><button data-dev="pad" data-w="set.devs.pad">Controller</button><button data-dev="combo" data-w="set.devs.combo">Combos</button><button data-dev="voice" data-w="set.devs.voice">Voice</button></div>
       <!-- the buttons as they are now, a tap from the editor, beside every layout there is to choose -->
       <div data-for="touch" class="touch-only" id="tkeysRow"><button id="tkeysOpen"><span id="tkeysPic"></span><b data-w="set.keys.open">Change</b></button><div class="tlooks" id="sTouchLook" role="radiogroup" aria-label="Your buttons"></div></div>
+      <div data-for="pad" id="padDraw"><p class="say" id="padSay" role="status"></p><div id="padPic"></div></div>
+      <div data-for="key" id="keyDraw"><p class="say" id="keySay" role="status"></p><div id="keyboard"></div></div>
       <div data-for="touch key" class="srow"><label for="sSens"><i class="si mouse"></i><span data-w="set.mouse">Aim</span></label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sSensV">1.0</span></div>
       <div data-for="touch" class="srow touch-only"><label for="sTouchSens"><i class="si drag"></i><span data-w="set.thumb">Look</span></label><input type="range" id="sTouchSens" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sTouchSensV">1.0</span><span class="tip" data-w="set.thumbTip">Two thumbs and Gestures: how fast a drag turns you.</span></div>
       <div data-for="pad" class="srow"><label for="sPadLook"><i class="si pad"></i><span data-w="set.stick">Stick</span></label><input type="range" id="sPadLook" min="0.3" max="2.5" step="0.1" value="1"><span class="val" id="sPadLookV">1.0</span></div>
@@ -418,7 +422,7 @@
       <div class="srow tile"><label><i class="si journey"></i><span data-w="set.journey">Play moments</span></label><div class="seg sw" id="sJourney"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.journeyTip">Help improve the game: send anonymous play moments.</span></div>
       </div>
     </section>
-    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Saved in this browser.</span></button></div>
+    <div class="actions set-foot"><button class="btn" id="settingsClose" data-w="set.back">Back</button><button class="btn ghost" id="tryLive" data-w="set.live.go" hidden>Try it</button><button class="btn ghost" id="resetSettings" data-w="set.reset">Reset</button><button type="button" class="info" aria-label="?">?<span class="tip" data-w="set.here">Saved in this browser.</span></button></div>
   </div>
 </div>
 
