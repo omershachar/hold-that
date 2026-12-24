@@ -719,6 +719,8 @@ function kickDown() { const s = mySoldier(); if (state.mode !== 'play' || state.
 // push input: press starts coiling, release pushes. When your suit is out, the same press jumps bodies
 // knees drawn up are a shield, not a spring: the sim refuses every push then (world.applyCommand), so the press says so and the preview and the button do not promise one. Frozen legs are the shield already and the hands are free
 const kneesUp = s => P.tucked && !world.gravity && !s.fr.legs;
+// a press of Push that has no time to coil: in the air, in a landing (isKick), or going past a surface that does not hold him (Auto grab off)
+const kicksNow = s => isKick(s) || !SET.autoCatch && !world.gravity && !s.grab && !s.crawl && s.vel.lengthSq() > 1;
 function pushDown() {
   if (state.mode !== 'play' || state.paused || !me()) return; if (GH.on) { ghostEnter(); return; }
   if (!isActive(mySoldier())) { if (canTakeover(world, myPilot)) P.pendingTakeover = true; return; }
@@ -726,7 +728,7 @@ function pushDown() {
   if (s.fr.legs) { if (canLetGo(s)) P.pendingPush = { dir: aimForward(V3()).toArray(), power: 0 }; else flashStatus('Legs frozen · no push'); return; }
   if (kneesUp(s)) { P.charge = null; flashStatus('Knees up · no push'); return; }
   // only solid footing lets you coil: anywhere else a kick fires on the press, with a moment's grace if nothing is in reach yet
-  if (isKick(s)) { const dir = aimForward(V3()); P.pendingPush = { dir: dir.toArray(), power: KICK_POWER, kick: true }; if (state.online) predictPush(dir, KICK_POWER); return; }
+  if (kicksNow(s)) { const dir = aimForward(V3()); P.pendingPush = { dir: dir.toArray(), power: KICK_POWER, kick: true }; if (state.online) predictPush(dir, KICK_POWER); return; }
   if (!P.charge) P.charge = { t0: performance.now(), full: false };
 }
 function pushUp() {
@@ -2013,7 +2015,7 @@ function updateAim(dt = 0) {
   if (s.swing && !P.charge && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'swing'; } // what letting go does: off along the tangent
   else if (src && !src.kick && (s.contact || P.charge) && !s.fr.legs && !kneesUp(s)) { // (frozen legs or knees up: a push goes nowhere, so none is drawn)
     // a surface, or (while coiling) another soldier within reach: they share the push
-    pushExit(s, _aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : lvl), src.n, src.other || null, _pv);
+    pushExit(s, _aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (kicksNow(s) ? KICK_POWER : lvl), src.n, src.other || null, _pv);
     mode = P.charge ? 'push' : 'aim';
   } else if (!s.contact && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'drift'; }
   if (!mode) { showPreview(null); eta.hidden = true; return; }
