@@ -19,7 +19,7 @@ export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { SIGN, SIGN_KINDS } from './signs.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
-export { bind } from './ctx.js';
+export { bind, W as bound } from './ctx.js'; // (bound: the world bound now, for one who must bind another a moment and give it back)
 export { TEAM } from './mind/commander.js';
 export { armed as mineArmed } from './mine.js';
 export { ACTS, ACT_NAMES, flagStrike } from './windup.js';

@@ -28,6 +28,13 @@ export function reach(eye, ax, lean, rise, gap, narrow = 1, most = 1) {
   let s = -1; for (let i = 0; i < 120; i++) { const d = gap(place(_p, eye, ax, armAt(_o, s, lean, rise, narrow))) - ARM.room; if (d < 0) return Math.max(-1, s - 0.02); if (s >= most) return most; s = Math.min(most, s < 0 ? Math.min(0, s + Math.max(0.02, d / 0.7)) : s + Math.max(0.01, d / LEN)); }
   return s;
 }
+// where the eye will be so many seconds from now: along the flight, and no further than the surface that ends it (at speed a third of a second is past the wall, and it is the wall the arm must be ready for). False: it is not going anywhere
+const STOP = 0.95; // (how near a surface the eye comes as the body meets it side on)
+function ahead(out, eye, vel, t, gap) {
+  const v = Math.hypot(vel.x, vel.y, vel.z), far = v * t; let go = 0; out.x = eye.x; out.y = eye.y; out.z = eye.z; if (far < 0.05) return false;
+  for (let i = 0; i < 12 && go < far; i++) { const g = gap(out) - STOP; if (g < 0.02) break; go = Math.min(far, go + g); out.x = eye.x + vel.x / v * go; out.y = eye.y + vel.y / v * go; out.z = eye.z + vel.z / v * go; }
+  return go > 0.02;
+}
 function turned(ax, yaw, pitch) { // the look's frame turned a little: yaw about its up, then pitch about its right
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), R = _ax.r, U = _ax.u, B = _ax.b;
   for (const k of ['x', 'y', 'z']) { const r = ax.r[k] * cy - ax.b[k] * sy, b = ax.b[k] * cy + ax.r[k] * sy; R[k] = r; U[k] = ax.u[k] * cp + b * sp; B[k] = b * cp - ax.u[k] * sp; } return _ax;
@@ -47,7 +54,7 @@ export function stepThird(T, dt, eye, ax, vel, gap, want, narrow = 1) {
   if (T.waitT > (T.tight ? PACE.wait : 0.05) || fresh) { T.tight = best < (T.tight ? ARM.free : ARM.tight); T.waitT = 0; }
   let soft = room; {
     for (const [y, p, w] of FEEL) { const f = reach(eye, turned(ax, y, p), T.lean, T.rise, gap, narrow, soft); soft = Math.min(soft, room + (f - room) * w); }
-    for (const [t, w] of AHEAD) { _e.x = eye.x + vel.x * t; _e.y = eye.y + vel.y * t; _e.z = eye.z + vel.z * t; if (gap(_e) > ARM.room) { const f = reach(_e, ax, T.lean, T.rise, gap, narrow, soft); soft = Math.min(soft, room + (f - room) * w); } }
+    for (const [t, w] of AHEAD) { if (ahead(_e, eye, vel, t, gap)) { const f = reach(_e, ax, T.lean, T.rise, gap, narrow, soft); soft = Math.min(soft, room + (f - room) * w); } }
   }
   T.s = fresh ? soft : Math.min(room, damp(T.s, soft, soft < T.s ? PACE.in : PACE.out, dt));
   T.k = Math.max(0, Math.min(1, T.k + (want && !T.tight ? dt : -dt) / PACE.blend)); return T;

@@ -15,7 +15,7 @@
 //   a snapshot's swings, when a blade is in the air: [soldierId, t0, ax, ay, az, dx, dy, dz, style], one row a swing: the tick of the press, the look and the sweep, and the style the swing started with; under gravity three more, its wind-up ticks (0 when chained; the magnet may stretch them), its lift (radians) and the share of its sweep before the look (0.5 unless the magnet moved it)
 import * as THREE from 'three';
 import { ROOM_SIDE_LIMIT, worldOptions, worldConfig } from './config.js';
-import { SPIN, turnOwn, createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, grenadesOf, aimGun, isMixed, MIXED, LOADOUTS, BARE, SLOTS, AMMO_KINDS, setKit, V3, ABSORB, LINE, WHIP, FLAG, COMET, ARC, arcShape, arcWind, STEP, ACT_NAMES, LOOK_ID, EXTRA_SCALE, EDGES } from '../sim/index.js';
+import { bound, R, nearestSurface, SPIN, turnOwn, createWorld, bind, newStats, ropeOn, seatBlade, arcAngle, grenadesOf, aimGun, isMixed, MIXED, LOADOUTS, BARE, SLOTS, AMMO_KINDS, setKit, V3, ABSORB, LINE, WHIP, FLAG, COMET, ARC, arcShape, arcWind, STEP, ACT_NAMES, LOOK_ID, EXTRA_SCALE, EDGES } from '../sim/index.js';
 const _gunAim = V3();
 
 // a command that cannot wait for the next one sent: a press of anything that is told once (the rules' EDGES), a fresh trigger, a change of rope. The page makes 60 commands a second and sends about 30, so a press in one that is not sent would be lost
@@ -263,6 +263,17 @@ function swung(m, age, out) {
   out.copy(c).addScaledVector(_e, r * Math.cos(a)).addScaledVector(_t, r * Math.sin(a)); return true;
 }
 // lead (seconds, capped at 0.15): everyone but the pilot `self` is drawn that much further on, where the server has him by the time a shot from here reaches it (the player's ping). A free body flies straight, so this is near exact but at a contact or a push. 0 is the picture as it was
+/* a flight in a weightless room ends at the first thing it meets, and the server says what came of that a round trip later. Carried straight on, a body at 15 m/s was drawn 3 m inside the wall and put back in one frame. So what is worked out
+   here stops at the surface and goes along it: neither a catch nor a bounce is far from that by the time the next word comes. Metres to the nearest surface are measured once a snapshot: most bodies are nowhere near one */
+const _wn = V3(), _wv = V3(), SKIN = 0.03;
+const meets = (w, m) => !w.gravity && !m.heldBy && !m.block && !m.inHand && m.mount == null && !m.dormant;
+function flown(m, age, out) {
+  out.copy(m.netPos); let left = m.netVel.length() * age; if (m.roomT !== m.netT || !(m.roomAt && m.roomAt.equals(m.netPos))) { m.roomT = m.netT; (m.roomAt || (m.roomAt = V3())).copy(m.netPos); m.room = nearestSurface(out, _wn, R).d - R; }
+  if (m.room >= left) return out.addScaledVector(m.netVel, age);
+  _wv.copy(m.netVel); for (let i = 0; i < 24 && left > 1e-3; i++) { const v = _wv.length(); if (v < 0.1) break; const d = nearestSurface(out, _wn, R).d - R, into = _wv.dot(_wn); if (d < SKIN && into < -1e-6) { _wv.addScaledVector(_wn, -into); left *= _wv.length() / v; continue; } const go = Math.min(left, Math.max(d, 0.2)); out.addScaledVector(_wv, go / v); left -= go; outOf(out); }
+  return out;
+}
+function outOf(p) { const d = nearestSurface(p, _wn, R).d; if (d < R - SKIN) p.addScaledVector(_wn, R - d); }
 export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
   w.age = w.still || w.netT == null ? 0 : Math.min(Math.max(nowSec - w.netT, 0), 0.15) / STEP; // ticks since the snapshot the world stands at: what a page draws a swing by (a mirror's only; no hash reads it)
   const ahead = Math.min(Math.max(lead, 0), 0.15);
@@ -274,6 +285,7 @@ export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
   for (const list of [w.loose, w.mags]) if (list) for (const l of list) { _p.copy(l.netPos).addScaledVector(l.vel, Math.min(Math.max(nowSec - l.netT, 0), 0.2)); l.pos.lerp(_p, l.pos.distanceToSquared(_p) > 16 ? 1 : 0.5); }
   for (const f of w.ball ? [w.ball, w.fly] : []) if ((f.state === 'loose' || f.state === 'live') && f.netPos) { _p.copy(f.netPos).addScaledVector(f.vel, Math.min(nowSec - f.netT, 0.15)); f.pos.lerp(_p, 0.5); } // (Comet's ball and firefly fly on as a loose flag does)
   if (w.flags) for (const f of w.flags) if (f.state === 'loose' && f.netPos) { _p.copy(f.netPos).addScaledVector(f.vel, Math.min(nowSec - f.netT, 0.15)); f.pos.lerp(_p, 0.5); }
+  const held = bound; if (!w.gravity) bind(w); // (nearestSurface, for flown; given back at the end: a page draws a replay's world beside the one it plays in)
   for (const m of w.soldiers) {
     if (!m.netPos) continue;
     // a change of magazine runs on between snapshots, so its drawing does not step
@@ -290,11 +302,13 @@ export function advanceMirror(w, nowSec, smooth = 1, lead = 0, self = null) {
     const dt = m.advT ? Math.min(Math.max(nowSec - m.advT, 0), 0.1) : 0; m.advT = nowSec;
     const a = m.absorb; if (a && a.T) { a.t = Math.min(a.T, a.t0 + Math.max(nowSec - a.seen, 0)); const sp = m.vel.length(), x = a.t / a.T; if (sp > 1e-6) m.vel.multiplyScalar(m.wantGrab ? Math.exp(-5 * dt / a.T) : a.v0 * (1 - x * x * x) / sp); } // the slide runs down through the fold as it does in the sim, for a kick asked for between snapshots
     const far = (self != null && m.pilot === self) || m.rebased ? age : age + ahead; // rebased where it was drawn, which was already led
-    const runs = age < (m.rebased ? 1 : 0.15);
+    const runs = age < (m.rebased ? 1 : 0.15), hard = meets(w, m);
     if (m.line && !m.line2 && swung(m, far, _p) && swung(m, far - dt, _pq)) { _pq.subVectors(_p, _pq); if (runs) m.pos.add(_pq); if (dt > 0) (m.drawnVel || (m.drawnVel = V3())).copy(_pq).divideScalar(dt); }
-    else { _p.copy(m.netPos).addScaledVector(m.netVel, far); if (runs) m.pos.addScaledVector(m.netVel, dt); (m.drawnVel || (m.drawnVel = V3())).copy(m.netVel); }
+    else { if (hard && m.netVel.lengthSq() > 1) flown(m, far, _p); else _p.copy(m.netPos).addScaledVector(m.netVel, far); if (runs) m.pos.addScaledVector(m.netVel, dt); (m.drawnVel || (m.drawnVel = V3())).copy(m.netVel); }
     if (m.pos.distanceToSquared(_p) > 9 || smooth >= 1) m.pos.copy(_p); // a teleport (takeover, reset): snap, do not glide; a replay draws the snapshots as they are
     else if (CORRECT.tau <= 0) m.pos.lerp(_p, smooth);
     else if (dt > 0) { _dc.subVectors(_p, m.pos); const gap = _dc.length(), cap = (CORRECT.min + CORRECT.share * m.netVel.length()) * dt, step = Math.min(gap * (1 - Math.exp(-dt / CORRECT.tau)), cap); if (gap > 1e-9) m.pos.addScaledVector(_dc, step / gap); }
+    if (hard && m.netVel.lengthSq() > 1 && m.room < 6) outOf(m.pos);
   }
+  if (held && held !== w && bound === w) bind(held);
 }

@@ -3409,12 +3409,12 @@ function liveOff() {
   else { const w = world; standOut(w, LT.id); startBattle(w.battle, { attract: true, world: w }); battleScreenOff(); }
   openSettings(from, tab); showDev(dev);
 }
-const LT_FAR = 1.5;
+const LT_BOOTS = 0.96; // (how steeply down from the camera's arm his boots are: the tangent)
 function liveFrame(dt) {
   const s = mySoldier(); if (LT.over || world.result || !s || s.gone || s.dormant) { const tab = settingsTab, dev = settingsDev; liveOff(); liveOn(); showTab(tab, dev); return; } // (his battle is over: somebody out of the next)
   OPS.push(...tend(world, s, LT.T, dt)); const h = isTouch ? 0 : $('settings').offsetHeight; if (!h) return;
   // the middle of the picture is the middle of what the dock leaves, and he is drawn smaller, to be seen down to his boots; what stands at the aim goes with it
-  const W = innerWidth, H1 = innerHeight, mid = (H1 - h) / 2, k = 1 + (LT_FAR - 1) * (TP.on ? thirdEase(TP.T.k) : 0); camera.setViewOffset(W, H1, W * (1 - k) / 2, H1 / 2 - k * mid, W * k, H1 * k); for (const id of AIM_MARKS) $(id).style.translate = `0 ${(mid - H1 / 2).toFixed(1)}px`;
+  const W = innerWidth, H1 = innerHeight, mid = (H1 - h) / 2, far = Math.max(1, Math.min(2.6, LT_BOOTS / Math.tan(camera.fov * Math.PI / 360) * H1 / 2 / mid)), k = 1 + (far - 1) * (TP.on ? thirdEase(TP.T.k) : 0); camera.setViewOffset(W, H1, W * (1 - k) / 2, H1 / 2 - k * mid, W * k, H1 * k); for (const id of AIM_MARKS) $(id).style.translate = `0 ${(mid - H1 / 2).toFixed(1)}px`;
 }
 function liveBar() { const W = WORDS.set.live; $('liveStill').setAttribute('aria-pressed', String(LT.still)); $('liveView').setAttribute('aria-pressed', String(thirdOn())); txt($('liveSay'), isTouch || input.pad ? '' : document.pointerLockElement ? W.locked : W.mouse); saySay(); sayPad(); }
 $('tryLive').addEventListener('click', () => { Audio.init(); Audio.click(); liveOn(); }); $('liveDone').addEventListener('click', () => { Audio.click(); liveOff(); }); $('liveView').addEventListener('click', () => thirdSwitch());

@@ -89,3 +89,10 @@ test('going to your own eyes, or in for the sights, turns the look so the crossh
 test('on an upright phone you stand inside the picture, not at its edge', () => {
   const fov = 113, aspect = 390 / 844, n3 = narrowOf(fov, aspect), o = armAt({}, 1, 1, 1, n3); assert.ok(n3 < 1); assert.ok(o.x / o.z < Math.tan(fov * Math.PI / 360) * aspect * 0.6); assert.equal(narrowOf(80, 16 / 9), 1);
 });
+
+test('flying side on into a wall at full speed the arm comes in on the way there, not all at once as you hit it (it looked ahead to a place behind the wall, and threw that away)', () => {
+  const room = roomOf('steel'); for (const speed of [8, 15, 22]) for (const fps of [30, 60, 144]) { bind(room.w); const ax = facing([0.05, 0, -1]), body = new THREE.Vector3(HX - 14, 4, 5), v = new THREE.Vector3(speed, 0, -speed / 5), T = newThird(); let was = null, worst = 0;
+    for (let i = 0; i < 2 * fps; i++) { const eye = eyeAt(body, ax); stepThird(T, 1 / fps, eye, ax, v, room.gap, true); thirdOff(T); assert.ok(room.gap(camOf(T, eye, ax)) > 0.1); if (was && T.k === 1) worst = Math.max(worst, Math.hypot(T.off.x - was.x, T.off.y - was.y, T.off.z - was.z) * fps / 60); was = { ...T.off };
+      body.addScaledVector(v, 1 / fps); if (body.x > HX - R) { body.x = HX - R; v.x *= -0.3; } }
+    assert.ok(T.s > 0.3); assert.ok(worst < 0.4, `${speed} m/s at ${fps} fps: ${worst.toFixed(2)} m in a sixtieth`); }
+});
