@@ -464,7 +464,7 @@ export const WORDS = {
     put: a => `${capital(a.by ?? 'a foe')} put ${a.who ?? 'you'} down`,
   },
   // the phone's battle screen, three ways (touchlook.js): the picker in Settings, the one button of Two thumbs (its word under the icon), its More pill, and the faint line of Gestures
-  touchLook: { label: 'Buttons', tip: 'On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.', names: { classic: 'Classic', a: 'Two thumbs', b: 'Gestures' },
+  touchLook: { label: 'Style', tip: 'On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.', names: { classic: 'Classic', a: 'Two thumbs', b: 'Gestures' },
     act: { take: 'Take over', push: 'Push', grab: 'Grab', use: 'Take it', fire: 'Fire', cut: 'Cut', none: '' }, more: 'More', map: 'Map', weapon: 'Weapon', close: 'Close',
     teach: { fire: 'Tap to fire', push: 'Hold, aim, let go: push off', rope: 'Double-tap a star: rope. Tap again: let go', swap: 'Swipe up the weapons: change weapon', more: 'Two fingers: more' } },
   // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
@@ -545,7 +545,10 @@ export const WORDS = {
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing
   set: {
     heading: 'Settings', back: 'Back', reset: 'Reset', resetSure: 'Again to reset', here: 'Saved in this browser.',
-    tabs: { play: 'Play', look: 'Controls', screen: 'Display', sound: 'Sound', voice: 'Voice', keys: 'Keys', extra: 'Extras' },
+    tabs: { play: 'Play', keys: 'Keys', screen: 'Display', battle: 'Battle', sound: 'Sound', extra: 'Extras' },
+    // Keys, by what is in the player's hands
+    devs: { touch: 'Phone', key: 'Keyboard', pad: 'Controller', voice: 'Voice' },
+    padKeys: { start: 'Start from', standard: 'Standard', shooter: 'Shooter', press: 'Press a button…', acts: { 7: 'Fire', 6: 'Knife', 0: 'Push', 4: 'Grab', 5: 'Ropes, next squad', 2: 'Tuck', 11: 'Kick', 1: 'Use, Reload', 3: 'Grenade, Throw', 10: 'Last weapon, Hands' } },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
     mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', signs: 'Signs', signsTip: 'Lines and rings that show where a sign points.', shotLines: 'Shot lines', shotLinesTip: 'A line of light from the gun to where the shot goes.', third: 'Third person', thirdTip: 'See yourself from behind.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
@@ -554,7 +557,7 @@ export const WORDS = {
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
       panels: { left: 'Objective', compass: 'Compass', gatehud: 'Score', mapbox: 'Map', killfeed: 'Hits', suit: 'Suit', rounds: 'Rounds', orders: 'Orders', wstrip: 'Weapons', feed: 'Messages' } },
     // the phone's own buttons (touchkeys.js)
-    keys: { label: 'Your buttons', open: 'Change', all: 'All buttons', hide: 'Put away', show: 'Put back', hideAll: 'Put all away', showAll: 'Put all back', swap: 'Swap sides', undo: 'Undo', reset: 'Reset', bar: 'Move this bar', done: 'Done', size: 'Size', help: 'Drag a button. Tap it to change it.',
+    keys: { label: 'Your buttons', open: 'Change', start: 'Start from', presets: { standard: 'Standard', xbox: 'Xbox', playstation: 'PlayStation', switch: 'Switch' }, own: 'Its own', all: 'All buttons', hide: 'Put away', show: 'Put back', hideAll: 'Put all away', showAll: 'Put all back', swap: 'Swap sides', undo: 'Undo', reset: 'Reset', bar: 'Move this bar', done: 'Done', size: 'Size', help: 'Drag a button. Tap it to change it.',
       tabs: { size: 'Size', shape: 'Shape', colour: 'Colour', clear: 'See-through', symbol: 'Symbol' }, shapes: { round: 'Round', soft: 'Soft', square: 'Square', hex: 'Six sides' }, faces: { both: 'Both', sym: 'Symbol', word: 'Word' }, colours: { '': 'As made', blue: 'Blue', ice: 'Ice', green: 'Green', amber: 'Amber', red: 'Red', violet: 'Violet', white: 'White' },
       // the player's own groups of commands, and the panel More opens (touchgroups.js)
       groups: 'Groups', new: 'New group', fresh: a => `Group ${a.n ?? 1}`, name: 'Name', del: 'Delete', cut: 'Take out', opens: 'Tap opens it', doesAll: 'Tap does all', out: 'Own button', addOrder: 'Orders', addAct: 'Your moves', first: 'Make a group and put any commands in it.', whoLabel: 'Who',

@@ -1247,7 +1247,7 @@ body.tkown.orders-open:not(.touchedit) #touch .tk:not(#stick):not(#tPause){displ
 #touchedit .bar>b{width:84px;color:var(--ice);font-size:var(--fs-note)}#tkSize{flex:1;min-width:80px;height:44px}#tkPct{width:40px;text-align:right;font-variant-numeric:tabular-nums;font-size:var(--fs-note)}#tkHide{min-width:62px!important;justify-content:center}
 #touchedit [hidden]{display:none!important}#tkTabs{display:flex;flex:1;justify-content:flex-end;gap:2px}#tkTabs button{width:38px;height:40px;padding:9px 8px;border:1px solid transparent;color:var(--dim)}#tkTabs button[aria-selected=true]{color:var(--text);border-color:var(--sel-line);background:var(--sel-fill)}
 #touchedit svg{width:20px;height:20px;flex:none}#touchedit .chip.ic{width:40px;padding:0;display:flex;align-items:center;justify-content:center}
-#tkPick{display:flex;flex:1;justify-content:center;gap:6px;min-height:44px;align-items:center}#tkPick button{min-width:38px;height:38px;padding:0 10px;border:1px solid var(--line);color:var(--text);font-size:var(--fs-small)}#tkPick button[aria-pressed=true]{outline:2px solid var(--ice);outline-offset:2px}
+#tkPick{display:flex;flex:1;justify-content:center;gap:6px;min-height:44px;align-items:center}#tkPick button{min-width:38px;height:38px;padding:0 10px;border:1px solid var(--line);color:var(--text);font-size:var(--fs-small)}#tkPick:has(hr){flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;touch-action:pan-x;padding:4px}#tkPick:has(hr) button{flex:none}#tkPick hr{width:1px;height:30px;margin:0 2px;border:0;background:var(--line);flex:none}#tkPick .gl{width:38px;padding:8px}#tkPick button[aria-pressed=true]{outline:2px solid var(--ice);outline-offset:2px}
 #tkPick .co{padding:0;border-radius:50%;background:var(--c,var(--steel-85))}#tkPick .sh{padding:0;width:38px;background:var(--steel-85);border:2px solid var(--text)}#tkPick .round{border-radius:50%}#tkPick .soft{border-radius:30%}#tkPick .square{border-radius:2px}#tkPick .hex{border:0;background:var(--text);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}#tkPick .hex[aria-pressed=true]{background:var(--ice)}
 /* the page that makes groups */
 #tkGroups{position:absolute;inset:calc(6px + env(safe-area-inset-top,0px)) calc(6px + env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px));display:flex;gap:var(--sp-3);padding:var(--sp-3);background:var(--plate-lo);border:1px solid var(--edge);touch-action:pan-y}
@@ -1266,7 +1266,7 @@ body.touchedit #touch .tk{display:block!important;pointer-events:none;opacity:va
 body.touchedit #touch #tScope{display:none!important}
 body.touchedit #touch .tkoff{opacity:.3}body.touchedit #touch .tkg.tkoff{display:none!important}body.touchedit #touch .tks-hex.lit{background:var(--ice)!important}body.touchedit #touch .tks-hex.lit::after{inset:4px}
 body.touchedit #touch .lit{outline:3px solid var(--ice);outline-offset:3px;z-index:2}
-@media (orientation:portrait){#touchedit .bar{top:calc(64px + env(safe-area-inset-top,0px))}#touchedit .bar.low{bottom:45%}}
+@media (orientation:portrait){#touchedit .bar>b{width:78px}#tkTabs button{width:36px;padding:9px 7px}#touchedit .bar .chip{padding:0 5px}#touchedit .bar .chip.ic{width:36px;min-width:36px;padding:0}#touchedit .bar{top:calc(64px + env(safe-area-inset-top,0px))}#touchedit .bar.low{bottom:45%}}
 body.touch.orders-open #tKick,body.touch.orders-open #tLineL,body.touch.orders-open #tLineR,body.touch.orders-open #tStow,body.touch.orders-open #tReload{display:none}
 #touch #tPause{right:var(--sr);top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;width:44px;height:44px;border-radius:var(--r-soft);font-size:var(--fs-small)}
 #touch button.off{opacity:.38}
@@ -1436,8 +1436,9 @@ body.touch .field{min-height:44px}
 @media (max-width:640px){#settings .set-tabs{flex-wrap:nowrap;gap:3px}#settings .set-tabs button{min-width:0;flex:1 1 0;padding-inline:2px;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
-#settings #keymap .srow{grid-template-columns:1fr auto}
-/* Settings > Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
+#settings #keymap .srow,#settings #padmap .srow{grid-template-columns:1fr auto}#settings .devoff,#settings .srow[hidden]{display:none!important}@media (max-width:760px){#settings.overlay.open{background:rgba(9,12,15,.95)}}#settings #setDev{display:flex;margin:var(--sp-3) 0 var(--sp-2)}#settings #setDev button{flex:1;min-height:44px;text-align:center;align-content:center}#settings .srow .chips .chip{min-height:40px;letter-spacing:0}
+@media (min-width:900px){#settings #padmap{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-4)}}
+/* Settings > Keys, Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
 #settings .si.voice{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
 #settings .voice-state{color:var(--text);font-size:var(--fs-note);text-align:right}
 #settings .voice-state[data-s=nomic],#settings .voice-state[data-s=failed]{color:var(--warn)}
@@ -1459,7 +1460,7 @@ body.touch .field{min-height:44px}
 @media (prefers-reduced-motion:reduce){#talkBadge[data-s=listen] b::before{animation:none}}
 #orders.hearing .sel-label{color:var(--ours)}
 #orders.unheard button{animation:unheard .7s ease-out}
-/* Your own (Settings > Voice): the field the player's dictation types an order into, across the panel's top while it is open */
+/* Your own (Settings > Keys, Voice): the field the player's dictation types an order into, across the panel's top while it is open */
 #orders #dictate{grid-column:1/-1;min-width:0;padding:6px var(--sp-2);background:var(--well);border:1px solid var(--ours);color:var(--text);font:var(--fs-micro) var(--mono);letter-spacing:var(--ls-4)}
 #orders #dictate[hidden],#orders button[hidden]{display:none}
 #orders button.say{text-align:center;color:var(--ours)}
@@ -1610,7 +1611,7 @@ body.touch.tl-b #wstrip .w.on{background:rgba(255,255,255,.2);box-shadow:none}
 #touch #tTeach.show{opacity:.85}
 #touch #tTeach[hidden]{display:none}
 body.tl-b #hint{display:none}
-/* the picker in Settings > Screen: three cards, a little picture of each screen */
+/* the picker in Settings > Keys: three cards, a little picture of each screen */
 .tlooks{display:flex;gap:var(--sp-2);flex-wrap:wrap}
 .tlooks button{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;min-height:44px;padding:6px 8px;border:1px solid var(--edge);border-radius:12px;background:var(--steel-85);color:var(--text);font-size:var(--fs-small)}
 .tlooks button[aria-checked="true"]{border-color:var(--freeze);background:rgba(127,214,242,.18)}

@@ -1,10 +1,10 @@
-// The phone's own buttons, where the player wants them: Settings, Controls, Your buttons (the Classic look only: touchlook.js). The sums first (no DOM: test/touchkeys.test.mjs runs them), then the page's half:
+// The phone's own buttons, where the player wants them: Settings, Keys, Your buttons (the Classic look only: touchlook.js). The sums first (no DOM: test/touchkeys.test.mjs runs them), then the page's half:
 // applyKeys puts a layout and a look on the buttons and makeKeysEditor is the screen that drags, sizes and hides them.
 // What is stored (SET.touchKeys): { wide, tall }, a phone on its side and standing up, each { all, own: { id: place } } or null (as style.css has them). all: a size over every button at once.
 // and beside them, the same whichever way the phone is held: look, { '*': every button's, id: a button's own } of LOOK's fields, and groups, the player's own commands put together (touchgroups.js).
 // A button put away (off) is not on the battle screen: the special button, More (tAll), holds it, and every group that has no place of its own there
 // A place hangs from the nearest corner of the screen inside its notch: { ax, ay: 0 or 1, x, y: px in from that corner, s: its size, 1 as made, off: 1 not shown }
-import { GROUP_ICONS, iconMask } from './touchicons.js';
+import { GROUP_ICONS, BUTTON_ICONS, iconMask } from './touchicons.js';
 export const KEYS = ['stick', 'tFire', 'tPush', 'tGrab', 'tBlade', 'tTuck', 'tKick', 'tThrow', 'tDown', 'tOrders', 'tLineL', 'tLineR', 'tStow', 'tUse', 'tReload', 'tNade', 'tPause', 'tAll'];
 // a group's button, by its slot; there while its group is
 export const GROUPS_MAX = 6, slotOf = id => /^tG[0-5]$/.test(id) ? +id[2] : -1, SLOTS = [0, 1, 2, 3, 4, 5].map(k => `tG${k}`);
@@ -27,11 +27,11 @@ export function cleanKey(id, p) {
   const out = { ax: p.ax, ay: p.ay, x: Math.round(num(p.x, 0, 4000, 0)), y: Math.round(num(p.y, 0, 4000, 0)), s: two(num(p.s, KSIZE.min, KSIZE.max, 1)) }; if (p.off && !ALWAYS.includes(id)) out.off = 1; return out;
 }
 function cleanSide(v) { if (!v || typeof v !== 'object' || !v.own || typeof v.own !== 'object') return null; const own = {}; for (const id of [...KEYS, ...SLOTS]) { const p = cleanKey(id, v.own[id]); if (p) own[id] = p; } return Object.keys(own).length ? { all: two(num(v.all, KALL.min, KALL.max, 1)), own } : null; }
-// a button's look. sh: its shape ('' as made), c: its colour ('' as made), o: how solid it is, i: words, symbol or both
+// a button's look. sh: its shape ('' as made), c: its colour ('' as made), o: how solid it is, i: words, symbol or both, g: its symbol ('' its own)
 export const SHAPES = ['round', 'soft', 'square', 'hex'], COLOURS = { blue: '#4f9fd8', ice: '#7fd6f2', green: '#62c573', amber: '#e0a21b', red: '#e0553a', violet: '#a98be0', white: '#e8eef2' }, FACES = ['both', 'sym', 'word'], SOLID = { min: 0.2, max: 1 };
-const LOOK = { sh: '', c: '', o: 1, i: 'both' }, MADE = { tPause: { i: 'word' }, tAll: { i: 'sym' } };
+const LOOK = { sh: '', c: '', o: 1, i: 'both', g: '' }, MADE = { tPause: { i: 'word' }, tAll: { i: 'sym' } };
 function cleanLook(v) { const out = {}; if (!v || typeof v !== 'object') return out;
-  if (SHAPES.includes(v.sh)) out.sh = v.sh; if (v.c === '' || Object.hasOwn(COLOURS, v.c)) out.c = v.c; if (typeof v.o === 'number') out.o = two(num(v.o, SOLID.min, SOLID.max, 1)); if (FACES.includes(v.i)) out.i = v.i; return out; }
+  if (SHAPES.includes(v.sh)) out.sh = v.sh; if (v.c === '' || Object.hasOwn(COLOURS, v.c)) out.c = v.c; if (typeof v.o === 'number') out.o = two(num(v.o, SOLID.min, SOLID.max, 1)); if (FACES.includes(v.i)) out.i = v.i; if (v.g === '' || BUTTON_ICONS.includes(v.g)) out.g = v.g; return out; }
 export const lookOf = (v, id) => { const L = (v && v.look) || {}; return { ...LOOK, ...L['*'], ...MADE[id], ...L[id] }; };
 // a group: { k: its slot, n: its name, i: its symbol, all: 1 when a tap does every command in turn, c: its commands, each { id } (a button's own act) or { o: an order, who: 'all' or a squad, 0 to 4 } }
 export const ORDERS = ['hold', 'gate', 'follow', 'spread', 'lock'], ACTS = KEYS.filter(id => !['stick', 'tPause', 'tAll', 'tOrders'].includes(id));
@@ -64,6 +64,20 @@ export function fitAll(own, k, S, vmin) {
     return r.left >= S.left - 1 && r.top >= S.top - 1 && r.left + r.width <= S.right + 1 && r.top + r.height <= S.bottom + 1 && (!over(r) || over(at1)); });
   let q = clamp(k, KALL.min, KALL.max); while (q > 1 && !ok(q)) q -= 0.05; return two(Math.max(q, Math.min(k, 1)));
 }
+/* the layouts to start from: a console's controller laid under the thumbs (standard: as the game makes them). The four faces stand where they do on the machine and do what they do on a controller here:
+   the lower Push, the right one Reload, the left one Tuck, the upper one Grenade; the trigger, Fire, is over them. What a controller has no button for is in More */
+export const PRESETS = ['standard', 'xbox', 'playstation', 'switch'];
+const FACED = { xbox: [['pA', 'green'], ['pB', 'red'], ['pX', 'blue'], ['pY', 'amber']], playstation: [['pCross', 'blue'], ['pCircle', 'red'], ['pSquare', 'violet'], ['pTri', 'green']], switch: [['pB', 'white'], ['pA', 'white'], ['pY', 'white'], ['pX', 'white']] };
+export function presetOf(kind, vmin) {
+  const look = {}; if (!FACED[kind]) return { look, wide: null, tall: null }; ['tPush', 'tReload', 'tTuck', 'tNade'].forEach((id, i) => { const [g, c] = FACED[kind][i]; look[id] = { g, c }; });
+  const b = madeSize('tPush', vmin), f = madeSize('tFire', vmin), st = madeSize('stick', vmin), u = b * 0.86, c = b + 8, up = 2 * u + c;
+  const side = wide => { const own = {}, at = (id, ax, x, y, off) => { own[id] = { ax, ay: 1, x: Math.round(16 + x), y: Math.round(10 + y), s: 1, ...(off ? { off: 1 } : {}) }; };
+    at('stick', 0, 0, 0); at('tPush', 1, u, 0); at('tReload', 1, 0, u); at('tTuck', 1, 2 * u, u); at('tNade', 1, u, 2 * u); at('tFire', 1, 0, up); at('tLineR', 1, f + 8, up + (f - b) / 2);
+    if (wide) { at('tBlade', 1, 2 * u + c, 0); at('tGrab', 1, 2 * u + c, c); at('tUse', 1, 2 * u + c, 2 * c); at('tLineL', 0, st + 10, 0); at('tKick', 0, st + 10, c); at('tThrow', 0, st + 10, 2 * c); at('tOrders', 0, 0, st + 22); at('tDown', 0, st + 10 + c, 0, 1); at('tStow', 0, st + 10 + c, c, 1); }
+    else { const y = up + f + 8, l = st + 22; at('tGrab', 1, 0, y); at('tBlade', 1, c, y); at('tUse', 1, 2 * c, y); at('tLineL', 0, 0, l); at('tKick', 0, c, l); at('tOrders', 0, 0, l + c); at('tThrow', 0, c, l + c); at('tDown', 0, 0, l + 2 * c, 1); at('tStow', 0, c, l + 2 * c, 1); }
+    return { all: 1, own }; };
+  return { look, wide: side(true), tall: side(false) };
+}
 // every button on the other side of the screen, for the other hand; Pause and More keep their corner
 export function swapSides(own) { const out = {}; for (const [id, p] of Object.entries(own)) out[id] = id === 'tPause' || id === 'tAll' ? p : { ...p, ax: 1 - p.ax }; return out; }
 
@@ -76,7 +90,7 @@ const iconOf = (v, id) => slotOf(id) >= 0 ? v.groups.find(g => g.k === slotOf(id
 // a look on one element: a battle's button, or its tile in More
 export function dress(e, id, v, icon) {
   const L = lookOf(v, id), stick = id === 'stick'; for (const s of SHAPES) e.classList.toggle(`tks-${s}`, !stick && L.sh === s); for (const f of FACES) e.classList.toggle(`tki-${f}`, !stick && id !== 'tPause' && L.i === f);
-  e.classList.toggle('tkc', !!L.c); e.classList.toggle('tkp', L.o < 1); const S = e.style; S.setProperty('--ki', stick || id === 'tPause' ? 'none' : iconMask(icon)); S.setProperty('--ko', L.o); if (L.c) { S.setProperty('--ke', COLOURS[L.c]); S.setProperty('--kf', fillOf(L.c)); }
+  e.classList.toggle('tkc', !!L.c); e.classList.toggle('tkp', L.o < 1); const S = e.style; S.setProperty('--ki', stick || id === 'tPause' ? 'none' : iconMask(L.g || icon)); S.setProperty('--ko', L.o); if (L.c) { S.setProperty('--ke', COLOURS[L.c]); S.setProperty('--kf', fillOf(L.c)); }
 }
 const undress = e => { for (const c of [...e.classList]) if (/^tk([ipsc]|off|$)/.test(c)) e.classList.remove(c); for (const k of ['--ki', '--ko', '--ke', '--kf']) e.style.removeProperty(k); for (const k of PROPS) e.style[k] = ''; };
 // on: whether the look in force has these buttons on the screen (Classic); in the others they are in the fan, and nothing is put on them
@@ -110,6 +124,7 @@ export function makeKeysEditor({ pad, get, set, save, changed }) {
     isOff: id => isAway(kept(), id), look: () => lookOf(all(), lit || '*'),
     // one field of the look: the lit button's, or every button's at once (and then none keeps one of its own)
     dress(k, val, more) { if (!more || !sizing) keep(); sizing = !!more; const v = all(), L = v.look; if (lit) L[lit] = { ...L[lit], [k]: val }; else { for (const id of Object.keys(L)) delete L[id][k]; L['*'] = { ...L['*'], [k]: val }; } store(v); if (!more) done(); },
+    preset(kind) { keep(); store({ ...all(), ...presetOf(kind, vmin()) }); done(); },
     // the groups: f changes the list it is given
     group(f, quiet) { if (!quiet) keep(); const v = all(); f(v.groups); const live = idsOf(v); for (const s of ['wide', 'tall']) if (v[s]) for (const id of SLOTS) if (!live.includes(id)) delete v[s].own[id]; for (const id of SLOTS) if (!live.includes(id)) delete v.look[id]; store(v); done(); },
     putAll(away) { keep(); const v = full(); for (const id of ids()) if (!CORE.includes(id) && (away || slotOf(id) < 0)) { const p = { ...v.own[id] }; if (away) p.off = 1; else delete p.off; v.own[id] = p; } put(v); done(); }, get anyOff() { return restOf(all(), kept()).some(id => slotOf(id) < 0); }, size: () => { const k = kept(); return !k ? 1 : lit ? (k.own[lit] || { s: 1 }).s : k.all; }, range: () => lit ? KSIZE : KALL, rect: seen,

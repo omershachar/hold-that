@@ -67,7 +67,21 @@ export const input = { pad: false, ps: false, touch: false };
 const PAD = { ghost: 'L3 + R3', forward: 'L stick ↑', back: 'L stick ↓', left: 'L stick ←', right: 'L stick →', push: 'A', grab: 'LB', tuck: 'X', setdown: 'Y', kick: 'R3', lineL: 'hold RB, R stick ←', lineR: 'hold RB', line2: 'R3',
   last: 'L3', nade: 'Y', use: 'B', reload: 'hold B', stow: 'hold L3', throw: 'LT + Y', follow: 'D-pad ↑', hold: 'D-pad ↓', spread: 'D-pad ←', gate: 'D-pad →', lock: 'hold D-pad ↑', help: 'Back', fire: 'RT', blade: 'LT', scope: 'hold LT', look: 'R stick', pause: 'Start', toons: 'RB', skip: 'B' };
 const PS = { A: 'Cross', B: 'Circle', X: 'Square', Y: 'Triangle', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Back: 'Share', Start: 'Options' };
-export const padName = id => !PAD[id] ? '' : input.ps ? PAD[id].replace(/\b(LB|RB|LT|RT|Back|Start|[ABXY])\b/, m => PS[m]) : PAD[id];
+/* a controller's buttons can be changed too: PADS is each button by its place in the standard layout, PAD_ACTS what is changed, by the button it is made on, and PAD_MAP where each now is ({ made on: now on }).
+   The d-pad, Start and Back stay, and out of the body is both sticks pressed whatever they do */
+const PADS = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, L3: 10, R3: 11 }, padAt = Object.fromEntries(Object.entries(PADS).map(([k, i]) => [i, k]));
+export const PAD_ACTS = [7, 6, 0, 4, 5, 2, 11, 1, 3, 10];
+export function cleanPad(v) { const out = Object.fromEntries(PAD_ACTS.map(i => [i, i])); if (!v || typeof v !== 'object') return out; const got = PAD_ACTS.map(i => v[i]); if (new Set(got).size === PAD_ACTS.length && got.every(i => PAD_ACTS.includes(i))) for (const i of PAD_ACTS) out[i] = v[i]; return out; }
+export const PAD_MAP = cleanPad(store.get('pad', null));
+export const padButton = i => PAD_MAP[i] ?? i;
+// a button already doing something else swaps with it, as a key does. False: not a button that can be changed
+export function rebindPad(act, now) { if (!PAD_ACTS.includes(now)) return false; const other = PAD_ACTS.find(i => PAD_MAP[i] === now); PAD_MAP[other] = PAD_MAP[act]; PAD_MAP[act] = now; store.set('pad', PAD_MAP); return true; }
+// the ready ones. shooter: Reload on X and Tuck on B, as most shooters have reload and crouch
+export const PAD_PRESETS = { standard: {}, shooter: { 1: 2, 2: 1 } };
+export function setPad(name) { Object.assign(PAD_MAP, cleanPad({ ...cleanPad(null), ...PAD_PRESETS[name] })); store.set('pad', PAD_MAP); }
+const called = t => input.ps && PS[t] || t;
+export const padButtonName = act => called(padAt[padButton(act)]);
+export const padName = id => !PAD[id] ? '' : PAD[id].replace(/\b(LB|RB|LT|RT|L3|R3|Back|Start|[ABXY])\b/g, m => called(id !== 'ghost' && m in PADS ? padAt[padButton(PADS[m])] : m));
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name. Use is there only while there is something to use
 const TOUCH = { ghost: 'Be a ghost', forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Upright', kick: 'Kick', lineL: 'Rope L', lineR: 'Rope R',
   last: 'Gun', nade: 'Grenade', use: 'Use', reload: 'Reload', stow: 'Hands', throw: 'Throw', follow: 'Orders: Follow me', hold: 'Orders: Hold that star', spread: 'Orders: Spread out', gate: 'Orders: Rush the gate', lock: 'Orders: Lock on me', help: 'II, then Help', fire: 'Fire', blade: 'Knife', scope: 'Scope', look: 'Drag', pause: 'II', toons: 'Tap a squad' };

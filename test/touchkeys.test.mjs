@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ICONS, GROUP_ICONS, iconMask } from '../src/client/touchicons.js';
 import { columns } from '../src/client/touchgroups.js';
-import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf, lookOf, restOf, isAway, idsOf, fillOf, COLOURS, ALWAYS, GROUPS_MAX } from '../src/client/touchkeys.js';
+import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf, lookOf, restOf, isAway, idsOf, fillOf, COLOURS, ALWAYS, GROUPS_MAX, PRESETS, presetOf } from '../src/client/touchkeys.js';
 
 const S = { left: 0, top: 0, right: 844, bottom: 390 };
 test('a button dragged anywhere is found again in the same place, at any size, with every button larger or smaller too', () => {
@@ -51,4 +51,10 @@ test('what is put away is in More, with every group that has no button of its ow
 test('every button and every group has a symbol to draw, and the panel is never wider than the phone', () => {
   for (const k of [...KEYS.filter(k => !['stick', 'tPause'].includes(k)), 'tScope', ...GROUP_ICONS]) { assert.ok(ICONS[k], k); assert.match(iconMask(k), /^url\("data:image\/svg\+xml,[^"]+"\)$/); }
   for (const W of [320, 390, 568, 844]) for (let n = 1; n <= 24; n++) { const c = columns(n, W); assert.ok(c >= 1 && c <= n && c * 66 + 18 <= W, `${n} on ${W}: ${c}`); }
+});
+
+test('every ready layout stands on every phone, its buttons clear of each other, and is a layout that can be stored', () => {
+  for (const kind of PRESETS) for (const [W, H] of [[844, 390], [932, 430], [667, 375], [568, 320]]) { const vm = Math.min(W, H), P = presetOf(kind, vm); assert.deepEqual(cleanKeys(P).look, P.look); assert.deepEqual(cleanKeys(P).wide, P.wide); if (kind === 'standard') continue;
+    for (const [side, w, h] of [['wide', W, H], ['tall', H, W]]) { const own = { ...P[side].own, tPause: { ax: 1, ay: 0, x: 16, y: 8, s: 1 } }, at = Object.keys(own).filter(id => !own[id].off).map(id => { const p = own[id], z = madeSize(id, vm); return { id, z, x: (p.ax ? w - p.x - z : p.x) + z / 2, y: (p.ay ? h - p.y - z : p.y) + z / 2 }; });
+      for (const a of at) { assert.ok(a.x - a.z / 2 >= 0 && a.x + a.z / 2 <= w && a.y - a.z / 2 >= 0 && a.y + a.z / 2 <= h, `${kind} ${side} ${w}: ${a.id} is off the screen`); for (const b of at) if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= (a.z + b.z) / 2 - 1, `${kind} ${side} ${w}: ${a.id} meets ${b.id}`); } } }
 });

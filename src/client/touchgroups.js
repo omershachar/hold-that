@@ -1,6 +1,6 @@
 // More, the phone's special button, and the player's own groups of commands (touchkeys.js keeps both). Closed, neither shows anything; open, a panel by the button holds a tile for each thing in it.
 // makeMore is that panel in a battle, makeGroupSheet the page in the editor that puts groups together
-import { cleanKeys, sideOf, restOf, slotOf, dress, ORDERS, ACTS, GROUPS_MAX } from './touchkeys.js';
+import { cleanKeys, lookOf, sideOf, restOf, slotOf, dress, ORDERS, ACTS, GROUPS_MAX } from './touchkeys.js';
 import { GROUP_ICONS, iconMask, iconSvg } from './touchicons.js';
 const el = id => document.getElementById(id), GAP = 450, TAP = 90;
 // how many columns the tiles stand in, so the panel is wider than it is tall
@@ -15,8 +15,8 @@ export function makeMore({ box, canvas, get, down, up, order, canOrder, words, o
   const face = id => { const b = el(real(id)); return (b.firstChild && b.firstChild.textContent.trim()) || W().names[id]; }, note = id => { const b = el(real(id)); return b.childNodes.length > 1 ? b.lastChild.textContent : ''; };
   const tile = (v, o) => { const b = document.createElement('button'), i = document.createElement('i'), t = document.createElement('b'), s = document.createElement('small'); b.className = 'tkt'; b.append(i, t, s); const like = o.g != null ? `tG${o.g}` : o.id || at;
     dress(b, like, v); b.className = b.className.replace(/tk[is]-\w+/g, ''); b.style.opacity = ''; b.classList.remove('tkp'); // (its shape and words are the panel's, its colour the button's)
-    if (o.g != null) { const g = group(v, like); b.dataset.g = o.g; i.style.setProperty('--ki', iconMask(g.i)); t.textContent = g.n; s.textContent = g.all ? W().runs : W().count({ n: g.c.length }); }
-    else if (o.id) { b.dataset.b = o.id; i.style.setProperty('--ki', iconMask(real(o.id))); t.textContent = face(o.id); }
+    if (o.g != null) { const g = group(v, like); b.dataset.g = o.g; i.style.setProperty('--ki', iconMask(lookOf(v, like).g || g.i)); t.textContent = g.n; s.textContent = g.all ? W().runs : W().count({ n: g.c.length }); }
+    else if (o.id) { b.dataset.b = o.id; i.style.setProperty('--ki', iconMask(lookOf(v, o.id).g || real(o.id))); t.textContent = face(o.id); }
     else { b.dataset.o = o.o; b.dataset.who = o.who; i.style.setProperty('--ki', iconMask(o.o)); t.textContent = W().orders[o.o]; s.textContent = W().who({ n: o.who === 'all' ? 0 : o.who + 1 }); }
     return b; };
   const place = from => { const r = el(from).getBoundingClientRect(), p = box.getBoundingClientRect(), S = el('touchsafe').getBoundingClientRect(), fit = (x, a, b) => Math.max(a, Math.min(b, x)), below = r.bottom + 8 + p.height <= S.bottom - 6;

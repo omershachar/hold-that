@@ -7,7 +7,7 @@
 // Software rendering is slow (~8 fps): checks step the sim by hand with setManual(true) + step(n).
 const { GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, flownPlayers } = require('./e2e-lib.cjs');
 // Settings is in tabs: a control's tab is picked before a hand reaches for it
-const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); if (p && p.hidden) __holdthat.showTab(p.dataset.tab); }, sel);
+const shown = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel), p = e && e.closest('#settings .set-pane'); const d = e && e.closest('#settings .devoff'); if (p && (p.hidden || d)) __holdthat.showTab(p.dataset.tab, d ? d.dataset.for.split(' ')[0] : undefined); }, sel);
 // an on/off tile shows only the half a press would turn it to (the lit half is not drawn), so a switch already there is left alone
 const turn = async (page, id, v) => { await shown(page, id); const b = `${id} button[data-v="${v}"]`; if (await page.getAttribute(b, 'aria-pressed') !== 'true') await page.click(b); };
 // the room, the arms, the bots and the teams are picked on the Modes screen. The armies' card is picked first and left picked: the Hull, which a new player's Modes opens on, fixes its room and its arms,
@@ -115,7 +115,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
   for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 1], ['sMusicOn', 0]]) await turn(page, '#' + id, v);
   await B(page, () => { const S = __holdthat.SET; S.autoCatch = 0; S.trim = 0; }); // no longer rows in Settings, still stored: Reset puts them back too
-  await B(page, () => __holdthat.showTab('keys')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
+  await B(page, () => __holdthat.showTab('keys', 'key')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
   const changed = await B(page, () => ({ fov: __holdthat.SET.fov, q: __holdthat.GFX.level, auto: __holdthat.GFX.auto, music: __holdthat.Music.level(), sfx: __holdthat.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
   const changedOk = changed.fov === 100 && changed.music === 0 && changed.sfx === 0 && changed.q === 0 && !changed.auto && changed.follow === 'N' && changed.order === 'N';
@@ -129,7 +129,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('the reset button reads "Reset", one click only arms it and changes nothing, and left alone it reverts and still changes nothing', guard.start === 'Reset' && guard.armed === 'Again to reset' && guard.armedFov === 100 && guard.later === 'Reset' && guard.laterFov === 100, guard);
   // each tab in turn, by its own button; what stood on the others is read after each (tabs), so a Reset that took more than its own would show
   const resetOn = async tab => { await page.click('#setTab-' + tab); await page.click('#resetSettings'); await page.click('#resetSettings'); await frames(page, 2); return B(page, () => { const S = __holdthat.SET; return { sens: S.sens, fov: S.fov, music: S.music, follow: __holdthat.store.get('keys', {}).follow, setup: [S.map, S.arms, S.diff, S.teams[0]] }; }); };
-  const tabs = {}; for (const tab of ['look', 'screen', 'sound', 'keys']) tabs[tab] = await resetOn(tab);
+  const tabs = {}; for (const tab of ['screen', 'sound', 'battle']) tabs[tab] = await resetOn(tab); await page.click('#setTab-keys'); await page.click('#setDev [data-dev="pad"]'); tabs.pad = await resetOn('keys'); await page.click('#setDev [data-dev="key"]'); tabs.keys = await resetOn('keys');
   // the lobby's Play tab, which holds a battle's setup, is the one that puts everything back
   await page.click('#settingsClose'); await B(page, () => __holdthat.openSettings('mp')); tabs.play = await resetOn('play'); await page.click('#settingsClose'); await B(page, () => { __holdthat.toTitle(); __holdthat.openSettings('title'); }); await wait(2500);
   const afterReset = await B(page, async () => { const R = __holdthat, S = R.SET, on = id => document.querySelector(`#${id} button[aria-pressed="true"]`).dataset.v, $ = id => document.getElementById(id); let music = 0, sfx = 0; for (let i = 0; i < 12; i++) { music = Math.max(music, R.Music.level()); sfx = Math.max(sfx, R.Audio.sfxLevel()); await new Promise(r => setTimeout(r, 120)); }
@@ -145,7 +145,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const D = afterReset.set, U = afterReset.ui, K = afterReset.keys, str = v => String(v);
   const keptOk = k => k.standings === 1234 && k.arena === 77 && k.unlocked === 3 && k.live === 3 && k.name === 'Bean' && k.server === 'wss://example.test';
   const parts = {
-    tabs: tabs.look.sens === F.sens && tabs.look.fov === 100 && tabs.screen.fov === F.fov && tabs.screen.music === 30 && tabs.sound.music === F.music && tabs.sound.follow === 'KeyN' && tabs.keys.follow === 'KeyZ' && JSON.stringify(tabs.keys.setup) === '["deep","guns",2,5]',
+    tabs: tabs.screen.sens === 2 && tabs.pad.sens === 2 && tabs.keys.sens === F.sens && tabs.screen.fov === F.fov && tabs.screen.music === 30 && tabs.sound.music === F.music && tabs.sound.follow === 'KeyN' && tabs.keys.follow === 'KeyZ' && JSON.stringify(tabs.keys.setup) === '["deep","guns",2,5]',
     changed: changedOk, // before it: the changes took effect, so a reset that did nothing could not pass
     stored: Object.keys(D).every(k => JSON.stringify(D[k]) === JSON.stringify(F[k])) && Object.keys(D).filter(k => k !== 'map').every(k => F[k] !== undefined) && D.map === undefined,
     applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset',
