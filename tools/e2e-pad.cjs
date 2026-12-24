@@ -119,7 +119,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const toSettings = await focus();
   await tap(BTN.A); const inSettings = await mode();
   check('pad: d-pad walks the pause screen to Settings and A opens it', toSettings === 'pauseSettings' && inSettings === 'settings', { toSettings, inSettings });
-  guard = 0; while ((await focus()) !== 'setTab-look' && guard++ < 8) await tap(BTN.RIGHT); await tap(BTN.A); // Settings is in tabs: Look holds the look speeds
+  guard = 0; while ((await focus()) !== 'setTab-keys' && guard++ < 8) await tap(BTN.RIGHT); await tap(BTN.A); // Settings is in tabs: Keys, open at the controller because it is in use, holds its look speed
   guard = 0; while ((await focus()) !== 'sPadLook' && guard++ < 6) await tap(BTN.DOWN);
   await shot('settings');
   const lookRow = await focus();
@@ -127,6 +127,9 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const slid = await B(() => __holdthat.SET.padLook), shown = await B(() => document.getElementById('sPadLookV').textContent === __holdthat.SET.padLook.toFixed(1));
   check('pad: Settings has a look speed for the stick, and d-pad left and right move its slider', lookRow === 'sPadLook' && Math.abs(slid - before - 0.1) < 1e-6 && shown, { lookRow, before, slid, shown });
   await tap(BTN.LEFT);
+  await B(() => document.querySelector('#padmap [data-pad="0"]').focus()); await tap(BTN.A); const asks = await B(() => document.querySelector('#padmap [data-pad="0"]').textContent); await tap(BTN.X); const gave = await B(() => [0, 2].map(i => document.querySelector(`#padmap [data-pad="${i}"]`).textContent).join()), still = await mode();
+  await B(() => document.querySelector('#padFrom [data-v="standard"]').click()); const stood = await B(() => document.querySelector('#padmap [data-pad="0"]').textContent);
+  check('pad: Settings, Keys changes a button: Push waits for a press, takes X, Tuck gets A, and Standard puts them back', asks === 'Press a button…' && gave === 'X,A' && still === 'settings' && stood === 'A', { asks, gave, still, stood });
   await tap(BTN.B); check('pad: B leaves Settings back to the pause screen', (await mode()) === 'pause', await mode());
   guard = 0; while ((await focus()) !== 'quitBtn' && guard++ < 8) await tap(BTN.DOWN); const toQuit = await focus(); // Main menu is the last row
   await tap(BTN.A); const left0 = await mode();
@@ -271,6 +274,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await enter(0);
   await tap(BTN.X); const tucked = await B(() => { __holdthat.step(1); return __holdthat.P.tucked && __holdthat.player.tucked; });
   await tap(BTN.X); const untucked = await B(() => { __holdthat.step(1); return !__holdthat.P.tucked && !__holdthat.player.tucked; });
+  await B(() => document.querySelector('#padFrom [data-v="shooter"]').click()); await tap(BTN.B); const onB = await B(() => { __holdthat.step(1); return __holdthat.P.tucked; }); await tap(BTN.B); await B(() => { __holdthat.step(1); document.querySelector('#padFrom [data-v="standard"]').click(); }); check('pad: with Shooter chosen, B tucks in the battle', onB);
   check('pad: X tucks, and X again untucks', tucked && untucked, { tucked, untucked });
   // Set down is on as the settings come, and Y is it whenever no grenade is carried (with one, Y throws it)
   const sd0 = await B(() => { const b = __holdthat; b.player.grenades = 0; return b.P.setDowns; }); await tap(BTN.Y); await tap(BTN.B);
