@@ -123,18 +123,25 @@ test('an edge action survives a second command arriving before the next tick', (
 });
 
 /* ---- movement ---- */
-const flyInto = (autoCatch, grab, speed) => {
+const flyInto = (autoCatch, grab, speed, loose = false) => {
   const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[1];
   s.pos.set(st.c.x, st.c.y, st.max.z + 3); s.vel.set(0, 0, -speed); s.contact = null; s.grab = false;
-  const c = emptyCommand(); c.autoCatch = autoCatch; c.grab = grab;
+  const c = emptyCommand(); c.autoCatch = autoCatch; c.grab = grab; c.loose = loose;
   for (let i = 0; i < 200; i++) { setCommand(w, 0, c); step(w); }
   return s;
 };
-test('arriving at a star: auto-catch holds it, otherwise fast arrivals ricochet and slow ones catch', () => {
+test('arriving at a star: auto-catch holds it, otherwise fast arrivals ricochet and slow ones catch, and `loose` holds on to nothing without Grab', () => {
   const a = flyInto(true, false, 10); assert.ok(a.grab && a.vel.length() < 1e-6, 'auto-catch stops you dead on the surface');
   const b = flyInto(false, false, 10); assert.ok(!b.grab && b.vel.z > 2, `ricochet keeps real speed, got ${b.vel.z.toFixed(2)} m/s`);
   const c = flyInto(false, true, 10); assert.ok(c.grab && c.vel.length() < 1e-6, 'holding grab catches');
   const d = flyInto(false, false, 1); assert.ok(d.grab && d.vel.length() < 1e-6, 'a slow arrival just catches: nobody is stranded by a soft landing');
+  const e = flyInto(true, false, 1, true); assert.ok(!e.grab && e.vel.z > 0.1, 'loose: a slow one goes off again'); const f = flyInto(true, true, 10, true); assert.ok(f.grab && f.vel.length() < 1e-6, 'loose, with Grab held: caught');
+});
+test('loose, you hold on while Grab is held: let go in the fold or in a crawl and you fly on, and the move keys alone take hold of nothing', () => {
+  const set = (w, o) => { setCommand(w, 0, { ...emptyCommand(), loose: true, trim: false, ...o }); step(w); }, at = vel => { const w = createWorld({ battle: 'train' }); bind(w); const s = w.pilots[0].soldier, st = w.stars[1]; s.pos.set(st.c.x, st.c.y, st.max.z + 0.7); s.vel.set(...vel); s.contact = null; s.grab = false; s.pushCd = 0; return { w, s }; };
+  { const { w, s } = at([2, 0, -4]); while (!s.absorb) set(w, { grab: true }); set(w, {}); assert.ok(!s.absorb); for (let i = 0; i < 60; i++) set(w, {}); assert.ok(!s.grab && s.vel.length() > 0.5, 'out of the fold with the slide he had'); }
+  { const { w, s } = at([0, 0, 0]); for (let i = 0; i < 30; i++) set(w, { move: [1, 0] }); assert.ok(!s.crawl && !s.grab, 'no crawl with nothing holding him');
+    for (let i = 0; i < 30; i++) set(w, { move: [1, 0], grab: true }); assert.ok(s.crawl, 'Grab, and he crawls'); set(w, { move: [1, 0] }); const v = s.vel.length(); assert.ok(!s.crawl && v > 0.5); for (let i = 0; i < 30; i++) set(w, { move: [1, 0] }); assert.ok(!s.grab && !s.crawl && s.vel.length() > 0.5, 'let go, and he flies on'); }
 });
 
 test('W crawls where you look along the surface; facing the surface square on, it climbs toward your head', () => {

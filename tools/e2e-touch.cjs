@@ -254,10 +254,11 @@ async function touchChecks({ browser, url, check, watch }) {
   const round = await B(() => { const b = __holdthat, me = b.player, st = b.world.stars[0], last = me.pos.clone(); let back = 0, path = 0, prev = null; for (let i = 0; i < 240; i++) { b.step(1); const v = me.pos.clone().sub(last); path += v.length(); if (prev && v.dot(prev) < -0.3 * v.length() * prev.length()) back++; prev = v; last.copy(me.pos); } const k = 1 / Math.sqrt(3); return { back, path: +path.toFixed(1), far: me.pos.clone().sub(st.c).dot(new b.THREE.Vector3(k, k, k)) < 0, on: !!me.contact, move: b.pilot.cmd.move }; });
   check('touch: a thumb held up goes on over a star\'s edge and round, with no shaking at the edge', round.move[1] > 0.9 && round.back === 0 && round.path > 18 && round.far && round.on, round); await lift(1);
   // landing at 12 m/s with the thumb still up, then a real tap on Push inside the fold
+  await B(() => { __holdthat.SET.autoCatch = 1; }); // (Auto grab on: off, a wall with no thumb on Grab sends you off again)
   await enter(); await setUp({ pos: [0, 20, 60 - 1.05 - 3], vel: [0, 12 * Math.sin(0.5), 12 * Math.cos(0.5)], aim: [0, 0.3, -1], up: [0, 1, 0], grab: false }); await thumbUp();
   const land = await B(() => { const b = __holdthat, me = b.player; for (let i = 0; i < 40 && !me.absorb && !me.grab; i++) b.step(1); return { fold: !!me.absorb, v: +me.vel.length().toFixed(2) }; });
   await pushTap(); const kick = await B(() => { const b = __holdthat; b.step(1); return { v: +b.player.vel.length().toFixed(2), kicks: b.pilot.stats.kicks }; });
-  check('touch: landing with the thumb up folds, and a tap on Push kicks through at speed', land.fold && land.v > 5 && kick.v > 12 && kick.kicks === 1, { land, kick }); await lift(1);
+  check('touch: landing with the thumb up folds, and a tap on Push kicks through at speed', land.fold && land.v > 5 && kick.v > 12 && kick.kicks === 1, { land, kick }); await lift(1); await B(() => { __holdthat.SET.autoCatch = 0; });
   // a real tap on Push in the middle of a crawl leaves along the crosshair
   await enter(); await setUp({ pos: [0, 20, 60 - 1.07], vel: [0, 0, 0], aim: [0, 0.5, -1], up: [0, 1, 0], grab: true }); await B(() => __holdthat.step(1)); await press(1, sx + k1.travel, sy); await B(() => __holdthat.step(20));
   const crawling = await B(() => !!__holdthat.player.crawl); await pushTap();
