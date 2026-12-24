@@ -115,8 +115,8 @@ body.touch .desk-only{display:none!important}
 .plate.wide{width:min(100%,920px)}
 #news #newsList h3{color:var(--text)}
 #news #newsList li{color:var(--text)}
-#news.overlay.open,#get.overlay.open,#modes.overlay.open,#settings.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long, Modes is two screens, Settings a screen and a half on a phone) instead of stopping at the window's height with the rest spilling out over the scene */
-#news.overlay.open>.plate,#get.overlay.open>.plate,#modes.overlay.open>.plate,#settings.overlay.open>.plate{min-height:100%}
+#news.overlay.open,#get.overlay.open,#modes.overlay.open,#settings.overlay.open,#mp.overlay.open{align-items:flex-start} /* the plate grows with its list (Every version is 80-odd versions long, Modes is two screens, Settings a screen and a half on a phone) instead of stopping at the window's height with the rest spilling out over the scene */
+#news.overlay.open>.plate,#get.overlay.open>.plate,#modes.overlay.open>.plate,#settings.overlay.open>.plate,#mp.overlay.open>.plate{min-height:100%;box-sizing:border-box}
 @media (max-width:760px){#news.overlay.open>.plate,#get.overlay.open>.plate{background:rgba(8,10,12,.8)}#get.overlay.open>.plate{min-height:0}} /* on a phone the plate is otherwise clear, and a long list scrolls over the bright scene */
 /* a version's name and its Download side by side; the list stops short of the pinned buttons when a pad or a key walks it */
 #news{scroll-padding-block:var(--sp-5) 110px}
@@ -228,8 +228,9 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
 @media (max-width:640px){
   #settings .plate,#end .plate{display:flex;flex-direction:column;--bar-b:max(var(--pad-b),env(safe-area-inset-bottom,0px));padding-bottom:var(--bar-b)}
   #settings .plate>.actions,#end .plate>.actions{display:contents}
+  #settings .plate>.actions>.info,#end .plate>.actions>.btn.ghost:last-of-type{margin-bottom:var(--sp-5)}
   #settings .plate>.actions>.btn,#end .plate>.actions>.btn{align-self:flex-start;margin-top:10px}
-  #settings .plate>.actions>.btn:not(.ghost),#end .plate>.actions>.btn:not(.ghost){order:1;align-self:stretch;margin-top:var(--sp-5);position:sticky;bottom:calc(var(--bar-b) - var(--pad-end));z-index:2;
+  #settings .plate>.actions>.btn:not(.ghost),#end .plate>.actions>.btn:not(.ghost){order:1;align-self:stretch;margin-top:auto;position:sticky;bottom:calc(var(--bar-b) - var(--pad-end));z-index:2;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 calc(var(--pad-x) - 12px) 0 var(--pad-x) var(--plate-bar),0 calc(var(--pad-x) - 13px) 0 var(--pad-x) var(--edge),0 calc(var(--bar-b) - var(--pad-x)) 0 var(--pad-x) var(--plate-bar);
     clip-path:inset(-13px calc(-1 * var(--pad-x)) calc(-1 * var(--bar-b)))}
 }
@@ -349,9 +350,9 @@ body.touch #title .title-strip button::after,body.touch #title .title-strip .me:
 #credits .cr>.actions{position:sticky;bottom:calc(-1 * var(--pad-end));display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-5);padding:var(--sp-5) 0 calc(var(--sp-3) + var(--pad-end));z-index:1;background:linear-gradient(180deg,rgba(8,10,12,0),rgb(8,10,12) 42%);text-shadow:none}
 @media (max-width:640px){#credits .cr-list{grid-template-columns:1fr;gap:0}#credits .cr-list dd{margin-bottom:var(--sp-3)}}
 /* the owner's name, wherever it is shown, is a link to his GitHub page, his fox beside it */
-.me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
-.me img{flex:none;border-radius:50%;background:#000;box-shadow:0 0 0 1px var(--line)}
-.me:hover b,.me:focus-visible b{color:var(--ice);text-decoration:underline;text-underline-offset:3px}
+a.me{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;vertical-align:middle}
+a.me img{flex:none;border-radius:50%;background:#000;box-shadow:0 0 0 1px var(--line)}
+a.me:hover b,a.me:focus-visible b{color:var(--ice);text-decoration:underline;text-underline-offset:3px}
 /* an open screen: a panel down the left over the fight, darkest behind the words and clear by the right edge, so the battle stays in view */
 .overlay.open{justify-content:flex-start;padding-left:max(clamp(16px,5vw,72px),env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(8,10,12,.88) 0,rgba(8,10,12,.74) min(620px,70vw),rgba(8,10,12,0) min(960px,100vw))}
 .overlay.open>.plate{margin:0;width:min(100%,620px);background:rgba(16,20,24,.5);border:0;border-left:3px solid var(--ours);box-shadow:none}
@@ -615,6 +616,7 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 .rankbadge{font-family:var(--display);font-weight:900;font-size:72px/* off-scale: 72px */;line-height:1;color:var(--gold);width:84px;height:84px;display:grid;place-items:center;border:2px solid var(--gold);background:var(--panel);box-shadow:0 0 30px rgba(230,194,90,.25)}
 .rankbadge.low{color:var(--dim);border-color:var(--line);box-shadow:none}
 .score{font-family:var(--display);font-weight:700;font-size:40px/* off-scale: 40px */;line-height:1;font-variant-numeric:tabular-nums}
+@media (max-width:640px),(max-height:500px){#mpRoomMode{font-size:22px;line-height:1.15}}@media (max-height:500px){#mp .eyebrow{display:none}#mpRoom .rankline{gap:4px 14px}#mpRoom #mpRoomCode{font-size:30px}#mpRoom .stats{margin-block:6px}}
 .score small{display:block;font-family:var(--mono);font-weight:400;font-size:var(--fs-micro);letter-spacing:.16em/* off-scale: .16em */;text-transform:uppercase;color:var(--dim)}
 .medals{display:flex;flex-wrap:wrap;gap:6px}
 .medal{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;padding:var(--sp-1) var(--sp-2);border:1px solid var(--gold);color:var(--gold);background:rgba(230,194,90,.08)}
@@ -623,7 +625,7 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 #end{background:linear-gradient(90deg,rgba(8,10,12,.62),rgba(8,10,12,.18) 62%,rgba(8,10,12,0))}
 #end .plate{background:linear-gradient(180deg,rgba(24,30,36,.62),rgba(14,18,22,.7));-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border-color:rgba(160,180,195,.2);box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
 #end .plate::before,#end .plate::after{display:none}
-#end .plate>.actions{background:linear-gradient(180deg,rgba(14,18,22,0),rgba(14,18,22,.8) 30%);border-top-color:transparent}
+#end .plate>.actions{background:linear-gradient(180deg,rgba(14,18,22,0),rgba(14,18,22,.8) 30%);border-top-color:transparent}@media (max-height:500px){#end .plate>.actions{background:var(--plate-bar);border-top-color:var(--edge)}} /* (sideways the page runs under it: its lines were read through the buttons) */
 @media (min-width:1100px){#end{justify-content:flex-start;padding-left:max(var(--gutter-l),4vw)}#end .plate.wide{width:min(46vw,680px);margin:auto 0}}
 #end .end-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)}
 #end .end-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-5)}
@@ -732,12 +734,12 @@ body.touch .iconbtn{width:46px;height:46px}
 #help #helpKeys h3{font-family:var(--display);font-weight:700;font-size:var(--fs-d2);letter-spacing:var(--ls-4);text-transform:uppercase;margin:0 0 var(--sp-1);padding-bottom:2px;color:var(--freeze);border-bottom:1px solid var(--edge)}
 #help #helpKeys ul{list-style:none;margin:0;padding:0}
 #help #helpKeys li{display:flex;align-items:baseline;gap:var(--sp-2);padding:3px 0;font-size:var(--fs-note);line-height:1.25;min-width:0;text-shadow:0 1px 2px #000}
-#help #helpKeys .caps{flex:0 0 auto;display:inline-flex;flex-wrap:wrap;gap:2px;max-width:60%}
+#help #helpKeys .caps{flex:0 0 auto;display:inline-flex;flex-wrap:wrap;gap:2px;max-width:60%}@media (max-width:1000px){#help #helpKeys .caps:has(kbd+kbd){width:min-content}#help #helpKeys .caps:has(kbd+kbd) kbd{white-space:nowrap}}
 #help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
 #help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
 @media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){#help #helpKeys{grid-template-columns:1fr}#help #helpKeys .caps{max-width:45%}}
-@media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
+@media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{grid-template-columns:1.15fr 1.5fr .85fr .9fr;margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
   .plate{--pad-x:clamp(14px,3vw,28px);--pad-b:14px;padding:16px var(--pad-x) var(--pad-b)}
@@ -879,13 +881,13 @@ body.touch .iconbtn{width:46px;height:46px}
 #prompt .ctl{display:flex;justify-content:center;gap:var(--sp-4);margin-top:var(--sp-1)}
 #prompt .ctl button{pointer-events:auto;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);padding:2px 0}
 #prompt .ctl kbd{color:var(--text);background:var(--well);border-color:var(--edge);font-size:var(--fs-small);font-weight:400;padding:1px 6px}
-body.touch #prompt{--prompt-b:8px;max-width:min(330px,calc(100vw - 500px));padding:var(--sp-1) var(--sp-3)}
+body.touch #prompt{--prompt-b:8px;max-width:min(312px,calc(100vw - 500px));padding:var(--sp-1) var(--sp-3)}
 body.touch #prompt .t{font-size:var(--fs-d2)}
 body.touch #prompt .s,body.touch #prompt.first .s{font-size:var(--fs-body);line-height:1.4}
 body.touch #prompt kbd,body.touch #prompt.first kbd{font-size:var(--fs-d1);padding:1px 6px}
 body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp-3);border:1px solid var(--edge);background:var(--steel-85)}
 /* upright the box hangs from just under the crosshair, so a long step grows down toward the buttons and never up over it */
-@media (orientation:portrait){body.touch #prompt{top:calc(50% + 22px);bottom:auto;max-width:calc(100vw - 16px)}body.touch #prompt .t{line-height:1.15}body.touch #prompt .s,body.touch #prompt.first .s{line-height:1.3}body.touch #prompt .ctl{margin-top:0}} /* (its buttons are 40 px high: the lines close up by as much, so the longest step still ends above the thumbs' buttons) */
+@media (orientation:portrait){body.touch #prompt{top:calc(200px + env(safe-area-inset-top,0px));bottom:auto;max-width:calc(100vw - 16px)}body.touch #prompt .t{line-height:1.15}body.touch #prompt .s,body.touch #prompt.first .s{line-height:1.55}body:has(#prompt:not([hidden])) #turnhint{top:calc(50% + 40px)}} /* (over the crosshair: under it the longest steps lay on Kick) */
 /* a narrow phone on its side (667x375): between the thumbs' buttons there is 167 px at the bottom, where a long step grew up over the crosshair. So there
    the box hangs from just under the crosshair, as upright, and is as wide as the gap above the bottom row of buttons: from the left rope's edge to the
    Hands button's (the same sums as #tLineL's left and #tStow's right, further down). Its title runs on into its line, and its buttons stand in a row of
@@ -1116,6 +1118,7 @@ body.watching #pause h2,body.watching #resumeBtn,body.watching #pauseSettings,bo
 #watchbar button:hover{border-color:var(--dim)}
 body.touch #watchKeys{display:none}
 body.watching #bottom{margin-bottom:44px}
+@media (orientation:portrait){body.touch #watchbar{bottom:auto;top:calc(62px + env(safe-area-inset-top,0px))}} /* (at the foot the free camera's stick lay on it) */
 #watchlist{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;min-width:min(320px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);overflow:auto;padding:10px 14px;font-size:var(--fs-note);pointer-events:none}
 #watchlist h3{margin:var(--sp-2) 0 2px;font-family:var(--display);font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase}
 #watchlist ul{margin:0;padding:0;list-style:none}#watchlist li{display:flex;justify-content:space-between;gap:var(--sp-4)}#watchlist li i{font-style:normal;color:var(--dim)}
@@ -1742,7 +1745,7 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 .overlay.open>.plate{background:rgba(14,18,22,.34);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
 #modes.overlay.open>.plate{background:rgba(14,18,22,.42)}
 .overlay.open>.plate>.actions{background:rgba(12,15,18,.84);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--hair);z-index:6}
-@media (max-width:760px){.overlay.open{background:linear-gradient(180deg,rgba(8,10,12,.7),rgba(8,10,12,.58))}.overlay.open>.plate{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-left:0;box-shadow:none}}
+@media (max-width:760px){.overlay.open{background:rgba(8,10,12,.88)}.overlay.open>.plate{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-left:0;box-shadow:none}}
 /* buttons: the main one a lit pane of the side's blue, the rest glass with a hairline */
 .btn{background:linear-gradient(180deg,rgba(110,186,236,.92),rgba(79,159,216,.88));border:1px solid rgba(223,247,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 20px -8px rgba(79,159,216,.55);transition:transform .08s,background .16s var(--ease),box-shadow .16s var(--ease)}
 .btn:hover{background:linear-gradient(180deg,rgba(130,198,240,.95),rgba(95,172,224,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 8px 26px -8px rgba(79,159,216,.7)}
@@ -1954,4 +1957,4 @@ body.live #hud,body.live #lockhint,body.live #frozenbanner,body.live #gatemark,b
 body.live #settings.overlay.open{inset:auto 0 0;height:auto;max-height:56vh;padding:0;justify-content:center;background:none;pointer-events:none}body.live #settings.overlay.open>.plate{pointer-events:auto;width:min(100%,1040px);min-height:0;margin:0 auto;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:rgba(12,16,19,.82);border:1px solid var(--hair);border-bottom:0;border-radius:16px 16px 0 0}
 body.live #settings .set-top,body.live #settings .set-foot,body.live #settings .set-tabs,body.live #settings #setDev,body.live #settings .set-pane[data-tab=keys]>.srow,body.live #settings .set-pane[data-tab=keys]>details:not(.free),body.live #settings #padmap{display:none!important}body.live #keyboard .cap{height:40px}body.live #padPic{width:min(100%,440px)}body.live #settings .say{margin:var(--sp-2) 0 4px;min-height:32px}body.live #settings #liveBar{position:sticky;top:0;z-index:3}
 body.live.touch #settings.overlay.open{inset:env(safe-area-inset-top,0px) 0 auto;max-height:none}body.live.touch #settings.overlay.open>.plate{width:auto;padding:var(--sp-2);border-radius:0 0 14px 14px;border:0}body.live.touch #settings .set-pane,body.live #tPause,body.live #turnhint,body.live #settings .srow:has(#sThird){display:none!important}
-@media (max-width:760px) and (min-height:501px){#settings .plate>.actions>#tryLive{position:absolute;top:calc(clamp(14px,5vh,44px) - 10px + env(safe-area-inset-top,0px));right:var(--pad-x);margin:0;height:44px;padding:0 16px;order:0}} /* (an upright phone's page is long and its foot is Back alone) */
+@media (max-width:760px) and (min-height:501px){#settings .plate>.actions>#tryLive{position:absolute;top:calc(clamp(14px,5vh,44px) - 10px + env(safe-area-inset-top,0px));right:var(--pad-x);margin:0;height:44px;padding:0 16px;order:0}}@media (max-width:640px) and (min-height:501px){#settings .plate>.actions>#tryLive{top:22px}} /* (level with the heading, clear of the Suit tab; an upright phone's page is long and its foot is Back alone) */
