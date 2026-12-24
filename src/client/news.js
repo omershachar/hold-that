@@ -7,6 +7,19 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.77.0', date: '2026-12-24', items: [
+    'Your phone buttons, your way: move them, size them, hide them, and change their symbol, shape, colour and how clear they are. Settings, Keys.',
+    'Ready phone layouts to start from: Xbox, PlayStation, Switch, Two thumbs and Gestures.',
+    'Groups on a phone: put any buttons behind one, and a More button holds the rest.',
+    'Settings shows your keyboard and your controller as they are. Press a key on the picture to change it.',
+    'Combos: one press that does several things, on a key, a controller or a phone.',
+    'One key can do several commands, as long as they do not contradict each other: Use when something is in reach, or else Reload.',
+    'Try it: test your keys on somebody in a room, straight from Settings.',
+    'You fly off a surface unless you hold Grab. Auto grab in Settings, Keys brings the old way back.',
+    'Third person holds steady: the camera stays out of walls and bodies, and shots go to the crosshair.',
+    'Online, nobody is drawn inside a wall any more.',
+    'On a phone, upright and sideways, buttons and text no longer cover each other, with a notch too.',
+  ] },
   { v: '0.76.0', date: '2026-12-23', items: [
     'Download any version from What\'s new, old ones too, with help to install it.',
     'Fire rate: Slow, Normal, Fast or Max, on Modes and for a new room, the same for everyone and the bots. At Fast and Max, hold the button to keep firing.',
