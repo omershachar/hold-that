@@ -2274,11 +2274,11 @@ function gripView(s, dt) {
 }
 /* third person (Settings > Display, or its key): the camera on an arm over your right shoulder. All it does is worked out in thirdcam.js; here it is given the eye, the look and the rules' own distance to the nearest surface. The
    crosshair stays in the middle: what is under it is what the aim is turned to (thirdTurn), from the eye, where the rules begin a shot, a cut, a rope and a throw. Your own eyes for a scope and the machine gun, and where there is no room */
-const TP = { on: false, eye: V3(), T: newThird(), was: { x: 0, y: 0, z: 0 }, k: 0, aim: 0, scope: 0, d: 60 }, _tp = V3(), _tq = V3(), _tr = V3(), _tn = V3(), TAX = { r: V3(), u: V3(), b: V3() }, _tk = { right: 0, up: 0 };
+const TP = { on: false, eye: V3(), T: newThird(), was: { x: 0, y: 0, z: 0 }, k: 0, aim: 0, scope: 0, d: 60, hub: 0, rails: null }, _tp = V3(), _tq = V3(), _tr = V3(), _tn = V3(), TAX = { r: V3(), u: V3(), b: V3() }, _tk = { right: 0, up: 0 };
 const thirdOn = () => !!SET.third;
 const thirdWant = s => thirdOn() && s.mount == null && !s.inHand;
 const thirdMay = s => !!s && !GH.on && !(P.scopeK > SCOPE.ring) && ((thirdWant(s) && !TP.T.tight) || TP.T.k > 0);
-const thirdGap = p => { const d = nearestSurface(_tr.set(p.x, p.y, p.z), _tn, 0).d; return world.round ? Math.min(d, railGap(p, H, railsOf(HUB_R, GATE_R))) : d; };
+const thirdGap = p => { const d = nearestSurface(_tr.set(p.x, p.y, p.z), _tn, 0).d; return TP.rails ? Math.min(d, railGap(p, H, TP.rails)) : d; };
 // f: the look, a unit vector, turned into the aim: from the eye to what is under the crosshair. The one you hold is not aimed at: he swings round to your aim, and would chase it for ever
 function thirdTurn(f) {
   const s = mySoldier(); if (!s) return f; const o = TP.T.off; _tp.set(o.x, o.y, 0).applyQuaternion(aimQ); const c = probe(world, eyeOf(s, _tq).add(_tp), f, myPilot);
@@ -2287,14 +2287,14 @@ function thirdTurn(f) {
 const thirdAxes = () => { TAX.r.set(1, 0, 0).applyQuaternion(camera.quaternion); TAX.u.set(0, 1, 0).applyQuaternion(camera.quaternion); TAX.b.set(0, 0, 1).applyQuaternion(camera.quaternion); return TAX; };
 function thirdView(dt) {
   const s = mySoldier(), T = TP.T; if (!thirdOn() && T.k <= 0) { T.fresh = true; T.tight = false; return; }
-  bind(world); TP.eye.copy(s.rpos || s.pos).addScaledVector(_tp.set(0, 1, 0).applyQuaternion(P.bodyQ), EYE - CROUCH.eye * P.crouchK); const narrow = narrowOf(camera.fov, camera.aspect), aim = P.aimK || 0, scope = P.scopeK / SCOPE.ring;
+  bind(world); if (TP.hub !== (world.round ? HUB_R : 0)) { TP.hub = world.round ? HUB_R : 0; TP.rails = TP.hub ? railsOf(HUB_R, GATE_R) : null; } TP.eye.copy(s.rpos || s.pos).addScaledVector(_tp.set(0, 1, 0).applyQuaternion(P.bodyQ), EYE - CROUCH.eye * P.crouchK); const narrow = narrowOf(camera.fov, camera.aspect), aim = P.aimK || 0, scope = P.scopeK / SCOPE.ring;
   stepThird(T, dt, TP.eye, thirdAxes(), s.vel, thirdGap, thirdWant(s), narrow);
   // out of your eyes, back into them, and in for the sights: the look turns by the little it takes to keep the crosshair on what it was on
   if ((TP.k !== T.k || TP.aim !== aim || TP.scope !== scope) && state.mode === 'play' && !P.setDown) { const k = T.k; T.k = TP.k; Object.assign(TP.was, thirdOff(T, TP.aim, TP.scope, narrow)); T.k = k; keepOn(_tk, TP.was, thirdOff(T, aim, scope, narrow), Math.max(TP.d, 5));
     const yaw = -_tk.right / Math.max(0.3, Math.cos(P.pitch)); camera.quaternion.premultiply(_gcq.setFromAxisAngle(_tp, yaw)).multiply(_q.setFromAxisAngle(X_AXIS, _tk.up)); P.bodyQ.multiply(_q.setFromAxisAngle(Y_AXIS, yaw)); P.pitch = clamp(P.pitch + _tk.up, -1.9, 1.45); thirdAxes(); }
   TP.k = T.k; TP.aim = aim; TP.scope = scope; thirdOff(T, aim, scope, narrow); if (!TP.on) return;
   _tq.copy(camera.position).lerp(TP.eye, thirdEase(T.k)); for (let i = 0; i < 6; i++) { thirdPlace(camera.position, _tq, TAX, T.off); if (thirdGap(camera.position) > 0.1) break; T.off.x *= 0.7; T.off.y *= 0.7; T.off.z *= 0.7; } // (the last word: never inside anything)
-  s.eyeing = Math.max(aim, Math.min(1, scope)); NEAR.value.set(-T.off.x, -T.off.y, -T.off.z, 1); knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
+  s.eyeing = Math.max(aim, Math.min(1, scope)); NEAR.value.set(-T.off.x, -T.off.y, -T.off.z, 1 + Math.max(1 - thirdEase(T.k), Math.min(1, -Math.min(0, T.s)))); knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
 }
 // a shot that something nearer than the crosshair would stop (a wall's edge, a body beside you) says so: a small cross on the place it would really end
 function thirdCross(s, c) {
@@ -3765,6 +3765,8 @@ window.__holdthat = {
   get reel() { const R = REEL, sh = R.on ? R.shot : null, g = R.rig, id = s => (s ? s.id : null); return { playing: R.on, clip: R.on ? R.i : -1, clips: R.clips.map(c => ({ from: c.from, to: c.to, star: c.star })), kind: sh ? g.kind : null, on: sh ? id(g.on) : null, look: sh ? id(g.look) : null, planned: sh ? sh.kind : null, why: sh ? g.why : null, safe: sh ? g.safe : null, times: R.times, tick: world ? world.tick : 0, ready: !!(R.next && R.next.ready), jump: reelJump }; },
   // tap(fn): fn(world, 0) just before every tick of this page's own world and fn(world, 1) just after it, before its events are drained; null takes it away
   tap(fn) { tap = typeof fn === 'function' ? fn : null; },
+  // the third-person camera as it is now: k 0 your own eyes, 1 on its arm; s how far out the arm is; side, up which shoulder; tight: no room
+  third: () => ({ on: TP.on, ...TP.T, off: { ...TP.T.off } }),
   // for tools that measure the blade and the film's: onDraw(fn) calls fn(world) each frame after the soldiers are posed and before the picture is drawn (null takes it away); drawnBlade(i, hand) is the blade soldier i was drawn with;
   // C is this page's copy of the rules' constants and sim the rules' own blade helpers, so a tool asks the rules and never copies them. A built page has no /src/ to import, so they are read here
   onDraw(fn) { drawHook = typeof fn === 'function' ? fn : null; }, drawnBlade, unseen: UNSEEN, scene, viewModel, C: SIM_C, sim: { bladePose, bladePoseAt, swordOf, hitR },

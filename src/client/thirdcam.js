@@ -5,7 +5,7 @@
 
 /* the arm: from close over the shoulder (s = 0) to all the way out (s = 1), in the view's own frame, metres from the eye (below 0 it goes on into the eye): right (or left, by the lean), up and back. Short of room it slides in along that line, so your
    head and shoulders stay in the picture at the side of it even with a wall at your back. room: how near a surface the camera may come (its near plane's corners are 0.16 m away on a wide screen) */
-export const ARM = { near: [0.32, 0.42, 0.3], far: [1.05, 0.78, 3.05], room: 0.2, tight: 0.06, free: 0.2, swap: 0.6, gain: 0.25, home: 0.5 };
+export const ARM = { near: [0.32, 0.42, 0.3], far: [1.05, 0.78, 3.05], room: 0.2, tight: 0.06, free: 0.2, swap: 0.75, gain: 0.25, home: 0.5 };
 // how fast, per second (every one of them as 1 - e^-rt, the same at 30, 60 and 144 fps): in toward a wall, out again, over to the other shoulder; blend: seconds between your own eyes and the arm
 export const PACE = { in: 14, out: 3, lean: 6, blend: 0.3, wait: 0.25 };
 // the feelers: turns of the arm (yaw, pitch in radians) and how much of what they find counts; ahead: the arm where you will be so many seconds from now, and how much of that counts
