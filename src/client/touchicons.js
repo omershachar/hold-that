@@ -4,7 +4,7 @@ export const ICONS = {
   tFire: '<circle cx="12" cy="12" r="6.5"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>', tPush: `<path d="M4 3v18"/><path d="${ARROW}"/>`,
   tGrab: '<path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V5.5a1.5 1.5 0 0 1 3 0V12M16 12V8.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3.8 14a1.5 1.5 0 0 1 2.4-1.8L7 13.5"/>',
   tBlade: '<path d="M20 4l-1 5-9 9-4-4 9-9zM4 14l6 6M7 17l-4 4"/>', tTuck: '<circle cx="15" cy="6" r="2.5"/><path d="M12 9c-5 0-8 3-8 6.5S7 21 11 21s6-2 6-5-2-4-5-4M17 14l3-3"/>', tKick: '<path d="M8 3v9l-4 5v4h16v-3l-8-3V3zM4 17h7"/>',
-  tThrow: '<path d="M3 19C5 9 12 6 20 8M15 3l5 5-5 4"/>', tScope: '<circle cx="12" cy="12" r="9"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>', tDown: '<path d="M4 21h16M12 17V4M6.5 9.5L12 4l5.5 5.5"/>', tOrders: '<path d="M6 22V3h13l-3.5 4.5L19 12H6"/>',
+  tThrow: '<path d="M3 19C5 9 12 6 20 8M15 3l5 5-5 4"/>', tScope: '<circle cx="12" cy="12" r="9"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/>', tOrders: '<path d="M6 22V3h13l-3.5 4.5L19 12H6"/>',
   tLineL: '<path d="M21 21c-7 0-3-8-9-9S9 5 4 4M4 10V4h6"/>', tLineR: '<path d="M3 21c7 0 3-8 9-9s3-7 8-8M20 10V4h-6"/>', tStow: '<path d="M7 21V10L3.500 4M7 10l3-6M17 21V10l3.500-6M17 10l-3-6"/>', tUse: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
   tReload: '<path d="M20 9A8.500 8.500 0 1 0 20.500 14M20.500 3.500V9H15"/>', tNade: '<circle cx="11" cy="15" r="6.500"/><path d="M9 8.500V5h5v3.500M14 5h3l3 4"/>', tAll: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   xGun: '<path d="M3 7h17v5h-8l-1 3H8l-1.500 5H3.500L5 12H3zM20 7v3"/>', xRifle: '<path d="M2 11h20M9 11V8h6v3M7 11l-1 5H3l1-5M13 11l-1.500 5"/>', xLast: '<path d="M4 9h13l-4-4M20 15H7l4 4"/>',

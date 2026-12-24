@@ -16,6 +16,7 @@ import { fuseBlink } from './scope.js';
 import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
+import { buildCityRoom } from './cityroom.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding } from './rig.js';
 import { haloFade } from './reel.js';
@@ -169,7 +170,7 @@ export function setGateColor(gate, hex) { for (const gv of gatesOf(gate)) { gv.c
 const gateLight = [lightOf(0x4f9fd8), lightOf(0xc8431f)], _tint = new THREE.Color();
 function tintRooms() {
   const [c0, c1] = gateLight; hemi.color.setRGB(1, 1, 1).lerp(c0, 0.75); hemi.groundColor.setRGB(1, 1, 1).lerp(c1, 0.75);
-  if (forestOn || wildsOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(FLOOR_LIGHT); } else if (labOn) { hemi.color.copy(LAB_SKY); hemi.groundColor.copy(LAB_FLOOR); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
+  if (forestOn || wildsOn || cityOn) { hemi.color.copy(SKY_LIGHT); hemi.groundColor.copy(cityOn ? CITY_FLOOR : FLOOR_LIGHT); } else if (labOn) { hemi.color.copy(LAB_SKY); hemi.groundColor.copy(LAB_FLOOR); } // (a room with gravity takes no colour from the gates: its sky is above and its floor below)
   const p = room.geometry.attributes.position, col = room.geometry.attributes.color;
   for (let i = 0; i < p.count; i++) { tintAt(_tint, p.getZ(i), 60, c0, c1, 0.42); const q = roomPool[i] * POOL_GAIN; col.setXYZ(i, _tint.r * (1 + q * SODIUM.r), _tint.g * (1 + q * SODIUM.g), _tint.b * (1 + q * SODIUM.b)); } col.needsUpdate = true; // (the gate's tint, lit by the work lights' pools)
   for (const r of Object.values(roundRooms)) r.setTint(c0, c1);
@@ -448,7 +449,7 @@ const speedLines = new THREE.LineSegments(speedGeo, new THREE.LineBasicMaterial(
 const _sp = V3(), _sf = V3(), _sd = V3(), _so = V3();
 // vel: your velocity, or null for none; k: how strong, 0 to 1 (forest.js speedFeel)
 export function speedFx(vel, k) {
-  if (!vel || !(forestOn || wildsOn) || k <= 0.01) { speedLines.visible = false; return; }
+  if (!vel || !(forestOn || wildsOn || cityOn) || k <= 0.01) { speedLines.visible = false; return; }
   camera.getWorldPosition(_sp); camera.getWorldDirection(_sf); const v = vel.length(), tail = Math.min(5, v * 0.11); _sd.copy(vel).multiplyScalar(1 / v);
   for (let i = 0; i < SPEED_N; i++) { const o = i * 6, q = i * 8;
     for (let a = 0; a < 3; a++) { const w = 2 * SPEED_B, c = _sp.getComponent(a), m = ((speedSeed[i * 3 + a] - c) % w + w) % w; _so.setComponent(a, m - SPEED_B); }
@@ -651,12 +652,18 @@ function wildsShades(list, ground) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
+// the City (src/sim/city.js), drawn by cityroom.js: built again when a battle brings other boxes
+const CITY_FLOOR = new THREE.Color(0x8a8172), cityFog = new THREE.Fog(FOREST_HAZE, 130, 760); let cityOn = false, cityNow = null, cityKey = '', cityShade = null;
+function setCity(stars) {
+  const key = stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
+  cityKey = key; cityNow = buildCityRoom(stars, FOREST_SUN, FOREST_HAZE, FOREST_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group);
+}
 let opMap = false; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
 export function setRoom(map, beads = null) {
   opMap = opRoom(map);
   const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
-  const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky ? 'forest' : rm]; setRoomSize(map); hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn; // (the deepwood is drawn as the wilds are)
-  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : null;
+  const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && rm !== 'city' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky || rm === 'city' ? 'forest' : rm]; setRoomSize(map); cityOn = map === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn || cityOn; // (the deepwood is drawn as the wilds are)
+  if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : cityOn ? cityFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)
   for (const r of Object.values(roundRooms)) r.group.visible = false;
@@ -689,7 +696,7 @@ function setHull(stars) {
 const starHalves = stars => { const octa = !!(stars[0] && stars[0].s), parts = octa ? octaMesh : [starMesh]; return { octa, parts, of: s => octa && (s.c.z === 0 ? s.i % 2 : s.c.z < 0) ? 1 : 0 }; };
 // a star leans to the colour of the half it is in, and the big ones lean further
 function tintStars() {
-  if (wildsOn) return; // (the wilds draw their boxes themselves)
+  if (wildsOn || cityOn) return; // (the wilds draw their boxes themselves)
   const { octa, parts, of } = starHalves(octaOnly(starsNow)), half = octa ? H : 60, n = [0, 0]; if (hullShip) hullShip.tint(gateLight[0], gateLight[1]);
   for (const s of octaOnly(starsNow)) { const k = of(s), size = octa ? s.s : s.h.x; if (dojoOn || plainOn) { parts[k].setColorAt(n[k]++, WHITE); continue; } parts[k].setColorAt(n[k]++, tintAt(_tint, s.c.z, half, gateLight[0], gateLight[1], Math.min(0.95, 0.5 + size * 0.07)).multiplyScalar(1 + Math.min(0.5, size * 0.05))); }
   for (const m of parts) if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -697,6 +704,7 @@ function tintStars() {
 }
 export function setStars(stars, giants = null) {
   const all = stars; if (hullOn) { setHull(all); stars = octaOnly(all); } const m = new THREE.Matrix4(), { octa, parts, of } = starHalves(stars), n = [0, 0]; starsNow = all; if (forestOn) { buildTrees(stars); buildGiants(giants); } else if (labOn) buildGiants(giants, labRoom);
+  if (cityOn) { setCity(stars); cityNow.group.visible = true; starMesh.count = 0; return; }
   if (wildsOn) { buildWilds(stars, giants); starMesh.count = 0; return; } // a few thousand boxes, drawn as blocks, trees and a town (buildWilds), not as stars
   for (const s of stars) { const k = of(s); m.compose(s.c, new THREE.Quaternion(), octa ? V3(s.s, s.s, s.s) : s.h.clone().multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, m); }
   parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars();
@@ -745,6 +753,7 @@ let pilotOn = false, pilotLo = null, opOn = false;
 function pilotLook(on, lo, op = false) {
   if (on === pilotOn && op === opOn && (!on || lo === pilotLo)) return; pilotOn = on; pilotLo = lo; opOn = op && !on; const P = PILOT_SHAPES[lo ? 0 : 1];
   for (const k of [...Object.keys(PARTS), ...RIG]) { const m = partMeshes[k]; if (!SUIT_LOOK[k]) SUIT_LOOK[k] = { geo: m.geometry, mat: m.material };
+    if (on && !m.instanceColor) m.setColorAt(0, WHITE); // (the pilots' shader reads it, and is built before the first of them is drawn)
     m.geometry = on ? P[k] : opOn ? OP_LOOK[k].geo : SUIT_LOOK[k].geo; m.material = on ? (k === 'visor' ? PM.glass : pilotInst[k] ? PM.accent : PM.plain) : opOn ? OP_LOOK[k].mat : SUIT_LOOK[k].mat; }
   for (const m of KIT_ALL) { m.visible = opOn; if (!opOn) m.count = 0; } vmPilot(on, opOn);
 }
@@ -2072,7 +2081,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
   orbDark.count = od; orbLit.count = ol; orbDark.instanceMatrix.needsUpdate = orbLit.instanceMatrix.needsUpdate = true;
   markFill.count = markEdge.count = mi; markFill.instanceMatrix.needsUpdate = markEdge.instanceMatrix.needsUpdate = true; if (markFill.instanceColor) markFill.instanceColor.needsUpdate = true;
   beaconMesh.count = bi; beaconMesh.instanceMatrix.needsUpdate = true; if (beaconMesh.instanceColor) beaconMesh.instanceColor.needsUpdate = true;
-  if (forestOn) forestShades(list); else if (labOn) forestShades(list, labShade); else if (wildsOn) wildsShades(list, world.groundAt);
+  if (forestOn) forestShades(list); else if (labOn) forestShades(list, labShade); else if (wildsOn) wildsShades(list, world.groundAt); else if (cityOn) forestShades(list, cityShade);
 }
 
 /* thrown blades: tumbling end over end in flight, half buried in the steel where they stopped */
@@ -2576,7 +2585,7 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the forest, the wilds, the deepwood, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
 // target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
-export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); if (composer.comic || useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
+export function render() { if (forestOn) forestTick(); else if (wildsOn) wildsTick(); else if (cityOn && cityNow) cityNow.tick(camera); if (composer.comic || useBloom() && bloom.strength > 0) composer.render(); else renderer.render(scene, camera); }
 
 // wipe transient effects between battles
 export function clearFx() { SIGNS.length = 0; for (let k = 0; k < blood.nd; k++) blood.life[k] = 0; for (let k = 0; k < blood.ns; k++) blood.sage[k] = 1e9; for (const L of loose) L.on = false; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; for (const m of flyKnife) m.count = 0; fx.clear(); bloodIdle = false; for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); lineGeo.setDrawRange(0, 0); }

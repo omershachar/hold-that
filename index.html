@@ -140,7 +140,6 @@
   <button id="tKick">Kick<small>hold: both</small></button>
   <button id="tThrow" hidden>Throw</button>
   <button id="tScope" hidden>Scope</button>
-  <button id="tDown">Upright</button>
   <button id="tOrders">Orders</button>
   <button id="tLineL">Rope<small>L · 2</small></button>
   <button id="tLineR">Rope<small>R · 2</small></button>
@@ -193,6 +192,7 @@
         <button class="menu-item sub" id="practiceBtn"><span data-w="title.practice">Practice</span><span class="sub-line" data-w="title.practiceLine">The drills again, at your own pace</span></button>
         <button class="menu-item sub" id="swordBtn"><span data-w="title.sword">Knife duel</span><span class="sub-line" data-w="title.swordLine">One against one in the Dojo, knives only</span></button>
         <button class="menu-item sub" id="sandboxBtn"><span data-w="title.sandbox">Sandbox</span><span class="sub-line" data-w="title.sandboxLine">Alone in a small cube with every weapon, to try the keys</span></button>
+        <button class="menu-item sub" id="cityBtn"><span data-w="title.city">City</span><span class="sub-line" data-w="title.cityLine">Swing between towers and climb them</span></button>
       </div>
       <!-- the board everybody shares (board.js): there only where the server keeps one -->
       <button class="menu-item" id="boardBtn" data-w="title.board" hidden>Board</button>
@@ -392,6 +392,7 @@
       <div class="srow"><label for="sFov"><i class="si eye"></i><span data-w="set.fov">View</span></label><input type="range" id="sFov" min="60" max="110" step="1" value="80"><span class="val" id="sFovV">80</span></div>
       <div class="tiles">
       <div class="srow tile"><label><i class="si eye"></i><span data-w="set.third">Third person</span></label><div class="seg sw" id="sThird"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.thirdTip">See yourself from behind.</span></div>
+      <div class="srow tile"><label><i class="si land"></i><span data-w="set.surface">Feet down</span></label><div class="seg sw" id="sSurface"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.surfaceTip">The surface you hold is your floor.</span></div>
       <div class="srow tile"><label><i class="si shake"></i><span data-w="set.motion">Motion</span></label><div class="seg sw" id="sMotion"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.motionTip">Off: no shake, steadier view.</span></div>
       <div class="srow tile"><label><i class="si comic"></i><span data-w="set.comic">Comic</span></label><div class="seg sw" id="sComic"><button data-v="1" aria-label="On"></button><button data-v="0" aria-label="Off" aria-pressed="true"></button></div><span class="tip" data-w="set.comicTip">Flat colours, ink lines, printed dots.</span></div>
       </div>

@@ -76,8 +76,8 @@ async function lineChecks({ browser, url, check, watch }) {
   check('line: losing focus lets go', b1 && !b2.on, { b1, b2 });
 
   /* ---------- the view has no roll keys ---------- */
-  await enter(); await B(() => { __holdthat.SET.rollKeys = 1; }); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight');  await frames(page, 2); const rOff1 = await view(page);
-  check('roll: ] does nothing to the view', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6, { up: rOff1.up }); await B(() => { __holdthat.SET.rollKeys = 0; });
+  await enter(); const rOff0 = await view(page); await page.keyboard.down('BracketRight'); await wait(300); await frames(page, 3); await page.keyboard.up('BracketRight');  await frames(page, 2); const rOff1 = await view(page);
+  check('roll: ] does nothing to the view', apart(rOff0.up, rOff1.up) < 1e-6 && apart(rOff0.fwd, rOff1.fwd) < 1e-6, { up: rOff1.up });
 
   /* ---------- the two options, by the real controls ---------- */
   await B(() => { __holdthat.SET.preview = 0; }); await enter(); await B(() => __holdthat.player.pos.set(0, 0, -30)); await step(1); await wait(250); await frames(page, 3);
@@ -125,12 +125,11 @@ async function lineChecks({ browser, url, check, watch }) {
   check('tutorial: the whip step takes a real whip, and the cut step waits for a real cut of a real rope and takes it', n2 !== 'The whip' && cutWaits === 'Cut a rope' && n3 !== 'Cut a rope', { n2, cutWaits, n3 });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
   await B(() => __holdthat.openHelp('title')); const help = await B(() => document.getElementById('helpKeys').textContent), ropeCaps = await B(() => [...document.querySelectorAll('#help #helpKeys li')].find(li => /ropes, a hand each/.test(li.textContent))?.querySelectorAll('kbd').length); await B(() => __holdthat.closeHelp());
-  await B(() => { __holdthat.SET.rollKeys = 1; __holdthat.openHelp('title'); }); const rollHelp = await B(() => document.getElementById('helpKeys').textContent); await B(() => { __holdthat.closeHelp(); __holdthat.SET.rollKeys = 0; });
   await B(() => { __holdthat.SET.arms = 'guns'; __holdthat.openHelp('title'); }); const gunsHelp = await B(() => document.getElementById('helpKeys').textContent); await B(() => { __holdthat.closeHelp(); __holdthat.SET.arms = 'standard'; });
   await B(() => { __holdthat.SET.lines = 'off'; __holdthat.openHelp('title'); }); const offHelp = await B(() => document.getElementById('helpKeys').textContent); await B(() => { __holdthat.closeHelp(); __holdthat.SET.lines = 'on'; });
   // the key card's rows (words.js KEYCARD): the long words of the old Help (the whip, a cut, a catch) are Training's now, and the card says only what each key does
-  const ROPES = /ropes, a hand each/, ROLL = /roll the view/, SETDOWN = /turn upright/, BLADE = /hold to guard|throw the blade/;
-  check('words: the key card has a row for the two ropes with a key for each hand, Grab with its brake and swing, and Hands, and no roll, and Set down only with its setting on; guns only keeps the ropes and drops the blade; ropes off has no rope row', ROPES.test(help) && ropeCaps === 2 && /grab · brake · swing/.test(help) && /hands free/.test(help) && BLADE.test(help) && !ROLL.test(help) && !SETDOWN.test(help) && !ROLL.test(rollHelp) && SETDOWN.test(rollHelp) && ROPES.test(gunsHelp) && !BLADE.test(gunsHelp) && !ROPES.test(offHelp) && /grab · brake · swing/.test(offHelp), { help: help.slice(0, 200), ropeCaps, rollHelp: rollHelp.slice(0, 200), gunsHelp: gunsHelp.slice(0, 200), offHelp: offHelp.slice(0, 200) });
+  const ROPES = /ropes, a hand each/, ROLL = /roll the view/, SETDOWN = /turn upright/, LEVEL = /twice: level your view/, BLADE = /hold to guard|throw the blade/;
+  check('words: the key card has a row for the two ropes with a key for each hand, Grab with its brake and swing, and Hands, and Tuck twice for a level view, and no roll and no Turn upright; guns only keeps the ropes and drops the blade; ropes off has no rope row', ROPES.test(help) && ropeCaps === 2 && /grab · brake · swing/.test(help) && /hands free/.test(help) && BLADE.test(help) && !ROLL.test(help) && !SETDOWN.test(help) && LEVEL.test(help) && ROPES.test(gunsHelp) && !BLADE.test(gunsHelp) && !ROPES.test(offHelp) && /grab · brake · swing/.test(offHelp), { help: help.slice(0, 200), ropeCaps, gunsHelp: gunsHelp.slice(0, 200), offHelp: offHelp.slice(0, 200) });
   await ctx.close();
 
   /* ---------- a keymap saved before the line existed ---------- */
@@ -143,7 +142,7 @@ async function lineChecks({ browser, url, check, watch }) {
   await old.evaluate(() => { const b = __holdthat; b.setManual(false); b.toTitle(); b.openSettings(); }); await frames(old, 2);
   // (F froze your own legs once; that action is gone from the saved map, and F is the action's now: Use)
   const shown = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].map(k => k.textContent)), onF = await old.evaluate(() => [...document.querySelectorAll('#keymap .keybtn')].filter(k => k.textContent === 'F').map(k => k.dataset.act).join()), onR = await old.evaluate(() => [...document.querySelectorAll('#settings #keymap .keybtn')].filter(k => k.textContent === 'R').map(k => k.dataset.act).join());
-  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, with Set down on ;', shown.length === 44 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && shown.includes(';'), { onF, onR, shown: shown.join(' ') });
+  check('keys: and Settings shows no key twice, F on Use alone (freezing your own legs is gone), R on Reload, J on the map\'s reach, and nothing on the semicolon', shown.length === 43 && shown.includes('J') && new Set(shown).size === shown.length && onF === 'use' && onR === 'reload' && !shown.includes(';'), { onF, onR, shown: shown.join(' ') });
   // Ctrl, Alt and the system key are the browser's (Ctrl+W closes the tab): a saved Tuck on Ctrl loads as C, and Settings refuses Ctrl with a word and goes on listening for a key it can take
   const tuckBtn = '#settings #keymap .keybtn[data-act="tuck"]', keyState = () => old.evaluate(() => ({ tuck: document.querySelector('#settings #keymap .keybtn[data-act="tuck"]').textContent, note: document.querySelector('#settings #keyNote').hidden ? '' : document.querySelector('#settings #keyNote').textContent }));
   const kLoaded = await keyState(); await old.evaluate(() => { __holdthat.showTab('keys'); }); await old.click(tuckBtn); await old.keyboard.press('ControlLeft'); const noCtrl = await keyState(); await old.keyboard.press('KeyK'); const kTaken = await keyState();

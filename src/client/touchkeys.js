@@ -5,7 +5,7 @@
 // A button put away (off) is not on the battle screen: the special button, More (tAll), holds it, and every group that has no place of its own there
 // A place hangs from the nearest corner of the screen inside its notch: { ax, ay: 0 or 1, x, y: px in from that corner, s: its size, 1 as made, off: 1 not shown }
 import { GROUP_ICONS, BUTTON_ICONS, iconMask } from './touchicons.js';
-export const KEYS = ['stick', 'tFire', 'tPush', 'tGrab', 'tBlade', 'tTuck', 'tKick', 'tThrow', 'tDown', 'tOrders', 'tLineL', 'tLineR', 'tStow', 'tUse', 'tReload', 'tNade', 'tPause', 'tAll'];
+export const KEYS = ['stick', 'tFire', 'tPush', 'tGrab', 'tBlade', 'tTuck', 'tKick', 'tThrow', 'tOrders', 'tLineL', 'tLineR', 'tStow', 'tUse', 'tReload', 'tNade', 'tPause', 'tAll'];
 // a group's button, by its slot; there while its group is
 export const GROUPS_MAX = 12, slotOf = id => /^tG(\d|1[01])$/.test(id) ? +id.slice(2) : -1, SLOTS = Array.from({ length: GROUPS_MAX }, (_, k) => `tG${k}`);
 // Scope stands where Throw does: only one of the two is ever there
@@ -89,8 +89,8 @@ export function presetOf(kind, vmin) {
   const b = madeSize('tPush', vmin), f = madeSize('tFire', vmin), st = madeSize('stick', vmin), u = b * 0.86, c = b + 8, up = 2 * u + c;
   const side = wide => { const own = {}, at = (id, ax, x, y, off) => { own[id] = { ax, ay: 1, x: Math.round(16 + x), y: Math.round(10 + y), s: 1, ...(off ? { off: 1 } : {}) }; };
     at('stick', 0, 0, 0); at('tPush', 1, u, 0); at('tReload', 1, 0, u); at('tTuck', 1, 2 * u, u); at('tNade', 1, u, 2 * u); at('tFire', 1, 0, up); at('tLineR', 1, f + 8, up + (f - b) / 2);
-    if (wide) { at('tBlade', 1, 2 * u + c, 0); at('tGrab', 1, 2 * u + c, c); at('tUse', 1, 2 * u + c, 2 * c); at('tLineL', 0, st + 10, 0); at('tKick', 0, st + 10, c); at('tThrow', 0, st + 10, 2 * c); at('tOrders', 0, 0, st + 22); at('tDown', 0, st + 10 + c, 0, 1); at('tStow', 0, st + 10 + c, c, 1); }
-    else { const y = up + f + 8, l = st + 22; at('tGrab', 1, 0, y); at('tBlade', 1, c, y); at('tUse', 1, 2 * c, y); at('tLineL', 0, 0, l); at('tKick', 0, c, l); at('tOrders', 0, 0, l + c); at('tThrow', 0, c, l + c); at('tDown', 0, 0, l + 2 * c, 1); at('tStow', 0, c, l + 2 * c, 1); }
+    if (wide) { at('tBlade', 1, 2 * u + c, 0); at('tGrab', 1, 2 * u + c, c); at('tUse', 1, 2 * u + c, 2 * c); at('tLineL', 0, st + 10, 0); at('tKick', 0, st + 10, c); at('tThrow', 0, st + 10, 2 * c); at('tOrders', 0, 0, st + 22); at('tStow', 0, st + 10 + c, c, 1); }
+    else { const y = up + f + 8, l = st + 22; at('tGrab', 1, 0, y); at('tBlade', 1, c, y); at('tUse', 1, 2 * c, y); at('tLineL', 0, 0, l); at('tKick', 0, c, l); at('tOrders', 0, 0, l + c); at('tThrow', 0, c, l + c); at('tStow', 0, c, l + 2 * c, 1); }
     return { all: 1, own }; };
   return { look, wide: side(true), tall: side(false) };
 }

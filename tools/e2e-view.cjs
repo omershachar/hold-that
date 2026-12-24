@@ -108,6 +108,18 @@ async function viewChecks({ browser, url, check, watch }) {
   let guns = []; for (let i = 0; i < 400 && guns.length < 8; i++) { await d.page.evaluate(() => __holdthat.step(6)); await frames(d.page, 1); guns = await d.page.evaluate(() => window.__guns); }
   check('view: every shot a bot fires leaves along the gun drawn in his hands', guns.length >= 8 && guns.every(a => a < 1), guns.map(a => +a.toFixed(1)));
   await d.ctx.close();
+
+  /* ---------- the City, and your up (surfaceview.js) ---------- */
+  const c1 = await open({ width: 1280, height: 720 }), P = c1.page; if (await P.evaluate(() => document.getElementById('trainSub').hidden)) await P.click('#trainMenu'); await P.click('#cityBtn');
+  const inCity = await P.waitForFunction(() => __holdthat.state.mode === 'play' && __holdthat.world.map === 'city', null, { timeout: 60000 }).then(() => true, () => false); await P.waitForFunction(() => __holdthat.world.tick > 70, null, { timeout: 60000 });
+  await P.evaluate(() => { const b = __holdthat, t = b.world.stars.find(s => s.part === 'tower' && s.h.y > 14 && s.h.x > 8 && s.min.y < -79), s = b.player; b.setManual(true); s.pos.set(t.c.x, t.min.y + 6, t.max.z + 1.2); s.vel.set(0, 0, -2); s.contact = null; b.P.bodyQ.identity(); b.P.pitch = 0; });
+  const upNow = () => P.evaluate(() => { const b = __holdthat, u = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ), n = b.player.contact && b.player.contact.n; return { up: u.toArray().map(x => +x.toFixed(3)), n: n && n.toArray(), y: b.player.pos.y, levels: b.P.levels }; });
+  const run = async n => { for (let i = 0; i < n; i++) { await P.evaluate(() => __holdthat.step(6)); await frames(P, 2); } };
+  await P.keyboard.down('ShiftLeft'); await run(25); await P.waitForFunction(() => new __holdthat.THREE.Vector3(0, 1, 0).applyQuaternion(__holdthat.P.bodyQ).z > 0.999, null, { timeout: 20000 }).catch(() => {}); const held0 = await upNow(); await P.keyboard.down('KeyW'); await run(10); await P.keyboard.up('KeyW'); const climbed = await upNow(); await P.keyboard.up('ShiftLeft');
+  check('view: City in the menu opens the city; holding a tower makes its wall your floor, and forward climbs it', inCity && held0.up[2] > 0.99 && climbed.up[2] > 0.99 && climbed.y > held0.y + 3, { inCity, held: held0, climbed });
+  await P.evaluate(() => __holdthat.togglePause(true)); await P.click('#pauseSettings'); await P.click('#setTab-screen'); const on0 = await P.evaluate(() => __holdthat.surfaceOn()); await P.click('.srow:has(#sSurface)'); const on1 = await P.evaluate(() => ({ on: __holdthat.surfaceOn(), set: __holdthat.SET.surface }));
+  check('view: Feet down is on in the city as it comes, and its switch in Settings, Display turns it off', on0 && !on1.on && on1.set === 0, { on0, on1 }); await c1.ctx.close();
+  const c3 = await open({ width: 1280, height: 720 }); await battle(c3.page, 'duel'); check('view: and in a battle it is off until asked for', await c3.page.evaluate(() => !__holdthat.surfaceOn() && __holdthat.SET.surface == null)); await c3.ctx.close();
 }
 
 module.exports = { viewChecks };
