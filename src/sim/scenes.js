@@ -80,7 +80,7 @@ export const SCENES = [
   { id: 'battle-opening', title: 'A battle opens', group: 'battles', world: staged, tick: 186, ops: {}, setup: 'The camera follows soldier 2.' },
   { id: 'battle-blades', title: 'Bots fighting with blades', group: 'battles', world: staged, tick: 1060, ops: {}, setup: 'The camera circles soldier 1.' },
   { id: 'battle-gun', title: 'A bot is shot in a real battle', group: 'battles', world: staged, tick: 3640, ops: {}, setup: 'The camera follows soldier 1.' },
-].map(s => ({ log: [], setup: null, ...s, world: { crouch: true, ...s.world } })); // (today's sword, as every battle the game makes)
+].map(s => ({ log: [], setup: null, ...s, world: { crouch: true, freeHands: true, ...s.world } })); // (today's sword, as every battle the game makes)
 export const SCENE = Object.fromEntries(SCENES.map(s => [s.id, s]));
 
 /* ---- a scene played: restart, undo and a recording are each a replay of (scene, log) ---- */

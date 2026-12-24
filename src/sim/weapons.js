@@ -158,5 +158,7 @@ export function loseWeapon(s, kind, n = 1, w = W) {
   if (kind === 'blade') s.blade = false; if (kind === 'grenade') s.grenades = Math.max(0, s.grenades - n);
   const gone = kind !== 'grenade' || s.grenades === 0; setKit(s, gone ? has.filter(k => k !== kind) : has, w);
   if (gone) { if (s.hand === kind) s.hand = null; if (s.handWas === kind) s.handWas = null; if (s.prev === kind) s.prev = null; }
+  // (what he has left is in his hand, or on the clip where the one taken was: thawed with a weapon still on him he does not stand there empty-handed)
+  if (gone && w.freeHands && !s.hand) { const left = kitOf(s, w)[0] || null; if (s.stowed && left) s.handWas ||= left; else { s.stowed = false; s.hand = left; } }
 }
-export function afterLosing(s) { const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s)); if (s.stowed) { if (s.handWas && !WEAPONS[s.handWas].has(s)) s.handWas = list[0] || 'gun'; return; } s.hand = list[0] || null; }
+export function afterLosing(s) { const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s)); if (s.stowed && (list.length || !W.freeHands)) { if (s.handWas && !WEAPONS[s.handWas].has(s)) s.handWas = list[0] || 'gun'; return; } s.stowed = false; s.hand = list[0] || null; } // (nothing left on the clip is nothing stowed: the next weapon he takes comes into his hand)

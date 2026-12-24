@@ -9,8 +9,8 @@ export const lookFor = (search, set) => { let q = null; try { q = new URLSearchP
 /* The one button of look a: what matters now, in this order.
    out of your body: take over a squadmate (the press Fire made before); an enemy under the crosshair with something in hand to hit him with: fire; touching a surface the hands have
    not closed on: grab (held: hold on); holding one you may leave: push (held: coiled, the strong push); a body or a loose weapon a hand would close on: grab; an action within reach (a machine
-   gun, your crate): use; else fire, which is never wrong. With frozen legs a push is the hands letting go, so a surface offers only that.
-   st: { active, canTakeover, contact, grip (held, or landing), kneesUp, legs (frozen), canLetGo, reach, target, armed (a hand that can fire or cut), use } -> 'take' | 'push' | 'grab' | 'use' | 'fire' | 'none' */
+   gun, your crate): use; else a rope from hands that are free, or fire, which is never wrong. With frozen legs a push is the hands letting go, so a surface offers only that.
+   st: { active, canTakeover, contact, grip (held, or landing), kneesUp, legs (frozen), canLetGo, reach, target, armed (a hand that can fire or cut), use, free (hands that throw ropes) } -> 'take' | 'push' | 'grab' | 'use' | 'rope' | 'fire' | 'none' */
 export function contextAct(st) {
   if (!st) return 'none';
   if (!st.active) return st.canTakeover ? 'take' : 'none';
@@ -19,7 +19,7 @@ export function contextAct(st) {
   if (st.contact && (st.legs ? st.canLetGo : !st.kneesUp)) return 'push';
   if (st.reach) return 'grab';
   if (st.use) return 'use';
-  return 'fire';
+  return st.free ? 'rope' : 'fire';
 }
 
 /* The gestures of look b, from one finger's own numbers. ms: how long it was down; dist: how far it travelled (px); gap: ms since the last tap ended (Infinity if none); apart: px

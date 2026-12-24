@@ -7,7 +7,7 @@
 //   observe(world, pilotId, v)                         // what the pilot can see right now
 import * as THREE from 'three';
 import {
-  armsOf, hasCrates, crateAt, atCrate, isBare,
+  armsOf, hasCrates, crateAt, atCrate, handsFree,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
   ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordOf,
 } from '../sim/index.js';
@@ -76,8 +76,8 @@ export const aimPoint = (s, out = V3()) => out.copy(s.pos).addScaledVector(s.up,
 const canFight = s => !s.full && !s.disabled;
 
 /* ---------------- what a pilot sees ---------------- */
-// in a weightless room frozen arms take the weapons and thaw on their own, still empty: the suit stays in the fight until its crate arms it again (sim crate.js)
-function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms frozen)' : s.fr.arms ? 'arms frozen' : isBare(s) ? 'unarmed: use beside your crate gives your weapons back' : s.fr.legs ? 'legs frozen' : 'active'; }
+// in a weightless room frozen arms take the weapons and thaw on their own: the suit stays in the fight with both hands free (in_hand), until its crate arms it again (sim crate.js)
+function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms frozen)' : s.fr.arms ? 'arms frozen' : s.fr.legs ? 'legs frozen' : 'active'; }
 function partsOf(s) { return Object.entries(s.fr).filter(([, v]) => v).map(([k]) => k); }
 
 // the straight line a push (or the current drift) takes, and where it ends. Nothing curves a flight in here
@@ -106,7 +106,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     surface: s.contact ? { kind: s.contact.kind === 'star' ? `star ${s.contact.star.i}` : s.contact.kind, holding: s.grab, crawling: !!s.crawl, surface_normal: bearing(view, eye, eye.clone().addScaledVector(s.contact.n, 10)) } : null,
     can_push: (() => { const src = pushSource(w, pilotId); return src ? (src.kick ? `kicks ${label(src.other)} away along your look, and you stay` : src.kind === 'body' ? `off ${label(src.other)} (half speed${src.share === 1 ? ', they are anchored: full speed' : ''})` : `off the ${src.kind}`) : false; })(),
     auto_catch: view.autoCatch,
-    in_hand: s.stowed ? 'nothing: both hands free' : s.hand,
+    in_hand: handsFree(s) ? 'nothing: both hands free' : s.hand,
     // magazines, in a battle that has them: for each firearm, the rounds in it and in each spare, and a change under way
     ...(w.ammo != null && s.am && { magazines: Object.fromEntries(Object.entries(s.am).map(([k, A]) => [k, { in_weapon: A.in, spares: A.sp.slice() }])), ...(s.rl > 0 && { changing_magazine_s: +s.rl.toFixed(2) }) }),
     ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it; use leaves it, and so does a push, or letting go of the hold that took it' }),

@@ -21,7 +21,7 @@ export function bladePress(s, scopeOk = true) {
   if (s.zombie || s.carry) return 'timed';
   if (scopeOk && canScope(s)) return 'scope';
   if (scopeOk && s.hand === 'gun' && works(s)) return 'aim';
-  if (scopeOk && s.hand === 'grenade' && !s.stowed) return 'soft';
+  if (scopeOk && s.hand === 'grenade') return 'soft';
   return s.hand === 'blade' ? 'guard' : 'cut';
 }
 // A phone has no swap key: a tap of its Blade button is the swap whenever the hand holds something the blade button does not draw from

@@ -12,7 +12,7 @@ test('The look is classic unless chosen, and the address chooses it for the visi
   assert.equal(lookFor('?touch=zzz', { touchLook: 'a' }), 'a'); assert.equal(lookFor('?touch=zzz', { touchLook: 'nonsense' }), 'classic'); assert.equal(lookFor(undefined, undefined), 'classic');
 });
 
-test('Flying with nothing near, the one button fires', () => { assert.equal(contextAct(flying), 'fire'); });
+test('Flying with nothing near, the one button fires, and with both hands free it is a rope', () => { assert.equal(contextAct(flying), 'fire'); assert.equal(contextAct({ ...flying, armed: false, free: true }), 'rope'); assert.equal(contextAct({ ...flying, armed: false, free: true, contact: true, grip: true }), 'push'); });
 
 test('Holding a surface the one button pushes off, unless an enemy is in the sights of a hand that can fire', () => {
   const held = { ...flying, contact: true, grip: true };

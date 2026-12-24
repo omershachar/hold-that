@@ -1015,10 +1015,9 @@ body.grav #hitflash{background:radial-gradient(ellipse at center,rgba(130,24,14,
 #eta.warn{color:var(--warn)}
 #whipchip{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-5);text-transform:uppercase;color:#ffcf8a;background:rgba(40,22,8,.8);border:1px solid #ff9a3c;padding:2px 9px;white-space:nowrap}
 #whipchip b{margin-left:6px;font-weight:900}
-/* the weapons crate (cratepick.js): the chip under the crosshair while the arms are frozen (ice) and then empty (warning), and the marker on your crate */
+/* the weapons crate (cratepick.js): the chip under the crosshair while the arms are frozen and beside your crate, and the marker on your crate */
 #armschip{position:fixed;left:50%;top:calc(50% + 62px);transform:translateX(-50%);pointer-events:none;z-index:9;font-family:var(--display);font-weight:700;font-size:var(--fs-d1);letter-spacing:var(--ls-5);text-transform:uppercase;color:#d2f3fb;background:rgba(8,28,38,.84);border:1px solid var(--freeze);padding:2px 9px;white-space:nowrap}
 #armschip b{margin-left:6px;font-weight:900}
-#armschip.bare{color:#ffe2a8;background:rgba(40,26,6,.84);border-color:var(--warn)}
 #cratemark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;font-size:var(--fs-small);font-weight:600;letter-spacing:var(--ls-6);text-transform:uppercase;color:#fff;text-shadow:0 0 6px #000,0 0 2px #000}
 #cratemark i{display:block;width:14px;height:14px;border:2px solid var(--ours);transform:rotate(45deg);background:radial-gradient(circle,var(--ours) 0 2px,transparent 3px);box-shadow:0 0 8px var(--ours)}
 body.watching #armschip,body.watching #cratemark{display:none}
@@ -1198,7 +1197,7 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 /* the kick: over the left thumb's line */
 #tKick{left:calc(var(--sl) + clamp(96px,28vmin,120px) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tKick small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
-/* over the right thumb's line. Lit while the weapon is on its clip */
+/* over the right thumb's line. Lit while the hands are free */
 #tStow{right:calc(var(--sr) + var(--f) + 10px + var(--b) + 8px);bottom:calc(var(--sb) + var(--b) + 8px)}
 #tStow small{display:block;font-family:var(--mono);font-size:7px/* off-scale: 7px */;letter-spacing:var(--ls-1);opacity:.8;margin-top:2px}
 #tStow.free{background:rgba(127,214,242,.3);border-color:var(--freeze)}
@@ -1215,6 +1214,8 @@ body.hudedit .lit::after{content:""!important;position:absolute;left:auto!import
 #touch #tNade{font-size:var(--fs-small);letter-spacing:0}
 /* a button's look (touchkeys.js dress): its symbol is a mask over the words, --ki; its colour --ke and --kf; how solid --ko */
 #touch .tki-both::before,#touch .tki-sym::before,.tkt i{content:"";display:block;width:20px;height:20px;margin:0 auto 1px;background:currentColor;-webkit-mask:var(--ki) center/contain no-repeat;mask:var(--ki) center/contain no-repeat}
+/* free hands: Fire and the blade's button are ropes, and wear the rope's symbol (main.js ropeHands) */
+#touch .roped::before{-webkit-mask-image:var(--kr);mask-image:var(--kr)}
 #touch #tFire.tki-both::before{width:28px;height:28px;margin-bottom:3px}
 #touch .tki-both{font-size:10px/* off-scale: a symbol over it */;letter-spacing:0;padding:0 2px}#touch #tFire.tki-both{font-size:var(--fs-body)}#touch .tki-both small{margin-top:1px!important;font-size:7px/* off-scale: 7px */!important;letter-spacing:0!important}
 body:not(.tkall) #touch .tki-sym{font-size:0!important;padding:0}body:not(.tkall) #touch .tki-sym::before{width:46%;height:46%;margin:0 auto}

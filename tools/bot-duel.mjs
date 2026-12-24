@@ -13,7 +13,7 @@ const minds = [arg('--a', 'new'), arg('--b', 'old')], maps = arg('--map', 'spher
 Object.assign(TEAM, JSON.parse(arg('--set', '{}'))); // (the squad mind's numbers, to try others)
 function play({ b, map, seed, flip }) {
   const style = b.endsWith('c') ? { preset: 'gate', doctrine: 'cover' } : { preset: 'gate', doctrine: 'line' }, battle = /^\d/.test(b) ? parseInt(b, 10) : b, m = minds.map(mind => ({ level, ...style, mind }));
-  const r = recordBattle(sim, { battle, map, seed, minds: flip ? [m[1], m[0]] : m, crouch: true }, { most }), s = [measureSide(r, 0), measureSide(r, 1)], out = r.score.at(-1) || s.map(x => x.outs); // (a drill: enemies put out; an arena: its own score)
+  const r = recordBattle(sim, { battle, map, seed, minds: flip ? [m[1], m[0]] : m, crouch: true, freeHands: true }, { most }), s = [measureSide(r, 0), measureSide(r, 1)], out = r.score.at(-1) || s.map(x => x.outs); // (a drill: enemies put out; an arena: its own score)
   const turn = x => (flip ? [x[1], x[0]] : x); return { b, map, score: turn(out), outs: turn(s.map(x => x.outs)), wasted: turn(s.map(x => x.wasted)), idle: turn(s.map(x => x.idle)), shots: turn(s.map(x => x.shots)), hits: turn(s.map(x => x.hits)), noWay: turn(s.map(x => x.noWay)), chance: turn(s.map(x => x.chance)), won: r.result && r.result.winner != null ? (flip ? 1 - r.result.winner : r.result.winner) : null, time: r.time };
 }
 if (process.send) { process.on('message', t => process.send(play(t))); } else {

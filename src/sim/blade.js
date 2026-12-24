@@ -12,7 +12,7 @@ import { hitR } from './combat.js';
 import { cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
 import { braceK } from './brace.js';
-import { twoHands } from './twohand.js';
+import { twoHands, freeHanded } from './twohand.js';
 import { onBody, heldSword, segGap, near, on, meant, blow, bodyCaps } from './touch.js';
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
@@ -524,7 +524,7 @@ function inBody(b, i) {
   }
 }
 // two free hands and a throw coming from in front: it is stopped. With no blade of their own they keep it; with one, it is knocked aside
-const canCatch = (o, dir) => o.stowed && !o.full && !o.fr.arms && !o.zombie && !o.orb && !o.carry && !o.hold && o.fwd.dot(dir) < -BLADE.catchCone;
+const canCatch = (o, dir) => freeHanded(o) && !o.full && !o.fr.arms && !o.zombie && !o.orb && !o.carry && !o.hold && o.fwd.dot(dir) < -BLADE.catchCone;
 export function bladesStep(dt) {
   lootBodies();
   for (const s of W.soldiers) s.spiked = false;
