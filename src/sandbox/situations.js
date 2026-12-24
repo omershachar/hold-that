@@ -130,6 +130,9 @@ const STAGED = [
   { id: 'forest', group: 'forest', rank: 1, play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: just fly',
     watch: 'You play this one, alone: click the room and fly. The room is the forest: 160 m by 160 m and 90 m high, thirty-six trunks 50 to 80 m tall, a few boughs, a ground and an open sky. You start on the ground in the middle with a blade and both ropes; nobody else is here. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(true), tell: forestTell },
+  { id: 'city', group: 'city', rank: 1, play: true, fp: true, map: 'city', fly: true, knobs: true, title: 'The city: just swing',
+    watch: 'You play this one, alone: click the room and swing. The city is 320 m by 320 m, towers up to 120 m, streets between them, ledges and roofs. Hold Grab on a wall and climb: the wall is your floor. Tuck twice, quickly, and your view is level again. ' + HOW_PANEL,
+    mode: 'duel', tick: 60, seconds: 3, init: (b, H) => { const w = b.world; w.def = { ...w.def, scoreTo: Infinity, timeLimit: Infinity }; w.timeLimit = Infinity; H.y0 = -78.93; }, tell: (b, H) => { const w = b.world, s = b.player; return { ok: b.state.mode === 'play' && !!s && w.map === 'city' && w.gravity > 0, gravity: w.gravity, text: !s ? 'You are out.' : `${(s.pos.y - H.y0).toFixed(0)} m up, ${s.vel.length().toFixed(1)} m/s.` }; } },
   { id: 'forest-duel', group: 'forest', rank: 2, home: true, variants: 'giants', play: true, fp: true, map: 'forest', fly: true, knobs: true, title: 'The forest: you against one bot',
     watch: 'The same room with one bot in it, on the ground 20 m in front of you. The bot flies and fights: it swings on its ropes, comes at you, cuts as it passes and comes round again. A suit that is down gets back up on the ground at its own end. ' + FOREST_HOW,
     mode: 'duel', tick: 60, seconds: 3, init: forestInit(false), tell: forestTell },
@@ -319,6 +322,7 @@ export const VARIANTS = {
 export const SITUATION_GROUPS = [
   { id: 'sandbox', section: 'Weightless rooms', title: 'The sandbox' },
   { id: 'forest', section: 'Gravity rooms', title: 'The forest' },
+  { id: 'city', section: 'Gravity rooms', title: 'The city' },
   { id: 'wilds', section: 'Gravity rooms', title: 'The wilds' },
   { id: 'deepwood', section: 'Gravity rooms', title: 'The deepwood' },
   { id: 'dojo', section: 'Weightless rooms', title: 'The duel with blades' },

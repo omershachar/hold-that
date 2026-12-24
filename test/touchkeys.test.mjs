@@ -71,3 +71,7 @@ test('nothing a player made is lost by choosing another layout: each has its own
 test('a dragged button takes the line of the nearest one within reach, across and down each on its own', () => {
   const at = (left, top) => ({ left, top, width: 50, height: 50 }), others = [at(100, 100), at(107, 300)]; assert.deepEqual(snapTo(at(103, 200), others), { left: 100, top: 200, x: 125, y: null }); assert.deepEqual(snapTo(at(200, 296), others), { left: 200, top: 300, x: null, y: 325 }); assert.deepEqual(snapTo(at(200, 200), others), { left: 200, top: 200, x: null, y: null });
 });
+test('a phone layout saved while there was an Upright button still loads, without it, and keeps the rest', () => {
+  const p = { ax: 1, ay: 1, x: 40, y: 40, s: 1 }, v = cleanKeys({ wide: { all: 1, own: { tDown: p, tFire: p } }, look: { tDown: { c: 'red' }, tFire: { c: 'red' } }, groups: [{ k: 0, n: 'Go', i: 'star', all: 0, c: [{ id: 'tDown' }, { id: 'tFire' }] }] });
+  assert.ok(!JSON.stringify(v).includes('tDown')); assert.ok(v.wide.own.tFire); assert.equal(v.look.tFire.c, 'red'); assert.deepEqual(v.groups[0].c, [{ id: 'tFire' }]);
+});

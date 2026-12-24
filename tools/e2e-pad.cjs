@@ -270,17 +270,18 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const kickOf = async held => { await enter(0); await B(() => { window.__feet = []; const s = __holdthat.player; window.__kt = setInterval(() => { const w = s.windup; if (w && /^kick/.test(w.act)) __feet.push(w.act); }, 5); }); await B(() => __holdthat.setManual(false)); if (held) { await down(BTN.R3); await wait(700); await up(BTN.R3); } else { await tap(BTN.R3); await wait(400); } return B(() => { clearInterval(__kt); __holdthat.setManual(true); return [...new Set(__feet)]; }); };
   const one = await kickOf(false), both = await kickOf(true); check('pad: R3 kicks with one foot, and held, with both', one.join() === 'kick' && both.includes('kick2'), { one, both });
 
-  /* ---------- tuck; Y sets down, and B with nothing in reach to use turns you upright too; Y with its setting off ---------- */
+  /* ---------- tuck, and twice: the way back to a level view ---------- */
   await enter(0);
   await tap(BTN.X); const tucked = await B(() => { __holdthat.step(1); return __holdthat.P.tucked && __holdthat.player.tucked; });
   await tap(BTN.X); const untucked = await B(() => { __holdthat.step(1); return !__holdthat.P.tucked && !__holdthat.player.tucked; });
   await B(() => document.querySelector('#padFrom [data-v="shooter"]').click()); await tap(BTN.B); const onB = await B(() => { __holdthat.step(1); return __holdthat.P.tucked; }); await tap(BTN.B); await B(() => { __holdthat.step(1); document.querySelector('#padFrom [data-v="standard"]').click(); }); check('pad: with Shooter chosen, B tucks in the battle', onB);
   check('pad: X tucks, and X again untucks', tucked && untucked, { tucked, untucked });
-  // Set down is on as the settings come, and Y is it whenever no grenade is carried (with one, Y throws it)
-  const sd0 = await B(() => { const b = __holdthat; b.player.grenades = 0; return b.P.setDowns; }); await tap(BTN.Y); await tap(BTN.B);
-  check('pad: with the settings as they come and no grenade carried, Y sets down, and so does B with nothing in reach to use, freezing and stowing nothing', await B(n => { const b = __holdthat; b.step(2); return b.P.setDowns === n + 2 && !!b.P.setDown && !b.player.fr.legs && !b.player.stowed; }, sd0));
-  await B(() => { __holdthat.SET.rollKeys = 0; }); const sd1 = await B(() => __holdthat.P.setDowns); await tap(BTN.Y);
-  check('pad: with the Roll and Set down setting turned off, Y sets nothing down', await B(n => { __holdthat.step(2); return __holdthat.P.setDowns === n; }, sd1)); await B(() => { __holdthat.SET.rollKeys = 1; });
+  // X twice, quickly, is the way back to a level view, with the knees as they were; and Y with no grenade carried, and B with nothing in reach, turn nothing
+  const lv0 = await B(() => { const b = __holdthat; b.player.grenades = 0; return b.P.levels; }); await tap(BTN.Y); await tap(BTN.B); const lv1 = await B(() => __holdthat.P.levels);
+  await B(() => { const b = __holdthat, u = new b.THREE.Vector3(0, 0, 1); b.player.contact = null; b.player.grab = false; b.P.bodyQ.setFromAxisAngle(u, 2); b.step(1); }); await wait(100); await tap(BTN.X, 60); await tap(BTN.X, 60);
+  await page.waitForFunction(() => new __holdthat.THREE.Vector3(0, 1, 0).applyQuaternion(__holdthat.P.bodyQ).y > 0.999, null, { timeout: 8000 }).catch(() => {});
+  const lv2 = await B(() => { const b = __holdthat; b.step(2); return { n: b.P.levels, up: new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, tucked: b.P.tucked, legs: b.player.fr.legs, stowed: b.player.stowed }; });
+  check('pad: X twice levels the view and leaves the knees as they were; Y and B with nothing to use turn nothing', lv1 === lv0 && lv2.n === lv0 + 1 && lv2.up > 0.999 && !lv2.tucked && !lv2.legs && !lv2.stowed, { lv0, lv1, ...lv2 });
 
   /* ---------- blade and swap ---------- */
   await enter(0);

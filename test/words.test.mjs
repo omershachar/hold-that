@@ -41,7 +41,7 @@ test('the weapons are on 1 to 4 in the order of the rules, Tab is the last one, 
   assert.deepEqual(SLOT_ACTIONS.map(id => DEFAULTS[id]), ['Digit1', 'Digit2', 'Digit3', 'Digit4']); assert.deepEqual(SLOTS, ['gun', 'blade', 'm24', 'grenade']);
   assert.equal(DEFAULTS.last, 'Tab'); assert.equal(DEFAULTS.use, 'KeyF'); assert.equal(DEFAULTS.map, 'Backquote'); assert.equal(DEFAULTS.mute, 'KeyM');
   assert.deepEqual(SQUAD_ACTIONS.map(id => DEFAULTS[id]), ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
-  assert.deepEqual(dupes(DEFAULTS), [], 'no two actions share a default key'); assert.equal(KEYS_V, 4); assert.equal(DEFAULTS.reload, 'KeyR'); assert.equal(DEFAULTS.setdown, 'Semicolon', 'Reload took R from Turn upright, a setting that is off unless asked for');
+  assert.deepEqual(dupes(DEFAULTS), [], 'no two actions share a default key'); assert.equal(KEYS_V, 4); assert.equal(DEFAULTS.reload, 'KeyR'); assert.equal(DEFAULTS.setdown, undefined, 'no Turn upright: Tuck twice levels the view'); assert.ok(!Object.values(DEFAULTS).includes('Semicolon'));
   assert.equal(padName('use'), 'B'); assert.equal(touchName('use'), 'Use'); assert.equal(padName('last'), 'L3', 'a tap of L3 is the way back, as Tab'); assert.equal(DEFAULTS.nade, 'KeyG'); assert.equal(DEFAULTS.gate, 'KeyV'); assert.equal(DEFAULTS.swap, undefined, 'no Swap: Tab is the switch'); assert.equal(squadKeys(), '5–0');
 });
 
@@ -86,3 +86,4 @@ const LINES = [
   ['First to 5 freezes', 'First to 5 freezes', 'First to 5 downs'], ['Your freezes', 'Your freezes', 'Your downs'], ['Ten freezes', 'Ten freezes', 'Ten downs'],
   ['Legs frozen · no push', 'Legs frozen · no push', 'Legs hurt · no jump'],
 ];
+test('a key map saved while Turn upright had a key still loads, without it, and keeps the rest', () => { const k = settleKeys({ ...DEFAULTS, setdown: 'KeyB', tuck: 'KeyX' }, KEYS_V); assert.equal(k.setdown, undefined); assert.equal(k.tuck, 'KeyX'); assert.deepEqual(k, settleKeys({ ...DEFAULTS, tuck: 'KeyX' }, KEYS_V)); });

@@ -5,7 +5,7 @@ import { BROWSER_KEYS } from './keys.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // the symbol of each action of keys.js: the phone's own where it has one, so an action looks the same everywhere
-const SAME = { push: 'tPush', grab: 'tGrab', tuck: 'tTuck', lineL: 'tLineL', lineR: 'tLineR', setdown: 'tDown', stow: 'tStow', use: 'tUse', slot1: 'xGun', slot2: 'tBlade', slot3: 'xRifle', slot4: 'tNade', reload: 'tReload', last: 'xLast', nade: 'tNade', throw: 'tThrow', follow: 'follow', hold: 'hold', gate: 'gate', spread: 'spread', lock: 'lock' };
+const SAME = { push: 'tPush', grab: 'tGrab', tuck: 'tTuck', lineL: 'tLineL', lineR: 'tLineR', stow: 'tStow', use: 'tUse', slot1: 'xGun', slot2: 'tBlade', slot3: 'xRifle', slot4: 'tNade', reload: 'tReload', last: 'xLast', nade: 'tNade', throw: 'tThrow', follow: 'follow', hold: 'hold', gate: 'gate', spread: 'spread', lock: 'lock' };
 const HEAD = '<circle cx="8" cy="8" r="3.500"/><path d="M2 20c0-4.500 2.500-7 6-7s6 2.500 6 7"/>', squad = n => HEAD + '<text x="19" y="12" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor" stroke="none">' + n + '</text>';
 const OWN = {
   forward: '<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>', back: '<path d="M12 4v15M5.500 12.500L12 19l6.500-6.500"/>', left: '<path d="M20 12H5M11.500 5.500L5 12l6.500 6.500"/>', right: '<path d="M4 12h15M12.500 5.500L19 12l-6.500 6.500"/>',

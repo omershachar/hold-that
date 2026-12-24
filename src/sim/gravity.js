@@ -5,7 +5,7 @@
 // no more than GRAV.power over the speed along the rope. Two ropes add. The pull stalls where the turn is LINE.maxG, as the reel always has, and a taut rope breaks at GRAV.breakG.
 // Letting go changes nothing: you leave with the speed you have. Pulling burns the tank, and only footing fills it.
 import * as THREE from 'three';
-import { V3, GRAV, LINE, STEP, R, IMPACT_TIERS, sq } from './constants.js';
+import { V3, GRAV, ROPE_IN, LINE, STEP, R, IMPACT_TIERS, sq } from './constants.js';
 import { W, emit } from './ctx.js';
 import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
@@ -26,15 +26,16 @@ export const perched = s => !!s.contact && s.contact.kind === 'star' && !!s.cont
 // seconds of pull a second the tank gets back now (0 with no footing)
 export const refillRate = s => !hasFooting(s) ? 0 : perched(s) ? GRAV.perch : GRAV.refill;
 
+const ropeOf = () => ROPE_IN[W.map] || GRAV; // (this room's own rope)
 // the kick as a rope catches: toward the anchor, at once. It is the pull's first fifth of a second and is paid for as that; an empty tank kicks nobody
 export function ropeKick(s, l) {
-  if (!fixedRope(l) || s.gas <= 0) return;
+  if (!fixedRope(l) || s.gas <= 0) return; const G = ropeOf(), burn = G.burn ?? 1;
   _e.subVectors(anchorOf(l), s.pos); const r = _e.length(); if (r <= GRAV.near) return;
-  s.vel.addScaledVector(_e, GRAV.kick / r); s.gas = Math.max(0, s.gas - GRAV.kick / GRAV.pull);
+  s.vel.addScaledVector(_e, G.kick / r); s.gas = Math.max(0, s.gas - burn * G.kick / G.pull);
 }
 // the pull of every rope in hand, for this tick, before the move. s.pulling: how many pulled
 export function ropePull(s, dt) {
-  const G = GRAV; s.pulling = 0; if (s.gas <= 0 || held(s) || dt <= 0) return;
+  const G = ropeOf(), burn = G.burn ?? 1; s.pulling = 0; if (s.gas <= 0 || held(s) || dt <= 0) return;
   let n = 0; _acc.set(0, 0, 0);
   // coming in to land: Grab held on a rope. Within GRAV.landFrom of the anchor, or of whatever the flight is about to meet, the suit takes its speed down to one a hand can catch (landSpeed) at up to the pull,
   // and further out the rope does not wind it past what that brake could take off again. Without Grab it arrives as fast as it is going, and the impact decides
@@ -42,7 +43,7 @@ export function ropePull(s, dt) {
     for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { fixed = true; if (anchorOf(l).distanceToSquared(s.pos) < G.landFrom * G.landFrom) zone = true; }
     if (fixed) {
       if (!zone && sp > G.landSpeed) zone = sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) < G.landFrom;
-      if (zone && sp > G.landSpeed) { s.vel.multiplyScalar((sp - Math.min(G.pull * dt, sp - G.landSpeed)) / sp); s.gas = Math.max(0, s.gas - dt); s.pulling = 1; return; }
+      if (zone && sp > G.landSpeed) { s.vel.multiplyScalar((sp - Math.min(G.pull * dt, sp - G.landSpeed)) / sp); s.gas = Math.max(0, s.gas - burn * dt); s.pulling = 1; return; }
       if (zone ? sp > G.landSpeed - G.pull * dt : sp * sp >= G.landSpeed * G.landSpeed + 2 * G.pull * G.landFrom) return; } }
   // the reel, with Grab up (held, the keys are the brake's and change nothing), and whether or not the trim jets fire too: S, the rope only holds its length and the tank keeps its gas; W, a harder pull, paid for at the same rate
   const reel = s.wantGrab ? 0 : s.reel; if (reel < 0) return; const hard = reel > 0 ? G.reelHard : 1;
@@ -55,7 +56,7 @@ export function ropePull(s, dt) {
   if (!n) return;
   let a = _acc.length(); if (a > hard * G.pullMost) { _acc.multiplyScalar(hard * G.pullMost / a); a = hard * G.pullMost; }
   if (_acc.dot(s.vel) > 0) { const sp = s.vel.length(); if (sp > G.soft) _acc.multiplyScalar(Math.max(0, (G.hard - sp) / (G.hard - G.soft))); } // a pull that would add speed fades out toward the top
-  s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - n * hard * dt); s.pulling = n;
+  s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - burn * n * hard * dt); s.pulling = n;
 }
 /* A rope meets a trunk by bending round it: a stack of points on box edges (l.wraps, the nearest to the owner last), each where the rope is the shortest it can be. The rope's length is
    one length, so a bend takes its straight run (span) out of the free part (l.r), and undoing the bend gives it back. Only + - * / and square roots and the signs of them, so it replays. */
@@ -119,7 +120,7 @@ export function ropeLength(s, hit, most = Infinity) {
 
 /* The impact. Any surface, one rule: the speed into it at contact picks a tier (IMPACT_TIERS), and the same speed always picks the same one.
    It is settled GRAV.rollAfter ticks later, so that a roll pressed a moment late still counts; nothing else can happen in between. */
-const tierOf = v => v >= GRAV.hurtFull ? 3 : v >= GRAV.hurtLegs ? 2 : v >= GRAV.hurt ? 1 : 0;
+const tierOf = v => ROPE_IN[W.map]?.safe ? 0 : v >= GRAV.hurtFull ? 3 : v >= GRAV.hurtLegs ? 2 : v >= GRAV.hurt ? 1 : 0;
 // from physics.bounce, as a body meets a surface of normal n at `speed` into it. True: the body is in a roll and goes on along the surface, and the surface has nothing more to say
 export function landing(s, n, speed) {
   if (s.full || s.orb) return false; const G = GRAV;
