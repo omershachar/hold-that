@@ -656,6 +656,7 @@ function answerLine(s, word) {
     if (!on) { const there = ropeOn(s, side); if (there && net) ownMove(s, net.seq + 1, t); /* off the rope along where it was drawn going, not back to the snapshots' path */ letGoLine(s, side, t); if (there) { P.lineOffT = t; Audio.lineOff(0.8, side * 0.3); } continue; }
     aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world) : null; if (a) { if (net) ownMove(s, net.seq + 1, t); pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
 }
+const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
   c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.autoCatch = !!SET.autoCatch; c.trim = !!SET.trim;
@@ -693,7 +694,8 @@ function buildCommand() {
   // a mixed battle: your own loadout, sent as the battle starts and again when the pick changes
   if (OPS.length) c.sbx = OPS.splice(0, 8);
   { const a = armToSend(world, me(), myPick(SET), armSent); if (a) { c.arm = a; armSent = a; } }
-  if (TP.on && s && s.contact && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard)) lookForward(_v).toArray(c.aim); // (hands and feet go where you look, not to what the crosshair is on)
+  // walking and hand over hand go where you look, not to what the crosshair is on. Everything else keeps the aim, and a blow on its way does too: the rules read the aim again when it lands
+  if (TP.on && s && s.contact && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) lookForward(_v).toArray(c.aim);
   heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -1631,7 +1633,7 @@ const ACT_ICON = {
 // an enemy close to the crosshair, in the clear: the one button fires then, wherever you are
 const SIGHT_DEG = 9, SIGHT_M = 70;
 function enemyInSight(s) {
-  aimEye(_ae); aimForward(_aa); const bc = Math.cos(SIGHT_DEG * Math.PI / 180); bind(world);
+  if (TP.on) aimEye(_ae); else camera.getWorldPosition(_ae); aimForward(_aa); const bc = Math.cos(SIGHT_DEG * Math.PI / 180); bind(world);
   for (const m of world.soldiers) { if (m.army.side === s.army.side || m.dormant || !isActive(m)) continue; _at.copy(m.pos).addScaledVector(m.up, 0.25).sub(_ae); const d = _at.length(); if (d > SIGHT_M || d < 0.5) continue; if (_at.dot(_aa) / d > bc && los(_ae, _at.add(_ae))) return true; }
   return false;
 }
@@ -2123,10 +2125,12 @@ function updateHud(dt) {
 /* where a rope pressed now would catch: the crosshair lights, and the rope's mark (a ring in the world, drawn in frame()) sits on the spot. Looked up every few frames, since the room's geometry is the cost,
    and again at once when the aim turns or the eye moves enough that the mark would trail the crosshair. Gone the moment this suit cannot rope, and looked up afresh in another body */
 const markLast = { set: false };
+const _mk = V3();
 function updateLineMarks(s, dt) {
   if (state.online) aimForward(s.aim);
   if (!isActive(s) || !canLine(s)) { P.lineAim = null; markLast.set = false; }
-  else { P.markT -= dt; if (P.markT <= 0 || P.markS !== s || aimMoved(markLast, s.pos, s.aim)) { P.markT = 0.1; P.markS = s; bind(world); P.lineAim = pickAnchor(s, world); keepAim(markLast, s.pos, s.aim); } }
+  else { P.markT -= dt; if (P.markT <= 0 || P.markS !== s || aimMoved(markLast, s.pos, s.aim)) { P.markT = 0.1; P.markS = s; bind(world); const was = TP.on ? _mk.copy(s.aim) : null; if (was) aimForward(s.aim); P.lineAim = pickAnchor(s, world); if (was) s.aim.copy(was); keepAim(markLast, s.pos, s.aim); } // (from behind, the mark is where the rope would go if you pressed now, also while your feet have the aim)
+  }
   if (P.lineAim && P.lineAim.body === s) P.lineAim = null; // (never on your own body)
   $('cross').classList.toggle('line', !!P.lineAim && !!SET.preview);
 }
@@ -2274,7 +2278,7 @@ function gripView(s, dt) {
 }
 /* third person (Settings > Display, or its key): the camera on an arm over your right shoulder. All it does is worked out in thirdcam.js; here it is given the eye, the look and the rules' own distance to the nearest surface. The
    crosshair stays in the middle: what is under it is what the aim is turned to (thirdTurn), from the eye, where the rules begin a shot, a cut, a rope and a throw. Your own eyes for a scope and the machine gun, and where there is no room */
-const TP = { on: false, eye: V3(), T: newThird(), was: { x: 0, y: 0, z: 0 }, k: 0, aim: 0, scope: 0, d: 60, hub: 0, rails: null }, _tp = V3(), _tq = V3(), _tr = V3(), _tn = V3(), TAX = { r: V3(), u: V3(), b: V3() }, _tk = { right: 0, up: 0 };
+const TP = { on: false, eye: V3(), at: V3(), T: newThird(), was: { x: 0, y: 0, z: 0 }, k: 0, aim: 0, scope: 0, d: 60, hub: 0, rails: null }, _tp = V3(), _tq = V3(), _tr = V3(), _tn = V3(), TAX = { r: V3(), u: V3(), b: V3() }, _tk = { right: 0, up: 0 };
 const thirdOn = () => !!SET.third;
 const thirdWant = s => thirdOn() && s.mount == null && !s.inHand;
 const thirdMay = s => !!s && !GH.on && !(P.scopeK > SCOPE.ring) && ((thirdWant(s) && !TP.T.tight) || TP.T.k > 0);
@@ -2287,7 +2291,10 @@ function thirdTurn(f) {
 const thirdAxes = () => { TAX.r.set(1, 0, 0).applyQuaternion(camera.quaternion); TAX.u.set(0, 1, 0).applyQuaternion(camera.quaternion); TAX.b.set(0, 0, 1).applyQuaternion(camera.quaternion); return TAX; };
 function thirdView(dt) {
   const s = mySoldier(), T = TP.T; if (!thirdOn() && T.k <= 0) { T.fresh = true; T.tight = false; return; }
-  bind(world); if (TP.hub !== (world.round ? HUB_R : 0)) { TP.hub = world.round ? HUB_R : 0; TP.rails = TP.hub ? railsOf(HUB_R, GATE_R) : null; } TP.eye.copy(s.rpos || s.pos).addScaledVector(_tp.set(0, 1, 0).applyQuaternion(P.bodyQ), EYE - CROUCH.eye * P.crouchK); const narrow = narrowOf(camera.fov, camera.aspect), aim = P.aimK || 0, scope = P.scopeK / SCOPE.ring;
+  bind(world); if (TP.hub !== (world.round ? HUB_R : 0)) { TP.hub = world.round ? HUB_R : 0; TP.rails = TP.hub ? railsOf(HUB_R, GATE_R) : null; } TP.eye.copy(s.rpos || s.pos).addScaledVector(_tp.set(0, 1, 0).applyQuaternion(P.bodyQ), EYE - CROUCH.eye * P.crouchK); if (TP.eye.distanceToSquared(TP.at) > 9) T.fresh = true; TP.at.copy(TP.eye); // (another place in one frame, a body taken over or a new start: the arm begins there, not on its way from the last)
+  // on a server your body is drawn a moment ahead of the last word on it, and at speed that can be some way into a wall: the arm begins in the room all the same, where the rules would have your eye
+  for (let i = 0; i < 3; i++) { const d = nearestSurface(TP.eye, _tn, 0).d; if (d > R - EYE - 0.02) break; TP.eye.addScaledVector(_tn, R - EYE - d); }
+  const narrow = narrowOf(camera.fov, camera.aspect), aim = P.aimK || 0, scope = P.scopeK / SCOPE.ring;
   stepThird(T, dt, TP.eye, thirdAxes(), s.vel, thirdGap, thirdWant(s), narrow);
   // out of your eyes, back into them, and in for the sights: the look turns by the little it takes to keep the crosshair on what it was on
   if ((TP.k !== T.k || TP.aim !== aim || TP.scope !== scope) && state.mode === 'play' && !P.setDown) { const k = T.k; T.k = TP.k; Object.assign(TP.was, thirdOff(T, TP.aim, TP.scope, narrow)); T.k = k; keepOn(_tk, TP.was, thirdOff(T, aim, scope, narrow), Math.max(TP.d, 5));
@@ -2972,7 +2979,7 @@ function frameBody(now) {
   let animT = performance.now();
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
-  if (state.mode === 'intro') TP.T.k = 0; NEAR.value.w = 0; // (play begins in your own eyes and goes out from there)
+  if (state.mode === 'intro') TP.T.k = TP.k = 0; NEAR.value.w = 0; // (play begins in your own eyes and goes out from there)
   TP.on = (state.mode === 'play' || state.mode === 'pause' || TP.on) && !state.attract && !state.watching && !freecam && !LK.play && state.mode !== 'intro' && state.mode !== 'outro' && thirdMay(s);
   UNSEEN.on = !GH.on && !TP.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
   extrasFrame(dt); renderSoldiers(world, (freecam && freecam.hide) || (INS.on ? INS.hide : state.mode === 'intro' || ((ownEyes() || (TP.on && P.scopeK > SCOPE.ring * HIDE_AT)) && !freecam) ? s : null), state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt, TP.on ? s : null);
