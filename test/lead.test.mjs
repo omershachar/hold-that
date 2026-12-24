@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
-import { createWorld, bind } from '../src/sim/index.js';
+import { createWorld, bind, step, setCommand, emptyCommand, nearestSurface, V3, HX, R, STEP } from '../src/sim/index.js';
 
 // two seats in an empty steel room, the second flying at 20 m/s, and a fresh mirror that has had one snapshot at time 0
 function flying() {
@@ -30,4 +30,14 @@ test('the player\'s own soldier is never drawn ahead, whatever the lead', () => 
 
 test('a lead longer than 0.15 s draws no further than 0.15 s ahead', () => {
   assert.deepEqual(drawn(1).toArray(), drawn(0.15).toArray());
+});
+
+test('between snapshots nobody is drawn through a wall or a star: a flight ends at the surface and goes on along it, and the next word finds him near where he was drawn', () => {
+  const w = createWorld({ battle: 'tdm', pilots: 2, seats: [0, 1], map: 'steel', seed: 3 }); bind(w); const a = w.pilots[0].soldier, b = w.pilots[1].soldier, st = w.stars[0], n = V3(); for (const s of w.soldiers) if (s !== a && s !== b) { s.dormant = true; }
+  for (const loose of [true, false]) { a.pos.set(HX - 6, 4, 0); a.vel.set(15, 0, 3); b.pos.set(st.min.x - 5, st.c.y, st.c.z); b.vel.set(15, 0, 0); for (const s of [a, b]) { s.grab = false; s.contact = null; s.absorb = null; s.crawl = null; s.shieldT = 1e9; }
+    const m = createMirror(worldConfig(w)), ma = m.soldiers[a.id], mb = m.soldiers[b.id], old = []; let now = 0, jump = 0, was = null; const wire = () => JSON.parse(JSON.stringify(encodeSnapshot(w)));
+    // each snapshot lands 80 ms late and everybody is drawn 150 ms ahead of it, as a page with that much lag does
+    for (let i = 0; i < 90; i++) { for (const p of [0, 1]) setCommand(w, p, { ...emptyCommand(), trim: false, loose, autoCatch: !loose }); step(w); now += STEP; if (i % 3 === 0) old.push(wire()); if (i % 3 === 0 && old.length > 2) applySnapshot(m, old.shift(), now); if (!ma.netPos) continue; advanceMirror(m, now, 0.35, 0.15);
+      for (const s of [ma, mb]) { const d = nearestSurface(s.pos, n, R).d; assert.ok(d > R - 0.1, `drawn ${(R - d).toFixed(2)} m into it`); } if (was) jump = Math.max(jump, was.distanceTo(ma.pos)); was = ma.pos.clone(); bind(w); }
+    assert.ok(jump < 0.6, `moved ${jump.toFixed(2)} m in one frame`); }
 });

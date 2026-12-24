@@ -8,7 +8,7 @@ const path = require('path'), fs = require('fs'), { launch, flownPlayers, GPU, w
 const url = process.argv[2], arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 if (!url || url.startsWith('--')) { console.error('usage: node tools/lag-probe.cjs <url of a server of your own> [--sizes ..] [--plays ..] [--q 2|auto] [--seconds 20]'); process.exit(2); }
 if (['8790', '5174'].includes(new URL(url).port)) { console.error('refused: that is the live game'); process.exit(2); }
-const sizes = arg('--sizes', '1920x1080').split(','), plays = arg('--plays', 'tdm:sphere').split(','), qs = arg('--q', '2').split(','), secs = +arg('--seconds', 20), prof = arg('--profile', null), slow = +arg('--cpu', 1);
+const sizes = arg('--sizes', '1920x1080').split(','), plays = arg('--plays', 'tdm:sphere').split(','), qs = arg('--q', '2').split(','), secs = +arg('--seconds', 20), prof = arg('--profile', null), slow = +arg('--cpu', 1), third = +arg('--third', 0); // (--third 1: played in third person)
 const at = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : NaN;
 (async () => {
   const browser = await launch(); flownPlayers(browser);
@@ -22,11 +22,11 @@ const at = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.lengt
     if (slow > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: slow }); }
     await page.goto(url); await page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { timeout: 120000 }); await wait(2500);
     const cdp = prof ? await ctx.newCDPSession(page) : null; if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); }
-    await page.evaluate(([play, q]) => {
+    await page.evaluate(([play, q, third]) => { __holdthat.SET.third = third;
       const b = __holdthat, [mode, map] = play.split(':'); if (q === 'auto') b.GFX.auto = true; else { b.GFX.auto = false; b.applyQuality(+q, 'probe'); }
       if (mode === 'army') b.startBattle(0, map ? { map } : {}); else if (mode === 'hull') b.startBattle('tdm', { side: 0, map: 'hull', arms: 'all' }); else b.startBattle(mode, { side: 0, ...(map ? { map } : {}) });
       b.skipIntro();
-    }, [play, q]);
+    }, [play, q, third]);
     await page.waitForFunction(() => __holdthat.state.mode === 'play'); if (cdp) await cdp.send('Profiler.start');
     const r = await page.evaluate(secs => new Promise(ok => {
       const b = __holdthat, L = window.__L, gaps = [], p0 = b.renderer.info.programs.length; let last = 0, t0 = 0, next = 0, k = 0; L.js.length = 0; L.on = true;
