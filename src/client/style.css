@@ -226,11 +226,12 @@ kbd{font-family:var(--mono);font-size:var(--fs-small);background:var(--well);bor
    (the offset takes the overlay's padding back, as the wide row's does), so the bar ends on the screen's edge and nothing scrolls into view under the button.
    The third shadow is the same steel pushed down to that depth; the first alone ends 2 x --pad-x - 12px under the button, 20px on a phone */
 @media (max-width:640px){
-  #settings .plate,#end .plate{display:flex;flex-direction:column;--bar-b:max(var(--pad-b),env(safe-area-inset-bottom,0px));padding-bottom:var(--bar-b)}
-  #settings .plate>.actions,#end .plate>.actions{display:contents}
-  #settings .plate>.actions>.info,#end .plate>.actions>.btn.ghost:last-of-type{margin-bottom:var(--sp-5)}
-  #settings .plate>.actions>.btn,#end .plate>.actions>.btn{align-self:flex-start;margin-top:10px}
-  #settings .plate>.actions>.btn:not(.ghost),#end .plate>.actions>.btn:not(.ghost){order:1;align-self:stretch;margin-top:auto;position:sticky;bottom:calc(var(--bar-b) - var(--pad-end));z-index:2;
+  #settings .plate{display:flex;flex-direction:column;--bar-b:max(var(--pad-b),env(safe-area-inset-bottom,0px));padding-bottom:var(--bar-b)}
+  #settings .plate>.actions{display:contents}
+  #end .plate>.actions{display:flex;flex-wrap:wrap;gap:var(--sp-2)}#end .plate>.actions>.btn{flex:1 1 auto;padding-inline:14px;white-space:nowrap} /* (in one row: Main menu lay under Play again until the page was scrolled) */
+  #settings .plate>.actions>.info{margin-bottom:var(--sp-5)}
+  #settings .plate>.actions>.btn{align-self:flex-start;margin-top:10px}
+  #settings .plate>.actions>.btn:not(.ghost){order:1;align-self:stretch;margin-top:auto;position:sticky;bottom:calc(var(--bar-b) - var(--pad-end));z-index:2;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 calc(var(--pad-x) - 12px) 0 var(--pad-x) var(--plate-bar),0 calc(var(--pad-x) - 13px) 0 var(--pad-x) var(--edge),0 calc(var(--bar-b) - var(--pad-x)) 0 var(--pad-x) var(--plate-bar);
     clip-path:inset(-13px calc(-1 * var(--pad-x)) calc(-1 * var(--bar-b)))}
 }
@@ -625,7 +626,7 @@ body.touch #modes .opt .seg button{min-width:44px;min-height:44px}
 #end{background:linear-gradient(90deg,rgba(8,10,12,.62),rgba(8,10,12,.18) 62%,rgba(8,10,12,0))}
 #end .plate{background:linear-gradient(180deg,rgba(24,30,36,.62),rgba(14,18,22,.7));-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border-color:rgba(160,180,195,.2);box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
 #end .plate::before,#end .plate::after{display:none}
-#end .plate>.actions{background:linear-gradient(180deg,rgba(14,18,22,0),rgba(14,18,22,.8) 30%);border-top-color:transparent}@media (max-height:500px){#end .plate>.actions{background:var(--plate-bar);border-top-color:var(--edge)}} /* (sideways the page runs under it: its lines were read through the buttons) */
+#end .plate>.actions{background:linear-gradient(180deg,rgba(14,18,22,0),rgba(14,18,22,.8) 30%);border-top-color:transparent}@media (max-height:500px),(max-width:640px){#end .plate>.actions{background:var(--plate-bar);border-top-color:var(--edge)}} /* (sideways the page runs under it: its lines were read through the buttons) */
 @media (min-width:1100px){#end{justify-content:flex-start;padding-left:max(var(--gutter-l),4vw)}#end .plate.wide{width:min(46vw,680px);margin:auto 0}}
 #end .end-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)}
 #end .end-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-5)}
@@ -738,7 +739,7 @@ body.touch .iconbtn{width:46px;height:46px}
 #help #helpKeys kbd{white-space:normal;background:rgba(221,228,232,.92);color:var(--ink);border-color:#fff;font-weight:600;text-shadow:none}
 #help .card-foot .btn{font-size:var(--fs-d2);padding:6px 18px;min-height:40px}
 @media (max-width:700px){#help #helpKeys{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){#help #helpKeys{grid-template-columns:1fr}#help #helpKeys .caps{max-width:45%}}
+@media (max-width:480px){#help #helpKeys{grid-template-columns:1fr;gap:var(--sp-1)}#help #helpKeys li{padding:1px 0}#help .card{padding-block:var(--sp-2)}#help #helpKeys .caps{max-width:45%}}
 @media (max-height:500px){#help .card{padding:var(--sp-2) var(--sp-3)}#help #helpKeys{grid-template-columns:1.15fr 1.5fr .85fr .9fr;margin:var(--sp-1) 0;gap:var(--sp-1) var(--sp-3)}#help #helpKeys li{padding:1px 0}#help .card-foot .btn{min-height:34px;padding:3px 16px}}
 /* ---------- short screens (a phone on its side) ---------- */
 @media (max-height:500px){
@@ -881,7 +882,7 @@ body.touch .iconbtn{width:46px;height:46px}
 #prompt .ctl{display:flex;justify-content:center;gap:var(--sp-4);margin-top:var(--sp-1)}
 #prompt .ctl button{pointer-events:auto;font-size:var(--fs-small);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);padding:2px 0}
 #prompt .ctl kbd{color:var(--text);background:var(--well);border-color:var(--edge);font-size:var(--fs-small);font-weight:400;padding:1px 6px}
-body.touch #prompt{--prompt-b:8px;max-width:min(312px,calc(100vw - 500px));padding:var(--sp-1) var(--sp-3)}
+body.touch #prompt{--prompt-b:8px;max-width:min(312px,calc(100vw - 490px - var(--gutter-l) - var(--gutter-r)));padding:var(--sp-1) var(--sp-3)}
 body.touch #prompt .t{font-size:var(--fs-d2)}
 body.touch #prompt .s,body.touch #prompt.first .s{font-size:var(--fs-body);line-height:1.4}
 body.touch #prompt kbd,body.touch #prompt.first kbd{font-size:var(--fs-d1);padding:1px 6px}
@@ -1118,7 +1119,7 @@ body.watching #pause h2,body.watching #resumeBtn,body.watching #pauseSettings,bo
 #watchbar button:hover{border-color:var(--dim)}
 body.touch #watchKeys{display:none}
 body.watching #bottom{margin-bottom:44px}
-@media (orientation:portrait){body.touch #watchbar{bottom:auto;top:calc(62px + env(safe-area-inset-top,0px))}} /* (at the foot the free camera's stick lay on it) */
+@media (orientation:landscape){body.touch #watchbar{left:auto;right:var(--gutter-r);transform:none;flex-wrap:nowrap;white-space:nowrap;max-width:calc(100vw - var(--gutter-l) - var(--gutter-r))}body.touch #watchbar button{flex:none}body.touch #watchWho{min-width:0;overflow:hidden;text-overflow:ellipsis}body.touch #watchNote:empty{display:none}}@media (orientation:portrait){body.touch #watchbar{bottom:auto;top:calc(62px + env(safe-area-inset-top,0px))}} /* (at the foot the free camera's stick lay on it) */
 #watchlist{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;min-width:min(320px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100vh - 120px);overflow:auto;padding:10px 14px;font-size:var(--fs-note);pointer-events:none}
 #watchlist h3{margin:var(--sp-2) 0 2px;font-family:var(--display);font-size:var(--fs-d1);letter-spacing:var(--ls-2);text-transform:uppercase}
 #watchlist ul{margin:0;padding:0;list-style:none}#watchlist li{display:flex;justify-content:space-between;gap:var(--sp-4)}#watchlist li i{font-style:normal;color:var(--dim)}
@@ -1316,7 +1317,7 @@ body.touch #wavebanner b{font-size:clamp(32px,8vw,64px)/* off-scale: fluid */}
 body.touch #wavebanner{top:34%}
 /* on its side there are 390px: both banners shrink to sit between the top row and the crosshair */
 @media (orientation:landscape) and (max-height:500px){
-  body.touch #frozenbanner{font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1.05;top:31%}
+  body.touch #frozenbanner{font-size:clamp(30px,6vw,48px)/* off-scale: fluid */;line-height:1.05;top:calc(50% + 14px)}
   body.touch #frozenbanner .take{margin-top:6px}
   body.touch #wavebanner{top:38%}
   body.touch #wavebanner b{font-size:clamp(28px,6vw,48px)/* off-scale: fluid */}
@@ -1333,7 +1334,7 @@ body.touch .field{min-height:44px}
 @media (orientation:portrait){
   body.touch #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr}
   body.touch #top{grid-area:1/1/2/3}
-  body.touch #left{grid-area:2/1;max-width:none}
+  body.touch #left{grid-area:2/1;max-width:none}body.touch #frozenbanner{top:calc(35% + env(safe-area-inset-top,0px))}
   body.touch #right{grid-area:2/2;padding-right:0}
   /* a kill-feed line is two lines at most: the feed takes its column's width (it was 34vw, 132px of a 390px phone), the type is 11px with no letter-spacing and 4px at the sides,
      and a line that still does not fit ends in an ellipsis on its second line */
@@ -1437,7 +1438,7 @@ body.touch .field{min-height:44px}
 @media (max-width:640px){#settings .set-tabs{flex-wrap:nowrap;gap:3px}#settings .set-tabs button{min-width:0;flex:1 1 0;padding-inline:2px;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
 #settings details.keys>summary{display:none}
-#settings #keymap .srow,#settings #padmap .srow{grid-template-columns:1fr auto}#settings .devoff,#settings .srow[hidden]{display:none!important}@media (max-width:760px){#settings.overlay.open{background:rgba(9,12,15,.95)}}#settings #setDev{display:flex;margin:var(--sp-3) 0 var(--sp-2)}#settings #setDev button{flex:1;min-height:44px;text-align:center;align-content:center}#settings .srow .chips .chip{min-height:40px;letter-spacing:0}
+#settings #keymap .srow,#settings #padmap .srow{grid-template-columns:1fr auto}#settings .devoff,#settings .srow[hidden]{display:none!important}@media (max-width:760px){#settings.overlay.open{background:#090c0f}} /* (solid: over a battle its buttons and its clock were read through the page) */#settings #setDev{display:flex;margin:var(--sp-3) 0 var(--sp-2)}#settings #setDev button{flex:1;min-height:44px;text-align:center;align-content:center}#settings .srow .chips .chip{min-height:40px;letter-spacing:0}
 @media (min-width:900px){#settings #padmap{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-4)}}
 /* Settings > Keys, Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
 #settings .si.voice{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
@@ -1854,7 +1855,7 @@ body.touch #title .title-strip button.ico::after,body.touch #title .title-strip 
 @media (min-width:641px){
   .overlay.open{align-items:stretch;padding-block:0}
   .overlay.open>.plate{display:flex;flex-direction:column;min-height:100%;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px))}
-  .overlay.open>.plate>.actions{margin-top:auto}
+  .overlay.open>.plate>.actions{margin-top:auto;bottom:0} /* (these sheets have no padding of their own to take back: the row was cut off by as much) */
   #help.keycard:not(.live){justify-content:flex-start;align-items:stretch;padding:0 var(--gutter-r) 0 max(clamp(16px,5vw,72px),env(safe-area-inset-left,0px));background:linear-gradient(90deg,rgba(8,10,12,.72) 0,rgba(8,10,12,.5) min(900px,80vw),rgba(8,10,12,0) 100vw)}
   #help.keycard:not(.live) .card{max-height:none;min-height:100%;display:flex;flex-direction:column;padding-top:calc(clamp(14px,5vh,44px) + env(safe-area-inset-top,0px));background:rgba(14,18,22,.34);border:0;border-left:1px solid var(--lit-edge);box-shadow:inset 1px 0 0 rgba(127,214,242,.12)}
 }
@@ -1949,7 +1950,7 @@ body.touch #pause .pause-acts>.btn{width:70px}
 #padPic .pb{position:absolute;transform:translate(-50%,-50%);width:13%;aspect-ratio:1;padding:0;border:2px solid transparent;border-radius:50%;background:linear-gradient(180deg,#46525c,#30393f) padding-box;color:var(--k,var(--dim));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.4),0 0 0 2px #171c20;cursor:pointer}#padPic .pb b{font:700 var(--fs-micro)/1 var(--mono);color:var(--text);opacity:.85}#padPic .pb svg{width:46%;height:46%}#padPic .pb.down{transform:translate(-50%,-46%)}
 #padPic .pb.fc{width:11%}#padPic .pb.st{width:17%;background:radial-gradient(circle at 50% 40%,#4a5660,#262d33) padding-box}#padPic .pb.tr,#padPic .pb.sh{width:20%;height:11%;aspect-ratio:auto;flex-direction:row;gap:6px;border-radius:14px 14px 6px 6px}#padPic .pb.sh{height:10%;border-radius:8px}#padPic .pb.tr svg,#padPic .pb.sh svg{width:22px;height:70%}#padPic .pb.sm{width:8%;gap:0}#padPic .pb.sm b{display:none}#padPic .pb.dp{width:8.500%;border-radius:8px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.4)}#padPic .pb.dead{cursor:default}
 /* a phone on its side: the whole controller, no scrolling, with the line about it at its left */
-@media (orientation:landscape) and (max-height:500px){body:not(.live) #padDraw{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3)}body:not(.live) #padDraw .say{flex-wrap:wrap;margin:0}body:not(.live) #padPic{width:auto;height:max(180px,calc(100vh - 208px))}}
+@media (orientation:landscape) and (max-height:500px){body:not(.live) #padDraw{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3)}body:not(.live) #padDraw .say{flex-wrap:wrap;margin:0}body:not(.live) #padPic{width:auto;height:max(150px,calc(100vh - 220px - env(safe-area-inset-bottom,0px)))}}
 /* Try it (livetry.js): the settings at the foot of the screen, the room over them. Only the plate takes the mouse */
 #settings .set-foot{background-color:#0d1114}#settings .set-foot>.btn:not(.ghost){background-color:var(--ours)} /* (what scrolls under it does not show through) */
 #tryLive{border-color:var(--sel-line);color:var(--ice)}#tryLive[hidden]{display:none}#liveBar{display:flex;align-items:center;gap:var(--sp-2)}#liveBar[hidden]{display:none}#liveBar .btn{padding:8px 20px}#liveBar .chip{min-height:38px}#liveSay{margin-left:auto;color:var(--dim);font-size:var(--fs-note)}
