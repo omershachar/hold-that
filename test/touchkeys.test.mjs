@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ICONS, GROUP_ICONS, iconMask } from '../src/client/touchicons.js';
 import { columns } from '../src/client/touchgroups.js';
-import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf, lookOf, restOf, isAway, idsOf, fillOf, COLOURS, ALWAYS, GROUPS_MAX, PRESETS, presetOf } from '../src/client/touchkeys.js';
+import { drawn, KEYS, KSIZE, KALL, cleanKeys, keyAt, keyRect, madeSize, fitAll, swapSides, sideOf, lookOf, restOf, isAway, idsOf, fillOf, COLOURS, ALWAYS, GROUPS_MAX, PRESETS, presetOf, layoutOf, layoutTo, snapTo, smallPic, ownLayouts, layoutPick } from '../src/client/touchkeys.js';
 
 const S = { left: 0, top: 0, right: 844, bottom: 390 };
 test('a button dragged anywhere is found again in the same place, at any size, with every button larger or smaller too', () => {
@@ -57,4 +57,17 @@ test('every ready layout stands on every phone, its buttons clear of each other,
   for (const kind of PRESETS) for (const [W, H] of [[844, 390], [932, 430], [667, 375], [568, 320]]) { const vm = Math.min(W, H), P = presetOf(kind, vm); assert.deepEqual(cleanKeys(P).look, P.look); assert.deepEqual(cleanKeys(P).wide, P.wide); if (kind === 'standard') continue;
     for (const [side, w, h] of [['wide', W, H], ['tall', H, W]]) { const own = { ...P[side].own, tPause: { ax: 1, ay: 0, x: 16, y: 8, s: 1 } }, at = Object.keys(own).filter(id => !own[id].off).map(id => { const p = own[id], z = madeSize(id, vm); return { id, z, x: (p.ax ? w - p.x - z : p.x) + z / 2, y: (p.ay ? h - p.y - z : p.y) + z / 2 }; });
       for (const a of at) { assert.ok(a.x - a.z / 2 >= 0 && a.x + a.z / 2 <= w && a.y - a.z / 2 >= 0 && a.y + a.z / 2 <= h, `${kind} ${side} ${w}: ${a.id} is off the screen`); for (const b of at) if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= (a.z + b.z) / 2 - 1, `${kind} ${side} ${w}: ${a.id} meets ${b.id}`); } } }
+});
+
+test('a ready layout is known by its name until a button is changed, and is put on under the groups there are', () => {
+  const g = [{ k: 0, n: 'Go', i: 'star', all: 0, c: [] }], x = layoutTo({ groups: g }, 'xbox', 390); assert.equal(layoutOf(null), 'standard'); assert.equal(layoutOf(x), 'xbox'); assert.equal(x.groups.length, 1); assert.equal(layoutOf(cleanKeys(JSON.parse(JSON.stringify(x)))), 'xbox'); assert.equal(layoutOf({ ...x, from: '' }), 'mine'); assert.equal(layoutOf(layoutTo(x, 'standard', 390)), 'standard');
+  assert.equal(smallPic({ look: { tFire: { c: 'red' } } }), null); const pic = smallPic(x); assert.ok(pic.length > 10 && pic.every(q => q.x > 0 && q.x < 64 && q.y > 0 && q.y < 36));
+});
+test('nothing a player made is lost by choosing another layout: each has its own place among the choices', () => {
+  const own = c => cleanKeys({ look: { tFire: { c } } }), pick = (s, v) => layoutPick(s.keys, s.mine, v, 390), tint = s => s.keys.look.tFire && s.keys.look.tFire.c; let s = pick({ keys: own('red'), mine: null }, 'xbox'); assert.equal(s.mine.length, 1); assert.deepEqual(ownLayouts(s.keys, s.mine).own.map(o => o.v), ['mine0']);
+  s = { ...s, keys: { ...s.keys, from: '', look: { ...s.keys.look, tFire: { c: 'blue' } } } }; assert.deepEqual(ownLayouts(s.keys, s.mine).own.map(o => o.v), ['mine0', 'mine']); assert.equal(ownLayouts(s.keys, s.mine).on, 'mine');
+  s = pick(s, 'standard'); s = pick(s, 'mine0'); assert.equal(tint(s), 'red'); s.keys.look.tFire.c = 'green'; s = pick(s, 'mine1'); assert.equal(tint(s), 'blue'); assert.equal(ownLayouts(s.keys, s.mine).on, 'mine1'); s = pick(s, 'mine0'); assert.equal(tint(s), 'green'); assert.equal(s.mine.length, 2);
+});
+test('a dragged button takes the line of the nearest one within reach, across and down each on its own', () => {
+  const at = (left, top) => ({ left, top, width: 50, height: 50 }), others = [at(100, 100), at(107, 300)]; assert.deepEqual(snapTo(at(103, 200), others), { left: 100, top: 200, x: 125, y: null }); assert.deepEqual(snapTo(at(200, 296), others), { left: 200, top: 300, x: null, y: 325 }); assert.deepEqual(snapTo(at(200, 200), others), { left: 200, top: 200, x: null, y: null });
 });

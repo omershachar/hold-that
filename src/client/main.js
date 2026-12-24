@@ -91,7 +91,7 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, makeMineKey, watchKe
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, slotOf, cleanKeys } from './touchkeys.js';
+import { applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, PRESETS as KEY_PRESETS, lookOf, slotOf, cleanKeys, ownLayouts, layoutPick, cleanMine, presetOf, smallPic, keysNow } from './touchkeys.js';
 import { iconSvg, BUTTON_ICONS } from './touchicons.js';
 import { makeMore, makeGroupSheet } from './touchgroups.js';
 import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
@@ -1681,8 +1681,11 @@ function turnTo(x, y) {
   touchResets.push(() => { const g = TL.g; if (g) clearTimeout(g.timer); clearTimeout(TL.cutT); TL.g = TL.two = TL.tap = null; TL.held = null; TL.rope = false; fanOpen(false); });
 }
 // the picker in Settings > Keys: three cards, each a little picture of its screen. What the address chose for this visit is what it shows
-const tlookShow = () => { for (const b of $('sTouchLook').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.v === TL.look)); };
-$('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || !isLook(b.dataset.v)) return; SET.touchLook = TL.look = b.dataset.v; saveSettings(); tlookShow(); keysOn(); Audio.click(); });
+const tlookShow = () => renderLayouts();
+// a layout is put on at the tap, and the picture beside it shows it. The player's own ones stay among the choices (layoutPick)
+$('sTouchLook').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; Audio.click(); const v = b.dataset.v;
+  if (isLook(v)) SET.touchLook = TL.look = v; else { SET.touchLook = TL.look = 'classic'; const p = layoutPick(SET.touchKeys, SET.touchMine, v, KEYED.vmin()); KEYED.set(p.keys); SET.touchMine = p.mine; }
+  saveSettings(); applyLook(); keysOn(); });
 tlookShow();
 const pickToon = v => { P.selected = v === 'all' ? 'all' : +v; renderToons(); updateOrdersUI(); Audio.click(); };
 const ordersPick = b => { if (b.id === 'tSay') dictateOpen(); else if (b.dataset.t) pickToon(b.dataset.t); else if (b.dataset.order) { orderFromPlayer(b.dataset.order); document.body.classList.remove('orders-open'); } };
@@ -3354,37 +3357,50 @@ $('sHud').addEventListener('click', pickHud); $('hudPresets').addEventListener('
 $('hudLess').addEventListener('click', () => HUDED.size(-SIZE.step)); $('hudMore').addEventListener('click', () => HUDED.size(SIZE.step)); $('hudHide').addEventListener('click', () => HUDED.hide());
 window.addEventListener('resize', applyHud); applyHud();
 /* the phone's buttons where the player wants them (touchkeys.js), over the battle screen itself. Classic only: the other two looks keep their buttons in the fan */
-function keysOn() { const c = TL.look === 'classic'; $('tkeysRow').hidden = $('tkeysFrom').hidden = !c; if (isTouch) $('sTouchSens').closest('.srow').hidden = c; /* (Look is the other two's; Aim is Classic's, which they too fall back to, watching and in the lessons) */ if (isTouch) applyKeys(SET.touchKeys, TL.on === 'classic'); }
-const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }, save: saveSettings, changed: renderKeysEdit }); let touchWas = true;
+function keysOn() { const c = TL.look === 'classic'; $('tkeysOpen').hidden = !c; if (isTouch) $('sTouchSens').closest('.srow').hidden = c; /* (Look is the other two's; Aim is Classic's, which they too fall back to, watching and in the lessons) */ if (isTouch) applyKeys(SET.touchKeys, TL.on === 'classic'); renderLayouts(); }
+// the choices, each a small picture of itself, and the large one of what is on now
+const PH = '<rect x="1" y="1" width="62" height="34" rx="7" class="ph"/>', dots = l => l.map(q => `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${Math.max(1.8, q.r).toFixed(1)}" ${q.id === 'stick' ? 'class="st"' : q.c ? `style="fill:${q.c}"` : ''}/>`).join('');
+// (a layout with no places of its own is the standard one, in the player's colours)
+const MADE = Object.entries({ stick: [12, 26, 6], tTuck: [22, 29], tDown: [22, 21], tLineL: [29, 29], tLineR: [41, 29], tStow: [41, 21], tPush: [48, 29], tFire: [55, 27], tBlade: [48, 20], tGrab: [55, 18], tUse: [41, 13], tThrow: [22, 13], tPause: [57, 6] }), madePic = v => dots(MADE.map(([id, [x, y, r = 3]]) => ({ id, x, y, r, c: KEY_COLOURS[lookOf(v, id).c] || '' })));
+const LAYPICS = { a: '<circle cx="12" cy="26" r="6" class="st"/><circle cx="52" cy="25" r="6.5"/><rect x="38" y="15" width="7" height="4" rx="2"/>', b: '<circle cx="12" cy="26" r="6" class="st ghost"/><circle cx="46" cy="18" r="2.5"/><circle cx="46" cy="18" r="6" class="ring"/><path d="M22 31h20" class="line"/>' };
+function renderLayouts() { if (!isTouch || state.mode !== 'settings') return; applyLook(); const S = WORDS.set.keys, L = ownLayouts(SET.touchKeys, SET.touchMine), on = TL.look === 'classic' ? L.on : TL.look, focus = $('sTouchLook').contains(document.activeElement) && document.activeElement.dataset.v;
+  const html = [...L.own.map(o => o.v), ...KEY_PRESETS, 'a', 'b'].map(k => { const n = L.own.findIndex(o => o.v === k), mine = n >= 0 ? L.own[n].keys : null, l = mine ? smallPic(mine) : k !== 'standard' && KEY_PRESETS.includes(k) ? smallPic(presetOf(k, 390)) : null; return `<button data-v="${k}" role="radio" aria-checked="${k === on}"><svg viewBox="0 0 64 36" aria-hidden="true">${PH}${l ? dots(l) : LAYPICS[k] || madePic(mine)}</svg><b>${esc(mine ? n ? `${S.presets.mine} ${n + 1}` : S.presets.mine : S.presets[k] || WORDS.touchLook.names[k])}</b></button>`; }).join('');
+  if ($('sTouchLook').dataset.t !== html) { $('sTouchLook').dataset.t = html; $('sTouchLook').innerHTML = html; const b = focus && $('sTouchLook').querySelector('[aria-checked="true"]'); if (b) b.focus({ preventScroll: true }); } if (TL.look !== 'classic' || TL.on !== 'classic') { $('tkeysOpen').hidden = true; return; }
+  const W = innerWidth, H = innerHeight, pic = keysNow(SET.touchKeys).map(q => { const c = q.c || '#7e8c96', r = q.w / 2, x = q.left + r, y = q.top + r, i = r * 1.1; return `<g opacity="${q.o}">${q.sh === 'square' || q.sh === 'soft' ? `<rect x="${q.left}" y="${q.top}" width="${q.w}" height="${q.w}" rx="${q.sh === 'soft' ? r * 0.6 : 4}"` : q.sh === 'hex' ? `<polygon points="${[[-1, 0], [-0.5, -0.92], [0.5, -0.92], [1, 0], [0.5, 0.92], [-0.5, 0.92]].map(([a, b]) => `${x + a * r},${y + b * r}`).join(' ')}"` : `<circle cx="${x}" cy="${y}" r="${r}"`} fill="${q.c || '#1c2126'}" fill-opacity="${q.c ? 0.42 : 0.9}" stroke="${c}" stroke-width="3"/>${q.id === 'stick' ? `<circle cx="${x}" cy="${y}" r="${r * 0.4}" fill="#4f9fd8"/>` : iconSvg(q.icon).replace('<svg ', `<svg x="${x - i / 2}" y="${y - i / 2}" width="${i}" height="${i}" color="#e8eef2" `)}</g>`; }).join('');
+  $('tkeysPic').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H}" aria-hidden="true">${pic}</svg>`; $('tkeysOpen').classList.toggle('up', H > W); }
+const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }, save: saveSettings, changed: renderKeysEdit }); KEYED.set = v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }; let touchWas = true;
 const GROUPS = makeGroupSheet({ box: $('tkGroups'), ed: KEYED, words: () => WORDS.set.keys, click: () => Audio.click(), done: () => renderKeysEdit() });
 // the bar's five pages: what is being changed, of the button taken up or of all of them
 const TKT = { size: 'size', shape: 'shape', colour: 'colour', clear: 'clear', symbol: 'symbol' }; let tkTab = 'size';
 const tkChoices = () => { const S = WORDS.set.keys, L = KEYED.look(), g = KEYED.lit && KEYED.groups.find(q => q.k === slotOf(KEYED.lit)), own = g ? g.i : KEYED.lit, b = (k, v, on, t, cls = '', st = '') => `<button data-k="${k}" data-v="${v}" aria-pressed="${on}" class="${cls}" ${st} aria-label="${esc(t)}">${cls ? '' : esc(t)}</button>`;
-  return tkTab === 'shape' ? KEY_SHAPES.map(v => b('sh', v, L.sh === v, S.shapes[v], `sh ${v}`)).join('') : tkTab === 'colour' ? ['', ...Object.keys(KEY_COLOURS)].map(v => b('c', v, L.c === v, S.colours[v], 'co', v ? `style="--c:${KEY_COLOURS[v]}"` : '')).join('') : tkTab === 'symbol' ? KEY_FACES.map(v => b('i', v, L.i === v, S.faces[v])).join('') + (KEYED.lit ? '<hr>' + ['', ...BUTTON_ICONS].map(v => `<button data-k="g" data-v="${v}" aria-pressed="${L.g === v}" class="gl" aria-label="${esc(v ? S.tabs.symbol : S.own)}">${iconSvg(v || own)}</button>`).join('') : '') : ''; };
+  return tkTab === 'shape' ? KEY_SHAPES.map(v => b('sh', v, L.sh === v, S.shapes[v], `sh ${v}`)).join('') : tkTab === 'colour' ? ['', ...Object.keys(KEY_COLOURS)].map(v => b('c', v, L.c === v, S.colours[v], 'co', v ? `style="--c:${KEY_COLOURS[v]}"` : '')).join('') : tkTab === 'symbol' ? KEY_FACES.map(v => b('i', v, L.i === v, S.faces[v])).join('') + (KEYED.lit ? '<hr>' + ['', ...BUTTON_ICONS.filter(v => v !== own)].map(v => `<button data-k="g" data-v="${v}" aria-pressed="${L.g === v}" class="gl" aria-label="${esc(v ? S.tabs.symbol : S.own)}">${iconSvg(v || own)}</button>`).join('') : '') : ''; };
+let barAt = '';
 function renderKeysEdit() { const id = KEYED.lit, S = WORDS.set.keys, bar = $('touchedit').firstElementChild, z = $('tkSize'), r = KEYED.range(), s = KEYED.size();
   // (the stick has no symbol, and is always round; Pause has its own sign)
   const g = id && slotOf(id) >= 0 && KEYED.groups.find(q => q.k === slotOf(id)), no = id === 'stick' ? ['shape', 'symbol'] : id === 'tPause' ? ['symbol'] : []; if (no.includes(tkTab)) tkTab = 'size';
   const clear = tkTab === 'clear', slider = clear || tkTab === 'size', rr = clear ? { min: 0, max: 1 - SOLID.min } : r, v = clear ? Math.round((1 - KEYED.look().o) * 100) / 100 : s;
-  txt($('tkName'), g ? g.n : id ? S.names[id] : S.all); z.min = rr.min; z.max = rr.max; if (+z.value !== v) z.value = v; z.hidden = $('tkPct').hidden = !slider; z.setAttribute('aria-label', S.tabs[tkTab]); txt($('tkPct'), `${Math.round(v * 100)}%`);
-  const tabs = Object.keys(TKT).filter(t => !no.includes(t)).map(t => `<button role="tab" data-tab="${t}" aria-selected="${t === tkTab}" aria-label="${esc(S.tabs[t])}">${iconSvg(TKT[t])}</button>`).join(''), pick = tkChoices(); for (const [e, h] of [[$('tkTabs'), tabs], [$('tkPick'), pick]]) if (e.dataset.h !== h) { const x = e.scrollLeft, same = e.dataset.of === tkTab + id; e.dataset.h = h; e.dataset.of = tkTab + id; e.innerHTML = h; e.scrollLeft = same ? x : 0; } $('tkPick').hidden = !pick;
-  $('tkHide').disabled = !!id && ALWAYS.includes(id); txt($('tkHide'), id ? KEYED.isOff(id) ? S.show : S.hide : KEYED.anyOff ? S.showAll : S.hideAll); $('tkUndo').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own;
-  // the bar gives way to a button being dragged, and stands at the other end of the screen from one it would cover
-  bar.classList.toggle('one', !!id); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging || !KEYED.on) return; bar.classList.toggle('low', KEYED.low); if (!id) return;
-  const a = bar.getBoundingClientRect(), b = KEYED.rect(id); if (b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top) bar.classList.toggle('low'); }
+  const one = !!id || KEYED.whole; txt($('tkName'), g ? g.n : id ? S.names[id] : S.everyOne); z.min = rr.min; z.max = rr.max; if (+z.value !== v) z.value = v; z.hidden = $('tkPct').hidden = !slider; z.setAttribute('aria-label', S.tabs[tkTab]); txt($('tkPct'), `${Math.round(v * 100)}%`);
+  const tabs = Object.keys(TKT).filter(t => !no.includes(t)).map(t => `<button role="tab" data-tab="${t}" aria-selected="${t === tkTab}" >${iconSvg(TKT[t])}<span>${esc(S.tabs[t])}</span></button>`).join(''), pick = tkChoices(); for (const [e, h] of [[$('tkTabs'), tabs], [$('tkPick'), pick]]) if (e.dataset.h !== h) { const x = e.scrollLeft, same = e.dataset.of === tkTab + id; e.dataset.h = h; e.dataset.of = tkTab + id; e.innerHTML = h; e.scrollLeft = same ? x : 0; } $('tkPick').hidden = !pick;
+  $('tkHide').disabled = !!id && ALWAYS.includes(id); txt($('tkHide'), id ? KEYED.isOff(id) ? S.show : S.hide : KEYED.anyOff ? S.showAll : S.hideAll); $('tkUndo').disabled = $('tkUndo0').disabled = !KEYED.canUndo; $('tkReset').disabled = !KEYED.own; $('tkTry').hidden = settingsReturn !== 'pause';
+  // the bar gives way to a button being dragged. Anything else, it stands at the end of the screen where it covers the fewest buttons, and never the one taken up; one left under it is reached by moving it (tkBar, there only then)
+  bar.classList.toggle('one', one); bar.classList.toggle('away', KEYED.dragging); if (KEYED.dragging) { barAt = ''; return; } if (!KEYED.on) return; const now = `${id}${one}${innerWidth}x${innerHeight}`; if (one && now === barAt) return; barAt = now; /* (with nothing taken up every change is looked at: Undo may have put one under it) */ $('tkBar').hidden = true;
+  const under = low => { bar.classList.toggle('low', low); const a = bar.getBoundingClientRect(); return KEYED.ids.reduce((n, k) => { const b = KEYED.rect(k); return b.width && b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top ? n + (k === id ? 100 : 1) : n; }, 0); };
+  const foot = under(true), head = under(false), low = foot < head; bar.classList.toggle('low', low); $('tkBar').hidden = one || !(low ? foot : head); }
 function openKeysEdit() { if (!isTouch) return; applyLook(); touchWas = $('touch').hidden; state.mode = 'touchedit'; showOnly('touchedit'); $('touch').hidden = false; KEYED.open(); }
 function closeKeysEdit() { GROUPS.close(); openSettings(settingsReturn, 'keys'); }
 $('tkeysOpen').addEventListener('click', () => { Audio.click(); openKeysEdit(); });
-// a ready layout is put on and shown at once, on the battle screen, where Undo takes it back
-$('tkeysFrom').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); openKeysEdit(); KEYED.preset(b.dataset.v); }); $('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
-// the bar to the other end of the screen, for a button that lies under it
-$('tkBar').addEventListener('click', () => { Audio.click(); const low = $('touchedit').firstElementChild.classList.contains('low'); KEYED.drop(); KEYED.low = !low; renderKeysEdit(); });
+$('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
+// straight back into the battle it was opened over, to feel them
+$('tkTry').addEventListener('click', () => { Audio.click(); closeKeysEdit(); closeSettings(); $('resumeBtn').click(); });
+$('tkAllOn').addEventListener('click', () => { Audio.click(); KEYED.pickAll(); }); $('tkBack').addEventListener('click', () => { Audio.click(); KEYED.drop(); });
+$('tkBar').addEventListener('click', () => { Audio.click(); $('touchedit').firstElementChild.classList.toggle('low'); });
 $('tkTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); tkTab = b.dataset.tab; renderKeysEdit(); });
 $('tkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); KEYED.dress(b.dataset.k, b.dataset.v); });
 $('tkGroupsOpen').addEventListener('click', () => { Audio.click(); const g = KEYED.lit ? slotOf(KEYED.lit) : -1; KEYED.drop(); GROUPS.open(g >= 0 ? g : null); });
-for (const [id, k] of [['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset'], ['tkBar', 'bar']]) { $(id).innerHTML = iconSvg(k); $(id).setAttribute('aria-label', WORDS.set.keys[k]); }
+for (const [id, k, own] of [['tkUndo0', 'undo', 1], ['tkAllOn', 'all', 1], ['tkGroupsOpen', 'groups', 1], ['tkSwap', 'swap', 1], ['tkReset', 'reset', 1], ['tkBar', 'bar', 1], ['tkTry', 'try', 1], ['tkUndo', 'undo'], ['tkBack', 'back']]) { $(id).innerHTML = iconSvg(k) + (own ? `<span>${esc(WORDS.set.keys[k])}</span>` : ''); if (!own) $(id).setAttribute('aria-label', WORDS.set.keys[k]); }
 $('tkSize').addEventListener('input', e => { if (tkTab === 'clear') KEYED.dress('o', 1 - e.target.value, true); else KEYED.resize(+e.target.value); }); $('tkSize').addEventListener('change', () => { KEYED.done(); });
 $('tkHide').addEventListener('click', () => { Audio.click(); if (KEYED.lit) KEYED.hide(); else KEYED.putAll(!KEYED.anyOff); });
-for (const [id, act] of [['tkSwap', 'swap'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
+for (const [id, act] of [['tkSwap', 'swap'], ['tkUndo0', 'undo'], ['tkUndo', 'undo'], ['tkReset', 'reset']]) $(id).addEventListener('click', () => { Audio.click(); KEYED[act](); });
 window.addEventListener('resize', () => { keysOn(); KEYED.redraw(); }); keysOn();
 function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.highStreak = 0; GFX.before = 0; GFX.moot = false; applyQuality(SET.quality < 0 ? AUTO_START : SET.quality, 'settings'); }
 // the rows shown (Motion is SET.motion, the motion-sickness switch). Gore, callouts, auto-catch, trim, the roll keys and the real swing are no longer shown: each keeps what is stored (or its default)
@@ -3455,9 +3471,10 @@ function resetTab(tab) {
   renderKeymap(); renderPadmap(); renderOrderKeys(); renderPlayLine(); syncSettingsUI();
 }
 // the player's groups of commands are work, not a setting: a reset puts the buttons back and leaves them (they are deleted on their own page)
-const keepGroups = reset => { const g = cleanKeys(SET.touchKeys).groups; reset(); if (g.length) { SET.touchKeys = cleanKeys({ groups: g }); saveSettings(); } keysOn(); };
+// (an own layout that was on goes with it; the others stay)
+const keepGroups = reset => { const { groups: g, slot } = cleanKeys(SET.touchKeys), kept = cleanMine(SET.touchMine); reset(); SET.touchMine = kept.filter((_, k) => k !== slot); if (g.length) SET.touchKeys = cleanKeys({ groups: g }); saveSettings(); keysOn(); };
 function resetToDefaults() {
-  const wasMap = chosenMap(); keepGroups(resetSettings); resetKeys(); setPad('standard'); renderPadmap(); bindingAction = null; store.set('voiceWords', {}); voiceOff(); renderVoice();
+  const wasMap = chosenMap(); keepGroups(resetSettings); TL.look = SET.touchLook; keysOn(); resetKeys(); setPad('standard'); renderPadmap(); bindingAction = null; store.set('voiceWords', {}); voiceOff(); renderVoice();
   if (Audio.muted) toggleMute();
   Audio.applyVolumes(); applyChosenQuality(); camera.fov = fitFov(); camera.updateProjectionMatrix();
   // the room behind the title menu follows the setting; a battle under the pause menu keeps its room
