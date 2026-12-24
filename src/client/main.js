@@ -1941,8 +1941,8 @@ const gm = $('gatemark'), gd = $('gatedist');
 function edgeClamp(pr, W, Hh, m) { let vx = pr.x, vy = pr.y; if (pr.z > 1) { vx = -vx; vy = -vy; } const ang = Math.atan2(vy, vx); const kx = Math.cos(ang), ky = Math.sin(ang); const sx = kx !== 0 ? (W / 2 - m) / Math.abs(kx) : Infinity, sy = ky !== 0 ? (Hh / 2 - m) / Math.abs(ky) : Infinity; const k = Math.min(sx, sy); return [W / 2 + kx * k, Hh / 2 - ky * k]; }
 function placeMarker(el, worldPos, distEl, text) {
   const W = window.innerWidth, Hh = window.innerHeight; const pr = worldPos.clone().project(camera); let x = (pr.x + 1) / 2 * W, y = (1 - pr.y) / 2 * Hh;
-  // (at the top edge it stands under the compass and the clock, not on them)
-  if (pr.z > 1 || x < 0 || x > W || y < 0 || y > Hh) { [x, y] = edgeClamp(pr, W, Hh, 36); if (!isTouch && Math.abs(x - W / 2) < W * 0.24) y = Math.max(y, 122); el.classList.add('edge'); } else el.classList.remove('edge');
+  // (at the top edge it stands under the compass and the clock, at the bottom over the lines that say what happened, and on a phone clear of the buttons)
+  if (pr.z > 1 || x < 0 || x > W || y < 0 || y > Hh) { [x, y] = edgeClamp(pr, W, Hh, 36); const mid = Math.abs(x - W / 2) < W * 0.24; if (!isTouch && mid) y = Math.max(y, 122); if (isTouch) { if (W < Hh) y = Math.min(y, Hh * 0.58); else if (y > Hh * 0.4) { x = clamp(x, W * 0.36, W * 0.58); y = Math.min(y, Hh * 0.78); } } else if (mid) y = Math.min(y, Hh - 158); el.classList.add('edge'); } else el.classList.remove('edge');
   sty(el, 'transform', `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-50%)`); txt(distEl, `${text} ${worldPos.distanceTo(mySoldier().pos).toFixed(0)} m`);
 }
 const compassEl = $('compass'); let compassW = 0; new ResizeObserver(l => { compassW = l[0].contentRect.width; }).observe(compassEl); // (asked for by the browser when it changes: reading it each time made the page be laid out again)
