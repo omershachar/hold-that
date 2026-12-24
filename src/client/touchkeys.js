@@ -129,9 +129,11 @@ export function applyKeys(stored, on) {
     if (id === 'stick') { e.style.width = e.style.height = `${r.width}px`; e.style.boxSizing = 'border-box'; } else { e.style.transform = `scale(${r.width / made})`; e.style.transformOrigin = '0 0'; } }
 }
 // the battle screen's buttons as they stand now under a layout, for its picture in Settings: laid out unseen, read, and put back in the same breath
-export function keysNow(stored) { const v = cleanKeys(stored), t = el('touch'), was = t.hidden, b = document.body, side = v[sideOf(innerWidth, innerHeight)], rest = restOf(v, side); b.classList.add('touchedit'); t.hidden = false; applyKeys(stored, true);
-  const out = idsOf(v).filter(id => !isAway(side, id) && (id !== 'tAll' || rest.length)).map(id => { const r = el(id).getBoundingClientRect(), L = lookOf(v, id); return { id, left: r.left, top: r.top, w: r.width, sh: L.sh, c: L.c ? COLOURS[L.c] : '', o: L.o, icon: id === 'stick' || L.i === 'word' ? '' : L.g || iconOf(v, id) }; }).filter(q => q.w);
-  b.classList.remove('touchedit'); t.hidden = was; return out; }
+export function keysNow(stored) { const v = cleanKeys(stored), t = el('touch'), was = t.hidden, b = document.body, side = v[sideOf(innerWidth, innerHeight)], rest = restOf(v, side); b.classList.add('touchedit'); t.hidden = false; const W = innerWidth, H = innerHeight; Object.assign(t.style, { right: 'auto', bottom: 'auto', width: `${W}px`, height: `${H}px` }); applyKeys(stored, true);
+  // (an iPhone read every button held to the right edge as off the screen: one that is, is placed by its distance from the box's own right edge)
+  const box = t.getBoundingClientRect(), leftOf = r => r.left >= 0 && r.right <= W + 1 ? r.left : W - (box.right - r.right) - r.width;
+  const out = idsOf(v).filter(id => !isAway(side, id) && (id !== 'tAll' || rest.length)).map(id => { const r = el(id).getBoundingClientRect(), L = lookOf(v, id); return { id, left: leftOf(r), top: r.top, w: r.width, sh: L.sh, c: L.c ? COLOURS[L.c] : '', o: L.o, icon: id === 'stick' || L.i === 'word' ? '' : L.g || iconOf(v, id) }; }).filter(q => q.w);
+  b.classList.remove('touchedit'); t.hidden = was; for (const k of ['right', 'bottom', 'width', 'height']) t.style[k] = ''; return out; }
 /* the editor. get, set: the stored layout; save: after a change is finished; changed: to redraw the bar. A press on a button takes it up and a drag moves it; a second finger beside it sizes it, a tap on the open screen lets it go (pickAll: every button at once).
    The buttons themselves hear nothing while it is open: pad, over them, takes every finger */
 export function makeKeysEditor({ pad, get, set, save, changed }) {
