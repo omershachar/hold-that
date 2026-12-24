@@ -287,13 +287,13 @@ function beginPlay() {
   state.mode = 'play'; state.intro = null; focusGame(); releaseTouch();
   dlog('play', { battle: state.battle, training: state.training, diff: SET.diff, pointerLock: !!document.pointerLockElement, dragLook: P.dragLook });
   $('introcard').hidden = true; $('hud').classList.remove('dim'); $('cross').hidden = false; $('charge').hidden = false; $('gatemark').hidden = state.training || !!world.def.endless || (!!world.arena && world.arena !== 'ctf' && world.arena !== 'comet');
-  if (isTouch) { $('touch').hidden = false; turnHint(); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
+  if (isTouch) { $('touch').hidden = false; turnHint(true); } else $('lockhint').hidden = !!document.pointerLockElement || P.dragLook || input.pad;
   Audio.thud(0.6, 0); drawNow(); // (an intro that was skipped, or a battle with none: the draw is played over the first moment of play, and waits for nothing)
 }
-let turnT = null;
+let turnT = null, turnShown = false; // (a battle opens with it once a visit, not every time; put away by a tap, it stays away for good)
 let flipOnMenu = false;
-function turnHint() { const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; turnT = setTimeout(() => { h.hidden = true; }, 700); }, 6000); }
-$('turnhint').addEventListener('click', () => { clearTimeout(turnT); $('turnhint').hidden = true; }); // a small banner at the top: a tap puts it away
+function turnHint(opening) { if (store.get('turnOff', false) || (opening && turnShown)) return; if (innerHeight > innerWidth) turnShown = true; const h = $('turnhint'); h.hidden = !(innerHeight > innerWidth); h.style.opacity = 1; clearTimeout(turnT); turnT = setTimeout(() => { h.style.opacity = 0; turnT = setTimeout(() => { h.hidden = true; }, 700); }, 6000); }
+$('turnhint').addEventListener('click', () => { store.set('turnOff', true); clearTimeout(turnT); $('turnhint').hidden = true; }); // a small banner at the top: a tap puts it away
 function endBattle(how, byId) {
   if (LT.on) { LT.over = true; return; } // (the battle somebody tries his keys in: the next one, liveFrame)
   if (state.mode !== 'play') return; if (JUMP) JUMP.over(world);
@@ -2826,11 +2826,12 @@ function ghostHud() {
 
 /* ================= watching: no seat and no pilot. The camera is the one thing a watcher moves ================= */
 const W_BEHIND = 5, W_ABOVE = 1.4, W_AHEAD = 6, W_FLY = 16, W_OUT = 4; // metres behind and above, and how far ahead it looks; m/s flying free; seconds a frozen soldier keeps the camera
-const V = { id: -1, free: false, yaw: 0, pitch: 0, dir: V3(0, 0, -1), up: V3(0, 1, 0), at: V3(), dist: W_BEHIND, outT: 0, fresh: true, press: null, touch: null, touchT: -9999, hudT: 0, listT: 0 };
+const W_SIDES = [0, 0.9, -0.9, 1.7, -1.7, 2.6, -2.6], W_NEAR = 2.6, _ws = V3(), _wr = V3();
+const V = { side: 0, sideTo: 0, id: -1, free: false, yaw: 0, pitch: 0, dir: V3(0, 0, -1), up: V3(0, 1, 0), at: V3(), dist: W_BEHIND, outT: 0, fresh: true, press: null, touch: null, touchT: -9999, hudT: 0, listT: 0 };
 const _wa = V3(), _wb = V3(), _wc = V3();
 const watchable = s => !s.dormant && !s.orb && isActive(s);
 const watchOrder = () => world.soldiers.filter(watchable).sort((a, b) => (a.pilot == null) - (b.pilot == null) || a.id - b.id); // people first
-function follow(s) { V.id = s ? s.id : -1; V.yaw = V.pitch = 0; V.outT = 0; V.free = false; syncFree(); }
+function follow(s) { V.id = s ? s.id : -1; V.yaw = V.pitch = V.side = V.sideTo = 0; V.outT = 0; V.free = false; syncFree(); }
 function cycleFollow(d) { const l = watchOrder(); if (!l.length) return; const i = l.indexOf(world.soldiers[V.id]), was = V.free; follow(was && i >= 0 ? l[i] : l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length]); Audio.click(); } // from the free camera, back to whoever you were on
 function syncFree() { $('watchFree').textContent = V.free ? 'Follow' : 'Free camera'; $('watchKeys').textContent = V.free ? 'WASD fly · drag look · V follow · Tab players · Esc menu' : '← → next · drag orbit · V free · Tab players · Esc menu'; if (isTouch) $('touch').hidden = !(V.free && state.watching && state.mode === 'play'); }
 function toggleFree() { if (!V.free) cameraForward(V.dir); const free = !V.free; V.free = free; V.yaw = V.pitch = 0; syncFree(); Audio.click(); }
@@ -2872,7 +2873,11 @@ function watchCamera(dt) {
   if (isActive(s)) { V.dir.lerp(s.fwd, 1 - Math.exp(-dt * 3)); if (V.dir.lengthSq() < 0.01) V.dir.copy(s.fwd); V.dir.normalize(); }
   // the point followed is carried on at the soldier's own velocity and pulled onto it, so a fast flight is followed with no lag and no jitter
   const p = s.rpos || s.pos; if (V.fresh || V.at.distanceToSquared(p) > 900) V.at.copy(p); else V.at.addScaledVector(s.vel, dt).lerp(p, 1 - Math.exp(-dt * 9));
-  _wa.copy(V.dir).applyAxisAngle(V.up, V.yaw); _wb.crossVectors(_wa, V.up).normalize(); _wa.applyAxisAngle(_wb, V.pitch);
+  // a wall at their back: the camera was in their back too. It goes round to the side with room, and home again when there is room behind
+  const roomy = side => { _ws.copy(V.dir).applyAxisAngle(V.up, V.yaw + side); _wr.crossVectors(_ws, V.up).normalize(); _ws.applyAxisAngle(_wr, V.pitch).multiplyScalar(-W_BEHIND).addScaledVector(V.up, W_ABOVE); const l = _ws.length(); return Math.min(l, sweepEnv(V.at, _ws.divideScalar(l), 0.3) - 0.2); };
+  if (V.sideTo && roomy(0) > W_BEHIND * 0.85) V.sideTo = 0; else { const now = roomy(V.sideTo); if (now < W_NEAR) { let best = now + 0.8; for (const a of W_SIDES) { const r = roomy(a); if (r > best) { best = r; V.sideTo = a; if (r > W_BEHIND * 0.85) break; } } } }
+  V.side = V.fresh ? V.sideTo : V.side + (V.sideTo - V.side) * (1 - Math.exp(-dt * 3));
+  _wa.copy(V.dir).applyAxisAngle(V.up, V.yaw + V.side); _wb.crossVectors(_wa, V.up).normalize(); _wa.applyAxisAngle(_wb, V.pitch);
   // behind and above them, or as far out as the room lets it: in at once, back out slowly
   _wc.copy(_wa).multiplyScalar(-W_BEHIND).addScaledVector(V.up, W_ABOVE); const far = _wc.length(); _wc.divideScalar(far);
   const room = Math.max(0.8, Math.min(far, sweepEnv(V.at, _wc, 0.3) - 0.2)); V.dist = V.fresh || room < V.dist ? room : V.dist + (room - V.dist) * Math.min(1, dt * 3); V.fresh = false;
@@ -3137,7 +3142,8 @@ function showOnly(id) {
   if (id !== 'touchedit' && KEYED.on) { KEYED.close(); $('touch').hidden = touchWas; }
   // a giants' fight that ended on your first death: its menu, not the end screen. Any other end of one offers the menu
   if (id === 'end') { if (state.giantsGame && GI.died && !GI.shown) { openGiants(); return; } $('endGiants').hidden = !state.giantsGame; lkButtons(); }
-  for (const s of screens) $(s).hidden = s !== id; if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
+  if (id) $('turnhint').hidden = true;
+  for (const s of screens) $(s).hidden = s !== id; if (id === 'end' || id === 'mp' || id === 'help') $(id).scrollTop = 0; /* (it kept the last one's place: a result opened with its headline off the top) */ if (id === 'title') { Music.setMode('title'); /* every way back to the title, so a mode set on leaving a battle (end, low) never stays on it */ $('title').classList.toggle('still', !SET.motion); $('startBtn').focus({ preventScroll: true }); } }
 function togglePause(force) {
   if (LT.on) { liveOff(); return; }
   if (state.mode !== 'play' && state.mode !== 'pause') return;
