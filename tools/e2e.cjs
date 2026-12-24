@@ -385,6 +385,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'kickBall': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
         case 'shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
         case 'tuck': b.toggleTuck(true); break;
+        case 'level': for (let i = 0; i < 2; i++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); } break;
         case 'blade': b.bladeSlash(); b.step(2); break;
         case 'guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
         case 'hands': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
