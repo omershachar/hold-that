@@ -18,8 +18,11 @@ export const newThird = () => ({ s: -1, fresh: true, k: 0, side: 1, lean: 1, up:
 
 const LEN = Math.hypot(ARM.far[0] - ARM.near[0], ARM.far[1] - ARM.near[1], ARM.far[2] - ARM.near[2]), _p = { x: 0, y: 0, z: 0 }, _e = { x: 0, y: 0, z: 0 }, _ax = { r: { x: 0, y: 0, z: 0 }, u: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } };
 const along = (a, i, s) => a.near[i] + (a.far[i] - a.near[i]) * s;
+// what a narrow picture takes from the way right it gives to the way up, where a tall one has room: all of it close in, where your helmet was under the crosshair, and part of it far out, or your boots go under the buttons
+const _h = { near: [0], far: [0], n: 0 }, HIGH = n => { if (_h.n !== n) { const up = (y, x, w) => Math.sqrt(y * y + x * x * (1 - n * n) * w); _h.near[0] = up(ARM.near[1], ARM.near[0], 1.4); _h.far[0] = up(ARM.far[1], ARM.far[0], 0.4); _h.n = n; } return _h; };
+// (level with it there is no way up, and the hand that holds the ceiling was under the crosshair: more of the way right then)
 // the arm's end at s, in the view's frame (x right, y up, z back). lean: 1 the right shoulder, -1 the left; rise: 1 over the shoulder, 0 level with it, under a ceiling; narrow: how much of the way right an upright phone has room for
-export function armAt(out, s, lean, rise = 1, narrow = 1) { const k = s < 0 ? 1 + s : 1, t = Math.max(0, s); out.x = along(ARM, 0, t) * lean * narrow * k; out.y = along(ARM, 1, t) * (0.12 + 0.88 * rise) * k; out.z = along(ARM, 2, t) * k; return out; }
+export function armAt(out, s, lean, rise = 1, narrow = 1) { const k = s < 0 ? 1 + s : 1, t = Math.max(0, s); out.x = along(ARM, 0, t) * lean * (narrow + (1 - narrow) * 0.6 * (1 - rise)) * k; out.y = (narrow < 1 ? along(HIGH(narrow), 0, t) : along(ARM, 1, t)) * (0.12 + 0.88 * rise) * k; out.z = along(ARM, 2, t) * k; return out; }
 // from the view's frame to the room: ax holds its right (r), up (u) and back (b), unit vectors
 export function place(out, eye, ax, o) { out.x = eye.x + ax.r.x * o.x + ax.u.x * o.y + ax.b.x * o.z; out.y = eye.y + ax.r.y * o.x + ax.u.y * o.y + ax.b.y * o.z; out.z = eye.z + ax.r.z * o.x + ax.u.z * o.y + ax.b.z * o.z; return out; }
 const _o = { x: 0, y: 0, z: 0 }, PLACES = [[1, 1], [-1, 1], [1, 0], [-1, 0]]; // (the shoulder, and over it or level with it, the one liked best first)

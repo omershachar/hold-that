@@ -96,3 +96,10 @@ test('flying side on into a wall at full speed the arm comes in on the way there
       body.addScaledVector(v, 1 / fps); if (body.x > HX - R) { body.x = HX - R; v.x *= -0.3; } }
     assert.ok(T.s > 0.3); assert.ok(worst < 0.4, `${speed} m/s at ${fps} fps: ${worst.toFixed(2)} m in a sixtieth`); }
 });
+
+test('on an upright phone your helmet stays off the crosshair with a wall at your back, the hand that holds a ceiling too, and the camera is inside nothing (the crosshair once burned a hole in the helmet and cut the arm off)', () => {
+  const n3 = narrowOf(113, 390 / 844), room = roomOf('steel'), side = Math.tan(113 * Math.PI / 360) * 390 / 844; assert.ok(n3 < 0.7);
+  const back = hold(room, [HX - R, 10, 5], facing([-1, 0, 0]), { narrow: n3 }); thirdOff(back.T, 0, 0, n3); assert.ok(!back.T.tight); assert.ok(Math.hypot(back.T.off.x, back.T.off.y) > 0.5, 'the helmet is 0.3 m from its middle to its crown'); 
+  const top = hold(room, [5, HY - R, 12], facing([0, 0, -1]), { narrow: n3 }), o = thirdOff(top.T, 0, 0, n3); assert.ok(!top.T.tight && o.z > 1); assert.ok(Math.abs(o.x) > 0.45, `the raised hand was under the crosshair at 0.37 m to the side, now ${o.x.toFixed(2)}`); assert.ok(Math.abs(o.x) / o.z < side * 0.75, 'and he is in the picture');
+  for (const map of ['steel', 'sphere', 'hull']) { const rm = roomOf(map), r = dice(5); bind(rm.w); for (let k = 0; k < 60; k++) { const ax = axesOf(turn(r)), T = newThird(), eye = eyeAt(spot(rm, r), ax); for (let i = 0; i < 40; i++) stepThird(T, 1 / 60, eye, ax, still, rm.gap, true, n3); if (T.k === 1) assert.ok(rm.gap(place({}, eye, ax, thirdOff(T, 0, 0, n3))) > 0.1, map); } }
+});
