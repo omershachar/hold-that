@@ -7,7 +7,7 @@
 import { GROUP_ICONS, BUTTON_ICONS, iconMask } from './touchicons.js';
 export const KEYS = ['stick', 'tFire', 'tPush', 'tGrab', 'tBlade', 'tTuck', 'tKick', 'tThrow', 'tDown', 'tOrders', 'tLineL', 'tLineR', 'tStow', 'tUse', 'tReload', 'tNade', 'tPause', 'tAll'];
 // a group's button, by its slot; there while its group is
-export const GROUPS_MAX = 6, slotOf = id => /^tG[0-5]$/.test(id) ? +id[2] : -1, SLOTS = [0, 1, 2, 3, 4, 5].map(k => `tG${k}`);
+export const GROUPS_MAX = 12, slotOf = id => /^tG(\d|1[01])$/.test(id) ? +id.slice(2) : -1, SLOTS = Array.from({ length: GROUPS_MAX }, (_, k) => `tG${k}`);
 // Scope stands where Throw does: only one of the two is ever there
 const TWIN = { tThrow: 'tScope' };
 // without these a phone cannot move, or leave
@@ -33,11 +33,16 @@ const LOOK = { sh: '', c: '', o: 1, i: 'both', g: '' }, MADE = { tPause: { i: 'w
 function cleanLook(v) { const out = {}; if (!v || typeof v !== 'object') return out;
   if (SHAPES.includes(v.sh)) out.sh = v.sh; if (v.c === '' || Object.hasOwn(COLOURS, v.c)) out.c = v.c; if (typeof v.o === 'number') out.o = two(num(v.o, SOLID.min, SOLID.max, 1)); if (FACES.includes(v.i)) out.i = v.i; if (v.g === '' || BUTTON_ICONS.includes(v.g)) out.g = v.g; return out; }
 export const lookOf = (v, id) => { const L = (v && v.look) || {}; return { ...LOOK, ...L['*'], ...MADE[id], ...L[id] }; };
-// a group: { k: its slot, n: its name, i: its symbol, all: 1 when a tap does every command in turn, c: its commands, each { id } (a button's own act) or { o: an order, who: 'all' or a squad, 0 to 4 } }
-export const ORDERS = ['hold', 'gate', 'follow', 'spread', 'lock'], ACTS = KEYS.filter(id => !['stick', 'tPause', 'tAll', 'tOrders'].includes(id));
-const cleanCmd = c => !c || typeof c !== 'object' ? null : ACTS.includes(c.id) ? { id: c.id } : ORDERS.includes(c.o) ? { o: c.o, who: Number.isInteger(c.who) && c.who >= 0 && c.who < 5 ? c.who : 'all' } : null;
+// a group, which the player knows as a combo: { k: its slot, n: its name, i: its symbol, all: 1 when a tap on the phone does it all and 0 when it opens it, c: its steps, each { id } (a button's own act) or { o: an order, who: 'all' or a squad, 0 to 4 }, with d and h, when and how long (combos.js), and key, pad: what begins it }
+export const ORDERS = ['hold', 'gate', 'follow', 'spread', 'lock'], ACTS = KEYS.filter(id => !['stick', 'tPause', 'tAll', 'tOrders'].includes(id)), EXTRA = ['xGun', 'xKnife', 'xRifle', 'xNades', 'xLast', 'xScope']; // (EXTRA: what only a combo does on a phone, a weapon by its name)
+const step = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+const cleanCmd = c => { if (!c || typeof c !== 'object') return null; const when = step(c.d, 4) && c.d !== 1 ? { d: c.d } : {}; return ACTS.includes(c.id) || EXTRA.includes(c.id) ? { id: c.id, ...when, ...(step(c.h, 3) && c.h ? { h: c.h } : {}) } : ORDERS.includes(c.o) ? { o: c.o, who: step(c.who, 4) ? c.who : 'all', ...when } : null; };
+// what begins it: one key or button, or two, the first held (key: codes, pad: places in the standard layout; Start is never one)
+const cleanOn = (v, ok) => Array.isArray(v) && (v.length === 1 || (v.length === 2 && v[0] !== v[1])) && v.every(ok) ? [...v] : null, isCode = c => typeof c === 'string' && /^[A-Z][A-Za-z0-9]{1,19}$/.test(c) && !/^(Escape$|Control|Alt|Meta|OS|Enter$|NumpadEnter$|F5$|F11$|F12$)/.test(c), isPad = i => step(i, 15) && i !== 9;
 function cleanGroups(v) { const seen = new Set(), out = []; for (const g of Array.isArray(v) ? v : []) { if (!g || !Number.isInteger(g.k) || g.k < 0 || g.k >= GROUPS_MAX || seen.has(g.k)) continue; seen.add(g.k);
-  out.push({ k: g.k, n: String(g.n ?? '').slice(0, 14), i: GROUP_ICONS.includes(g.i) ? g.i : GROUP_ICONS[0], all: g.all ? 1 : 0, c: (Array.isArray(g.c) ? g.c : []).map(cleanCmd).filter(Boolean).slice(0, 12) }); } return out; }
+  out.push({ k: g.k, n: String(g.n ?? '').slice(0, 14), i: GROUP_ICONS.includes(g.i) ? g.i : GROUP_ICONS[0], all: g.all ? 1 : 0, c: (Array.isArray(g.c) ? g.c : []).map(cleanCmd).filter(Boolean).slice(0, 12) }); const o = out.at(-1), key = cleanOn(g.key, isCode), pad = cleanOn(g.pad, isPad); if (key) o.key = key; if (pad) o.pad = pad; } return out; }
+// the stored layout with its groups changed by f: one that is gone takes its button's place and look with it
+export function withGroups(stored, f) { const v = cleanKeys(stored); f(v.groups); const live = idsOf(v); for (const s of ['wide', 'tall']) if (v[s]) for (const id of SLOTS) if (!live.includes(id)) delete v[s].own[id]; for (const id of SLOTS) if (!live.includes(id)) delete v.look[id]; return cleanKeys(v); }
 export const cleanKeys = v => { const look = {}; for (const id of ['*', ...KEYS, ...SLOTS]) { const l = cleanLook(v && v.look && v.look[id]); if (Object.keys(l).length) look[id] = l; } return { wide: cleanSide(v && v.wide), tall: cleanSide(v && v.tall), look, groups: cleanGroups(v && v.groups), ...(v && PRESETS.includes(v.from) ? { from: v.from } : {}), ...(v && Number.isInteger(v.slot) && v.slot >= 0 && v.slot < MINE_MAX ? { slot: v.slot } : {}) }; };
 // which ready layout this is: the one it was put on from, until a button is changed (from); as the game makes them, standard; else the player's own
 export const layoutOf = v => { const c = cleanKeys(v); return c.from || (c.wide || c.tall || Object.keys(c.look).length ? 'mine' : 'standard'); };
@@ -135,7 +140,7 @@ export function makeKeysEditor({ pad, get, set, save, changed }) {
   // the layout with every button in it: the first change makes them all the player's own, each where it is seen
   const full = () => { const k = kept(), all = k ? k.all : 1, own = { ...(k ? k.own : {}) }, S = safe(); for (const id of ids()) if (!own[id]) own[id] = slotOf(id) >= 0 ? { ...keyAt(home(slotOf(id), S), S, 1, all), off: 1 } : keyAt(seen(id), S, 1, all); return { all, own }; },
     // where a group's button first stands when it gets one: under the crosshair, in a row
-    home = (k, S) => { const w = madeSize('tG0', vmin()); return { left: (S.left + S.right) / 2 + (k - 3) * (w + 6) + 3, top: S.top + (S.bottom - S.top) * 0.58, width: w, height: w }; };
+    home = (k, S) => { const w = madeSize('tG0', vmin()); return { left: (S.left + S.right) / 2 + (k % 6 - 3) * (w + 6) + 3, top: S.top + (S.bottom - S.top) * 0.58 - (k > 5 ? w + 6 : 0), width: w, height: w }; };
   const put = v => store({ ...all(), [side()]: v, from: '' }), store = v => { set(v); applyKeys(get(), true); light(lit && ids().includes(lit) ? lit : null); };
   const keep = () => { past.push(JSON.stringify(cleanKeys(get()))); if (past.length > 40) past.shift(); };
   const light = id => { lit = id; for (const k of [...KEYS, ...SLOTS]) el(k).classList.toggle('lit', k === id); changed(); };
@@ -151,8 +156,6 @@ export function makeKeysEditor({ pad, get, set, save, changed }) {
     isOff: id => isAway(kept(), id), look: () => lookOf(all(), lit || '*'),
     // one field of the look: the lit button's, or every button's at once (and then none keeps one of its own)
     dress(k, val, more) { if (!more || !sizing) keep(); sizing = !!more; const v = all(), L = v.look; if (lit) L[lit] = { ...L[lit], [k]: val }; else { for (const id of Object.keys(L)) delete L[id][k]; L['*'] = { ...L['*'], [k]: val }; } v.from = ''; store(v); if (!more) done(); },
-    // the groups: f changes the list it is given
-    group(f, quiet) { if (!quiet) keep(); const v = all(); f(v.groups); const live = idsOf(v); for (const s of ['wide', 'tall']) if (v[s]) for (const id of SLOTS) if (!live.includes(id)) delete v[s].own[id]; for (const id of SLOTS) if (!live.includes(id)) delete v.look[id]; store(v); done(); },
     putAll(away) { keep(); const v = full(); for (const id of ids()) if (!CORE.includes(id) && (away || slotOf(id) < 0)) { const p = { ...v.own[id] }; if (away) p.off = 1; else delete p.off; v.own[id] = p; } put(v); done(); }, get anyOff() { return restOf(all(), kept()).some(id => slotOf(id) < 0); }, size: () => { const k = kept(); return !k ? 1 : lit ? (k.own[lit] || { s: 1 }).s : k.all; }, range: () => lit ? KSIZE : KALL, rect: seen,
     open() { on = true; past = []; api.whole = false; document.body.classList.add('touchedit'); applyKeys(get(), true); light(null); },
     close() { if (!on) return; on = false; drag = pinch = null; lines(); light(null); document.body.classList.remove('touchedit'); save(); },

@@ -53,6 +53,9 @@ const save = () => { store.set('keys', KEY); store.set('keysV', KEYS_V); };
 export const actionOf = code => { for (const id in KEY) if (KEY[id] === code) return id; return code === 'ShiftRight' && KEY.grab === 'ShiftLeft' ? 'grab' : null; };
 // bind a key. A key already in use swaps with the action it came from, so nothing is ever left with no key. False: a browser's key (BROWSER_KEYS), refused
 export function rebind(id, code) { if (BROWSER_KEYS.includes(code)) return false; const other = actionOf(code); if (other && other !== id) KEY[other] = KEY[id]; KEY[id] = code; save(); return true; }
+// the keys and the controller's buttons of a setup brought from elsewhere (combos.js readSetup)
+export function takeKeys(keys) { Object.assign(KEY, settleKeys(Object.fromEntries(Object.entries(keys).filter(([id]) => Object.hasOwn(DEFAULTS, id))))); save(); }
+export function takePad(map) { Object.assign(PAD_MAP, cleanPad(map)); store.set('pad', PAD_MAP); }
 export function resetKeys() { Object.assign(KEY, DEFAULTS); save(); }
 export const held = (keys, id) => keys.has(KEY[id]) || (id === 'grab' && KEY.grab === 'ShiftLeft' && keys.has('ShiftRight'));
 
@@ -81,6 +84,9 @@ export const PAD_PRESETS = { standard: {}, shooter: { 1: 2, 2: 1 } };
 export function setPad(name) { Object.assign(PAD_MAP, cleanPad({ ...cleanPad(null), ...PAD_PRESETS[name] })); store.set('pad', PAD_MAP); }
 const called = t => input.ps && PS[t] || t;
 export const padButtonName = act => called(padAt[padButton(act)]);
+// any of its buttons by its place, the d-pad too, for a combo
+const DPAD = { 8: 'Back', 9: 'Start', 12: 'D-pad ↑', 13: 'D-pad ↓', 14: 'D-pad ←', 15: 'D-pad →' };
+export const padPlace = i => called(padAt[i] || DPAD[i]);
 export const padName = id => !PAD[id] ? '' : PAD[id].replace(/\b(LB|RB|LT|RT|L3|R3|Back|Start|[ABXY])\b/g, m => called(id !== 'ghost' && m in PADS ? padAt[padButton(PADS[m])] : m));
 // the buttons on a touch screen, by the names they carry. No roll, no map, no mute there: those have no name. Use is there only while there is something to use
 const TOUCH = { ghost: 'Be a ghost', forward: 'Move stick ↑', back: 'Move stick ↓', left: 'Move stick ←', right: 'Move stick →', push: 'Push', grab: 'Grab', tuck: 'Tuck', setdown: 'Upright', kick: 'Kick', lineL: 'Rope L', lineR: 'Rope R',

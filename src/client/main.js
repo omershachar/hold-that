@@ -38,7 +38,7 @@ import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { makeStudio } from './studio.js';
 import { flickBuffer, noteLook, flickOf, swingMove, FLICK, guardFlick } from './swingdir.js';
-import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, rebind, resetKeys, PAD_ACTS, PAD_PRESETS, padButton, padButtonName, rebindPad, setPad, held, keyName, kbd, padName, input, touchName } from './keys.js';
+import { KEY, actionOf, actionsFor, ROLL_ACTIONS, SLOT_ACTIONS, SQUAD_ACTIONS, rebind, resetKeys, PAD_ACTS, PAD_PRESETS, PAD_MAP, padButton, padButtonName, padPlace, rebindPad, setPad, takeKeys, takePad, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
@@ -91,9 +91,10 @@ import { inHands, shiftPress, ringStep, toHands, mouseRope, makeMineKey, watchKe
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
-import { applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, PRESETS as KEY_PRESETS, lookOf, slotOf, cleanKeys, ownLayouts, layoutPick, cleanMine, presetOf, smallPic, keysNow } from './touchkeys.js';
+import { makeRunner, begunBy, setupCode, readSetup } from './combos.js'; import { makeComboPage } from './combopage.js';
+import { withGroups, isAway, sideOf, applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, PRESETS as KEY_PRESETS, lookOf, slotOf, cleanKeys, ownLayouts, layoutPick, cleanMine, presetOf, smallPic, keysNow } from './touchkeys.js';
 import { iconSvg, BUTTON_ICONS } from './touchicons.js';
-import { makeMore, makeGroupSheet } from './touchgroups.js';
+import { makeMore } from './touchgroups.js';
 import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE } from './hudlayout.js';
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
@@ -637,6 +638,7 @@ function aimForward(out) { aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXI
 const chargeLevel = () => P.charge ? clamp((performance.now() - P.charge.t0) / 1000 / CHARGE_TIME, 0, 1) : 0;
 
 const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly: 0, rx: 0, ry: 0, connected: false, fire: false };
+const comboOn = new Map(); // how many combos' steps hold Fire, Grab and Reload now
 let touchFiring = false, touchGrab = false, padGrab = false, touchReload = false, padReload = false;
 // each hand holds its own rope on its own key, and both can be out. A tap between two sim steps still fires it. As bits: 1 the left hand, 2 the right, and c.line is what they make
 const LINE_WORD = [0, -1, 1, 2], handBit = side => side < 0 ? 1 : 2; let lineKeys = 0;
@@ -661,19 +663,19 @@ function buildCommand() {
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
-    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
+    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
     behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
     // (a click is one shot of a weapon in the hand; on the machine gun, and with the flash gun at a fire rate above Normal, the button held down keeps it firing, as a thumb on Fire and a pad's trigger do)
-    c.fire = P.pendingFire || touchFiring || pad.fire || (mouseFire && (!!gunOf(world, s) || holdFires(world, s))); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
+    c.fire = P.pendingFire || touchFiring || pad.fire || comboOn.has('tFire') || (mouseFire && (!!gunOf(world, s) || holdFires(world, s))); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
     if (P.pendingPush) { c.push = P.pendingPush; P.pendingPush = null; }
     if (P.kickAt != null && performance.now() - P.kickAt > KICK_HOLD * 1000) { P.kickAt = null; P.pendingKick = 2; } c.kick = P.pendingKick || 0; P.pendingKick = 0;
     c.takeover = P.pendingTakeover; P.pendingTakeover = false;
     c.slash = P.pendingSlash; if (c.slash || (c.fire && !!s && swordOut(s))) { const fl = pressed ? flickOf(FLICK_BUF, performance.now()) : null; const ahead = c.move[1] > 0.5 && Math.abs(c.move[0]) < 0.4; c.thrust = ahead && (!fl || guardHeld()); c.move = swingMove(c.move, fl); } /* (the hand's flick is the way of the press, and only then: with a thumb held on Fire the stick goes on walking you) (forward and the click: struck forward; out of the guard, where the mouse turns the blade, whatever the hand was doing: the stab) */ c.throw = P.pendingThrow; c.swap = P.pendingSwap; c.stow = P.pendingStow; P.pendingSlash = P.pendingThrow = P.pendingSwap = P.pendingStow = false;
     // the action (the machine gun), a weapon by its number, and the one held before: each an edge, sent once
-    c.reload = held(keys, 'reload') || touchReload || padReload; // (held: a tap changes the magazine, held on it tops them up)
+    c.reload = held(keys, 'reload') || touchReload || padReload || comboOn.has('tReload'); // (held: a tap changes the magazine, held on it tops them up)
     c.use = P.pendingUse; c.slot = P.pendingSlot; c.last = P.pendingLast; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0;
     c.lay = P.pendingLay; c.detonate = P.pendingDet; P.pendingLay = P.pendingDet = false; // mines: each an edge
     if (s && behaveOn('hands') && inHands(s)) c.fire = c.slash = false; // the hands experiment's free hands: the trigger and the blade button take no weapon out
@@ -1405,11 +1407,13 @@ window.addEventListener('keydown', e => {
   if (state.mode === 'tell') { if (e.code === 'Escape' && !e.repeat) closeTell(); return; }
   if (MW.up && e.code === 'Escape') { e.preventDefault(); if (!e.repeat) MW.lower(); return; }
   if (wrist.menu && (MW.up || (state.mode === 'play' && !typing(e)))) { const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] : 0, d = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (n || d || e.code === 'Enter') { e.preventDefault(); if (d) wrist.turn(d); else if (!e.repeat) { if (n) wrist.pick(n - 1); else wrist.pick(); } return; } }
-  if (state.mode === 'touchedit') { if (e.code === 'Escape' && !e.repeat) { if (GROUPS.on) { GROUPS.close(); renderKeysEdit(); } else closeKeysEdit(); } return; } // (before the fields' own rule: its slider is one)
+  if (state.mode === 'touchedit') { if (e.code === 'Escape' && !e.repeat) { closeKeysEdit(); } return; } // (before the fields' own rule: its slider is one)
   if (typing(e)) { if (e.code === 'Escape' && state.mode === 'board' && !e.repeat) { board.back(); return; } if (e.code === 'Escape' && state.mode === 'settings' && !e.repeat) { e.target.blur(); closeSettings(); } return; } // the lobby's fields, a slider, a preset's name: Esc still backs out of Settings
   if (e.repeat) { if (e.code === KEY.push || e.code === KEY.map || (e.code === KEY.last && state.mode === 'play')) e.preventDefault(); return; }
   // binding a key: the next one pressed is the answer (Esc leaves it as it was)
   if (bindingAction) { e.preventDefault(); finishBinding(e.code); return; }
+  if (state.mode === 'settings' && COMBOS.listening) { e.preventDefault(); if (e.code === 'Escape') COMBOS.press(null); else if (COMBOS.listening === 'key') COMBOS.press(e.code); return; }
+  if (e.code === 'Escape' && state.mode === 'settings' && settingsTab === 'keys' && settingsDev === 'combo' && COMBOS.up()) return;
   if (e.code === 'Escape' && (state.mode === 'help' || cardUp())) { closeHelp(); return; }
   if (state.mode === 'hudedit') { if (e.code === 'Escape') closeHudEdit(); else if (HUDED.key(e)) e.preventDefault(); return; }
   if (e.code === 'Escape' && state.mode === 'news') { closeNews(); return; }
@@ -1428,6 +1432,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') { if (state.mode === 'play') togglePause(); else if (state.mode === 'settings') closeSettings(); else if (state.mode === 'pause' && state.watching) togglePause(false); return; }
   // the network readout: Shift+N in a battle on a server, watching too. Offline the key is what it always was
   if (e.code === 'KeyN' && e.shiftKey && state.online && (state.mode === 'play' || state.mode === 'pause')) { e.preventDefault(); NS.on = !NS.on; netReadout(); return; }
+  if (state.mode === 'play' && !state.paused && !state.watching && !GH.on) { const g = comboFor('key', e.code, c => keys.has(c) || comboKeys.has(c)); if (g) { e.preventDefault(); comboKeys.set(e.code, g.k); if (g.key.length > 1) spareHeld(actionOf(g.key[0])); CB.start(g); return; } } // a combo's key does the combo and nothing else
   let act = actionOf(e.code); if (!SET.rollKeys && ROLL_ACTIONS.includes(act)) act = null; // Set down and the roll: nothing, unless the setting is on
   if (act === 'mute') { toggleMute(); return; }
   if (act === 'restart' && (state.mode === 'play' || state.mode === 'pause') && !state.online) { e.preventDefault(); restartOnSpot(); return; } // (never the browser's: Backspace goes back nowhere in a page)
@@ -1467,10 +1472,10 @@ window.addEventListener('keydown', e => {
   if (act === 'talk') { if (SET.voice) talkDown(); else voiceByKey(); }
   if (act === 'watch') { e.preventDefault(); if (!e.repeat && SET.watchOn) wristDown(); } // (the wheel's press is the kick, watch or no watch)
 });
-window.addEventListener('keyup', e => { keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5' || e.code === KEY.watch && !MW.up) wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
+window.addEventListener('keyup', e => { if (COMBOS.listening === 'key') COMBOS.lift(e.code); if (comboKeys.has(e.code)) { CB.release(comboKeys.get(e.code)); comboKeys.delete(e.code); return; } keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5' || e.code === KEY.watch && !MW.up) wrist.release(); if (e.code === KEY.talk) talkUp(); if (P.rHeld && e.code === KEY.setdown) { const tap = P.rHeld.moved < 24; P.rHeld = null; if (tap && state.mode === 'play' && !state.paused) setDown(); } if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (e.code === KEY.lineL) lineUp(-1); if (e.code === KEY.lineR) lineUp(1); if (e.code === KEY.tuck) tuckUp(); if (e.code === KEY.push) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
 // (the button's let-go is missed too while the window is away: drag-look and a watcher's press stop here, or the view goes on turning)
-window.addEventListener('blur', () => { P.kickAt = null; behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
+window.addEventListener('blur', () => { comboKeys.clear(); P.kickAt = null; behaveLetGo(); wrist.release(true); talkUp(); keys.clear(); tuckUp(); P.charge = null; P.bladeHold = null; P.rHeld = null; /* (the set-down key's roll: its let-go is lost in another window) */ P.scope = false; P.aimAt = null; mouseDown = false; V.press = null; releaseTouch(); });
 function focusGame() { try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); canvas.focus({ preventScroll: true }); } catch (err) { } }
 
 // pointer lock, with graceful fallback to drag-look
@@ -1554,10 +1559,20 @@ holdBtn('tScope', () => { const s = mySoldier(); P.scope = !P.scope && state.mod
 holdBtn('tDown', () => { if (!SET.rollKeys) return; if (guardHeld()) bladeThrow(); else setDown(); });
 holdBtn('tOrders', () => document.body.classList.toggle('orders-open'));
 holdBtn('tPause', () => togglePause());
-// More, and the player's groups: a panel of commands that shows nothing until it is opened
+/* the player's combos (combos.js): begun here by a key (keydown), a controller's button (padCombos) or a phone's, each a press of what the player could press himself. Fire, Grab and Reload are held beside a thumb's own, so letting a combo go never lets go of his */
+const LIKE = { xGun: 1, xKnife: 2, xRifle: 3, xNades: 4 }, comboKeys = new Map(), comboOrder = (kind, who) => { const was = P.selected; P.selected = who; orderFromPlayer(kind); P.selected = was; };
+HOLD.xLast = { down: () => drawLast() }; for (const id in LIKE) HOLD[id] = { down: () => drawSlot(LIKE[id]) };
+const COUNTED = ['tFire', 'tGrab', 'tReload'], CB = makeRunner({ able: () => !state.watching && !GH.on && !!canAct(), canOrder: () => !!me() && !world.arena, order: comboOrder,
+  down: id => { if (COUNTED.includes(id)) { comboOn.set(id, (comboOn.get(id) || 0) + 1); if (id === 'tFire') playerFire(); if (id === 'tGrab') P.pendingGrab = true; } else if (id === 'tBlade') bladeDown(performance.now(), false); else HOLD[id].down({ type: 'touchstart', timeStamp: performance.now() }); },
+  up: (id, cancelled) => { if (COUNTED.includes(id)) { const n = comboOn.get(id) - 1; if (n > 0) comboOn.set(id, n); else comboOn.delete(id); return; } if (id === 'tBlade') { if (cancelled) { P.bladeHold = null; P.aimAt = null; } else bladeUp(); } else if (HOLD[id].up) HOLD[id].up({ type: cancelled ? 'touchcancel' : 'touchend', timeStamp: performance.now() }); } });
+const comboFor = (dev, code, isHeld) => SET.touchKeys && SET.touchKeys.groups && SET.touchKeys.groups.length ? begunBy(cleanKeys(SET.touchKeys).groups, dev, code, isHeld) : null;
+// the first of two buttons, held: what letting it go would have done (a push, a throw, the next squad) is not done
+const spareHeld = act => { if (act === 'push') P.charge = null; else if (act === 'setdown') P.rHeld = null; else if (act === 'blade') { P.bladeHold = null; P.aimAt = null; if (P.scope === 'hold') P.scope = false; } };
+// More, and the player's combos: a panel that shows nothing until it is opened
+HOLD.xScope = HOLD.tScope;
 const MORE = makeMore({ box: $('tkPanel'), canvas, get: () => SET.touchKeys, words: () => WORDS.set.keys, down: (id, e) => HOLD[id].down(e), up: (id, e) => { const u = HOLD[id].up; if (u) u(e); },
-  canOrder: () => !!me() && !world.arena, order: (kind, who) => { const was = P.selected; P.selected = who; orderFromPlayer(kind); P.selected = was; }, onOpen: () => document.body.classList.remove('orders-open') });
-holdBtn('tAll', () => MORE.toggle('tAll')); for (const id of KEY_SLOTS) holdBtn(id, () => MORE.toggle(id)); touchResets.push(() => MORE.stop());
+  canOrder: () => !!me() && !world.arena, order: comboOrder, run: g => { haptic(6); CB.start(g); }, release: (k, taken) => { if (taken) CB.stop(k); else CB.release(k); }, onOpen: () => document.body.classList.remove('orders-open') });
+holdBtn('tAll', () => MORE.toggle('tAll')); for (const id of KEY_SLOTS) holdBtn(id, () => { const g = cleanKeys(SET.touchKeys).groups.find(q => q.k === slotOf(id)); if (g && g.all) { MORE.close(); haptic(6); CB.start(g); } else MORE.toggle(id); }, e => { if (e.type === 'touchcancel') CB.stop(slotOf(id)); else CB.release(slotOf(id)); }); touchResets.push(() => { MORE.close(); CB.stop(); });
 // the stick is round and as big as it is drawn: the knob stops at the rim, and full speed is there. The first finger owns it, from the press
 const STICK_DEAD = 0.12;
 {
@@ -1727,10 +1742,12 @@ function setPadMode(on) {
   if (!on && document.activeElement && document.activeElement.type === 'range') document.activeElement.blur(); // the arrow keys and Esc belong to the page again
 }
 let padSticks = false, padFireWait = false, padBinding = null; // both sticks pressed just now, whatever the player made of them; and the act a new button is awaited for in Settings
+const padCombo = new Map(); // a button down for a combo, by its place: which combo, or null for one that only has to be let go
 function pollGamepad(dt) {
   const gps = navigator.getGamepads ? [...(navigator.getGamepads() || [])].filter(g => g && g.connected) : [];
   const gp = gps.find(g => g.mapping === 'standard') || gps[0]; const had = pad.connected; pad.connected = !!gp;
   if (!gp) {
+    if (padCombo.size) { padCombo.clear(); CB.stop(); }
     pad.lx = pad.ly = pad.rx = pad.ry = 0; pad.fire = false; padGrab = false; padReload = false; /* (B was reload: a pad gone with it held must not change magazines for ever) */ padRest = null; padPrev.length = 0; if (padLine && padLine.side) { lineUp(padLine.side); if (padLine.both) lineUp(-padLine.side); } padLine = null;
     // unplugged with your hands on it: nothing stays held, and the battle waits for you
     if (had && input.pad) { P.charge = null; P.bladeHold = null; if (state.mode === 'play' && !state.watching) togglePause(true); setPadMode(false); }
@@ -1743,7 +1760,7 @@ function pollGamepad(dt) {
   [pad.lx, pad.ly] = padStick(ax(0), ax(1)); [pad.rx, pad.ry] = padStick(ax(2), ax(3));
   // every button's edge is taken in every mode, so a press that opened a screen is not read again as a press on the next one
   // (in a battle a button is where the player put it, keys.js PAD_MAP; the menus keep their own)
-  const at = state.mode === 'play' ? padButton : i => i, b = i => padDown(gp, at(i)), hit = i => b(i) && !padPrev[at(i)], rel = i => !b(i) && padPrev[at(i)];
+  padCombos(gp); const at = state.mode === 'play' ? padButton : i => i, b = i => padDown(gp, at(i)) && !padCombo.has(at(i)), hit = i => b(i) && !padPrev[at(i)], rel = i => !padCombo.has(at(i)) && !padDown(gp, at(i)) && padPrev[at(i)];
   padSticks = padDown(gp, 10) && padDown(gp, 11) && !(padPrev[10] && padPrev[11]);
   let any = !!(pad.lx || pad.ly || pad.rx || pad.ry); for (let i = 0; i < gp.buttons.length; i++) if (padDown(gp, i) && !padPrev[i]) any = true;
   if (any) { input.ps = /054c|playstation|dualshock|dualsense/i.test(gp.id); setPadMode(true); }
@@ -1751,9 +1768,17 @@ function pollGamepad(dt) {
   if (state.mode !== 'play') padFireWait = padButton(7) !== 7; else if (!b(7)) padFireWait = false;
   if (state.mode === 'intro') { if (hit(0) || hit(padButton(0)) || hit(1) || hit(9)) skipIntro(); }
   else if (state.mode === 'play') padPlay(b, hit, rel, dt);
-  else if (state.mode === 'settings' && padBinding != null) { const i = PAD_ACTS.find(i => hit(i)); if (i != null && rebindPad(padBinding, i) || hit(8) || hit(9)) { padBinding = null; renderPadmap(); renderOrderKeys(); Audio.click(); } }
+  else if (state.mode === 'settings' && padBinding != null) { const i = PAD_ACTS.find(i => hit(i)); if (i != null && rebindPad(padBinding, i) && freed('pad', i) || hit(8) || hit(9)) { padBinding = null; renderPadmap(); renderOrderKeys(); Audio.click(); } }
+  else if (state.mode === 'settings' && COMBOS.listening) { for (let i = 0; i < gp.buttons.length; i++) { const d = padDown(gp, i); if (d && !padPrev[i]) { if (i === 9 || COMBOS.listening === 'key') { COMBOS.press(null); break; } COMBOS.press(i); } else if (!d && padPrev[i]) COMBOS.lift(i); if (!COMBOS.listening) break; } }
   else if (input.pad) padMenu(b, hit, dt);
-  for (let i = 0; i < gp.buttons.length; i++) padPrev[i] = padDown(gp, i);
+  for (let i = 0; i < gp.buttons.length; i++) { padPrev[i] = padDown(gp, i); if (!padPrev[i]) padCombo.delete(i); }
+}
+// the controller's combos: a button that begins one does the combo and nothing else till it is let go, and the one held with it no more than it has begun
+function padCombos(gp) {
+  if (state.mode !== 'play' || state.paused || state.watching || GH.on) { for (const [, k] of padCombo) if (k !== null) CB.release(k); for (const i of padCombo.keys()) padCombo.set(i, null); return; }
+  for (let i = 0; i < gp.buttons.length; i++) { const d = padDown(gp, i); if (!d && padCombo.get(i) != null) CB.release(padCombo.get(i)); if (!d || padPrev[i]) continue;
+    const g = comboFor('pad', i, k => padDown(gp, k)); if (!g) continue; padCombo.set(i, g.k); if (g.pad.length > 1) { const k = g.pad[0], act = PAD_ACTS.find(a => padButton(a) === k); if (act === 0) spareHeld('push'); if (act === 6) spareHeld('blade'); if (act === 5 && padLine && !padLine.side) padLine = null; if (act === 10) padSwap = null; if (!padCombo.has(k) && ([0, 6, 10].includes(act) || act === 5 && !padLine)) padCombo.set(k, null); if (k === 12) padLock = null; }
+    CB.start(g); }
 }
 // watching on a pad: the shoulders go through the soldiers, the right stick orbits or looks, the left flies, Y frees the camera, Back the players, Start the menu
 function padWatch(hit, dt) {
@@ -1840,6 +1865,7 @@ function padMenu(b, hit, dt) {
   // the push button is mashed as a battle ends: the end screen does not answer it until it has been seen
   if (id === 'end' && t - padMenuAt.t < 600) return;
   if (id === 'pause' && state.watching && (hit(1) || hit(9))) { togglePause(false); return; } // no Resume on this menu
+  if (hit(1) && id === 'settings' && settingsTab === 'keys' && settingsDev === 'combo' && COMBOS.up()) return;
   if (hit(1)) { if (bindingAction) finishBinding('Escape'); else for (const n of PAD_BACK[id] || []) padPress(n); return; }
   if ((hit(8) || hit(9)) && (id === 'help' || id === 'pause')) { padPress(PAD_BACK[id][0]); return; }
   if ((hit(0) || hit(9)) && cur.tagName !== 'INPUT') cur.click();
@@ -2146,7 +2172,7 @@ function ghostButtons() {
   two('tTuck', [back || GH.time === 0 ? W.go : W.stop]); two('tLineL', back ? W.backFaster : GH.time === 0 ? W.back : W.slower); two('tLineR', back ? W.here : W.faster); txt($('tGrab'), W.fast); $('tGrab').classList.toggle('on', touchGrab);
 }
 function touchButtons(s) {
-  MORE.sync(); lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (document.body.classList.contains('tkall')) MORE.stop(); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
+  MORE.sync(); lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (document.body.classList.contains('tkall')) MORE.close(); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
   { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
@@ -2671,7 +2697,7 @@ const ghostMay = () => state.mode === 'play' && !state.paused && !state.training
 const _gr = V3(), _gu = V3(), _gf = V3(), _gp = V3();
 function ghostLook() { aimForward(_gf); _gu.set(0, 1, 0).applyQuaternion(aimQ); _gr.set(1, 0, 0).applyQuaternion(aimQ); return { f: _gf.toArray(), u: _gu.toArray(), r: _gr.toArray() }; }
 function ghostOut() {
-  if (!ghostMay()) return; MORE.stop(); const s = mySoldier(), power = ghostPower(); _gu.set(0, 1, 0).applyQuaternion(P.bodyQ); _gp.copy(s.rpos || s.pos).addScaledVector(_gu, EYE);
+  if (!ghostMay()) return; MORE.close(); CB.stop(); const s = mySoldier(), power = ghostPower(); _gu.set(0, 1, 0).applyQuaternion(P.bodyQ); _gp.copy(s.rpos || s.pos).addScaledVector(_gu, EYE);
   ghostLeave(GH, _gp.toArray(), _gu.toArray(), power); if (power) OPS.push({ op: 'ghost', into: null }); document.body.classList.add('ghost');
   P.charge = null; P.bladeHold = null; P.scope = false; P.tucked = false; lineKeys = 0; P.pendingLine = 0; $('frozenbanner').hidden = true; if (!SET.rollKeys) setDown(); Audio.whoosh(0.7);
 }
@@ -2894,7 +2920,7 @@ function frameBody(now) {
   const hz = screenHz(gap); fpsN++; fpsT += gap; if (gap > 1) { fpsN = fpsT = 0; GFX.highStreak = 0; } else if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if ((++fpsLog % 5) === 0) dlog('fps', { fps: +fps.toFixed(1), calls: renderer.info.render.calls, q: GFX.level, ...(me() && state.mode === 'play' ? snap() : {}) });
     // auto quality: one judgement a second while something is on screen. A calm title only draws half its frames and a paused game does no sim, so neither shows there is room to climb
     if (GFX.auto && !document.hidden && (state.mode === 'play' || state.mode === 'attract' || state.mode === 'title')) { const seen = fpsForced ?? fps, was = GFX.level, d = judgeFps(GFX, seen, !calm && !state.paused, hz); if (d) { const to = d < 0 ? stepDown(GFX) : { level: was + d }, q = applyQuality(to.level, `fps ${seen.toFixed(0)}`, to.res); if (state.mode === 'play' && GFX.level !== was) log(d < 0 ? `Graphics set to ${q.name} to keep the frame rate up (Settings to change)` : `Graphics raised to ${q.name}, the frame rate has room (Settings to change)`, 'gold'); } } else GFX.highStreak = 0; }
-  pollGamepad(dt); stopDraw(dt);
+  pollGamepad(dt); if (CB.busy && state.mode === 'play' && !state.paused) CB.tick(Math.min(dt, 0.1)); stopDraw(dt);
   if (wrist.held && !MW.up && (state.mode !== 'play' || state.paused)) wrist.release(true); // paused, or the battle is over: what was said so far goes
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
   earsOpen(!!SET.voice && voiceBy() === 'vosk' && !document.hidden && document.hasFocus()); hearFree();
@@ -3304,13 +3330,13 @@ $('giantsLaunch').addEventListener('click', () => { Audio.init(); Audio.click();
 
 initModes({ state, getWorld: () => world, startBattle, chosenMap, showOnly, MAGS, magsOf, botsWord, lockMouse, renderPlayLine, renderMatch }); // the Modes screen (modesscreen.js)
 
-let settingsReturn = 'title', settingsTab = 'keys', settingsDev = '', devPicked = '';
+let settingsReturn = 'title', settingsTab = 'keys', settingsDev = '', devPicked = '', comboAt = null; // comboAt: the combo to open the page at
 // one Settings screen, opened from the title, the pause menu or the multiplayer lobby's pointer (a tab named), and closed back to it.
 // It holds nothing a battle is chosen with: the Play tab is the lobby's room and is there only when the lobby opened it; everywhere else the first tab is Keys, open at what is in the player's hands.
 // The tuning (its cards and its sets) is the Tune panel's alone (F2 in a battle of your own); a tab named that is gone (feel, presets, hands) opens Keys
-function openSettings(from, tab) { settingsReturn = from; $('setTab-play').hidden = from !== 'mp'; $('setTab-suit').hidden = from !== 'title'; renderMatch(); state.mode = 'settings'; bindingAction = null; padBinding = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderPadmap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
+function openSettings(from, tab) { settingsReturn = from; settingsDev = ''; $('setTab-play').hidden = from !== 'mp'; $('setTab-suit').hidden = from !== 'title'; renderMatch(); state.mode = 'settings'; bindingAction = null; padBinding = null; $('keyNote').hidden = true; disarmReset(); renderKeymap(); renderPadmap(); renderVoice(); syncSettingsUI(); showOnly('settings'); showTab(tab || settingsTab); $('settings').scrollTop = 0; }
 // Keys, one of its four at a time; none chosen yet, the one in use
-function showDev(dev) { const can = isTouch ? ['touch', 'pad', 'voice'] : ['key', 'pad', 'voice']; if (!can.includes(dev)) dev = input.pad ? 'pad' : can[0]; settingsDev = dev; padBinding = null; renderPadmap(); if (bindingAction) { bindingAction = null; renderKeymap(); }
+function showDev(dev) { const can = isTouch ? ['touch', 'pad', 'combo', 'voice'] : ['key', 'pad', 'combo', 'voice']; if (!can.includes(dev)) dev = input.pad ? 'pad' : can[0]; if (dev === 'combo') { if (settingsDev !== dev || COMBOS.listening) COMBOS.open(comboAt); comboAt = null; } else COMBOS.stop(); $('resetSettings').hidden = settingsTab === 'keys' && dev === 'combo'; settingsDev = dev; padBinding = null; renderPadmap(); bindingAction = null; renderKeymap(); // (a combo may have taken a key since)
   for (const b of $('setDev').children) b.setAttribute('aria-pressed', String(b.dataset.dev === dev)); for (const e of $('settings').querySelectorAll('[data-for]')) e.classList.toggle('devoff', !e.dataset.for.split(' ').includes(dev)); }
 $('setDev').addEventListener('click', e => { const b = e.target.closest('[data-dev]'); if (!b) return; disarmReset(); showDev(devPicked = b.dataset.dev); Audio.click(); });
 function showTab(tab, dev) {
@@ -3320,7 +3346,7 @@ function showTab(tab, dev) {
 }
 $('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.info'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
-function closeSettings() { disarmReset(); saveSettings(); Audio.applyVolumes(); renderPlayLine();
+function closeSettings() { disarmReset(); COMBOS.stop(); saveSettings(); Audio.applyVolumes(); renderPlayLine();
   const back = settingsReturn; state.mode = back; showOnly(back);
   if (back === 'giants') renderGiantsMenu(); else if (back === 'mp' && !$('mpLobby').hidden) showLobby(); renderPicks(); }
 // the pointers: what a battle is set up with now (the room, the arms, the bots), one tap from where it is set. The multiplayer lobby's (it names a tab) opens the lobby's room in Settings
@@ -3369,7 +3395,13 @@ function renderLayouts() { if (!isTouch || state.mode !== 'settings') return; ap
   const W = innerWidth, H = innerHeight, pic = keysNow(SET.touchKeys).map(q => { const c = q.c || '#7e8c96', r = q.w / 2, x = q.left + r, y = q.top + r, i = r * 1.1; return `<g opacity="${q.o}">${q.sh === 'square' || q.sh === 'soft' ? `<rect x="${q.left}" y="${q.top}" width="${q.w}" height="${q.w}" rx="${q.sh === 'soft' ? r * 0.6 : 4}"` : q.sh === 'hex' ? `<polygon points="${[[-1, 0], [-0.5, -0.92], [0.5, -0.92], [1, 0], [0.5, 0.92], [-0.5, 0.92]].map(([a, b]) => `${x + a * r},${y + b * r}`).join(' ')}"` : `<circle cx="${x}" cy="${y}" r="${r}"`} fill="${q.c || '#1c2126'}" fill-opacity="${q.c ? 0.42 : 0.9}" stroke="${c}" stroke-width="3"/>${q.id === 'stick' ? `<circle cx="${x}" cy="${y}" r="${r * 0.4}" fill="#4f9fd8"/>` : iconSvg(q.icon).replace('<svg ', `<svg x="${x - i / 2}" y="${y - i / 2}" width="${i}" height="${i}" color="#e8eef2" `)}</g>`; }).join('');
   $('tkeysPic').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="aspect-ratio:${W}/${H}" aria-hidden="true">${pic}</svg>`; $('tkeysOpen').classList.toggle('up', H > W); }
 const KEYED = makeKeysEditor({ pad: $('touchedit'), get: () => SET.touchKeys, set: v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }, save: saveSettings, changed: renderKeysEdit }); KEYED.set = v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; }; let touchWas = true;
-const GROUPS = makeGroupSheet({ box: $('tkGroups'), ed: KEYED, words: () => WORDS.set.keys, click: () => Audio.click(), done: () => renderKeysEdit() });
+// combos, for whatever is in the player's hands (combopage.js)
+const takeTouch = v => { const c = cleanKeys(v); SET.touchKeys = c.wide || c.tall || c.groups.length || Object.keys(c.look).length ? c : null; saveSettings(); keysOn(); }; // (keysOn: its button, and More, come and go with it)
+const wholeSetup = () => ({ keys: { ...KEY }, pad: { ...PAD_MAP }, touch: cleanKeys(SET.touchKeys), mine: cleanMine(SET.touchMine) }), putSetup = v => { if (v.keys) takeKeys(v.keys); if (v.pad) takePad(v.pad); SET.touchMine = v.mine; takeTouch(v.touch); renderKeymap(); renderPadmap(); renderOrderKeys(); };
+const COMBOS = makeComboPage({ box: $('combos'), get: () => SET.touchKeys, set: takeTouch, words: () => ({ ...WORDS.set.combos, orders: WORDS.set.keys.orders }), names: id => WORDS.set.combos.names[id] || WORDS.set.keys.names[id], keyName, padName: padPlace, touch: isTouch, upright: () => !!SET.rollKeys, click: () => Audio.click(),
+  taken: (dev, c) => { if (dev === 'pad') { const a = PAD_ACTS.find(i => padButton(i) === c), O = WORDS.set.voice.orders; return a != null ? WORDS.set.padKeys.acts[a] : { 12: O.follow, 13: O.hold, 14: O.spread, 15: O.gate, 8: WORDS.pause.help }[c] || ''; } const a = actionOf(c); return a ? keyLabel(a) || a : ''; },
+  roomy: () => TL.look === 'classic', placed: k => { const v = cleanKeys(SET.touchKeys); return !isAway(v[sideOf(innerWidth, innerHeight)], `tG${k}`); }, place: k => { comboAt = k; openKeysEdit(); if (KEYED.isOff(`tG${k}`)) { KEYED.pick(`tG${k}`); KEYED.hide(); } KEYED.pick(`tG${k}`); }, canTry: () => settingsReturn === 'pause' || settingsReturn === 'title', tryIt: () => { const over = settingsReturn === 'pause'; closeSettings(); $(over ? 'resumeBtn' : 'startBtn').click(); },
+  code: () => setupCode(wholeSetup()), take: text => { const v = readSetup(text); if (!v) return null; const was = wholeSetup(); putSetup(v); return () => putSetup(was); } });
 // the bar's five pages: what is being changed, of the button taken up or of all of them
 const TKT = { size: 'size', shape: 'shape', colour: 'colour', clear: 'clear', symbol: 'symbol' }; let tkTab = 'size';
 const tkChoices = () => { const S = WORDS.set.keys, L = KEYED.look(), g = KEYED.lit && KEYED.groups.find(q => q.k === slotOf(KEYED.lit)), own = g ? g.i : KEYED.lit, b = (k, v, on, t, cls = '', st = '') => `<button data-k="${k}" data-v="${v}" aria-pressed="${on}" class="${cls}" ${st} aria-label="${esc(t)}">${cls ? '' : esc(t)}</button>`;
@@ -3387,7 +3419,7 @@ function renderKeysEdit() { const id = KEYED.lit, S = WORDS.set.keys, bar = $('t
   const under = low => { bar.classList.toggle('low', low); const a = bar.getBoundingClientRect(); return KEYED.ids.reduce((n, k) => { const b = KEYED.rect(k); return b.width && b.left < a.right && b.left + b.width > a.left && b.top < a.bottom && b.top + b.height > a.top ? n + (k === id ? 100 : 1) : n; }, 0); };
   const foot = under(true), head = under(false), low = foot < head; bar.classList.toggle('low', low); $('tkBar').hidden = one || !(low ? foot : head); }
 function openKeysEdit() { if (!isTouch) return; applyLook(); touchWas = $('touch').hidden; state.mode = 'touchedit'; showOnly('touchedit'); $('touch').hidden = false; KEYED.open(); }
-function closeKeysEdit() { GROUPS.close(); openSettings(settingsReturn, 'keys'); }
+function closeKeysEdit() { openSettings(settingsReturn, 'keys'); }
 $('tkeysOpen').addEventListener('click', () => { Audio.click(); openKeysEdit(); });
 $('tkDone').addEventListener('click', () => { Audio.click(); closeKeysEdit(); });
 // straight back into the battle it was opened over, to feel them
@@ -3396,7 +3428,7 @@ $('tkAllOn').addEventListener('click', () => { Audio.click(); KEYED.pickAll(); }
 $('tkBar').addEventListener('click', () => { Audio.click(); $('touchedit').firstElementChild.classList.toggle('low'); });
 $('tkTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); tkTab = b.dataset.tab; renderKeysEdit(); });
 $('tkPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Audio.click(); KEYED.dress(b.dataset.k, b.dataset.v); });
-$('tkGroupsOpen').addEventListener('click', () => { Audio.click(); const g = KEYED.lit ? slotOf(KEYED.lit) : -1; KEYED.drop(); GROUPS.open(g >= 0 ? g : null); });
+$('tkGroupsOpen').addEventListener('click', () => { Audio.click(); openSettings(settingsReturn, 'keys'); showDev(devPicked = 'combo'); });
 for (const [id, k, own] of [['tkUndo0', 'undo', 1], ['tkAllOn', 'all', 1], ['tkGroupsOpen', 'groups', 1], ['tkSwap', 'swap', 1], ['tkReset', 'reset', 1], ['tkBar', 'bar', 1], ['tkTry', 'try', 1], ['tkUndo', 'undo'], ['tkBack', 'back']]) { $(id).innerHTML = iconSvg(k) + (own ? `<span>${esc(WORDS.set.keys[k])}</span>` : ''); if (!own) $(id).setAttribute('aria-label', WORDS.set.keys[k]); }
 $('tkSize').addEventListener('input', e => { if (tkTab === 'clear') KEYED.dress('o', 1 - e.target.value, true); else KEYED.resize(+e.target.value); }); $('tkSize').addEventListener('change', () => { KEYED.done(); });
 $('tkHide').addEventListener('click', () => { Audio.click(); if (KEYED.lit) KEYED.hide(); else KEYED.putAll(!KEYED.anyOff); });
@@ -3596,15 +3628,17 @@ function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[da
 renderTitleKeys(); document.body.classList.toggle('rollkeys', !!SET.rollKeys);
 function renderKeymap() {
   renderTitleKeys(); settingWords();
-  $('keymap').innerHTML = actionsFor(!!SET.rollKeys, !!SET.voice).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
+  $('keymap').innerHTML = actionsFor(!!SET.rollKeys, !!SET.voice).map(([group, list]) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow" tabindex="0"><label>${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : comboFor('key', KEY[id], () => false) ? ' taken' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
 }
 // the controller's: each act and the button it is on. A press on a row awaits the button; on the same row again, no longer
-function renderPadmap() { const S = WORDS.set.padKeys, same = p => PAD_ACTS.every(i => padButton(i) === (PAD_PRESETS[p][i] ?? i)); $('padmap').innerHTML = PAD_ACTS.map(i => `<div class="srow"><label>${esc(S.acts[i])}</label><button class="keybtn${padBinding === i ? ' listening' : ''}" data-pad="${i}">${padBinding === i ? esc(S.press) : esc(padButtonName(i))}</button></div>`).join('');
+function renderPadmap() { const S = WORDS.set.padKeys, same = p => PAD_ACTS.every(i => padButton(i) === (PAD_PRESETS[p][i] ?? i)); $('padmap').innerHTML = PAD_ACTS.map(i => `<div class="srow"><label>${esc(S.acts[i])}</label><button class="keybtn${padBinding === i ? ' listening' : comboFor('pad', padButton(i), () => false) ? ' taken' : ''}" data-pad="${i}">${padBinding === i ? esc(S.press) : esc(padButtonName(i))}</button></div>`).join('');
   for (const b of $('padFrom').querySelectorAll('button')) b.setAttribute('aria-pressed', String(same(b.dataset.v))); }
 $('padmap').addEventListener('click', e => { const b = e.target.closest('[data-pad]'); if (!b) return; const i = +b.dataset.pad; padBinding = padBinding === i ? null : i; renderPadmap(); const again = $('padmap').querySelector(`[data-pad="${i}"]`); if (again) again.focus(); Audio.click(); });
 $('padFrom').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setPad(b.dataset.v); padBinding = null; renderPadmap(); renderOrderKeys(); Audio.click(); });
 // a browser's key (Ctrl, Alt, the system key) is refused with a word, and the button goes on listening for another
-function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }
+// the last thing put on a key or a button is what it does: a combo that was on it by itself is off it
+function freed(dev, c) { if (comboFor(dev, c, () => false)) takeTouch(withGroups(SET.touchKeys, G => { for (const g of G) if (g[dev] && g[dev].length === 1 && g[dev][0] === c) delete g[dev]; })); return true; }
+function finishBinding(code) { const ok = code === 'Escape' || rebind(bindingAction, code); if (ok && code !== 'Escape') freed('key', code); $('keyNote').hidden = ok; if (!ok) { $('keyNote').textContent = WORDS.settings.browserKey; return; } bindingAction = null; renderKeymap(); renderOrderKeys(); }
 function renderOrderKeys() { for (const b of $('orders').querySelectorAll('button[data-order]')) b.querySelector('kbd').textContent = input.pad ? padName(b.dataset.order).replace('D-pad ', '') : keyName(KEY[b.dataset.order]);
   // folded, the panel's five keys stand in a row; with Voice orders on, each order also says the words for it
   const w = SET.voice ? orderWords() : null; for (const b of $('orders').querySelectorAll('button[data-order]')) { let q = b.querySelector('q'); if (w && !isTouch) { if (!q) { q = document.createElement('q'); b.append(q); } q.textContent = w[b.dataset.order]; } else if (q) q.remove(); } }
