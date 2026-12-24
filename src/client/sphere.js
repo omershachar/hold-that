@@ -3,6 +3,7 @@
 // collides: the sim's sphere, hubs and tunnels are the room. Everything is built from code, no image assets.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { railsOf } from './thirdcam.js';
 import { H, SPHERE_R, HUB_R, GATE_R, GATE_Z, CORRIDOR, CORNERS, mulberry } from '../sim/index.js';
 
 export const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -85,7 +86,7 @@ function hub(z, colorHex) {
   disc.position.z = z; if (dir < 0) disc.rotation.y = Math.PI; g.add(disc); // z = +H looks along -z: a ring's own face points +z, DoubleSide shows it either way
   // rails standing off the disc, the rings you see around the door
   const steel = new THREE.MeshStandardMaterial({ color: 0x6d7c8a, roughness: 0.34, metalness: 0.7 }), STEEL = steel.color.clone(), rails = [];
-  for (const [r, t, off] of [[HUB_R - 0.6, 0.7, 0.2], [HUB_R * 0.74, 0.5, 0.3], [HUB_R * 0.5, 0.6, 0.3], [GATE_R + 1.3, 0.55, 0.35]]) rails.push(tube(circle(r, z - dir * off, 72), t, true, 144));
+  for (const [r, t, off] of railsOf(HUB_R, GATE_R).slice(0, 4)) rails.push(tube(circle(r, z - dir * off, 72), t, true, 144));
   g.add(new THREE.Mesh(mergeGeometries(rails), steel));
   const white = [], red = [], rd = mulberry(z > 0 ? 41 : 43);
   for (const [r, n] of [[HUB_R * 0.87, 40], [HUB_R * 0.62, 28], [GATE_R + 2.9, 16]]) for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; white.push({ p: new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z - dir * 0.28) }); }

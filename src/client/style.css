@@ -983,6 +983,7 @@ body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp
   opacity:.97}
 #scope[hidden]{display:none}
 #charge.full{background:conic-gradient(#fff 1turn,#fff 0)}
+#blocked{position:absolute;left:calc(50% - 5px);top:calc(50% - 5px);width:10px;height:10px;rotate:45deg;background:linear-gradient(var(--warn),var(--warn)) center/10px 2px no-repeat,linear-gradient(var(--warn),var(--warn)) center/2px 10px no-repeat}
 #cross.enemy::before,#cross.enemy::after{background:var(--enemy)}
 /* the dojo is white and the forest is daylight (both development rooms; main.js marks them `pale`): pale marks and loose words over the battle would be white on white there, so the marks are dark and the words get a backing */
 body.pale #cross{box-shadow:0 0 0 1px rgba(16,19,22,.45)}

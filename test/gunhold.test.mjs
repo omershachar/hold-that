@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GUN, SLUNG, SWAP, swapStep, shouldered, toSling, liftFor, bodyInWay, POCKET } from '../src/client/gunhold.js';
 import { kickPose, kickReach, KICK_POSE } from '../src/client/kickpose.js';
-import { thirdAim } from '../src/client/heldview.js';
+import { zoomed } from '../src/client/thirdcam.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), swap = () => ({ S: { hand: undefined, from: null, t: 0 }, out: {} });
 
 test('a gun aimed ahead has its butt in the shoulder and its barrel along the aim', () => {
@@ -31,4 +31,4 @@ test('a kick draws up, is straight as the rules land it, stays, and comes home',
 test('the sole lands on the other suit at every distance a kick reaches', () => {
   for (let d = 1.05; d <= 1.65; d += 0.05) { const o = kickReach(d, false, {}); assert.ok(Math.abs(o.go + o.leg + KICK_POSE.sole + KICK_POSE.chest - d) < 0.02, `${d}: ${JSON.stringify(o)}`); }
 });
-test('aiming in third person keeps the view over the shoulder, and only a scope goes on to the eye', () => { const a = { ...thirdAim(1, 0) }; assert.ok(a.out > 0.4 && a.back > 0.3); const e = { ...thirdAim(1, 1) }; assert.equal(e.out, 0); assert.equal(e.back, 0); });
+test('aiming in third person keeps the view over the shoulder, and only a scope goes on to the eye', () => { const a = zoomed(1, 0); assert.ok(a.s > 0.3 && a.k === 1); assert.equal(zoomed(1, 1).k, 0); });

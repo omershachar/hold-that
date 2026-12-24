@@ -30,7 +30,7 @@ import { steelMaps, hazardMap, crateMaps, stencilAtlas } from './steelpaint.js';
 import { makeBlood, setCap, spray, stepBlood, stainScale } from './blood.js';
 import { makeFx } from './fx.js';
 import { SIGN_LOOK, signAlpha, signHand } from './signfx.js';
-import { HIPJ, newJoints, shoulderAt, holdGrip, restHand, restFoot, gripAt, SHEATH } from './figure.js'; import { makeBodies } from './figuredraw.js'; import FIGURE_FILE from './models/figure.json'; import BOSS_FILE from './models/boss.json';
+import { HIPJ, newJoints, shoulderAt, holdGrip, restHand, restFoot, gripAt, SHEATH } from './figure.js'; import { makeBodies } from './figuredraw.js'; import { nearFade } from './nearfade.js'; import FIGURE_FILE from './models/figure.json'; import BOSS_FILE from './models/boss.json';
 import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
@@ -727,7 +727,7 @@ const ICE_EDGE = new THREE.Color(1.1, 2.4, 3.0);
 const edgeMat = new THREE.MeshBasicMaterial({ color: ICE_EDGE, transparent: true, opacity: 0.92 });
 const hiltMat = new THREE.MeshStandardMaterial({ color: 0x2b3d48, roughness: 0.5, metalness: 0.55 });
 const BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
-const instanced = (mat, n, geo = new THREE.BoxGeometry(1, 1, 1)) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return im; };
+const instanced = (mat, n, geo = new THREE.BoxGeometry(1, 1, 1)) => { const im = new THREE.InstancedMesh(geo, nearFade(mat), n); im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; scene.add(im); return im; };
 for (const k in PARTS) partMeshes[k] = instanced(PARTS[k].basic ? visorMat : soldierMat, MAX_SOLDIERS, PART_GEO[k]);
 const GLOVE = k => k.startsWith('hand') || k.startsWith('fing');
 for (const k of RIG) partMeshes[k] = instanced(GLOVE(k) ? gloveMat : soldierMat, MAX_SOLDIERS, GLOVE(k) || k.startsWith('boot') ? GEO.box : GEO.limb);
@@ -739,7 +739,7 @@ const PILOT_ACCENT = ['torso', 'head', 'upperL', 'upperR', 'foreL', 'foreR', 'th
 const PILOT_OF = k => k === 'torso' || k === 'head' || k === 'visor' ? k : k.replace(/[LR]$/, '');
 // a mesh's own shape: the kind's, copied for a mesh with per-soldier attributes of its own (the two sides of a limb share a shape but not those)
 const pilotShapes = lo => { const P = pilotParts(lo), out = {}; for (const k of [...Object.keys(PARTS), ...RIG]) { const I = pilotInst[k]; out[k] = I ? (k === 'torso' || k === 'head' ? P[k] : P[PILOT_OF(k)].clone()) : P[PILOT_OF(k)]; if (I) { out[k].setAttribute('iWind', I.iWind); out[k].setAttribute('iFx', I.iFx); } } return out; };
-const PILOT_SHAPES = [pilotShapes(true), pilotShapes(false)], PM = pilotMaterials(), SUIT_LOOK = {};
+const PILOT_SHAPES = [pilotShapes(true), pilotShapes(false)], PM = pilotMaterials(), SUIT_LOOK = {}; for (const m of [PM.plain, PM.glass, PM.accent]) nearFade(m);
 let pilotOn = false, pilotLo = null, opOn = false;
 // the suits' look: the pilots' (on), the operators' (op: opLook) or the plain suit's
 function pilotLook(on, lo, op = false) {
@@ -764,6 +764,7 @@ const opFabric = rimmed(new THREE.MeshStandardMaterial({ map: KP.camo, normalMap
 const opPlain = rimmed(new THREE.MeshStandardMaterial({ normalMap: KP.weave, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.9 }), 'plain');
 const opGear = rimmed(new THREE.MeshStandardMaterial({ map: KP.cord, normalMap: KP.weave, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.85, vertexColors: true }), 'gear');
 const opGlass = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0.6 }), opGlow = new THREE.MeshBasicMaterial();
+for (const m of [opFabric, opPlain, opGlass]) nearFade(m);
 const OP_GEO = { ball: withRim(GEO.ball.clone()), limb: withRim(GEO.limb.clone()), box: withRim(GEO.box.clone()) };
 const OP_LOOK = Object.fromEntries([...Object.keys(PARTS), ...RIG].map(k => [k, k === 'visor' ? { geo: glassesShape(), mat: opGlass } : k === 'head' ? { geo: OP_GEO.ball, mat: opPlain } : k === 'torso' ? { geo: OP_GEO.box, mat: opFabric }
   : GLOVE(k) || k.startsWith('boot') ? { geo: OP_GEO.box, mat: opPlain } : { geo: OP_GEO.limb, mat: opFabric }]));
@@ -807,7 +808,7 @@ function kitDraw(s, i, pos, sc, armyCol, fz, t) {
 let bodyOn = false, BODY_LOOK = null; const bodyInst = { iPick: instAttr(4), iTwo: instAttr(3), iThree: instAttr(3), iBuild: instAttr(2) }, _sc2 = new THREE.Color();
 function bodyLook(on) {
   if (on === bodyOn) return; bodyOn = on; for (const k of ['head', 'torso', ...RIG]) if (!SUIT_LOOK[k]) SUIT_LOOK[k] = { geo: partMeshes[k].geometry, mat: partMeshes[k].material };
-  if (on && !BODY_LOOK) { const P = bodyParts(), pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture, mats = { head: bodyMaterial(0, env), torso: bodyMaterial(1, env), limb: bodyMaterial(3, env) }; pm.dispose();
+  if (on && !BODY_LOOK) { const P = bodyParts(), pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture, mats = { head: bodyMaterial(0, env), torso: bodyMaterial(1, env), limb: bodyMaterial(3, env) }; pm.dispose(); Object.values(mats).forEach(nearFade);
     for (const k in P) for (const a in bodyInst) P[k].setAttribute(a, bodyInst[a]); BODY_LOOK = {}; for (const k of ['head', 'torso', ...RIG]) BODY_LOOK[k] = { geo: P[k.replace(/[LR]$/, '')], mat: mats[k] || mats.limb }; }
   for (const k of ['head', 'torso', ...RIG]) { const m = partMeshes[k]; if (on) { m.geometry = BODY_LOOK[k].geo; m.material = BODY_LOOK[k].mat; } else { m.geometry = SUIT_LOOK[k].geo; m.material = SUIT_LOOK[k].mat; } }
   partMeshes.visor.visible = !on; vmPilot(on, false, on);
@@ -824,7 +825,7 @@ function bodyKinds(w) {
 const suitOf = s => s.suit || SUITS[SET.suit] || SUITS.cadet;
 /* the one body (figure.js): a soldier whose suit says `fig` is drawn by it and none of the pieces above. FJ: his joints this frame, filled as the loop of renderSoldiers works them out */
 const FIGS = {}, FIG_FILES = { suit: FIGURE_FILE, boss: BOSS_FILE }; const FJ = newJoints(), FIG_HID = {}, _fg = V3(), _fd = V3(), _fw2 = V3(), _fig2 = new THREE.Color(), _fig3 = new THREE.Color(), FIG_POLE = V3(0, -1, 0.2), GUN_UP = V3(0, 0.96, -0.28), GUN_FWD = V3(0, 0, 1);
-const figures = k => { if (!FIGS[k]) { bodyLook(true); FIGS[k] = makeBodies(FIG_FILES[k], BODY_LOOK.head.mat.envMap, MAX_SOLDIERS); scene.add(FIGS[k].group); } return FIGS[k]; };
+const figures = k => { if (!FIGS[k]) { bodyLook(true); FIGS[k] = makeBodies(FIG_FILES[k], BODY_LOOK.head.mat.envMap, MAX_SOLDIERS); nearFade(FIGS[k].mat); scene.add(FIGS[k].group); } return FIGS[k]; };
 // his hand `k` on a grip that lies along g (his chest's frame): the hand's two lines, and the middle of the grip in _fg
 function figHold(k, g) { _fd.subVectors(FJ.hd[k], FJ.el[k]).normalize(); holdGrip(g, _fd, FIG_POLE, FJ.hy[k], FJ.ht[k]); return gripAt(FJ, k, _fg); }
 function dress(s, i) { const u = suitOf(s), p = u.pick; BODY_USE.now |= kindBit(0, p[0]) | kindBit(1, p[1]) | kindBit(2, p[2]) | kindBit(3, p[3]); bodyInst.iPick.setXYZW(i, p[0], p[1], p[2], p[3]); _sc2.setHex(u.second); bodyInst.iTwo.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); _sc2.setHex(u.accent); bodyInst.iThree.setXYZ(i, _sc2.r, _sc2.g, _sc2.b); bodyInst.iBuild.setXY(i, u.bulk || 1, u.big || 1); }

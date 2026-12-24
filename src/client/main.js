@@ -11,10 +11,10 @@ import '@fontsource/big-shoulders-display/900';
 import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import {
-  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart,
+  createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart, eyeOf,
   nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, GIANT,
-  LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
+  LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, mapGravity, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, hitR, GAME_MIND, braceK, CROUCH, swordSide, swordOut, twoHands } from '../sim/index.js';
@@ -23,7 +23,8 @@ import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom, fireRateOf } from './setupscreen.js';
 import { viewFov } from './view.js';
-import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, THIRD, thirdAim, HIDE_AT, thirdPlace, easeNear } from './heldview.js';
+import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, HIDE_AT } from './heldview.js';
+import { newThird, stepThird, thirdOff, place as thirdPlace, depthOf, keepOn, narrowOf, strays, railGap, railsOf, ease as thirdEase } from './thirdcam.js'; import { NEAR } from './nearfade.js';
 import { SHOWREEL } from '../sim/index.js';
 import { marked } from './signfx.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
@@ -634,7 +635,10 @@ function quatFromUpFwdCam(q, up, fwd) { // camera frame: -Z forward
 const cameraForward = out => out.set(0, 0, -1).applyQuaternion(camera.quaternion);
 // the eye and aim the sim should use: the body's eye point and the camera's look direction (camera may shake; aim must not)
 const aimQ = new THREE.Quaternion();
-function aimForward(out) { aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); return out.set(0, 0, -1).applyQuaternion(aimQ); }
+function lookForward(out) { aimQ.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); return out.set(0, 0, -1).applyQuaternion(aimQ); }
+// (in your own eyes the aim is the look. From behind it is turned to what is under the crosshair: thirdTurn)
+function aimForward(out) { lookForward(out); return TP.on ? thirdTurn(out) : out; }
+const aimEye = out => TP.on ? eyeOf(mySoldier(), out) : GRIP_CAM.k > 0 ? out.copy(GRIP_CAM.eye) : camera.getWorldPosition(out);
 const chargeLevel = () => P.charge ? clamp((performance.now() - P.charge.t0) / 1000 / CHARGE_TIME, 0, 1) : 0;
 
 const stickDir = { x: 0, y: 0 }; const pad = { lx: 0, ly: 0, rx: 0, ry: 0, connected: false, fire: false };
@@ -689,6 +693,7 @@ function buildCommand() {
   // a mixed battle: your own loadout, sent as the battle starts and again when the pick changes
   if (OPS.length) c.sbx = OPS.splice(0, 8);
   { const a = armToSend(world, me(), myPick(SET), armSent); if (a) { c.arm = a; armSent = a; } }
+  if (TP.on && s && s.contact && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard)) lookForward(_v).toArray(c.aim); // (hands and feet go where you look, not to what the crosshair is on)
   heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -698,7 +703,7 @@ const ASSIST_DEG = 3.5, _ae = V3(), _aa = V3(), _at = V3();
 function assistAim(c) {
   const s = mySoldier(); if (!s || !isActive(s)) return;
   // from the eye, not the view stepped back in a grip
-  if (TP.on) _ae.copy(TP.eye); else if (GRIP_CAM.k > 0) _ae.copy(GRIP_CAM.eye); else camera.getWorldPosition(_ae); _aa.fromArray(c.aim); let best = null, bc = Math.cos(ASSIST_DEG * Math.PI / 180);
+  aimEye(_ae); _aa.fromArray(c.aim); let best = null, bc = Math.cos(ASSIST_DEG * Math.PI / 180);
   for (const m of world.soldiers) {
     if (m.army.side === s.army.side || m.dormant || !isActive(m)) continue;
     _at.copy(m.pos).addScaledVector(m.up, 0.25).sub(_ae); const d = _at.length(); if (d > 90 || d < 0.5) continue;
@@ -792,7 +797,7 @@ function toggleTuck(v) { if (v === undefined && world && world.gravity) v = true
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;
-  if (kind === 'hold') { const o = TP.on ? TP.eye.clone() : camera.getWorldPosition(V3()), d = TP.on ? aimForward(V3()) : cameraForward(V3()); let bt = Infinity;
+  if (kind === 'hold') { const o = TP.on ? aimEye(V3()) : camera.getWorldPosition(V3()), d = TP.on ? aimForward(V3()) : cameraForward(V3()); let bt = Infinity;
     bind(world); for (const st of world.stars) { const t = rayAABB(o, d, st); if (t > 0 && t < bt) { bt = t; star = st.i; } } }
   P.pendingOrder = { which: P.selected, kind, star };
 }
@@ -933,7 +938,7 @@ function handleEvents() {
         const lines = SET.shotLines || (REEL.on && state.attract); // Shot lines off (the default): no line of light from gun to target, for anyone's shot; the flash and the impact stay. The title's showreel keeps its own
         if (!lines) {}
         else if (mg) beam(from, to);
-        else if (own && !e.back) { if (vmGun.visible && !TP.on) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else if (TP.on) muzzle.copy(from); else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); if (vmGun.visible && beams.length) beams[beams.length - 1].own = true; } // (one sent back leaves the blade, not the gun)
+        else if (own && !e.back) { if (vmGun.visible && !TP.on) { vmLamp.updateWorldMatrix(true, false); vmLamp.getWorldPosition(muzzle); } else if (TP.on) muzzle.copy(gunPlace(shooter) || from); else muzzle.set(P.scopeK > SCOPE.ring ? 0 : 0.25, -0.18, -0.5).applyQuaternion(camera.quaternion).add(camera.position); beam(muzzle, to, col); if (vmGun.visible && beams.length) beams[beams.length - 1].own = true; } // (one sent back leaves the blade, not the gun)
         else beam(from, to, col);
         _v.subVectors(to, from).normalize(); if (!e.back && !mg && shooter) shooter.fxAim = { t: performance.now(), d: _v.clone() }; { const own2 = own && !e.back && !mg; if (own2 && vmGun.visible && !TP.on) vmFlare(rifle ? RIFLE_BEAM : col, rifle ? 1.5 : 1); else if (!e.back) fx.muzzle(own2 && !TP.on ? muzzle : _gv.copy(!mg && gunPlace(shooter) || from).addScaledVector(_v, mg ? 3.5 : 0.55), _v, mg ? MG_COLOR : rifle ? RIFLE_BEAM : col, rifle ? 1.6 : mg ? 1.2 : 1, own2); }
         // where it lands on the room: the face it met, found from the rules' own geometry
@@ -1626,7 +1631,7 @@ const ACT_ICON = {
 // an enemy close to the crosshair, in the clear: the one button fires then, wherever you are
 const SIGHT_DEG = 9, SIGHT_M = 70;
 function enemyInSight(s) {
-  camera.getWorldPosition(_ae); aimForward(_aa); const bc = Math.cos(SIGHT_DEG * Math.PI / 180); bind(world);
+  aimEye(_ae); aimForward(_aa); const bc = Math.cos(SIGHT_DEG * Math.PI / 180); bind(world);
   for (const m of world.soldiers) { if (m.army.side === s.army.side || m.dormant || !isActive(m)) continue; _at.copy(m.pos).addScaledVector(m.up, 0.25).sub(_ae); const d = _at.length(); if (d > SIGHT_M || d < 0.5) continue; if (_at.dot(_aa) / d > bc && los(_ae, _at.add(_ae))) return true; }
   return false;
 }
@@ -1982,10 +1987,10 @@ const _eye = V3(), _aim = V3(), _hitP = V3(), _pv = V3();
 function updateAim(dt = 0) {
   const s = mySoldier(), out = !isActive(s);
   // in a grip the view is stepped back: the aim is still from the eye
-  if (TP.on) _eye.copy(TP.eye); else if (GRIP_CAM.k > 0) _eye.copy(GRIP_CAM.eye); else camera.getWorldPosition(_eye); aimForward(_aim);
+  aimEye(_eye); aimForward(_aim);
   // target readout
   const tg = $('target'), cross = $('cross');
-  const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot); thirdCross(c, dt);
+  const c = out ? { hit: null } : probe(world, _eye, _aim, myPilot); thirdCross(s, c);
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneAlong(c.hit, _hitP, _aim), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
@@ -2242,7 +2247,7 @@ function heldView(s) {
   if (by < 0 || by !== HELD_VIEW.by) { HELD_VIEW.by = by; HELD_VIEW.was.copy(b.tq); return; }
   turnSince(_heldQ, b.tq, HELD_VIEW.was); HELD_VIEW.was.copy(b.tq); if (_heldQ.w > 1 - 1e-12) return;
   if (s.hold && (o.full || o.orb || heldMove < 0.05)) return; // (the sim climbs round only a live suit, on a move of 0.05 or more: world.js)
-  if (!SET.motion) withoutRoll(_heldQ, _heldQ, aimForward(_heldF));
+  if (!SET.motion) withoutRoll(_heldQ, _heldQ, lookForward(_heldF));
   P.bodyQ.premultiply(_heldQ); if (P.setDown) { P.setDown.from.premultiply(_heldQ); P.setDown.to.premultiply(_heldQ); }
 }
 /* in a grip, held or holding, the view steps back behind your eye (heldview.js GRIP_VIEW) and comes back to it once the grip is over and the other suit is clear: at
@@ -2267,28 +2272,35 @@ function gripView(s, dt) {
   FP_OFF.subVectors(camera.position, GRIP_CAM.eye);
   _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
 }
-/* third person (Settings > Display, or its key): the view stands behind your right shoulder, nearer when a wall or a star is in the way. The aim is still from your eye, so nothing in the rules knows of it;
-   the camera looks at the point `ahead` metres down that aim, and the crosshair stands on what the aim really meets, wherever in the picture that is (thirdCross). Your own eyes for a scope, the sights and the machine gun */
-const TP = { on: false, eye: V3(), side: 1, lean: 1, out: -1, back: 0, tight: false, ahead: 6, near: 0, moved: false }, _tp = V3(), _tq = V3(), _tr = V3();
-const AIM_MARKS = ['cross', 'bolt', 'strikecue', 'handcue', 'guardcue', 'charge', 'target', 'eta', 'hitlabel']; // everything that stands at the aim goes with the crosshair
-const thirdMay = s => !!SET.third && !TP.tight && !!s && !GH.on && s.mount == null && !s.inHand && !(P.scopeK > SCOPE.ring);
-// `lean`: which shoulder, 1 to -1, as the view crosses from one to the other
-const thirdOut = lean => _tp.set(THIRD.right * lean, THIRD.up, 0).normalize().applyQuaternion(camera.quaternion);
-const thirdClear = (side, out, want) => { thirdOut(side); const from = _tr.copy(TP.eye); if (out != null) { from.addScaledVector(_tp, out); _tp.set(0, 0, 1).applyQuaternion(camera.quaternion); } return clearAlong(from, _tp, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0); };
-function thirdView(dt) {
-  TP.eye.copy(camera.position); if (!SET.third) { TP.tight = false; TP.out = -1; return; }
-  const p = thirdPlace(thirdClear, TP.side, TP.tight); TP.side = p.side; TP.tight = p.tight; if (!TP.on) { TP.lean = p.side; TP.out = -1; return; } if (TP.out < 0) { TP.lean = p.side; TP.out = p.out; TP.back = p.back; } // (it begins in its place, not on its way there from inside your helmet)
-  const k = Math.min(1, dt * 6), ease = (was, free) => free < was ? free : was + (free - was) * k; // (in at once, so it is never inside a wall; out again softly)
-  TP.lean += (TP.side - TP.lean) * Math.min(1, dt * 8); TP.out = ease(TP.out, thirdClear(TP.lean, null, Math.hypot(THIRD.right, THIRD.up))); TP.back = ease(TP.back, thirdClear(TP.lean, TP.out, THIRD.back));
-  // aiming, it comes in close over the shoulder, beside the gun; for the scope it goes on into the eye, and the ring is there when it arrives
-  const a = thirdAim(P.aimK || 0, P.scopeK / SCOPE.ring); thirdOut(TP.lean); camera.position.addScaledVector(_tp, TP.out * a.out); camera.position.addScaledVector(_tp.set(0, 0, 1).applyQuaternion(camera.quaternion), TP.back * a.back); { const s = mySoldier(); if (s) s.eyeing = Math.max(P.aimK || 0, Math.min(1, P.scopeK / SCOPE.ring)); }
-  aimForward(_tq); _tp.copy(TP.eye).addScaledVector(_tq, TP.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_tq, _tp));
-  knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
+/* third person (Settings > Display, or its key): the camera on an arm over your right shoulder. All it does is worked out in thirdcam.js; here it is given the eye, the look and the rules' own distance to the nearest surface. The
+   crosshair stays in the middle: what is under it is what the aim is turned to (thirdTurn), from the eye, where the rules begin a shot, a cut, a rope and a throw. Your own eyes for a scope and the machine gun, and where there is no room */
+const TP = { on: false, eye: V3(), T: newThird(), was: { x: 0, y: 0, z: 0 }, k: 0, aim: 0, scope: 0, d: 60 }, _tp = V3(), _tq = V3(), _tr = V3(), _tn = V3(), TAX = { r: V3(), u: V3(), b: V3() }, _tk = { right: 0, up: 0 };
+const thirdOn = () => !!SET.third;
+const thirdWant = s => thirdOn() && s.mount == null && !s.inHand;
+const thirdMay = s => !!s && !GH.on && !(P.scopeK > SCOPE.ring) && ((thirdWant(s) && !TP.T.tight) || TP.T.k > 0);
+const thirdGap = p => { const d = nearestSurface(_tr.set(p.x, p.y, p.z), _tn, 0).d; return world.round ? Math.min(d, railGap(p, H, railsOf(HUB_R, GATE_R))) : d; };
+// f: the look, a unit vector, turned into the aim: from the eye to what is under the crosshair. The one you hold is not aimed at: he swings round to your aim, and would chase it for ever
+function thirdTurn(f) {
+  const s = mySoldier(); if (!s) return f; const o = TP.T.off; _tp.set(o.x, o.y, 0).applyQuaternion(aimQ); const c = probe(world, eyeOf(s, _tq).add(_tp), f, myPilot);
+  TP.d = depthOf(c.t, !!c.hit && c.hit !== s.hold && c.hit !== s.heldBy); return f.multiplyScalar(TP.d).add(_tp).normalize();
 }
-function thirdCross(c, dt) {
-  if (!TP.on) { TP.near = 0; if (TP.moved) { TP.moved = false; for (const id of AIM_MARKS) $(id).style.translate = ''; } return; }
-  TP.near = easeNear(TP.near, c.t, dt); camera.updateMatrixWorld(); _tp.copy(_eye).addScaledVector(_aim, 1 / TP.near).project(camera); TP.moved = true;
-  const at = `${(_tp.x * innerWidth / 2).toFixed(1)}px ${(-_tp.y * innerHeight / 2).toFixed(1)}px`; for (const id of AIM_MARKS) $(id).style.translate = at;
+const thirdAxes = () => { TAX.r.set(1, 0, 0).applyQuaternion(camera.quaternion); TAX.u.set(0, 1, 0).applyQuaternion(camera.quaternion); TAX.b.set(0, 0, 1).applyQuaternion(camera.quaternion); return TAX; };
+function thirdView(dt) {
+  const s = mySoldier(), T = TP.T; if (!thirdOn() && T.k <= 0) { T.fresh = true; T.tight = false; return; }
+  bind(world); TP.eye.copy(s.rpos || s.pos).addScaledVector(_tp.set(0, 1, 0).applyQuaternion(P.bodyQ), EYE - CROUCH.eye * P.crouchK); const narrow = narrowOf(camera.fov, camera.aspect), aim = P.aimK || 0, scope = P.scopeK / SCOPE.ring;
+  stepThird(T, dt, TP.eye, thirdAxes(), s.vel, thirdGap, thirdWant(s), narrow);
+  // out of your eyes, back into them, and in for the sights: the look turns by the little it takes to keep the crosshair on what it was on
+  if ((TP.k !== T.k || TP.aim !== aim || TP.scope !== scope) && state.mode === 'play' && !P.setDown) { const k = T.k; T.k = TP.k; Object.assign(TP.was, thirdOff(T, TP.aim, TP.scope, narrow)); T.k = k; keepOn(_tk, TP.was, thirdOff(T, aim, scope, narrow), Math.max(TP.d, 5));
+    const yaw = -_tk.right / Math.max(0.3, Math.cos(P.pitch)); camera.quaternion.premultiply(_gcq.setFromAxisAngle(_tp, yaw)).multiply(_q.setFromAxisAngle(X_AXIS, _tk.up)); P.bodyQ.multiply(_q.setFromAxisAngle(Y_AXIS, yaw)); P.pitch = clamp(P.pitch + _tk.up, -1.9, 1.45); thirdAxes(); }
+  TP.k = T.k; TP.aim = aim; TP.scope = scope; thirdOff(T, aim, scope, narrow); if (!TP.on) return;
+  _tq.copy(camera.position).lerp(TP.eye, thirdEase(T.k)); for (let i = 0; i < 6; i++) { thirdPlace(camera.position, _tq, TAX, T.off); if (thirdGap(camera.position) > 0.1) break; T.off.x *= 0.7; T.off.y *= 0.7; T.off.z *= 0.7; } // (the last word: never inside anything)
+  s.eyeing = Math.max(aim, Math.min(1, scope)); NEAR.value.set(-T.off.x, -T.off.y, -T.off.z, 1); knees.forEach((k, i) => { k.visible = false; kneeShins[i].visible = false; });
+}
+// a shot that something nearer than the crosshair would stop (a wall's edge, a body beside you) says so: a small cross on the place it would really end
+function thirdCross(s, c) {
+  const el = $('blocked'); let on = TP.on && (s.hand === 'gun' || s.hand === 'm24') && !s.stowed && !s.fr.arms && !s.full && c.t < 90;
+  if (on) { camera.updateMatrixWorld(); _tp.copy(_aim).multiplyScalar(c.t).add(_eye).sub(s.pos).add(s.rpos || s.pos).applyMatrix4(_m4.copy(camera.matrixWorld).invert()); on = strays(_tp); }
+  if (el.hidden === on) el.hidden = !on; if (on) { const k = innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360) / -_tp.z; el.style.translate = `${(_tp.x * k).toFixed(1)}px ${(-_tp.y * k).toFixed(1)}px`; }
 }
 function thirdSwitch() { SET.third = SET.third ? 0 : 1; saveSettings(); syncSettingsUI(); Audio.click(); }
 function updateCamera(dt) {
@@ -2960,6 +2972,7 @@ function frameBody(now) {
   let animT = performance.now();
   // in your own eyes the suits behind you are not posed. Any other camera (watching, a replay, the film's, a grip's, your free look) sees them all
   if (s !== UNSEEN.who) { UNSEEN.who = s; UNSEEN.wait = 3; } else if (UNSEEN.wait > 0) UNSEEN.wait--; // (another body, another place: the last frame's camera says nothing about this one)
+  if (state.mode === 'intro') TP.T.k = 0; NEAR.value.w = 0; // (play begins in your own eyes and goes out from there)
   TP.on = (state.mode === 'play' || state.mode === 'pause' || TP.on) && !state.attract && !state.watching && !freecam && !LK.play && state.mode !== 'intro' && state.mode !== 'outro' && thirdMay(s);
   UNSEEN.on = !GH.on && !TP.on && !UNSEEN.wait && state.mode === 'play' && !!s && !freecam && !state.attract && !state.watching && !LK.play && !CLIP.rec && !drawHook && !(GRIP_CAM.k > 0);
   extrasFrame(dt); renderSoldiers(world, (freecam && freecam.hide) || (INS.on ? INS.hide : state.mode === 'intro' || ((ownEyes() || (TP.on && P.scopeK > SCOPE.ring * HIDE_AT)) && !freecam) ? s : null), state.attract || state.watching || LK.play ? null : mySide(), P.selected, dt, TP.on ? s : null);
