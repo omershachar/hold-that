@@ -179,9 +179,11 @@ export function nearestSurface(p, outN, radius) {
 export const CATCH_SPEED = 1.5;   // arriving slower than this, anyone with working arms just catches
 // everyone folds on arrival but the Drift, which just lands and comes on
 const folds = s => !s.zombie;
+// the command said `loose` and Grab is not held: no surface keeps him, however softly he meets it (under gravity the ground still does)
+export const loose = s => !!s.loose && !s.wantGrab && !W.gravity;
 function catches(s, speed) {
   if (s.full || s.orb || s.fr.arms) return false;         // no hands to catch with
-  return s.wantGrab || s.autoCatch || speed < CATCH_SPEED;
+  return s.wantGrab || !loose(s) && (s.autoCatch || speed < CATCH_SPEED);
 }
 // the fold: arrival stops over a distance. Into the surface the hands hold you off at once, and that speed is gone; along it you keep sliding
 // while the body takes up the speed. Harder arrivals take longer, and Space inside the fold leaves with the slide you still have
@@ -349,6 +351,7 @@ export function physicsStep(dt) {
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
+    if (s.absorb && loose(s)) s.absorb = null; // (Grab let go inside the fold: he goes on with the slide he still has)
     if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {

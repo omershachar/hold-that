@@ -114,7 +114,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#settingsBtn');
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
   for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 1], ['sMusicOn', 0]]) await turn(page, '#' + id, v);
-  await B(page, () => { const S = __holdthat.SET; S.autoCatch = 0; S.trim = 0; }); // no longer rows in Settings, still stored: Reset puts them back too
+  await B(page, () => { const S = __holdthat.SET; S.autoCatch = 1; S.trim = 0; }); // (trim is no longer a row in Settings, still stored: Reset puts it back too)
   await B(page, () => __holdthat.showTab('keys', 'key')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
   const changed = await B(page, () => ({ fov: __holdthat.SET.fov, q: __holdthat.GFX.level, auto: __holdthat.GFX.auto, music: __holdthat.Music.level(), sfx: __holdthat.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
@@ -206,9 +206,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     await page.keyboard.up('ShiftLeft'); await B(page, () => __holdthat.step(2));
   })();
   // WASD crawl on the star
-  const crawl = await (async () => { const p0 = await B(page, () => __holdthat.player.pos.toArray()); await page.keyboard.down('KeyD'); await B(page, () => __holdthat.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __holdthat.step(2));
+  const crawl = await (async () => { const p0 = await B(page, () => __holdthat.player.pos.toArray()); await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyD'); await B(page, () => __holdthat.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __holdthat.step(2)); await page.keyboard.up('ShiftLeft');
     return B(page, p0 => { const s = __holdthat.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
-  check('WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
+  check('Shift and WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
   // tuck, set down (on the semicolon, and a setting: off, the key does nothing), toon select, orders via keys
   await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
   await page.keyboard.press('KeyC'); await page.keyboard.press('Semicolon'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
@@ -369,10 +369,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
       switch (st.id) { // (by id: a step's title is words, and changes)
         case 'look': b.look(400, 0); break;
         case 'push': case 'longPush': air(); s().pos.set(0, -7, 58.9); s().vel.set(0, 0, 0); s().grab = true; b.step(3); b.pushDown(); await new Promise(r => setTimeout(r, st.id === 'longPush' ? 650 : 10)); b.step(1); b.pushUp(); break;
-        case 'catch': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.step(60); break;
-        case 'crawl': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); break;
+        case 'catch': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.keys.add('ShiftLeft'); b.step(60); break; // (Grab stays held through the next step, the crawl, as its words say)
+        case 'crawl': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); b.keys.delete('ShiftLeft'); break;
         case 'trim': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
-        case 'kick': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
+        case 'kick': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().contact; i++) b.step(1); b.pushDown(); b.step(2); break;
         case 'swing': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
         // the keys are real events on the page; the room around them is placed, somewhere a rope reaches
         case 'ropes': case 'cutRope': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
