@@ -29,6 +29,10 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
   // the level view is what is being tried (2026-12-25): Feet down off once, whatever this address had kept
   if (!store.get('tryLevel', false)) { SET.surface = 0; saveSettings(); store.set('tryLevel', true); }
+  // the wall press is what is being tried (2026-12-26): its combo among his own once, Shift and C; ?wall=a|b|c|d opens on one way of it, and Wall on the watch goes through them
+  if (!store.get('tryWall', false)) { b.wallWalk.combo(); store.set('tryWall', true); }
+  { const w = new URLSearchParams(location.search).get('wall'); if (w) b.wallWalk.setWay(w); }
+  const WALLS = { a: 'A press', b: 'B press, view turns', c: 'C hold', d: 'D Shift and W' }, wallNext = () => { const l = Object.keys(WALLS), to = b.wallWalk.setWay(l[(l.indexOf(b.wallWalk.way) + 1) % l.length]); say('Wall: ' + WALLS[to]); return to; }, inCity = () => !!S.at && S.at.room === 'City';
   const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };
@@ -64,7 +68,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
      you look at it. The remote below is the same thing for a phone ---- */
   const others = () => { const i = BY_ROOM.indexOf(S.at); return i < 0 ? BY_ROOM : [...BY_ROOM.slice(i + 1), ...BY_ROOM.slice(0, i)]; };
   function menuOf(to = null, title = S.at ? S.at.name : 'The whole game') {
-    const items = [{ id: '/good', label: 'Good', tone: 'done' }, { id: '/bad', label: 'Bad', tone: 'live' }, ...(S.at ? [{ id: '/again', label: 'Again' }] : []), ...others().map(c => ({ id: c.id, label: c.name, mark: mark(c) })), { id: '/list', label: 'All moments', tone: 'dim' }];
+    const items = [{ id: '/good', label: 'Good', tone: 'done' }, { id: '/bad', label: 'Bad', tone: 'live' }, ...(S.at ? [{ id: '/again', label: 'Again' }] : []), ...(inCity() ? [{ id: '/wall', label: 'Wall: ' + WALLS[b.wallWalk.way] }] : []), ...others().map(c => ({ id: c.id, label: c.name, mark: mark(c) })), { id: '/list', label: 'All moments', tone: 'dim' }];
     return { title, items, sel: Math.max(0, items.findIndex(i => to && i.id === to.id)), pick: id => { if (id[0] === '/') act(id.slice(1)); else play(id); } };
   }
   let line = null, up = false, sel = 0;
@@ -74,12 +78,12 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
     strip.innerHTML = `<i class="rc-eye"></i><div class="rc-screen"><button type="button" class="rc-head" data-a="remote"><b>${esc(S.at ? S.at.name : 'The whole game')}</b><em id="tryFps"></em></button><p>${esc(say)}</p>
       <div class="rc-list">${ROOMS.map(r => `<h3>${esc(r)}</h3>${BY_ROOM.map((c, i) => c.room !== r ? '' : `<button type="button" data-case="${c.id}" class="${i === sel ? 'on' : ''}${S.at === c ? ' now' : ''}"><kbd>${digit(i)}</kbd><span>${esc(c.name)}</span><i data-v="${S.state.verdicts[c.id] || ''}">${mark(c)}</i></button>`).join('')}`).join('')}</div></div>
       <div class="rc-keys"><button type="button" data-a="again"${S.at ? '' : ' disabled'}>Again<kbd>${KEYS.again}</kbd></button><button type="button" data-a="good" class="good">Good<kbd>${KEYS.good}</kbd></button><button type="button" data-a="bad" class="bad">Bad<kbd>${KEYS.bad}</kbd></button></div>
-      <div class="rc-foot"><button type="button" data-a="remote">${up ? 'Lower' : 'Change'}<kbd>${KEYS.remote}</kbd></button><button type="button" data-a="list">All moments</button></div>`;
+      <div class="rc-foot"><button type="button" data-a="remote">${up ? 'Lower' : 'Change'}<kbd>${KEYS.remote}</kbd></button><button type="button" data-a="list">All moments</button>${inCity() ? `<button type="button" data-a="wall">Wall: ${esc(WALLS[b.wallWalk.way])}</button>` : ''}</div>`;
     line = strip.querySelector('#tryFps'); strip.classList.toggle('up', up);
   }
   // raise it on the moment in play, or on `to`
   function raise(yes, to = null) { if (!isTouch) { if (yes && on) b.wrist.open(menuOf(to, S.said || undefined)); else b.wrist.close(); S.said = ''; return; } up = yes && !strip.hidden; if (up) sel = Math.max(0, BY_ROOM.indexOf(to || S.at)); else S.said = ''; drawStrip(); }
-    const act = a => { if (a === 'list') openList(); else if (a === 'remote') raise(!(isTouch ? up : b.wrist.menu)); else if (a === 'again') { if (S.at) play(S.at.id); } else if (a === 'good') { if (S.sending) return; capture(); send('good'); } else if (a === 'bad') askWhat(); };
+    const act = a => { if (a === 'list') openList(); else if (a === 'remote') raise(!(isTouch ? up : b.wrist.menu)); else if (a === 'again') { if (S.at) play(S.at.id); } else if (a === 'good') { if (S.sending) return; capture(); send('good'); } else if (a === 'bad') askWhat(); else if (a === 'wall') { wallNext(); if (isTouch) drawStrip(); else if (b.wrist.menu) b.wrist.open(menuOf({ id: '/wall' })); } };
   strip.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.case) { b.Audio.init(); play(t.dataset.case); } else act(t.dataset.a); });
   b.wrist.menuFor = () => on ? menuOf() : null;
   window.addEventListener('keydown', e => {
@@ -134,5 +138,5 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   }
   setInterval(() => { if (S.at && S.ready && on && !moment()) { S.at = null; drawStrip(); } if (!line || strip.hidden || S.hush > performance.now()) return; const r = frameReport(frames.list.slice(-120), [], hz()); line.textContent = `${r ? Math.round(r.fps) + ' fps' : ''}${S.stale ? ' · new version ready' : ''}`; line.dataset.slow = !!r && r.fps < 45; }, 500);
   poll(); setInterval(poll, 5000);
-  window.__try = { raise, get up() { return isTouch ? up : !!b.wrist.menu; }, get chosen() { const m = b.wrist.menu; return isTouch ? BY_ROOM[sel].id : m ? m.items[m.sel].id : null; }, play, openList, act, S, frames, chip, report: () => frameReport(frames.list, frames.gpus, hz()) };
+  window.__try = { raise, wall: v => b.wallWalk.setWay(v), get up() { return isTouch ? up : !!b.wrist.menu; }, get chosen() { const m = b.wrist.menu; return isTouch ? BY_ROOM[sel].id : m ? m.items[m.sel].id : null; }, play, openList, act, S, frames, chip, report: () => frameReport(frames.list, frames.gpus, hz()) };
 }
