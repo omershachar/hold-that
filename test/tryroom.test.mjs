@@ -82,5 +82,5 @@ test('the test room\'s server takes a verdict from its own page only, names the 
     const kept = JSON.parse(fs.readFileSync(path.join(out, '1.json'), 'utf8')); assert.equal(kept.n, 1); assert.equal(typeof kept.at, 'string'); assert.ok(!kept.picture); assert.match(say(kept), /^#1 BAD army · Laggy · "slow"/);
     const note = await send({}, JSON.stringify({ verdict: 'note', case: 'army', build: 'b1', words: 'the arm', tick: 90, note: { tick: 90, hit: 120, by: 1, id: 0 } })); assert.equal(note.code, 200); assert.deepEqual(note.body.verdicts, { army: 'bad' }, 'a note on a replay is no verdict'); assert.match(say(JSON.parse(fs.readFileSync(path.join(out, '2.json'), 'utf8'))), /#2 NOTE army · "the arm"[\s\S]*-0\.50 s from the hit \(tick 90\): suit 1 on suit 0/);
     assert.equal((await send({}, '{"id":"nothing"}', '/try/open')).code, 400); await send({}, '{"id":"army"}', '/try/open'); assert.deepEqual((await send({}, '', '/try/state', 'GET')).body.order, { n: 1, id: 'army' });
-  } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

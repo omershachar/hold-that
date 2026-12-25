@@ -9,7 +9,7 @@ import { createBoard } from '../server/board.mjs';
 
 const BOARD = new URL('../server/board.mjs', import.meta.url).href; // (a file: address, not a path: on Windows a bare C:\\ path is no import)
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-lock-'));
-const rm = d => fs.rmSync(d, { recursive: true, force: true });
+const rm = d => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 // a process of its own that opens the folder, says so, and stays until its stdin closes
 const HOLD = `import { createBoard } from ${JSON.stringify(BOARD)}; createBoard(process.argv[1]); console.log('held'); process.stdin.resume();`;
 

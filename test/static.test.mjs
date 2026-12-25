@@ -14,7 +14,7 @@ fs.mkdirSync(path.join(dist, 'teaser')); fs.writeFileSync(path.join(dist, 'tease
 const big = path.join(dist, 'big.bin'); fs.closeSync(fs.openSync(big, 'w')); fs.truncateSync(big, 64 * 1024 * 1024); // sparse: far bigger than the socket buffers
 const app = createGameServer({ dist, multiplayer: false });
 const { port } = await app.listen(0, '127.0.0.1');
-after(async () => { await app.close(); fs.rmSync(dist, { recursive: true, force: true }); });
+after(async () => { await app.close(); fs.rmSync(dist, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const base = `http://127.0.0.1:${port}`;
 
 // the raw bytes of the request line: no client library gets to tidy the path first
@@ -74,7 +74,7 @@ test('a log stream that stops reading is dropped instead of buffered', async () 
     for (let i = 0; i < 120; i++) assert.equal((await fetch(`http://127.0.0.1:${p}/log`, { method: 'POST', body })).status, 204);
     resume();
     assert.equal(await Promise.race([closed, sleep(5000).then(() => false)]), true, 'the stalled reader was never let go');
-  } finally { await logs.close(); fs.rmSync(logDir, { recursive: true, force: true }); }
+  } finally { await logs.close(); fs.rmSync(logDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 // Voice orders' worker runs WebAssembly and code its glue builds from strings: the loose policy goes with that one script, and the page and

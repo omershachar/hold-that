@@ -11,7 +11,7 @@ import { createJourneyLog } from '../server/journey.mjs';
 import { createGameServer } from '../server/app.mjs';
 import { report, format } from '../tools/journey-report.mjs';
 
-const INST = 'abcdefghij12', SID = 'zyxwvutsrq98', tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-')); after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const INST = 'abcdefghij12', SID = 'zyxwvutsrq98', tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'journey-')); after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })); return d; };
 const good = [{ n: 'start', t: 0, layout: 'desk', ver: '0.58.0', back: false }, { n: 'input', t: 2 }, { n: 'match', t: 5, kind: 'tdm', room: false, humans: 1 }, { n: 'end', t: 99, kind: 'tdm', res: 'won', secs: 94 }];
 
 test('a batch of known moments is kept, and each moment comes back as it was', () => {

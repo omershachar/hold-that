@@ -88,9 +88,9 @@ test('a frozen pilot can take over a toonmate after the delay', () => {
 
 test('an all-AI battle resolves inside the time limit and stays fast', () => {
   const w = createWorld({ battle: 0, pilots: 0 });
-  const t0 = performance.now(); let n = 0;
+  const t0 = process.cpuUsage(); let n = 0; // (the processor's time, not the clock's: other programs on the machine do not count)
   while (!w.result && w.time < 620) { step(w); n++; }
-  const ms = (performance.now() - t0) / n;
+  const { user, system } = process.cpuUsage(t0), ms = (user + system) / 1000 / n;
   assert.ok(w.result, 'battle ended');
   assert.ok(ms < 2, `tick cost ${ms.toFixed(3)} ms`);
   assert.ok(countActive(w, 0) + countActive(w, 1) < 80, 'someone got frozen');

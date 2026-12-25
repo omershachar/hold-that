@@ -128,7 +128,7 @@ Settings has a switch ("Play moments", on); a browser that sends Do Not Track or
 - The version is in four files (both `package.json`s and both lockfiles). `mise run bump` moves all four; never edit one by hand. Before it: the version's entry in `news.js`, then `node tools/installers-list.mjs <version>`, which puts its installer in the Download list of What's new (a unit test fails without it). After the release, the same with no version fills in the file's size.
 - The Content-Security-Policy is written twice, in `server/app.mjs` and `desktop/main.cjs`.
 - Node's version is named in `mise.toml`/`mise.lock`, the `Dockerfile` and the four workflows.
-- `mise-tasks/ci` and `.github/workflows/ci.yml` run the same four jobs (security, tests, Docker, desktop): a step added to one is added to the other.
+- `mise-tasks/ci` and `.github/workflows/ci.yml` run the same four jobs (security, tests, Docker, desktop): a step added to one is added to the other. The ruleset "Checks before main" on GitHub names the five jobs of `ci.yml`: a job renamed or removed there is changed in the ruleset too, or nothing can be merged.
 - `.gitignore` and `.dockerignore` list the same build outputs.
 
 ## Tests
@@ -146,7 +146,7 @@ Settings has a switch ("Play moments", on); a browser that sends Do Not Track or
 
 - Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
 - Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
-- Commit subjects are plain sentences about what changed for the player or the contributor. `[skip ci]` is added by `mise run ship`, and a tagged release commit must not carry it.
+- Commit subjects are plain sentences about what changed for the player or the contributor. `main` takes only a pull request whose checks passed (the ruleset "Checks before main" on GitHub), so a branch never carries `[skip ci]`: its checks would never come. `mise run ship` puts it on the squash of a bump that is no release; a tagged release commit must not carry it.
 
 ## Agents
 
