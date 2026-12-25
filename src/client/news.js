@@ -7,6 +7,14 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.78.0', date: '2026-12-25', items: [
+    'The City, under Training: swing between towers on your ropes and climb them. A rope sent into open air finds a wall, and no fall hurts you.',
+    'Feet down, in Settings: the surface you hold is your floor. It is on in the City and off in every other room.',
+    'Tuck twice, quickly, and your view is level again. It replaces Turn upright and rolling with the mouse.',
+    'Auto grab is on again: every surface you reach stops you. To hold on only with Grab, turn it off in Settings, Keys.',
+    'Hands free is one thing now: put your weapon away, throw it or lose it, and both hands are open, with a rope on each trigger. On a phone and a controller too.',
+    'Two orders given quickly one after the other both arrive.',
+  ] },
   { v: '0.77.0', date: '2026-12-24', items: [
     'Your phone buttons, your way: move them, size them, hide them, and change their symbol, shape, colour and how clear they are. Settings, Keys.',
     'Ready phone layouts to start from: Xbox, PlayStation, Switch, Two thumbs and Gestures.',

@@ -3724,7 +3724,7 @@ function renderTitleKeys() { for (const k of $('title').querySelectorAll('kbd[da
 renderTitleKeys();
 function renderKeymap() {
   renderTitleKeys(); settingWords(); renderKeyboard();
-  $('keymap').innerHTML = actionsFor(!!SET.voice).map(([group, list], g) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow g${g}" tabindex="0"><label>${actIcon(id)}${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : comboFor('key', KEY[id], () => false) ? ' taken' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : keyName(KEY[id])}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
+  $('keymap').innerHTML = actionsFor(!!SET.voice).map(([group, list], g) => `<h3>${group}</h3>${list.map(([id, label]) => `<div class="srow g${g}" tabindex="0"><label>${actIcon(id)}${esc(keyLabel(id) || label)}</label><button class="keybtn${bindingAction === id ? ' listening' : comboFor('key', KEY[id], () => false) ? ' taken' : ''}" data-act="${id}">${bindingAction === id ? 'Press a key…' : esc(keyName(KEY[id]))}</button><span class="tip">${label}</span></div>`).join('')}`).join('');
 }
 // what is on a key or a controller's button, for the drawings (keydraw.js): a combo that begins on it alone, else its action
 const keyActs = () => actionsFor(!!SET.voice), FIXED_SAYS = { Escape: () => ({ icon: 'pause', name: WORDS.set.draw.out, group: 3, fixed: true }), F5: () => tellOn() ? { icon: 'talk', name: WORDS.set.draw.tell, group: 3, fixed: true } : null };

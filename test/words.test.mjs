@@ -86,4 +86,5 @@ const LINES = [
   ['First to 5 freezes', 'First to 5 freezes', 'First to 5 downs'], ['Your freezes', 'Your freezes', 'Your downs'], ['Ten freezes', 'Ten freezes', 'Ten downs'],
   ['Legs frozen · no push', 'Legs frozen · no push', 'Legs hurt · no jump'],
 ];
+test('a key map from outside keeps only what a browser calls a key: markup in one never reaches the page', () => { const k = settleKeys({ ...DEFAULTS, push: '<img src=x onerror=alert(1)>', tuck: 'KeyX', grab: 7, reload: 'Numpad1' }, KEYS_V); assert.equal(k.push, DEFAULTS.push); assert.equal(k.grab, DEFAULTS.grab); assert.equal(k.tuck, 'KeyX'); assert.equal(k.reload, 'Numpad1'); });
 test('a key map saved while Turn upright had a key still loads, without it, and keeps the rest', () => { const k = settleKeys({ ...DEFAULTS, setdown: 'KeyB', tuck: 'KeyX' }, KEYS_V); assert.equal(k.setdown, undefined); assert.equal(k.tuck, 'KeyX'); assert.deepEqual(k, settleKeys({ ...DEFAULTS, tuck: 'KeyX' }, KEYS_V)); });

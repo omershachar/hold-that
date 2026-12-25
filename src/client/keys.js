@@ -39,8 +39,11 @@ export const KEYS_V = 4;
 // Ctrl, Alt and the system key are the browser's: held with a move key they are its shortcuts, which a page cannot stop (Ctrl+W closes the tab,
 // Ctrl+S and Ctrl+D open a dialog that takes the mouse, Alt alone goes to the browser's menu). None of them can be an action's key, and a saved map that has one gets its default back
 export const BROWSER_KEYS = ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'];
+// what a browser calls a key: letters and digits, nothing else. A map comes from storage or from another player's code, and its keys are written into the page
+const isKey = code => typeof code === 'string' && /^[A-Za-z0-9]{1,32}$/.test(code);
 export function settleKeys(saved, v = KEYS_V) {
-  const kept = { ...saved }; if (v < 2 && kept.map === 'Tab') delete kept.map; if (v < 3 && (kept.nade ?? 'KeyV') === 'KeyV' && (kept.gate ?? 'KeyG') === 'KeyG' && !Object.keys(kept).some(id => id !== 'nade' && id in DEFAULTS && kept[id] === 'KeyV')) { delete kept.nade; delete kept.gate; }  for (const id in kept) if (!(id in DEFAULTS) || BROWSER_KEYS.includes(kept[id])) delete kept[id];
+  const kept = { ...saved }; if (v < 2 && kept.map === 'Tab') delete kept.map; if (v < 3 && (kept.nade ?? 'KeyV') === 'KeyV' && (kept.gate ?? 'KeyG') === 'KeyG' && !Object.keys(kept).some(id => id !== 'nade' && id in DEFAULTS && kept[id] === 'KeyV')) { delete kept.nade; delete kept.gate; }  
+  for (const id in kept) if (!(id in DEFAULTS) || !isKey(kept[id]) || BROWSER_KEYS.includes(kept[id])) delete kept[id];
   const out = { ...kept }, used = new Set(Object.values(kept));
   for (const id in DEFAULTS) if (!(id in kept)) { const code = !used.has(DEFAULTS[id]) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
   return out;
