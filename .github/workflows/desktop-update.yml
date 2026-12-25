@@ -1,14 +1,14 @@
 name: Desktop update proof
 # By hand: proves on a real Windows machine that (a) a new installer run over an installed old release replaces it and
 # keeps the player's saves, and (b) an installed game with a feed address fetches a newer version and installs it on
-# closing. The old release (v0.21.0) is the game under its first name, "Battle Room": (a) also proves that the installer
-# leaves one game, named Hold That, with no folder, shortcut or installed-programs entry of the old name beside it, and
-# that the saves written under the old name are read under the new one.
+# closing. The default is the oldest release this repository still has; name the one players have with `-f old=<version>`.
+# (Until the repository was started afresh it was v0.21.0, the game under its first name, "Battle Room", which proved the
+# move from the old name too: that release is in the archive, not here.)
 # The versions are made up here, in the runner's working copy only. tools/desktop-update-check.cjs is each step.
 on:
   workflow_dispatch:
     inputs:
-      old: { description: "The released version a player has installed (its tag without the v)", default: "0.21.0" }
+      old: { description: "The released version a player has installed (its tag without the v)", default: "0.47.0" }
 permissions: { contents: read }
 
 jobs:
