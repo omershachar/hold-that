@@ -310,7 +310,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const given = [];
   for (const [btn, kind] of [[BTN.UP, 'follow'], [BTN.DOWN, 'hold'], [BTN.LEFT, 'spread'], [BTN.RIGHT, 'gate'], [BTN.UP, 'lock']]) {
     if (kind === 'lock') { await down(btn); const c = await B(() => __clock); await page.waitForFunction(c => __clock - c > 1, c, { polling: 50, timeout: 60000 }); await up(btn); } else await tap(btn); // (up held is Lock on me, up tapped Follow me)
-    const o = await B(() => { const b = __holdthat; b.step(1); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on[data-order]')?.dataset.order }; }); await frames(page);
+    const o = await B(() => { const b = __holdthat; do b.step(1); while (b.P.pendingOrders.length); const a = b.world.armies.find(x => x === b.pilot.army); return { kind: a.orders[b.P.selected].kind, orders: b.pilot.stats.orders, on: document.querySelector('#orders button.on[data-order]')?.dataset.order }; }); await frames(page);
     const on = await B(() => document.querySelector('#orders button.on[data-order]')?.dataset.order);
     given.push({ want: kind, ...o, on });
   }
