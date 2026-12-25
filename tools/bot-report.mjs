@@ -14,7 +14,7 @@ const battles = arg('--battle', '0,1,tdm').split(','), map = arg('--map', 'spher
 const EVEN = { level: 1, preset: 'gate', doctrine: 'line' }, minds = mindsArg === 'even' ? [EVEN, EVEN] : mindsArg === 'own' ? [{ level: 1 }, { level: 1 }] : JSON.parse(mindsArg);
 const old = arg('--compare', null) ? JSON.parse(fs.readFileSync(arg('--compare'), 'utf8')) : null, out = {};
 for (const b of battles) {
-  const battle = /^\d+$/.test(b) ? Number(b) : b, recs = []; for (let i = 0; i < seeds; i++) { const r = recordBattle(sim, { battle, map, seed: from + i * 13, minds, crouch: true }, { most }); recs.push(r); }
+  const battle = /^\d+$/.test(b) ? Number(b) : b, recs = []; for (let i = 0; i < seeds; i++) { const r = recordBattle(sim, { battle, map, seed: from + i * 13, minds, crouch: true, freeHands: true }, { most }); recs.push(r); }
   const m = out[b] = measureMany(recs), was = old && old[b], [x, y] = [recs[0].armies[0].name, recs[0].armies.filter(a => a.side === 1).map(a => a.name).join(' and ')];
   console.log(`\n## ${typeof battle === 'number' ? 'Drill ' + (battle + 1) : battle}, ${map}: ${seeds} battles, ${m.secs.toFixed(0)} s each. Ahead at the end: ${x} ${m.win[0]}, ${y} ${m.win[1]}, level ${m.win[2]}. How one-sided: ${show(m.lopsided, 'pc')}${was ? ` (was ${show(was.lopsided, 'pc')})` : ''}\n`);
   console.log(`| | ${x} | ${y} | |\n|---|---|---|---|`);

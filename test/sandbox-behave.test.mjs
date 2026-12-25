@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
 import { EXP_IDS, expOn, expSet } from '../src/client/experiments.js';
-import { inHands, shiftPress, ringStep, ringOf, toHands, triggerSilent, mouseRope, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
+import { shiftPress, ringStep, ringOf, watchKeyIn, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
 import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sanitizeSbx, SCENE, playScene, sceneFeeder } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
@@ -21,27 +21,19 @@ test('1. Shift: a fresh press at something usable uses it, anywhere else or alre
   assert.equal(shiftPress({ usable: true, holding: true }), 'grab', 'a held grip wins over a crate'); assert.equal(shiftPress({ usable: false, holding: true }), 'grab');
 });
 
-test('2. Hands are weapon 0: in hands when stowed or with nothing to hold; the ring goes hands first; the number keys go to hands from a weapon and do nothing in hands; the trigger stays quiet', () => {
-  assert.equal(inHands({ stowed: true, hand: null }), true); assert.equal(inHands({ stowed: false, hand: null }), true); assert.equal(inHands({ stowed: false, hand: 'gun' }), false); assert.equal(inHands(null), false);
+test('2. Hands are weapon 0: the ring goes hands first', () => {
   const has = ['gun', 'blade', 'm24', 'grenade'];
   assert.deepEqual(ringOf(has, true), ['hands', ...has]); assert.deepEqual(ringOf(has, false), has);
   assert.equal(ringStep(has, 'gun', -1, true), 'hands', 'one notch back from the gun is the hands'); assert.equal(ringStep(has, 'hands', -1, true), 'grenade', 'and round the end'); assert.equal(ringStep(has, 'hands', 1, true), 'gun');
   assert.equal(ringStep([], 'hands', 1, true), null, 'with nothing carried there is nowhere to go'); assert.equal(ringStep(['gun'], 'gun', 1, true), 'hands');
-  assert.equal(toHands({ stowed: false, hand: 'gun' }), true); assert.equal(toHands({ stowed: true, hand: null }), false);
-  assert.equal(triggerSilent({ stowed: true, hand: null }), true); assert.equal(triggerSilent({ stowed: false, hand: 'gun' }), false);
 });
 
-test('3. Ropes on the mouse: left button the left rope, right button the right one, only with free hands', () => {
-  const free = { stowed: true, hand: null }, gun = { stowed: false, hand: 'gun' };
-  assert.equal(mouseRope(0, free), -1); assert.equal(mouseRope(2, free), 1); assert.equal(mouseRope(1, free), 0); assert.equal(mouseRope(0, gun), 0); assert.equal(mouseRope(2, gun), 0);
-});
-
-test('4. The watch key: the first key of the left hand nothing has, and B where every one is taken', () => {
+test('3. The watch key: the first key of the left hand nothing has, and B where every one is taken', () => {
   const taken = { ...DEFAULTS }; assert.equal(watchKeyIn(taken), 'KeyB', 'the default keys take every one: B, whose order a fight does not need');
   assert.equal(watchKeyIn({ spread: 'KeyB' }), 'KeyV'); assert.equal(watchKeyIn({}), 'KeyB');
 });
 
-test('5. The mines key: a tap lays on its release, a hold sets them off once at 0.4 s and lays nothing, a tap with the bag empty sets them off, the fill runs to 1', () => {
+test('4. The mines key: a tap lays on its release, a hold sets them off once at 0.4 s and lays nothing, a tap with the bag empty sets them off, the fill runs to 1', () => {
   const k = makeMineKey(); assert.equal(MINE_HOLD, 0.4);
   k.press(10); assert.equal(k.tick(10.2), null); assert.equal(k.release(10.2, false), 'lay');
   k.press(20); assert.equal(k.release(20.1, true), 'detonate', 'a tap with the bag empty');
@@ -53,7 +45,7 @@ test('5. The mines key: a tap lays on its release, a hold sets them off once at 
 const sandboxWorld = () => playScene(SCENE.sandbox, []);
 const tick = (w, c = {}) => { drainEvents(w); setCommand(w, 0, { ...emptyCommand(), ...c }); step(w); return drainEvents(w); };
 
-test('6. The brace op turns the draft on in a sandbox world and off again, and is refused anywhere but a sandbox', () => {
+test('5. The brace op turns the draft on in a sandbox world and off again, and is refused anywhere but a sandbox', () => {
   assert.deepEqual(sanitizeSbx([{ op: 'brace', on: true }]), [{ op: 'brace', on: true }]); assert.equal(sanitizeSbx([{ op: 'brace', on: 'yes' }]), null);
   const w = sandboxWorld(); assert.ok(!w.brace); tick(w, { sbx: [{ op: 'brace', on: true }] }); assert.equal(w.brace, true);
   const s = w.pilots[0].soldier; s.braceT = 1; tick(w, { sbx: [{ op: 'brace', on: false }] }); assert.ok(!w.brace); assert.equal(s.braceT, -1);

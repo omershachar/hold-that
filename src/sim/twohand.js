@@ -10,6 +10,11 @@ export const swordOut = s => s.hand === 'blade' && !!s.blade && !s.stowed && !s.
 // the hand it is in, in world `w`: 1 the right, -1 the left, while the right one holds a rope
 export const swordSide = (w, s) => !w.gravity && ropeOn(s, 1) ? -1 : 1;
 export const twoHands = s => s.twoT >= 0;
+// both hands are free: nothing in them, and arms that move. The one meaning of it, however he came to it: the weapon put on its clip (stowed), thrown, taken off him, or lost with frozen arms that have thawed since.
+// The rules, the page, a mirror and an agent all ask this; `stowed` only says that a weapon is on the clip to be taken back out
+export const handsFree = s => !!s && !s.hand && !s.zombie && !s.carry && !s.fr.arms;
+// what free hands do better (catch, crawl, push, stop a throw), in the world being stepped: a world made without `freeHands` gives it to a weapon on its clip alone, as every recording made before was played
+export const freeHanded = s => W.freeHands ? handsFree(s) : s.stowed;
 // the sword out and both hands asked for it: Grab does not take hold of a live enemy in reach, he is to be struck, unless he was as near as a body gets at the press and nothing was struck since: TAKE (a frozen body, a friend, the steel: it holds as ever; so does any hand with no sword in it)
 export const strikes = (s, c) => !!c.both && swordOut(s);
 // a hand is what keeps you there: a surface too steep to stand on, where there is gravity

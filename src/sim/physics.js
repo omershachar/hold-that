@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
+import { freeHanded } from './twohand.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
 import { landing, settleImpacts, ropePull, ropeLength, refillRate } from './gravity.js';
 
@@ -301,7 +302,7 @@ function reachFor(s, n, d) {
   const sp = s.vel.length();
   if (sp <= SWING.min) { if (!s.grab) { s.grab = true; stopSpin(s); } return; }
   if (s.grab || -s.vel.dot(n) > SWING.headOn * sp) return;
-  if (sp > (s.stowed ? SWING.maxFree : SWING.max)) { _a.copy(n).multiplyScalar(-d); _j.copy(s.vel).multiplyScalar(-0.1 * s.mass); s.vel.multiplyScalar(0.9); addSpin(s, _a, _j); s.pushCd = 0.4; emit('slip', { id: s.id, speed: sp }); return; }
+  if (sp > (freeHanded(s) ? SWING.maxFree : SWING.max)) { _a.copy(n).multiplyScalar(-d); _j.copy(s.vel).multiplyScalar(-0.1 * s.mass); s.vel.multiplyScalar(0.9); addSpin(s, _a, _j); s.pushCd = 0.4; emit('slip', { id: s.id, speed: sp }); return; }
   startSwing(s, sp, n, d);
 }
 function startSwing(s, sp, n, d) {
@@ -309,7 +310,7 @@ function startSwing(s, sp, n, d) {
   const p = W.pilots[s.pilot]; if (p) p.stats.swings++;
   emit('swing', { id: s.id, speed: sp });
 }
-function endSwing(s) { s.swing = null; s.swingT = W.time + (s.stowed ? SWING.againFree : SWING.again); }
+function endSwing(s) { s.swing = null; s.swingT = W.time + (freeHanded(s) ? SWING.againFree : SWING.again); }
 function swingStep(s) {
   const sw = s.swing;
   if (!s.wantGrab || s.full || s.fr.arms || W.time - sw.t > SWING.life) { endSwing(s); return; }
@@ -604,7 +605,7 @@ export function pushExit(s, dir, legs, n, other, out) {
   // a hand holding or crawling takes its own motion with it; a body in flight or in the fold keeps its slide, and what was going into the surface is the surface's
   if (jump && s.crawl && !s.absorb) return out.copy(_ld).multiplyScalar(legs).add(_lx.set(s.vel.x, 0, s.vel.z)); // a jump from a walk keeps the walk: the legs push from it, not from rest
   if (s.grab || s.crawl && !s.absorb) _lv.set(0, 0, 0); else { _lv.copy(s.vel); const vn = _lv.dot(n); if (vn < 0) _lv.addScaledVector(n, -vn * (1 + ABSORB.spring)); } // (a foot put down early meets the surface as the fold would, spring and all)
-  if (s.grab && s.stowed) legs *= SWING.pushFree; // both hands pulling on what they hold, as well as the legs: the hardest push there is, from rest
+  if (s.grab && freeHanded(s)) legs *= SWING.pushFree; // both hands pulling on what they hold, as well as the legs: the hardest push there is, from rest
   if (s.absorb && s.absorb.vn) _lv.addScaledVector(n, s.absorb.vn * ABSORB.spring * (1 - s.absorb.t / s.absorb.T));
   return legsExit(_lv, _ld, legs, out);
 }

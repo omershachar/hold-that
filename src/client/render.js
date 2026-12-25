@@ -5,7 +5,7 @@ import { looksBegin, lookReady, placeLook } from './looks.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { carries, L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE, GUARD, swordSide, twoHands, ropeOn } from '../sim/index.js';
+import { carries, L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, mulberry, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE, GUARD, swordSide, twoHands, handsFree, ropeOn } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
 import { sweepEnv, guardLine, RECOIL, swingPose, swingAngle, arcAngle, LAB, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
@@ -1336,8 +1336,8 @@ export function updateViewModel(o, dt) {
   const now = performance.now(), t = now / 1000, k = 1 - Math.exp(-dt * 14), dr = o.draw || null;
   // the weapon you see is the one the hand still has while it is put away, then the next (o.move: the pushes you feel; none of it with the motion setting off, at a battle's own draw, or frozen). A cut, a throw or a guard ends the change at once
   if (vmDrop.on) { vmDrop.on = false; vmLeft.position.copy(vmDrop.p); vmLeft.quaternion.copy(vmDrop.q); }
-  { const inHand = o.stowed ? null : o.hand, busy = !!o.arc || o.guard || (o.slashT && now - o.slashT < 260) || (o.throwT && now - o.throwT < 340); if (!o.move || dr || o.frozen || o.zombie || o.out || (busy && mover.phase && mover.shown !== inHand)) mover.reset(inHand); else mover.step(dt, inHand, o.move); const was = mover.shown;
-    if (mover.phase === 'away' && !o.stowed && !o.carry && was !== o.hand && (was !== 'blade' || o.blade)) o = { ...o, hand: was }; }
+  { const inHand = o.hand, busy = !!o.arc || o.guard || (o.slashT && now - o.slashT < 260) || (o.throwT && now - o.throwT < 340); if (!o.move || dr || o.frozen || o.zombie || o.out || (busy && mover.phase && mover.shown !== inHand)) mover.reset(inHand); else mover.step(dt, inHand, o.move); const was = mover.shown;
+    if (mover.phase === 'away' && !o.free && !o.carry && was !== o.hand && (was !== 'blade' || o.blade)) o = { ...o, hand: was }; }
   if (vmWatchWas.on) { vmWatchWas.on = false; vmLeft.position.copy(vmWatchWas.p); vmLeft.quaternion.copy(vmWatchWas.q); vmSleeves[0].scale.z = vmWatchWas.s; vmSleeves[0].position.z = vmWatchWas.z; }
   if (vmMagWas.on) { vmMagWas.on = false; vmLeft.position.copy(vmMagWas.p); vmLeft.quaternion.copy(vmMagWas.q); vmSleeves[0].scale.z = vmMagWas.s; vmSleeves[0].position.z = vmMagWas.z; }
   vmLit = dr ? dr.ignite : 1; if (dr) { vmRig.rotation.x -= dr.rise * 1.15; vmRig.position.y -= dr.rise * 0.1; }
@@ -1345,7 +1345,7 @@ export function updateViewModel(o, dt) {
   const p = _v.copy(VM_REST.p), r = _v2.copy(VM_REST.r); let snap = false;
   const us = o.slashT ? (now - o.slashT) / 260 : 9, ut = o.throwT ? (now - o.throwT) / 340 : 9;
   const bladeL = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry, held = o.hold || o.grab || o.crawl;
-  const reaching = (o.reach === 'reach' || o.reach === 'near') && !held && !o.zombie && !o.carry, reachR = bladeL && reaching, reachL = !bladeL && reaching && !o.stowed;
+  const reaching = (o.reach === 'reach' || o.reach === 'near') && !held && !o.zombie && !o.carry, reachR = bladeL && reaching, reachL = !bladeL && reaching && !o.free;
   if (o.zombie) { p.set(-0.3 + Math.sin(t * 6) * 0.03, -0.24 + Math.sin(t * 7) * 0.04, -0.66); r.set(0.25, 0, 0.2); }
   else if (o.guard) { p.set(0.1, -0.36, -0.6); r.set(0.6, 0.3, 1.15); } // the blade laid across the view under the crosshair, wherever the other hand is
   else if (reachL) { p.set(-0.2, -0.2, -0.86); r.set(-0.05, 0.05, 0.15); }
@@ -1354,7 +1354,7 @@ export function updateViewModel(o, dt) {
   else if (o.grab && !bladeL) { p.set(-0.27, -0.4, -0.72); r.set(-0.35, 0.1, 0.3); }
   else if (o.carry) { p.set(-0.32, -0.28, -0.6); r.set(0.1, 0, 0.1); }
   if (!bladeL) { vmTwo = 0; vmArm = 1; vmPass = 1; }
-  const bk = o.brace || 0, bg = bk > 0 && !o.zombie && !o.stowed && !o.carry, bgun = bg && !bladeL && (o.hand === 'gun' || o.hand === 'm24'), bblade = bg && bladeL;
+  const bk = o.brace || 0, bg = bk > 0 && !o.zombie && !o.free && !o.carry, bgun = bg && !bladeL && (o.hand === 'gun' || o.hand === 'm24'), bblade = bg && bladeL;
   if (bgun) { const B = VM_BRACE[o.hand]; p.lerp(B.p, bk); r.lerp(B.r, bk); } else if (bblade) { const B = VM_BRACE.blade; p.lerp(B.p, bk); r.lerp(B.r, bk); }
   const gj = o.me && o.me.fxGuard ? kick((now - o.me.fxGuard) / 1000, 0.3) : 0; if (gj > 0) { p.add(_vj.set(0.03 * gj, 0.05 * gj, 0.16 * gj)); r.x += 0.55 * gj; snap = true; } // a blow stopped on the guard knocks the blade back at you
   if (!o.frozen) {
@@ -1368,7 +1368,7 @@ export function updateViewModel(o, dt) {
       vmLeft.position.lerp(p, kk); vmLeft.rotation.set(vmLeft.rotation.x + (r.x - vmLeft.rotation.x) * kk, vmLeft.rotation.y + (r.y - vmLeft.rotation.y) * kk, vmLeft.rotation.z + (r.z - vmLeft.rotation.z) * kk); }
   }
   // both hands free: the right one does what the left does, mirrored, so two hands go to the wall, the crawl and the body
-  if (o.stowed && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
+  if (o.free && (o.grab || o.crawl || o.hold)) { p.set(-vmLeft.position.x, vmLeft.position.y, vmLeft.position.z + (o.crawl ? Math.sin(t * 7) * 0.2 : 0)); vmRight.position.lerp(p, k); vmRight.rotation.set(vmLeft.rotation.x, -vmLeft.rotation.y, -vmLeft.rotation.z); }
   else if (bblade && !o.hold && !o.grab) { vmRight.position.lerp(_rp.copy(vmLeft.position).add(VM_BRACE.blade.other), k); vmRight.rotation.set(0.1, -0.5, 0.2); } // the brace: the free hand on the same hilt
   else if (bladeL && (vmTwo > 0 || vmPass < 0.75)) { vmRig.updateWorldMatrix(true, false); vmBlade.updateWorldMatrix(true, false); vmRig.worldToLocal(vmFist2.localToWorld(_rp.set(0, -0.03, 0))); vmRight.position.lerp(_rp, vmTwo > 0.5 ? 1 : 1 - Math.exp(-dt * 24)); vmRight.rotation.set(0.3, 0.5 * vmArm, 0.4 * vmArm); } // the other hand coming to the grip, to close on it or to take it over
   else if (bladeL && held && !o.hold && !o.grab) { vmRight.position.lerp(p.set(-0.27, -0.4 + (o.crawl ? Math.max(0, Math.sin(t * 7)) * 0.06 : 0), -0.72), k); vmRight.rotation.set(-0.35, 0.1, 0.3); } // the knife in the right hand, the left one on the wall
@@ -1378,9 +1378,9 @@ export function updateViewModel(o, dt) {
     vmRight.rotation.set(0.12, -0.15 * fx, -0.35 * fx); }
   vmGrip(o, bladeL, dt);
   // the fingers close on a hilt, a flag, the steel or a body, and lie open when the hand has nothing in it
-  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.stowed ? 0.3 : reachL ? (o.reach === 'near' ? 0.4 : 0) : o.watch ? 0.8 : 0.5, shutR = o.grab || o.crawl || o.hold || vmTaking() || (bladeL && o.me && (o.me.line || o.me.line2)) ? 1 : reachR ? (o.reach === 'near' ? 0.4 : 0) : 0.4;
+  const shutL = o.zombie ? 0.4 : (o.blade && o.hand === 'blade') || o.carry || o.grab || o.crawl || o.hold || vmTaking() || us < 1 || ut < 0.4 ? 1 : ut < 1 ? 0 : o.free ? 0.3 : reachL ? (o.reach === 'near' ? 0.4 : 0) : o.watch ? 0.8 : 0.5, shutR = o.grab || o.crawl || o.hold || vmTaking() || (bladeL && o.me && (o.me.line || o.me.line2)) ? 1 : reachR ? (o.reach === 'near' ? 0.4 : 0) : 0.4;
   vmLeftF.k += ((bgun || bblade ? 1 : shutL) - vmLeftF.k) * k; vmRightF.k += ((bblade ? 1 : shutR) - vmRightF.k) * k; vmLeftF.pt = vmRightF.pt = 0;
-  vmLeft.visible = !o.out; vmRight.visible = (!!o.stowed || (bladeL && vmWatchK <= 0.02) || reachR || bblade || vmGripW[1] > 0.02) && !o.out; // (with the knife out the free arm is always yours, resting low: without it the body's own was drawn, as the others see it, and in flight that one reaches ahead, a huge white arm before your eye)
+  vmLeft.visible = !o.out; vmRight.visible = (!!o.free || (bladeL && vmWatchK <= 0.02) || reachR || bblade || vmGripW[1] > 0.02) && !o.out; // (with the knife out the free arm is always yours, resting low: without it the body's own was drawn, as the others see it, and in flight that one reaches ahead, a huge white arm before your eye)
   vmSignStep(o, bladeL, us, ut, dt);
   vmBlade.visible = !!o.blade && o.hand === 'blade' && !o.zombie && !o.carry; vmFlag.visible = !!o.carry && !o.zombie; vmFlag.rotation.x = -(o.flagSwing || 0); vmFlag.position.y = o.flagSwing < 0 ? -o.flagSwing * 0.08 : 0; // (the strike: back over the shoulder, then down through the front. The view looks down -z, a body forward along +z: the sign turns)
   if (!vmSw.on) vmBlade.rotation.set(VM_BLADE.x, VM_BLADE.y, VM_BLADE.z); vmEdge(vmBlade, KNIFE_U * (1 + BRACE.reach / BLADE.knife * bk)); // one knife in every room
@@ -1404,7 +1404,7 @@ export function updateViewModel(o, dt) {
   // on the machine gun none of this is drawn but the arm with the watch, while it is up
   if (o.mounted) vmGun.visible = vmRight.visible = vmBlade.visible = vmFlag.visible = false;
   // your other hand is under the gun's fore end, and goes where the gun goes, unless something else asks for it
-  { const on = !bladeL && !o.stowed && !held && !reachL && !o.carry && !o.zombie && !o.frozen && !o.mounted && !(o.me && (o.me.line || o.me.line2)) && (!mover.phase || mover.phase === 'draw') && vmGun.visible && (hand === 'gun' || hand === 'm24'); vmForeK += ((on ? 1 : 0) - vmForeK) * (1 - Math.exp(-dt * 16)); if (vmForeK < 0.005) vmForeK = 0;
+  { const on = !bladeL && !o.free && !held && !reachL && !o.carry && !o.zombie && !o.frozen && !o.mounted && !(o.me && (o.me.line || o.me.line2)) && (!mover.phase || mover.phase === 'draw') && vmGun.visible && (hand === 'gun' || hand === 'm24'); vmForeK += ((on ? 1 : 0) - vmForeK) * (1 - Math.exp(-dt * 16)); if (vmForeK < 0.005) vmForeK = 0;
     if (vmForeK > 0) { const B = VM_BRACE[hand] || VM_BRACE.gun, w = vmForeK > 0.98 ? 1 : vmForeK; vmGun.updateWorldMatrix(true, false); vmRig.updateWorldMatrix(true, false); vmRig.worldToLocal(vmGun.localToWorld(_mp.copy(VM_FORE[hand] || VM_FORE.gun))); vmLeft.position.lerp(_mp, w); vmLeft.quaternion.slerp(_mgq.setFromEuler(_me.set(B.r.x, B.r.y, B.r.z)).premultiply(vmMove.quaternion), w); vmLeftF.k += (1 - vmLeftF.k) * w; } }
   poseMag(o, dt);
   const watching = !!o.watch && !o.zombie; const cutting = us < 1 || ut < 1 || !!o.arc; vmWatchK = clamp(vmWatchK + (cutting ? -dt * 5 : watching ? dt : -dt) / WATCH_UP.secs, 0, 1); wristWatch.group.visible = !!o.worn && !o.zombie && !(bladeL && vmWatchK <= 0 && !watching); // the watch is the free wrist's: with the sword out that hand is out of view, and comes up only to read it
@@ -1551,7 +1551,7 @@ const HANG = [V3(-0.3, -0.36, 0.14), V3(0.3, -0.36, 0.14)]; // a suit that is do
    to the next, but on the line of a shot at once. False: no gun in hand, or nobody aiming it (frozen, down), and it lies the way the body does */
 const _gd3 = V3(), _gq = new THREE.Quaternion(), _grel = new THREE.Quaternion();
 function gunDir(s, now, out) { const f = s.fxAim; return f && now - f.t < GUN_AIM.life * 1000 ? out.copy(f.d) : out.copy(s.aim); }
-const gunUp = (s, limp) => (s.hand === 'gun' || s.hand === 'm24') && !s.stowed && !s.zombie && !limp && !s.full && !s.fr.arms && !s.block;
+const gunUp = (s, limp) => (s.hand === 'gun' || s.hand === 'm24') && !s.zombie && !limp && !s.full && !s.fr.arms && !s.block;
 function chestAim(s, A, q, now, dt, on) { // the chest turns part of the way after the gun
   let x = 0, y = 0; if (on) { gunDir(s, now, _gd3).applyQuaternion(_grel.copy(q).invert()); const h = Math.hypot(_gd3.x, _gd3.z); y = h > 0.05 ? clamp(Math.atan2(_gd3.x, _gd3.z), -GUN_AIM.twist, GUN_AIM.twist) : 0; x = clamp(-Math.atan2(_gd3.y, h), -GUN_AIM.bend, GUN_AIM.bend); }
   const k = 1 - Math.exp(-dt * GUN_AIM.ease); A.gunX += (x - A.gunX) * k; A.gunY += (y - A.gunY) * k;
@@ -1571,16 +1571,16 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   const t = now / 1000, k = r.init ? 1 - Math.exp(-dt * 16) : 1; r.init = true;
   _tr.copy(REST_GUN); _tl.copy(s.carry ? REST_FLAG : s.blade && s.hand === 'blade' ? REST_BLADE : REST_SUPPORT);
   if (s.anim && s.anim.gunOn) { _grel.copy(qd).invert().multiply(s.anim.gun); gunHand(REST_GUN, SHOULDER[1], _grel, _tr); if (!s.carry) { gunHand(REST_SUPPORT, SHOULDER[1], _grel, _t1); if (_t1.distanceTo(SHOULDER[0]) < ARM.upper + ARM.fore) _tl.copy(_t1); } } // both hands go where the gun points; the second lets go of what it cannot reach
-  _fo.copy(_tl); if (s.stowed) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
+  _fo.copy(_tl); const free = handsFree(s); if (free) { _tl.copy(REST_OPEN); _tr.copy(REST_OPEN); _tr.x = -_tr.x; } // two open hands
   // the fingers: how far each hand is closed (0 open, 1 round something), and, when what it holds is the room, which way the room is
   let snap = false, snapR = false, gL = s.carry || (s.blade && s.hand === 'blade') ? 1 : 0.15, gR = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' ? 1 : 0.15; r.on = false; r.grip = -1;
-  const other = s.hand === 'blade' && !!s.blade && !s.stowed && !s.carry && !s.zombie && !!swW && swordSide(swW, s) < 0; if (other) { _tr.copy(REST_BLADE); _tr.x = -_tr.x; gR = 1; } r.sword = other ? 1 : 0; // the sword passed to the left hand, the right one on a rope
+  const other = s.hand === 'blade' && !!s.blade && !s.carry && !s.zombie && !!swW && swordSide(swW, s) < 0; if (other) { _tr.copy(REST_BLADE); _tr.x = -_tr.x; gR = 1; } r.sword = other ? 1 : 0; // the sword passed to the left hand, the right one on a rope
   if (s.zombie) { // reaching, clawing at the air
     gL = gR = 0.45;
     _tl.set(-0.22, 0.52 + Math.sin(t * 7 + s.id) * 0.12, 0.6 + Math.cos(t * 5.3 + s.id) * 0.1);
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
   } else if (s.hold) { // one hand closed on the point of the other suit the rules hold it by (holdS.p, or on a mirror HOLD.arm out toward it), the other keeps what it has
-    const o = s.hold, at = s.rpos || s.pos, side = s.blade && s.hand === 'blade' && !s.stowed ? 1 : 0, T = side ? _tr : _tl;
+    const o = s.hold, at = s.rpos || s.pos, side = s.blade && s.hand === 'blade' ? 1 : 0, T = side ? _tr : _tl;
     if (s.holdS) T.copy(o.rpos || o.pos).add(s.holdS.p); else { _v.set(0, HOLD.shoulder, 0).applyQuaternion(qd).add(at); T.subVectors(o.rpos || o.pos, _v).setLength(HOLD.arm).add(_v); } // (a mirror: HOLD.arm from the shoulders' middle toward the other suit, as the rules reach)
     T.sub(at).applyQuaternion(_qi.copy(qd).invert()); _v.subVectors(T, SHOULDER[side]); const far = _v.length(); T.addScaledVector(_v, -GLOVE_LEN / Math.max(far, 1e-3)); // the wrist, a glove short of it
     r.grip = side; r.stretch = clamp((far - GLOVE_LEN) / (ARM.upper + ARM.fore - 0.01), 1, GRIP_STRETCH); if (side) gR = 1; else gL = 1;
@@ -1599,26 +1599,26 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   else if (!s.contact && s.wantGrab) { _tl.set(-0.62, 0.62, 0.12); if (!(s.anim && s.anim.gunOn)) _tr.set(0.62, 0.62, 0.12); gL = 0; if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') gR = 0; } // arms out, reaching, hands wide open (a hand that aims a gun stays on it)
   else if (legs.handTo) { _tl.copy(SHOULDER[0]).addScaledVector(legs.handTo, 0.6); if (s.hand !== 'gun' && s.hand !== 'm24' && s.hand !== 'grenade') _tr.copy(SHOULDER[1]).addScaledVector(legs.handTo, 0.6); } // head first at a surface: a hand goes out ahead of it
   else if (s.contact && (s.grab || s.crawl || s.absorb) && s.contact.n.dot(s.up) > 0.6) { // on its feet: no hand is on the room. The sword stays ready, the free arm swings against the leg on its side; a gun is held as it is
-    const st = s.crawl ? legs.stride || 0 : 0, sw1 = st * GAIT.arm, armed = !!s.blade && s.hand === 'blade' && !s.stowed;
-    if (armed || s.stowed) { if (!s.carry && (s.stowed || other)) _tl.set(-0.31, 0.02 + Math.max(0, -sw1) * 0.5, 0.2 - sw1); if (!other) _tr.set(0.31, 0.02 + Math.max(0, sw1) * 0.5, 0.2 + sw1); }
+    const st = s.crawl ? legs.stride || 0 : 0, sw1 = st * GAIT.arm, armed = !!s.blade && s.hand === 'blade';
+    if (armed || free) { if (!s.carry && (free || other)) _tl.set(-0.31, 0.02 + Math.max(0, -sw1) * 0.5, 0.2 - sw1); if (!other) _tr.set(0.31, 0.02 + Math.max(0, sw1) * 0.5, 0.2 + sw1); }
     if (armed) { const H = other ? _tr : _tl; H.z += (other ? 1 : -1) * sw1 * 0.2; H.y -= 0.02 * Math.abs(st); }
   }
   else if (s.contact && (s.grab || s.crawl || s.absorb || s.swing)) {
     // hands on the steel: the surface plane under the body, hand over hand along the crawl
     _ln.copy(legs.n); _qi.copy(qd).invert(); _ln.applyQuaternion(_qi);
     _p0.copy(_ln).multiplyScalar(legs.sink - R * 0.98); // (a crouch brings the torso nearer the steel the hand is on)
-    r.on = true; r.into.copy(_ln).negate(); gL = 1; if (s.crawl || s.stowed) gR = 1;
+    r.on = true; r.into.copy(_ln).negate(); gL = 1; if (s.crawl || free) gR = 1;
     _t1.set(1, 0, 0).addScaledVector(_ln, -_ln.x); if (_t1.lengthSq() < 0.05) _t1.set(0, 1, 0).addScaledVector(_ln, -_ln.y); _t1.normalize(); _t2.crossVectors(_ln, _t1);
     if (s.crawl) {
       _cd.copy(s.vel).applyQuaternion(_qi); _cd.addScaledVector(_ln, -_cd.dot(_ln)); if (_cd.lengthSq() < 0.01) _cd.copy(_t2); _cd.normalize();
       r.phase += dt * 7; const a = Math.sin(r.phase) * 0.24, lift = Math.max(0, Math.cos(r.phase)) * 0.12;
       _tl.copy(_p0).addScaledVector(_t1, -0.27).addScaledVector(_cd, a).addScaledVector(_ln, lift);
       _tr.copy(_p0).addScaledVector(_t1, 0.27).addScaledVector(_cd, -a).addScaledVector(_ln, Math.max(0, -Math.cos(r.phase)) * 0.12);
-    } else if (s.blade && s.hand === 'blade' && !s.stowed && !s.carry) { _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); gL = 1; gR = 1; } // the blade's hand keeps the blade: the free one holds on
-    else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (s.stowed) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
+    } else if (s.blade && s.hand === 'blade' && !s.carry) { _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); gL = 1; gR = 1; } // the blade's hand keeps the blade: the free one holds on
+    else { _tl.copy(_p0).addScaledVector(_t1, -0.26).addScaledVector(_t2, 0.12); if (free) _tr.copy(_p0).addScaledVector(_t1, 0.26).addScaledVector(_t2, 0.12); } // one hand holds on, the other keeps the gun; with none to keep, both hold on
   }
   else if (s.tucked && !s.contact && !s.fr.legs && !s.zombie && !s.block) { // a ball: a free hand holds the shins in
-    const armed = !!s.blade && s.hand === 'blade' && !s.stowed; if (armed || s.stowed) { if (!s.carry && (s.stowed || other)) { _tl.set(-0.15, 0.22, 0.42); gL = 0.7; } if (!other) { _tr.set(0.15, 0.22, 0.42); gR = 0.7; } } }
+    const armed = !!s.blade && s.hand === 'blade'; if (armed || free) { if (!s.carry && (free || other)) { _tl.set(-0.15, 0.22, 0.42); gL = 0.7; } if (!other) { _tr.set(0.15, 0.22, 0.42); gR = 0.7; } } }
   // the frozen-leg shield: the gun goes out between the shins
   if (shielding(s) && s.hand === 'gun' && !s.zombie && !s.hold) _tr.copy(SHIELD.gun);
   // a rope in hand: that arm reaches along the rope's line, out hard as it fires and then holding it (the ribbon leaves from this hand). A hand on a swing keeps to its blade
@@ -1634,8 +1634,8 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
     if (!L || u > L.life * 0.85) s.fxSign = null; else { const P = sg.aim && (sg.aim.c || sg.aim.rpos || sg.aim.pos); if (P) _ln.subVectors(P, s.rpos || s.pos).applyQuaternion(_qi.copy(qd).invert()).normalize(); else _ln.set(0, 0.3, 1).normalize();
       gR = signHand(L.arm, SHOULDER[1], _ln, u, _tr); if (L.arm === 'sweep') { signHand('sweep', SHOULDER[0], _ln, u + 0.3, _tl); gL = 0; } } }
   // a back curled over the knees does not carry the sword down with it: at rest it stays where the look is
-  if (r.level && s.hand === 'blade' && !s.guard && !s.arc && !s.stowed && !s.carry && !s.hold) (other ? _tr : _tl).applyAxisAngle(X_AXIS, -r.level);
-  r.fore = !s.stowed && !s.carry && (s.hand === 'gun' || s.hand === 'm24') && _tl.distanceToSquared(_fo) < 1e-8 && !(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340); // nothing else asks for the second hand: it is under the gun
+  if (r.level && s.hand === 'blade' && !s.guard && !s.arc && !s.carry && !s.hold) (other ? _tr : _tl).applyAxisAngle(X_AXIS, -r.level);
+  r.fore = !s.carry && (s.hand === 'gun' || s.hand === 'm24') && _tl.distanceToSquared(_fo) < 1e-8 && !(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340); // nothing else asks for the second hand: it is under the gun
   poseChange(s, r); if (r.mag && r.mag.hand > 0.4 && !s.hold && !s.carry) { gL = 1; r.on = false; }
   // a cut and a throw run on the client's clock from the moment their event arrived
   const us = s.fxSlash ? (now - s.fxSlash) / 260 : 9, ut = s.fxThrow ? (now - s.fxThrow) / 340 : 9;
@@ -1738,7 +1738,7 @@ function figGun(s, A, rig, q, pos, sc, now, dt, aimed, list, near) {
   const G = rig.G || (rig.G = { kind: null, w: 0, on: 0, reach: 1, from: null, p: V3(), q: new THREE.Quaternion(), hp: V3(), fw: 0, up: 0, port: 0, set: false, S: { hand: undefined, from: null, t: -1e9 } }), still = s.fr.arms || s.full, ez = dt > 0 ? 1 - Math.exp(-dt * 15) : 1;
   if (still && G.set) { G.w = 0; G.on = G.kind ? 1 : 0; return G; }
   if (s.fxAim && s.fxAim.t > G.S.t || s.arc) G.S.t = -1e9; // (a shot or a cut ends the change: the rules have had the weapon in his hand since the press)
-  swapStep(G.S, s.stowed || s.zombie || s.carry ? null : s.hand, now, G); const k = G.kind; G.set = true; G.fw += ((k && G.w < 0.02 && rig.fore && !rig.rope[0] && DW.w <= 0 ? 1 : 0) - G.fw) * ez; if (!k || k === 'grenade') return G;
+  swapStep(G.S, s.zombie || s.carry ? null : s.hand, now, G); const k = G.kind; G.set = true; G.fw += ((k && G.w < 0.02 && rig.fore && !rig.rope[0] && DW.w <= 0 ? 1 : 0) - G.fw) * ez; if (!k || k === 'grenade') return G;
   if (aimed) _grq.copy(A.gun); else gunTurn(gunDir(s, now, _gdir), q, _grq); if (s.block || !GUN[s.hand] && G.w > 0.5) _grq.copy(q);
   _gwq.copy(q).invert().multiply(_grq); // the aim's turn in the chest's frame
   let up = 0; const P = rig.mag, len = GUN[k].muzzle.z - GUN[k].butt.z; if (near < 30) { shouldered(k, _gwq, 0, _gp, G.q); _gbut.copy(GUN[k].butt).applyQuaternion(G.q).add(_gp).multiplyScalar(sc).applyQuaternion(q).add(pos); _gdir.set(0, 0, 1).applyQuaternion(_grq); let free = sweepEnv(_gbut, _gdir, 0.04);
@@ -1765,7 +1765,7 @@ function figArm(s, rig, k, T, st) {
     FJ.curl[k] = 0.3 + 0.65 * w; }
   else if (k === 0 && DW.w > 0) { const w = DW.w; FJ.ep[k].lerp(DW_POLE, w); for (let n = 0; n < 3; n++) { reach(); figHold(k, DW.d); _fw2.copy(DW.at).sub(_fg).add(FJ.hd[k]).multiplyScalar(w * w).addScaledVector(DW_BY, 2 * w * (1 - w)).addScaledVector(T, (1 - w) * (1 - w)); } reach(); if (w > 0.35) figHold(k, DW.d); else restHand(FJ, k, null); FJ.curl[k] = 0.35 + 0.65 * w; }
   else if (two) { _fw2.copy(figSwordAt).addScaledVector(figSwordD, -0.12); for (let n = 0; n < 3; n++) { reach(); figHold(k, figSwordD); _fw2.copy(figSwordAt).addScaledVector(figSwordD, -0.098).sub(_fg).add(FJ.hd[k]); } reach(); figHold(k, figSwordD); FJ.curl[k] = 1; }
-  else { reach(); if (gun && !s.stowed && !rig.rope[k] && !(rig.on && k === 0) && (k || g < 0.5) && !(k === 0 && T.x < -0.2)) { figHold(k, k ? GUN_UP : GUN_FWD); FJ.curl[k] = k ? 0.95 : 0.7; if (k && rig.rope[1] && G && G.kind) G.p.copy(_fg); } else restHand(FJ, k, rig.on && (k === 0 || g > 0.5) ? rig.into : null); }
+  else { reach(); if (gun && !rig.rope[k] && !(rig.on && k === 0) && (k || g < 0.5) && !(k === 0 && T.x < -0.2)) { figHold(k, k ? GUN_UP : GUN_FWD); FJ.curl[k] = k ? 0.95 : 0.7; if (k && rig.rope[1] && G && G.kind) G.p.copy(_fg); } else restHand(FJ, k, rig.on && (k === 0 || g > 0.5) ? rig.into : null); }
   if (k && s.hand === 'grenade') FJ.curl[k] = 0.78;
   _el.copy(FJ.el[k]); _hd.copy(FJ.hd[k]);
 }
@@ -1922,7 +1922,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const held = s.fr.legs || s.full || limp || s.block; turnLag(A.lag, held ? 0 : 2 * Math.atan(_dqa.y / (Math.abs(_dqa.w) < 1e-3 ? 1e-3 : _dqa.w)), !!onLegs, !!s.crawl, dt); }
     const stride = !limp && s.legs && s.crawl ? s.legs.stride * GAIT.twist : 0;
     const gunny = !own && gunUp(s, limp); chestAim(s, A, q, now, dt, gunny);
-    A.stance += ((gunny && bd && suitOf(s).fig && !s.stowed && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0, bend = cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
+    A.stance += ((gunny && bd && suitOf(s).fig && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0, bend = cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
     let qUp = q; const tw = A.tw.x - stride + A.gunY + A.stance + (KP ? -kSide * 0.3 * KP.ex : 0); if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
     // your own body under your own eyes: no lean, twist or fold, which would swing its shoulders up in front of them
     if (own) q = qUp = _ownQ;

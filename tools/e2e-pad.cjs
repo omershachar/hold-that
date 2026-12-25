@@ -355,8 +355,9 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await wall(); const hz = await hands(); await tap(BTN.L3); const tapL3 = await hands(); await tap(BTN.L3); await hands();
   check('pad: a tap of L3 swaps, and does not stow', hz.hand === 'gun' && tapL3.hand === 'blade' && !tapL3.stowed, tapL3);
   await wall(); await down(BTN.L3); const heldL3 = await until(() => { const b = __holdthat; b.step(1); return b.player.stowed; }, 6000); await up(BTN.L3); const afterL3 = await hands();
-  await down(BTN.RT); const drawn = await hands(); await up(BTN.RT); await B(() => __holdthat.step(1));
-  check('pad: L3 held stows, both hands free, the release swaps nothing, and RT takes it back out with no shot', heldL3 && afterL3.stowed && afterL3.hand === null && !drawn.stowed && drawn.hand === 'gun' && drawn.shots === 0, { afterL3, drawn });
+  const roped = () => B(() => { const s = __holdthat.player; return !!(s.line || s.line2); }), padRopes = []; for (const t of [BTN.RT, BTN.LT]) { await down(t); await hands(); padRopes.push(await roped()); await up(t); await hands(); await hands(); padRopes.push(await roped()); } const yetFree = await hands();
+  await down(BTN.L3); const backL3 = await until(() => { const b = __holdthat; b.step(1); return !b.player.stowed; }, 6000); await up(BTN.L3); const drawn = await hands();
+  check('pad: L3 held stows, both hands free, the release swaps nothing, each trigger is then a rope with no shot, and L3 held again takes the weapon back out', heldL3 && afterL3.stowed && afterL3.hand === null && padRopes.join() === 'true,false,true,false' && yetFree.stowed && backL3 && drawn.hand === 'gun' && drawn.shots === 0, { afterL3, padRopes, yetFree, drawn });
 
   /* ---------- pad names against the keyboard's, and the last device used ---------- */
   await enter(0); await tap(BTN.X); await tap(BTN.X);

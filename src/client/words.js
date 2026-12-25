@@ -407,14 +407,14 @@ export const WORDS = {
     grip: { took: a => `You hold ${a.who ?? 'a suit'}`, slip: 'Too fast to hold' },
     thaw: { t: a => `Thaw ${a.who}`, s: { key: a => `Hold ${chip(key('grab'))} beside them · ${a.pct}%`, pad: a => `Hold ${chip(padName('grab'))} beside them · ${a.pct}%`, touch: a => `Hold ${chip(touchName('grab'))} beside them · ${a.pct}%` } },
   },
-  // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, noCut, trim, rope (a rope to spare)
+  // the hint line: what the situation you are in lets you do. a: contact, bladeOut, blade, claws, clip (a weapon put away), noCut, trim, rope (a rope to spare)
   // the word by the crosshair for what your blade just did (the real swing, an experiment)
   hit: { glanced: 'Glanced off', slow: 'Too slow', struck: 'Your sword was hit', own: 'Hit by their own sword' },
   // the word beside the crosshair while a swing started now could decide (a room with gravity): on a foe, and on a giant's nape
   cue: { foe: 'Strike', nape: 'Nape' },
-  /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw) (bare) once they are empty, (crate) beside your crate with
+  /* the weapons crate (cratepick.js): the chip under the crosshair while your arms are frozen (a: left, seconds to the thaw), (crate) beside your crate with
      something missing, the marker's word, a phone's button, and the line when your weapons are back */
-  crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', bare: { key: () => `Hold ${key('grab')}: take a floating weapon`, pad: () => `Hold ${padName('grab')}: take a floating weapon`, touch: () => `Hold ${touchName('grab')}: take a floating weapon` }, mark: 'Your weapons', took: 'Weapons back', touchBtn: ['Use', 'the crate'], thawed: 'Arms thawed',
+  crate: { frozen: a => a.left != null ? `Arms frozen<b>${a.left.toFixed(1)}</b>` : 'Arms frozen', mark: 'Your weapons', took: 'Weapons back', touchBtn: ['Use', 'the crate'], thawed: 'Arms thawed',
     crate: all(() => `${kbd('use')} Get your weapons back`),
     // beside it with every weapon and only rounds gone
     rounds: all(() => `${kbd('use')} Fill your magazines`) },
@@ -464,7 +464,7 @@ export const WORDS = {
   },
   // the phone's battle screen, three ways (touchlook.js): the picker in Settings, the one button of Two thumbs (its word under the icon), its More pill, and the faint line of Gestures
   touchLook: { label: 'Style', tip: 'On a phone. Classic: every button. Two thumbs: one button that is what matters now. Gestures: no buttons.', names: { classic: 'Classic', a: 'Two thumbs', b: 'Gestures' },
-    act: { take: 'Take over', push: 'Push', grab: 'Grab', use: 'Take it', fire: 'Fire', cut: 'Cut', none: '' }, more: 'More', map: 'Map', weapon: 'Weapon', close: 'Close',
+    act: { take: 'Take over', push: 'Push', grab: 'Grab', use: 'Take it', fire: 'Fire', cut: 'Cut', rope: 'Rope', none: '' }, more: 'More', map: 'Map', weapon: 'Weapon', close: 'Close',
     teach: { fire: 'Tap to fire', push: 'Hold, aim, let go: push off', rope: 'Double-tap a star: rope. Tap again: let go', swap: 'Swipe up the weapons: change weapon', more: 'Two fingers: more' } },
   // A room with gravity (the forest, a development room). The word by the crosshair for what a landing did (by the impact event's tier) and for a rope that
   // missed or broke; what the surfaces are called there; the status line's first words; and the hint line. a: gas (false: the tank is empty)
@@ -538,7 +538,7 @@ export const WORDS = {
     flying: { key: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineL') + kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,
       pad: a => `${kbd('grab')} catch · ${a.rope ? `${kbd('lineR')} rope` : `${kbd('push')} kick on landing`}`,
       touch: () => `${kbd('grab')} catch · ${kbd('push')} kick on landing` },
-    handsFree: all(() => `Hands free · ${kbd('stow')} weapon back`),
+    handsFree: all(a => a.clip ? `Hands free · ${kbd('stow')} weapon back` : 'Hands free'),
     charge: all(() => `Hold ${kbd('push')} to charge · ${kbd('help')} keys`),
   },
   // the one Settings screen: its tabs, and a word or two for each control; a tooltip (tip) is a few words or nothing

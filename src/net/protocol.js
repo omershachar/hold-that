@@ -117,7 +117,7 @@ export function encodeSnapshot(w) {
 
 export { worldConfig }; // (net/config.js: the config a client needs to build an identical mirror world)
 export function createMirror(config) {
-  const w = createWorld({ ...worldOptions(config), pilots: 0 });
+  const w = createWorld({ ...worldOptions(config), freeHands: true, pilots: 0 }); // (every room is made with freeHands, so it is not sent)
   w.mirror = true; return w;
 }
 

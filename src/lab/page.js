@@ -75,7 +75,7 @@ export function mountLab(root, start = {}) {
   /* ---- a battle ---- */
   let most = 300; function run() {
     const v = Object.fromEntries(new FormData(form)), drill = /^\d$/.test(v.battle), mind = i => ({ level: +v['level' + i], mind: v['mind' + i], ...(drill && STYLE[v['style' + i]][1]) });
-    most = drill ? 300 : 240; rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)], crouch: true }, { most }); lines = [rec];
+    most = drill ? 300 : 240; rec = newRecording(sim, { battle: drill ? +v.battle : v.battle, map: v.map, seed: Math.max(1, v.seed | 0), minds: [mind(0), mind(1)], crouch: true, freeHands: true }, { most }); lines = [rec];
     for (const i of [0, 1]) form.elements['style' + i].disabled = !drill;
     coming = null; moved.clear(); want = null; t = 0; playing = true; pick = -1; whoKey = squadKey = ''; numsAt = -9; build(); size(); say();
   }

@@ -10,7 +10,7 @@ export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, 
 export { arcShape, arcWind, cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks, swingAngle, swingPose, lookTicks, RECOIL } from './blade.js';
 export { guardLine, heldSword, bodyCaps } from './touch.js';
 export { braceK, braceHand, braceFree } from './brace.js';
-export { swordSide, swordOut, twoHands } from './twohand.js';
+export { swordSide, swordOut, twoHands, handsFree } from './twohand.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
