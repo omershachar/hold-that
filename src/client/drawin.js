@@ -21,7 +21,7 @@ export function drawIn(t, hand, motion = true) {
   if (!motion || !(t < DRAW.dur)) return null;
   if (t < 0) return AWAY;
   const u = t / DRAW.dur, up = settle(u), late = clamp01((u - DRAW.lit) / (1 - DRAW.lit));
-  const gun = hand === 'gun' || hand === 'm24' || hand === 'grenade';
+  const gun = hand === 'gun' || hand === 'm24' || hand === 'grenade' || hand === 'pistol';
   return {
     rise: 1 - up,
     roll: gun ? (1 - smooth(clamp01(u / DRAW.up))) * 0.6 : 0,

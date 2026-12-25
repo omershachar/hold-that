@@ -8,6 +8,8 @@ export const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 export const GUN = {
   gun: { butt: V(0, 0.092, -0.204), fore: V(0, 0.05, 0.275), muzzle: V(0, 0.1, 0.53), at: V(0, 0.096, 0.092), well: V(0, -0.04, 0.2) },
   m24: { butt: V(0, 0.032, -0.24), fore: V(0, 0.045, 0.27), muzzle: V(0, 0.07, 0.92), at: V(0, 0.08, 0.12), well: V(0, -0.02, 0.2) },
+  // the handgun, a proof of concept: held out in both hands in front of the chin. It has no butt: its `butt` is a point behind the grip, and `pocket` where that point goes instead of the shoulder's pocket; `fore`: the second hand, round the magazine ahead of the trigger
+  pistol: { butt: V(0, 0.09, -0.3), fore: V(0, -0.02, 0.185), muzzle: V(0, 0.1, 0.34), at: V(0, 0.096, 0.092), well: V(0, 0.06, 0.185), pocket: V(0.03, 0.5, 0.2) },
 };
 export const POCKET = V(0.17, 0.43, 0.165), STANCE = 0.38; // the shoulder's pocket, on the suit; how far the chest is turned side on to the gun (radians)
 // where each hangs: the grip, and the turn. From the hand to there it goes by way of `by`, outside the arm: the short one muzzle down, the long one muzzle up past the shoulder
@@ -15,10 +17,12 @@ const basis = (x, z) => { z = z.clone().normalize(); x = x.clone().addScaledVect
 export const SLUNG = {
   gun: { p: V(0.235, 0.2, -0.235), q: basis(V(0, 0, 1), V(-0.3, -0.95, 0.02)), by: V(0.43, 0.2, 0.02), byQ: turnX(1.35) },
   m24: { p: V(0.12, 0.1, -0.288), q: basis(V(0, 0, 1), V(0.17, 0.98, -0.04)), by: V(0.45, 0.24, 0), byQ: turnX(-1.35) },
+  // (the handgun: on the right hip, muzzle down)
+  pistol: { p: V(0.26, -0.02, 0.02), q: basis(V(0, 0, 1), V(-0.08, -0.99, 0.1)), by: V(0.4, 0.12, 0.12), byQ: turnX(1.2) },
 };
 export const BELT = V(0.19, 0.03, 0.2); // where a grenade comes from
 // seconds: putting one away, and taking one out
-export const SWAP = { gun: { away: 0.3, out: 0.36 }, m24: { away: 0.36, out: 0.44 }, grenade: { away: 0.2, out: 0.26 } };
+export const SWAP = { gun: { away: 0.3, out: 0.36 }, m24: { away: 0.36, out: 0.44 }, grenade: { away: 0.2, out: 0.26 }, pistol: { away: 0.2, out: 0.24 } };
 /* the hand that carries the guns, through a change. S: { hand, from, t } kept by the caller, hand the weapon the rules have in it now. Into out: kind, the one drawn on its way or in the hand; w: how far it is
    toward its place (0 in the hand, 1 there); on: how far the hand is on it; reach: with two guns, how far the empty hand is from the one just put away to the next */
 export function swapStep(S, hand, now, out) {
@@ -33,7 +37,7 @@ const _q = Q(), _q2 = Q(), _p = V(), _d = V(), _x = V(1, 0, 0), UPRIGHT = 1.25;
 // the gun at the shoulder. rel: the aim's turn in the chest's frame. up: how far the barrel is lifted out of the way of something in front (0 to 1). Into p, the grip, and q
 export function shouldered(kind, rel, up, p, q) {
   q.copy(rel); if (up > 0) q.multiply(_q.setFromAxisAngle(_x, -UPRIGHT * up));
-  _d.set(0, 0, 1).applyQuaternion(rel); p.copy(POCKET); p.z += 0.42 * clamp(0.35 - _d.z, 0, 1); p.x += 0.1 * clamp(0.35 - _d.z, 0, 1) + 0.11 * up; p.y -= 0.05 * up; // (aimed far round or behind, it comes out of the shoulder rather than through the chest; lifted, it stands clear of the helmet)
+  _d.set(0, 0, 1).applyQuaternion(rel); p.copy(GUN[kind].pocket || POCKET); p.z += 0.42 * clamp(0.35 - _d.z, 0, 1); p.x += 0.1 * clamp(0.35 - _d.z, 0, 1) + 0.11 * up; p.y -= 0.05 * up; // (aimed far round or behind, it comes out of the shoulder rather than through the chest; lifted, it stands clear of the helmet)
   return p.sub(_p.copy(GUN[kind].butt).applyQuaternion(q));
 }
 // from there toward its place on the pack, w of the way

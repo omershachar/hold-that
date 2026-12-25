@@ -8,8 +8,8 @@ import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src
 function room(arms = 'all') { const w = createWorld({ battle: 'tdm', seats: [0], map: 'steel', seed: 3, arms }); bind(w); for (const army of w.armies) army.inert = true; const a = w.pilots[0].soldier; a.shieldT = -9; return { w, a }; }
 const send = (w, extra = {}) => { setCommand(w, 0, { ...emptyCommand(), trim: false, aim: [0, 0, -1], ...extra }); step(w); return drainEvents(w); };
 
-test('the all loadout carries every weapon the game has, in the order of the slots, with the gun in hand and two grenades', () => {
-  assert.deepEqual(LOADOUTS.all.carries, SLOTS); assert.deepEqual(SLOTS, Object.keys(WEAPONS)); assert.deepEqual(SLOTS, ['gun', 'blade', 'm24', 'grenade']);
+test('the all loadout carries every weapon the game has but the handgun (a proof of concept, the last slot), in the order of the slots, with the gun in hand and two grenades', () => {
+  assert.deepEqual(LOADOUTS.all.carries, SLOTS.slice(0, 4)); assert.deepEqual(SLOTS, Object.keys(WEAPONS)); assert.deepEqual(SLOTS, ['gun', 'blade', 'm24', 'grenade', 'pistol']);
   const { w, a } = room(); assert.equal(w.arms, 'all'); assert.deepEqual([a.hand, a.blade, a.grenades], ['gun', true, 2]);
 });
 

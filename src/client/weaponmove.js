@@ -7,6 +7,7 @@ export const MOVES = {
   away: { len: 0.15, keys: [[0, 0, 0, 0, 0, 0, 0], [0.05, 0.008, 0.012, 0.015, -3, 2, 4], [0.15, 0.06, -0.34, 0.08, 32, -15, -25]] },
   gun: { len: 0.34, keys: [[0, 0.05, -0.3, 0.08, 30, -14, -24], [0.14, 0.01, -0.02, 0.01, -5, 2.5, 5], [0.24, 0, 0.01, 0, 1.8, -0.8, -1.2], [0.34, 0, 0, 0, 0, 0, 0]] },
   m24: { len: 0.46, keys: [[0, 0.09, -0.36, 0.14, 34, -24, -32], [0.2, 0.015, -0.035, 0.02, -6, 4, 7], [0.34, 0, 0.012, -0.004, 2, -1, -1.5], [0.46, 0, 0, 0, 0, 0, 0]] },
+  pistol: { len: 0.24, keys: [[0, 0.04, -0.26, 0.06, 26, -10, -18], [0.1, 0.008, -0.015, 0.008, -5, 2, 4], [0.17, 0, 0.008, 0, 1.5, -0.6, -1], [0.24, 0, 0, 0, 0, 0, 0]] }, // the handgun: up from the hip, quicker than the rifle
   // the sword comes over the right shoulder, its point still behind you, and goes back the same way
   blade: { len: 0.34, keys: [[0, 0.16, 0.42, 0.3, 95, 0, -20], [0.2, 0.01, 0.03, 0, 6, 0, -3], [0.34, 0, 0, 0, 0, 0, 0]] },
   sheathe: { len: 0.2, keys: [[0, 0, 0, 0, 0, 0, 0], [0.07, 0.02, 0.05, 0.02, 18, 0, -5], [0.2, 0.16, 0.42, 0.3, 95, 0, -20]] },
@@ -14,7 +15,7 @@ export const MOVES = {
   toss: { len: 0.32, gone: 0.09, keys: [[0, 0.02, 0.05, 0.1, 22, 0, -6], [0.09, -0.05, 0.05, -0.08, -13, 5, 4], [0.32, 0.02, -0.36, 0.06, 8, 0, 0]] },
 };
 // a shot: what it adds to the spring's speed (back, up) and turn (muzzle up, a little roll, its side by turns)
-const KICK = { gun: { z: 0.85, y: 0.16, rx: 2.1, rz: 1.1 }, m24: { z: 2.2, y: 0.5, rx: 5.2, rz: 1.8 } }, STIFF = 195, DAMP = 24;
+const KICK = { gun: { z: 0.85, y: 0.16, rx: 2.1, rz: 1.1 }, m24: { z: 2.2, y: 0.5, rx: 5.2, rz: 1.8 }, pistol: { z: 0.7, y: 0.25, rx: 2.6, rz: 1.4 } }, STIFF = 195, DAMP = 24;
 const LAG = { most: 0.05, omega: 11 }, FAST = { from: 7, full: 16, x: -0.03, y: -0.045, z: 0.03, rx: -5, ry: 16, rz: 14 };
 export function sample(m, t, out) {
   const k = m.keys; if (t >= m.len) return out.fill(0); let i = 0; while (i < k.length - 2 && t >= k[i + 1][0]) i++;
