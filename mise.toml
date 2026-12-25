@@ -4,7 +4,7 @@
 min_version = "2026.1.0"
 
 [tools]
-node = "22"
+node = "26"
 gitleaks = "8.30.1" # secrets in commits: the security job of `mise run ci`
 
 # the server's settings (PORT, MAX_CLIENTS, ...: see server/serve.mjs), if you keep any: the tasks and compose read the same file
