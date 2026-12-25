@@ -24,7 +24,7 @@ import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fi
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, HIDE_AT } from './heldview.js';
 import { newThird, stepThird, thirdOff, place as thirdPlace, depthOf, keepOn, narrowOf, strays, railGap, railsOf, ease as thirdEase } from './thirdcam.js';
-import { SV, newSurfaceView, resetSurfaceView, stepSurfaceView, levelView, surfaceWay, doubleTap } from './surfaceview.js'; import { NEAR } from './nearfade.js';
+import { SV, newSurfaceView, resetSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap } from './surfaceview.js'; import { NEAR } from './nearfade.js';
 import { marked } from './signfx.js';
 import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { recordTick, recordEvents } from './lastkill.js';
@@ -627,9 +627,9 @@ function look(dx, dy, scale = SET.sens, turn = undefined) {
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
   P.lookAcc += Math.abs(dx) + Math.abs(dy);
 }
-/* your up is the surface you are on (surfaceview.js), a setting: off unless turned on, and on in the City until the player says otherwise. The way back to a level view, Tuck twice, works either way.
+/* your up is the surface you are on (surfaceview.js), a setting, off in every room unless turned on: a view that turns by itself made people sick, however gently it turned (Natural Selection's makers built the same and left it out). The way back to a level view, Tuck twice, works either way.
    UP.shotT: the last shot or cut asked for, which the view holds still for */
-const UP = { S: newSurfaceView(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => !!(SET.surface ?? (world && world.map === 'city'));
+const UP = { S: newSurfaceView(), C: newClimbWay(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => !!SET.surface;
 function goLevel() { if (state.mode !== 'play' || state.paused || state.watching) return; levelView(UP.S); P.levels++; Audio.tick(0.5); }
 // what holds you: a hand or a crawl on it, or footing where there is gravity. A surface only brushed past is nobody's floor
 const holds = s => !!s.contact && (s.grab || !!s.crawl || (!!world.gravity && s.contact.n.y >= GRAV.footing));
@@ -668,6 +668,7 @@ function answerLine(s, word) {
     if (!on) { const there = ropeOn(s, side); if (there && net) ownMove(s, net.seq + 1, t); /* off the rope along where it was drawn going, not back to the snapshots' path */ letGoLine(s, side, t); if (there) { P.lineOffT = t; Audio.lineOff(0.8, side * 0.3); } continue; }
     aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world, 0, side) : null; if (a) { if (net) ownMove(s, net.seq + 1, t); pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
 }
+const _climbF = V3(), _climbW = V3(); // (scratch for climbWay)
 const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
@@ -709,8 +710,11 @@ function buildCommand() {
   // walking and hand over hand go where you look, not to what the crosshair is on. Everything else keeps the aim, and a blow on its way does too: the rules read the aim again when it lands
   // (with the view on the surface they go the way the picture shows, up the floor you stand on: surfaceWay)
   if (c.fire || c.slash || c.throw) UP.shotT = performance.now();
-  if (s && holds(s) && surfaceOn() && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) { const k = surfaceWay(UP.S, P.bodyQ, s.contact.n, _v); c.move = [c.move[0] * k, c.move[1]]; _v.toArray(c.aim); }
+  const climbs = s && s.contact && holds(s) && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push);
+  if (climbs && surfaceOn()) { const k = surfaceWay(UP.S, P.bodyQ, s.contact.n, _v); c.move = [c.move[0] * k, c.move[1]]; _v.toArray(c.aim); }
   else if (TP.on && s && s.contact && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) lookForward(_v).toArray(c.aim);
+  // (and with a level view, round a ledge the way they were going: climbWay)
+  if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, lookForward(_climbF), P.bodyQ, _climbW)) _climbW.toArray(c.aim);
   heldAhead = c.move[1]; heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
 import { createWorld, step, setCommand, emptyCommand, bind, STEP } from '../src/sim/index.js';
-import { newSurfaceView, stepSurfaceView, levelView, surfaceWay, doubleTap, SV } from '../src/client/surfaceview.js';
+import { newSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap, SV } from '../src/client/surfaceview.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), DEG = 180 / Math.PI;
 const cam = (q, p) => q.clone().multiply(new Quaternion().setFromAxisAngle(X, p)), dir = (q, p, v) => v.clone().applyQuaternion(cam(q, p));
@@ -12,10 +12,11 @@ const facing = (f, up = Y) => { const r = V().crossVectors(f, up).normalize(), u
 // one player in a room, seen by the view as the page sees him; keys(t) gives { move, grab, yaw, pitch, busy }, and what the picture did comes back
 function fly({ world, at, vel = [0, 0, 0], look, pitch = 0, secs, keys, on = true, motion = true, set = null }) {
   const w = createWorld({ battle: 'duel', seats: [0], seed: 7, giants: false, noIntro: true, ...world }); bind(w); for (let i = 0; i < 5; i++) step(w); const s = w.pilots[0].soldier; for (const o of w.soldiers) if (o !== s) { o.pos.set(0, 0, 0); o.puppet = true; }
-  if (set) set(w, s); else { s.pos.set(...at); s.vel.set(...vel); s.contact = null; s.grab = false; } const S = newSurfaceView(), q = facing(V(...look).normalize()); let p = pitch, was = null, wr = 0; const out = { turn: 0, acc: 0, jump: 0, side: 0, least: 1, ticks: 0, lag: 0, late: 0, moved: 0, ups: [], S, s, w, frames: [] };
+  if (set) set(w, s); else { s.pos.set(...at); s.vel.set(...vel); s.contact = null; s.grab = false; } const S = newSurfaceView(), C = newClimbWay(), q = facing(V(...look).normalize()); let p = pitch, was = null, wr = 0; const out = { turn: 0, acc: 0, jump: 0, side: 0, least: 1, ticks: 0, lag: 0, late: 0, moved: 0, ups: [], S, s, w, frames: [] };
   for (let i = 0; i * STEP < secs; i++) { const t = i * STEP, k = keys(t, s, w) || {}, c = emptyCommand(); if (k.yaw) q.multiply(new Quaternion().setFromAxisAngle(Y, k.yaw)); if (k.pitch) p += k.pitch; if (k.level) levelView(S);
     c.q = q.toArray(); c.aim = dir(q, p, V(0, 0, -1)).toArray(); c.move = [...(k.move || [0, 0])]; c.grab = !!k.grab; c.line = k.line || 0; c.loose = !w.gravity; c.autoCatch = !c.loose; const moving = Math.hypot(...c.move) > 0.05;
     if (on && s.contact && moving) { const d = V(), g = surfaceWay(S, q, s.contact.n, d); c.aim = d.toArray(); c.move[0] *= g; }
+    if (!on) { const d = V(), hand = s.contact && moving && (s.grab || s.crawl || w.gravity && s.contact.n.y >= 0.7); if (climbWay(C, hand && w.gravity ? s.contact.n : null, dir(q, p, V(0, 0, -1)), q, d)) c.aim = d.toArray(); }
     const from = s.pos.clone(); setCommand(w, 0, c); step(w);
     const held = s.contact && (s.grab || s.crawl || (w.gravity && s.contact.n.y >= 0.7)); p = stepSurfaceView(S, { on, q, pitch: p, n: held ? s.contact.n : null, crawling: !!s.crawl, speed: s.crawl ? s.crawl.length() : 0, busy: !!k.busy, gravity: !!w.gravity, ahead: c.move[1], motion, dt: STEP });
     const now = cam(q, p); if (was && !k.yaw && !k.pitch) { const r = was.angleTo(now) * DEG / STEP; out.turn = Math.max(out.turn, r); if (i > 1) out.acc = Math.max(out.acc, Math.abs(r - wr) / STEP); wr = r; out.jump = Math.max(out.jump, r * STEP); } was = now;
@@ -79,4 +80,12 @@ test('two quick presses are one gesture, and a third begins again', () => { cons
 test('climbing a tower of the city, a ledge on the way leaves the view alone, and the roof at the top is level', () => {
   const o = fly({ world: { map: 'city' }, look: [0, 0.1, -1], secs: 14, keys: (t, s, w) => t < 1 || s.pos.y > w.top ? hold : W, set: (w, s) => { const b = w.stars.find(x => x.part === 'tower' && x.h.x > 8 && x.h.y > 14 && x.min.y > -80 + 20), l = w.stars.filter(x => x.part === 'roof' && Math.abs(x.c.x - b.c.x) < 0.1 && Math.abs(x.c.z - b.c.z) < 0.1); s.pos.set(b.c.x, b.min.y + 3, b.max.z + 1.1); s.vel.set(0, 0, -1); s.contact = null; w.tower = b; w.top = Math.max(...l.map(x => x.max.y)) + 1.04; } }); said('up a tower of the city', o); steady(o);
   const out = o.frames.filter(f => f.t > 2.6 && f.at.y < o.w.tower.max.y + 20), most = Math.max(...out.map(f => Y.clone().applyQuaternion(f.q).angleTo(V(0, 0, 1)) * DEG)); assert.ok(out.length > 60 && most < 2, 'on the ledge the view turned ' + most); assert.ok(o.frames.some(f => f.t > 4 && Y.clone().applyQuaternion(f.q).y > 0.999), 'and stood up on the roof'); assert.ok(o.side < 0.05 && o.least > 0.7, o.side + ' ' + o.least);
+});
+test('with a level view the same climb never turns the picture, goes out round the ledges and ends on the roof', () => {
+  for (const look of ['[0, 0.1, -1]', '[0, 0.9, -1]', '[0.3, 0, -1]']) { const o = fly({ world: { map: 'city' }, on: false, look: JSON.parse(look), secs: 14, keys: (t, s, w) => t < 1 || s.pos.y > w.top ? hold : W, set: (w, s) => { const b = w.stars.find(x => x.part === 'tower' && x.h.x > 8 && x.h.y > 14 && x.min.y > -80 + 20), l = w.stars.filter(x => x.part === 'roof' && Math.abs(x.c.x - b.c.x) < 0.1 && Math.abs(x.c.z - b.c.z) < 0.1); s.pos.set(b.c.x, b.min.y + 3, b.max.z + 1.1); s.vel.set(0, 0, -1); s.contact = null; w.tower = b; w.top = Math.max(...l.map(x => x.max.y)) + 1.04; } }); said('level up a tower, looking ' + look, o); assert.ok(o.turn < 0.01, 'turned at ' + o.turn); assert.ok(o.s.pos.y > o.w.top - 0.5, 'stopped at ' + o.s.pos.y + ' of ' + o.w.top); }
+});
+test('with a level view W is where you look again once you look somewhere else, or let the key go', () => {
+  const C = newClimbWay(), q = facing(V(0, 0, -1)), out = V(), wall = V(0, 0, 1), under = V(0, -1, 0), ahead = V(0, 0, -1);
+  assert.equal(climbWay(C, wall, ahead, q, out), false); assert.ok(out.y > 0.99, 'up the wall you face'); assert.equal(climbWay(C, under, ahead, q, out), true); assert.ok(out.z > 0.99, 'out under the ledge'); assert.equal(climbWay(C, wall, ahead, q, out), false); assert.ok(out.y > 0.99, 'and up over it');
+  climbWay(C, under, ahead, q, out); assert.equal(climbWay(C, under, V(1, 0, -0.2).normalize(), q, out), false); assert.ok(out.x > 0.9); climbWay(C, wall, ahead, q, out); climbWay(C, null, ahead, q, out); assert.equal(climbWay(C, under, ahead, q, out), false);
 });
