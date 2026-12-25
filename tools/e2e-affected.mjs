@@ -4,6 +4,8 @@
 // The full run (npm run e2e) is for before a release; this is for every change. Each suite's log goes to clips/runs/affected-<suite>.log.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -13,22 +15,27 @@ const url = argv.find(a => /^https?:/.test(a)), base = opt('--base') || 'origin/
 if (!url && !dry) { console.error('usage: node tools/e2e-affected.mjs <url of a server of your own> [--base origin/main] [--jobs n] [--dry] [--all]'); process.exit(2); }
 if (url && /:8790\b/.test(url)) { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
 
-const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view'];
+const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'voice', 'board-editor', 'board-view'];
+// these write on the server's Board and inbox, so each gets a server of its own with empty folders: on a shared one they fail on the notes the others left
+const OWN = new Set(['voice', 'board-editor', 'board-view']);
 // [what a path matches, the suites it touches]; the first rule that matches wins. 'all' is every suite
 const RULES = [
   [/^(docs\/|\.claude\/|clips\/|.*\.md$|test\/)/, []], // words and unit tests: npm test covers them
   [/^(tools\/e2e(-lib)?\.cjs|tools\/e2e-affected\.mjs|package(-lock)?\.json|vite\.config\.js|index\.html|src\/client\/sw\.js)$/, ['all']],
-  [/^tools\/e2e-(\w+)\.cjs$/, m => fs.existsSync(m[0]) ? [m[1]] : []], // (a suite deleted on the branch is not run)
+  [/^tools\/e2e-([\w-]+)\.cjs$/, m => fs.existsSync(m[0]) ? [m[1]] : []], // (a suite deleted on the branch is not run)
   [/^src\/sim\/(blade|combat|weapons)\.js$/, ['smoke', 'desktop', 'line', 'grab']],
   [/^src\/sim\/(line|gravity|physics)\.js$/, ['smoke', 'line', 'grab', 'view']],
   [/^src\/sim\//, ['smoke', 'desktop', 'flow', 'line']],
+  [/^(src\/net|server)\/board\.m?js$|^src\/client\/board\w*\.js$/, ['board-editor', 'board-view', 'smoke']],
+  [/^src\/client\/(voice\w*|wrist\w*|tellpanel)\.js$/, ['voice', 'watch', 'smoke']],
   [/^(src\/net\/|server\/)/, ['smoke', 'watch', 'line']],
   [/^src\/client\/net\.js$/, ['watch', 'line', 'smoke']],
   [/^src\/client\/(render|sphere|giantfig|bladedraw|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/sbx\w+\.js$/, ['grab', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
-  [/^src\/client\/(main|words|settings|tune|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/main\.js$/, ['flow', 'desktop', 'smoke', 'touch', 'pad']], // (the phone's and the controller's input is in it too)
+  [/^src\/client\/(words|settings|tune|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
@@ -46,11 +53,20 @@ if (!suites.length) { console.log('no browser suite touched: npm test is enough'
 if (dry) process.exit(0);
 
 // how one suite runs alone: the desktop checks through e2e.cjs with no suite after them
-const cmd = s => s === 'desktop' ? ['tools/e2e.cjs', url] : [`tools/e2e-${s}.cjs`, url];
+const cmd = (s, at) => s === 'desktop' ? ['tools/e2e.cjs', at] : [`tools/e2e-${s}.cjs`, at];
+const freePort = () => new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
+async function ownServer() {
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-e2e-')), env = { ...process.env, HOST: '127.0.0.1', PORT: String(port), INBOX_DIR: path.join(dir, 'inbox'), BOARD_DIR: path.join(dir, 'board') };
+  for (const d of [env.INBOX_DIR, env.BOARD_DIR]) fs.mkdirSync(d);
+  const p = spawn(process.execPath, ['server/serve.mjs'], { stdio: 'ignore', env }), at = `http://127.0.0.1:${port}/`;
+  for (let i = 0; i < 60; i++) { if (await fetch(at + 'healthz').then(r => r.ok, () => false)) break; await new Promise(r => setTimeout(r, 250)); }
+  return { at, stop: () => { p.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
 const out = path.join('clips', 'runs'); fs.mkdirSync(out, { recursive: true });
-const runOne = s => new Promise(res => {
+const runOne = async s => { if (!OWN.has(s)) return runAt(s, url); const own = await ownServer(); try { return await runAt(s, own.at); } finally { own.stop(); } };
+const runAt = (s, at) => new Promise(res => {
   const log = path.join(out, `affected-${s}.log`), fd = fs.openSync(log, 'w'), t0 = Date.now();
-  const p = spawn(process.execPath, cmd(s), { stdio: ['ignore', fd, fd], env: { ...process.env, ...(s === 'desktop' ? { SUITES: '' } : {}) } });
+  const p = spawn(process.execPath, cmd(s, at), { stdio: ['ignore', fd, fd], env: { ...process.env, ...(s === 'desktop' ? { SUITES: '' } : {}) } });
   p.on('exit', code => { fs.closeSync(fd); const text = fs.readFileSync(log, 'utf8'), lines = text.trim().split('\n'), fails = lines.filter(l => l.startsWith('FAIL'));
     const tally = lines.reverse().find(l => /\d+\/\d+ passed/.test(l)) || '(no tally: it did not finish; read the log)';
     res({ s, code, fails, tally, secs: Math.round((Date.now() - t0) / 1000), log }); });
