@@ -10,7 +10,7 @@ export function pickModel(w, rnd) { const all = w.soldiers.filter(fit), whole = 
 
 // the same battle again with everybody where he is now, for you to press keys in. options: what builds the battle (net/config.js worldOptions of its config). Null: it cannot be built
 export function copyBattle(real, options) {
-  let w; try { w = createWorld({ ...options, ...(real.swing ? { swing: true } : {}), ...(real.freeHands ? { freeHands: true } : {}), own: true, pilots: 0, seats: [], giants: false }); } catch (e) { return null; }
+  let w; try { w = createWorld({ ...options, ...(real.swing ? { swing: true } : {}), ...(real.freeHands ? { freeHands: true, roll: true } : {}), own: true, pilots: 0, seats: [], giants: false }); } catch (e) { return null; }
   for (const s of w.soldiers) { const o = real.soldiers[s.id]; if (!o) continue; s.pos.copy(o.pos); s.q.copy(o.q); s.up.copy(o.up); s.fwd.copy(o.fwd); s.aim.copy(o.aim); s.vel.set(0, 0, 0); s.dormant = o.dormant; s.gone = o.gone; s.suit = o.suit; s.army.color = o.army.color; }
   drainEvents(w); return w;
 }

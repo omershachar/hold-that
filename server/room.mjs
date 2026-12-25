@@ -138,7 +138,7 @@ export function start(io, r, host) {
   const def = MODES[r.config.battle];
   const asked = r.config.team || [], want = (side, d) => Math.max(asked[side] ?? d, sideCount(r, side));
   const team = def ? (def.arena === 'survival' ? [want(0, def.team), def.team] : [want(0, def.team), want(1, def.team)]) : r.config.team ? [want(0, 40), want(1, 40)] : undefined;
-  const world = createWorld({ ...worldOptions(r.config), pilots: 0, mind: GAME_MIND, crouch: true, freeHands: true, seed: crypto.randomBytes(4).readUInt32LE(0), team });
+  const world = createWorld({ ...worldOptions(r.config), pilots: 0, mind: GAME_MIND, crouch: true, freeHands: true, roll: true, seed: crypto.randomBytes(4).readUInt32LE(0), team });
   const why = io.refusal(r.ip, r, world.soldiers.length); if (why) { if (host) io.send(host, { t: 'error', msg: why }); return; } // (the lobby stays as it was)
   r.world = world;
   for (const p of r.players) { seat(r, p); p.holdUntil = null; if (p.pilot != null && !present(r, p)) setPilotConnected(r.world, p.pilot, false); } // a seat still held fights on as AI until its player is back
