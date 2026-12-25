@@ -25,7 +25,7 @@ function fly({ world, at, vel = [0, 0, 0], look, pitch = 0, secs, keys, on = tru
   out.q = q; out.p = p; return out;
 }
 const said = (name, o) => console.log('# ' + name + ': turn ' + o.turn.toFixed(0) + ' deg/s, ' + o.acc.toFixed(0) + ' deg/s2, step ' + o.jump.toFixed(2) + ' deg, sideways ' + o.side.toFixed(2) + ', forward ' + o.least.toFixed(2) + ', view behind the surface ' + o.late.toFixed(2) + ' s, crawled ' + o.moved.toFixed(1) + ' m');
-const steady = o => { assert.ok(o.turn <= SV.turn + 1, 'turned at ' + o.turn); assert.ok(o.acc <= SV.acc * 1.6 + 60, 'gathered at ' + o.acc); assert.ok(o.jump <= SV.turn / 60 + 0.05); assert.ok(o.late < 1, 'behind for ' + o.late); };
+const steady = o => { assert.ok(o.turn <= SV.turn + 1, 'turned at ' + o.turn); assert.ok(o.acc <= SV.acc + 10, 'gathered at ' + o.acc); assert.ok(o.jump <= SV.turn / 60 + 0.05); assert.ok(o.late < 1, 'behind for ' + o.late); };
 const bigStar = w => w.stars.filter(s => s.h && Math.min(s.h.x, s.h.y, s.h.z) > 1.5).sort((a, b) => b.h.y - a.h.y)[0];
 
 test('flying straight at a wall and holding it moves the picture nowhere, and the wall is then your floor', () => {
@@ -35,6 +35,11 @@ test('flying straight at a wall and holding it moves the picture nowhere, and th
 test('a landing at speed on a wall beside you is one steady roll about the crosshair', () => {
   const o = fly({ world: { map: 'dojo' }, at: [-10.5, 6, 4], vel: [-9, 0, -5], look: [0, 0, -1], secs: 5, keys: () => ({ grab: true }) }); said('landing beside you', o); steady(o);
   assert.ok(o.ups.at(-1).dot(o.s.contact.n) > 0.999); assert.ok(dir(o.q, o.p, V(0, 0, -1)).angleTo(V(0, 0, -1)) * DEG < 1, 'the spot under the crosshair stayed there');
+});
+test('a landing gathers speed once and gives it back once, gently, and is done in about a second', () => {
+  const o = fly({ world: { map: 'dojo' }, at: [-10.5, 6, 4], vel: [-9, 0, -5], look: [0, 0, -1], secs: 4, keys: () => hold }), v = o.frames.slice(1).map((f, i) => cam(f.q, f.p).angleTo(cam(o.frames[i].q, o.frames[i].p)) * DEG / STEP), a = v.slice(1).map((x, i) => (x - v[i]) / STEP), top = v.indexOf(Math.max(...v));
+  assert.ok(a.every((x, i) => i < top ? x > -2 : x < 2), 'one speed-up, one slow-down'); assert.ok(Math.max(...a.map(Math.abs)) < 500); assert.ok(Math.max(...a.slice(1).map((x, i) => Math.abs(x - a[i]) / STEP)) < SV.jerk * 1.1, 'no jolt');
+  const on = v.findIndex(x => x > 0.01), end = o.ups.findIndex(u => u.angleTo(o.s.contact.n) * DEG < 2); assert.ok(end > on && (end - on) * STEP < 1, 'took ' + (end - on) * STEP);
 });
 test('a kick through a wall is over before the view answers', () => { const S = newSurfaceView(), q = new Quaternion(); let p = 0; for (let i = 0; i < 6; i++) p = stepSurfaceView(S, { on: true, q, pitch: p, n: X, dt: STEP }); for (let i = 0; i < 60; i++) p = stepSurfaceView(S, { on: true, q, pitch: p, dt: STEP }); assert.ok(q.angleTo(new Quaternion()) < 1e-6 && p === 0); });
 const hold = { grab: true }, W = { grab: true, move: [0, 1] }, wait = (t, k) => t < 1 ? hold : k;

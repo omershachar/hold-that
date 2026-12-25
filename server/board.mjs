@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { applyChange, emptyBoard, isVoice, BOARD } from '../src/net/board.js';
+import { applyChange, emptyBoard, isVoice, settleAll, BOARD } from '../src/net/board.js';
 
 const VOICE_KEEP_MS = 3600e3, VOICE_SWEEP_MS = 3600e3; // a recording nobody has attached to a note or an answer is kept this long (a page records, then sends the note), then swept, at most this often
 const HISTORY_MB = 10; // past this the old history is kept once (history.old.jsonl) and a new one begun
@@ -30,7 +30,7 @@ function lockFolder(dir) {
 export function createBoard(dir) {
   fs.mkdirSync(dir, { recursive: true }); const release = lockFolder(dir); const file = path.join(dir, 'board.json'), log = path.join(dir, 'history.jsonl'), fsp = fs.promises;
   // a file that cannot be read is never written over: the server says there is no board, and whoever hosts it looks
-  let board = emptyBoard(); try { if (fs.existsSync(file)) { board = JSON.parse(fs.readFileSync(file, 'utf8')); if (!isBoard(board)) throw new Error('board.json is not a board'); board.lanes ||= []; } } catch (e) { release(); throw e; } // (a board from before 0.48.0 has no lanes)
+  let board = emptyBoard(); try { if (fs.existsSync(file)) { board = JSON.parse(fs.readFileSync(file, 'utf8')); if (!isBoard(board)) throw new Error('board.json is not a board'); board.lanes ||= []; settleAll(board); } } catch (e) { release(); throw e; } // (a board from before 0.48.0 has no lanes; one from before the slots may have notes on one spot: they get numbers of their own, in the order they had)
   let queue = Promise.resolve();
   async function write(next, entry) {
     await fsp.writeFile(file + '.new', JSON.stringify(next)); await fsp.rename(file + '.new', file);
