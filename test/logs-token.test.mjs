@@ -9,7 +9,7 @@ import { createGameServer } from '../server/app.mjs';
 const LOGS = 'a-logs-token-for-this-test-only', dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-logs-'));
 const app = createGameServer({ multiplayer: false, diagnostics: true, logDir: dir, logsToken: LOGS });
 const { port } = await app.listen(0, '127.0.0.1');
-after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+after(() => { app.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const get = (q = '', headers = {}) => fetch(`http://127.0.0.1:${port}/logs${q}`, { headers }).then(r => r.status);
 
 test('the log opens with its token by query or bearer, and with nothing else', async () => {

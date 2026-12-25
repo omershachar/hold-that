@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // The Board's view (src/client/board.js): it opens at a size to read from the chair, the right button moves the cloth from anywhere and opens no menu, Back is a drawn arrow, the name field saves, the new column's button adds a column.
-//   node tools/e2e-board-view.cjs <url>     a server of your own with BOARD_DIR set and a few notes on its Board; never the live game
+//   node tools/e2e-board-view.cjs <url>     a server of your own with BOARD_DIR set (an empty Board gets a few notes); never the live game
 const { chromium } = require('playwright'), { ARGS, flownPlayers, wait } = require('./e2e-lib.cjs');
 
 (async () => {
   const url = process.argv[2];
   if (!url) { console.error('usage: node tools/e2e-board-view.cjs <url>   a server of your own with BOARD_DIR set'); process.exit(2); }
   if (['8790', '5174'].includes(new URL(url).port)) { console.error(`refusing ${url}: ports 8790 and 5174 are the live game`); process.exit(2); }
+  // an empty Board has nothing to look at: a few notes of its own (one with notes on it is left as it is)
+  const api = new URL('/api/board?a=5', url); if (!(await (await fetch(api)).json()).notes.length) for (const area of ['draft', 'todo', 'doing']) for (const n of [1, 2]) await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'add', text: `A note to look at, ${area} ${n}`, area, by: 'check' }) });
   const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ARGS }); flownPlayers(browser);
   let failed = 0, total = 0; const errors = [], check = (name, ok, detail) => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined ? '  ' + JSON.stringify(detail) : ''}`); };
   const size = process.env.SHOTS_SIZE ? process.env.SHOTS_SIZE.split('x').map(Number) : [1920, 1080], ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, serviceWorkers: 'block' }), b = await ctx.newPage();
