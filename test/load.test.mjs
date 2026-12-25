@@ -33,7 +33,7 @@ test('the quick matrix\'s smallest scenario runs on a server of its own and the 
     assert.ok(s.lateVisits.of > 0 && s.lateVisits.late >= 0);
     assert.match(stdout, /\| 2 \| 8 \| 1 \|/); assert.match(r.markdown, /CPU, % of a core/);
     const cmp = await run(['--compare', file, file]); assert.ifError(cmp.error); assert.match(cmp.stdout, /2\/8\/1/);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('what --noise accepts', () => {
@@ -55,7 +55,7 @@ test('a noisy scenario: the same scenario quiet and with the Board, Tell us, mom
     assert.ok(z.refused >= 0 && z.errors >= 0 && typeof z.staticSkipped === 'boolean'); assert.ok(z.byEndpoint['board read'].requests > 0 && z.byEndpoint['status page'].requests > 0);
     assert.match(stdout, /\| custom \|/); assert.match(r.markdown, /Noise req\/s/);
     const cmp = await run(['--compare', file]); assert.ifError(cmp.error); assert.match(cmp.stdout, /2\/8\/1 \| custom \|/); assert.match(cmp.stdout, /CPU % quiet/);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });
 
 test('the live game\'s port is refused, by the server child itself', async () => {
