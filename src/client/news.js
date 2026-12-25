@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.79.0', date: '2026-12-25', items: [
+    'Feet down turns your view gently: it eases in and out, with about half the push it had. Your own look is as quick as before.',
+    'The Board stays in order: every column is one tidy list, and a note lands in the empty slot you see.',
+    'A tap or a scroll no longer moves a note. On a phone, press and hold to pick one up.',
+    'Undo takes back your last move on the Board, and an opened note has Move to, with the columns.',
+    'Done shows the newest notes first, and folds the older ones away.',
+  ] },
   { v: '0.78.0', date: '2026-12-25', items: [
     'The City, under Training: swing between towers on your ropes and climb them. A rope sent into open air finds a wall, and no fall hurts you.',
     'A handgun: three shots a click. Hold Grab in flight and your other hand steadies it. Pick Handgun and blade on Modes or for a new room.',
