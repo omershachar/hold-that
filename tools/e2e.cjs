@@ -372,7 +372,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'catch': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2); s().vel.set(0, 0, -3); b.keys.add('ShiftLeft'); b.step(60); break; // (Grab stays held through the next step, the crawl, as its words say)
         case 'crawl': b.keys.add('KeyD'); b.step(120); b.keys.delete('KeyD'); b.keys.delete('ShiftLeft'); break;
         case 'trim': air(); s().pos.set(0, 20, 0); s().vel.set(0, 0, 2); b.keys.add('KeyW'); b.step(40); b.keys.delete('KeyW'); break;
-        case 'kick': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().contact; i++) b.step(1); b.pushDown(); b.step(2); break;
+        case 'kick': air(); s().pos.set(nearStar.c.x, nearStar.c.y, nearStar.max.z + 2.5); s().vel.set(0, 0, -5); for (let i = 0; i < 40 && !s().absorb; i++) b.step(1); b.pushDown(); b.step(2); break;
         case 'swing': { air(); s().pos.set(nearStar.max.x + 2, nearStar.c.y, nearStar.max.z + 14); s().vel.set(0, 0, -9); b.keys.add('ShiftLeft'); for (let i = 0; i < 120 && !s().swing; i++) b.step(1); b.step(10); b.keys.delete('ShiftLeft'); break; }
         // the keys are real events on the page; the room around them is placed, somewhere a rope reaches
         case 'ropes': case 'cutRope': { air(); b.P.bodyQ.identity(); b.P.pitch = 0; s().vel.set(0, 0, 0); b.step(1); s().lines = 2; let spot = false;
