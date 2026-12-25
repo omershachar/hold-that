@@ -28,8 +28,9 @@ export function checksState(rollup) {
   if (!Array.isArray(rollup)) return null;
   if (!rollup.length) return 'none';
   const of = c => String(c.conclusion || c.state || c.status || '').toUpperCase();
-  if (rollup.some(c => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(of(c)))) return 'failing';
+  if (rollup.some(c => ['FAILURE', 'ERROR', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(of(c)))) return 'failing';
   if (rollup.some(c => ['PENDING', 'QUEUED', 'IN_PROGRESS', 'EXPECTED', 'WAITING', 'REQUESTED'].includes(of(c)))) return 'running';
+  if (rollup.some(c => of(c) === 'CANCELLED')) return 'cancelled'; // (nothing failed, one was stopped: a job since removed, or a newer push)
   return 'passing';
 }
 

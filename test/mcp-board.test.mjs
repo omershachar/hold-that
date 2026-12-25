@@ -12,7 +12,7 @@ import { createGameServer } from '../server/app.mjs';
 async function setup(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-')), app = createGameServer({ multiplayer: false, board: dir, ...opts }), { port } = await app.listen(0, '127.0.0.1');
   const [a, b] = InMemoryTransport.createLinkedPair(); await buildServer().connect(a); const client = new Client({ name: 'test', version: '1' }); await client.connect(b);
-  after(() => { app.close(); client.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  after(() => { app.close(); client.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); const t = r.content[0].text; let v; try { v = JSON.parse(t); } catch { v = { error: t }; } return { ...v, isError: !!r.isError }; };
   return { url: `http://127.0.0.1:${port}/`, call, client, port };
 }
