@@ -325,7 +325,7 @@ export const WORDS = {
       look: { t: 'Look around', s: { key: () => `Move the ${FIXED.look.toLowerCase()} to look around.`, pad: () => `Move the ${padName('look')} to look around.`, touch: 'Drag anywhere to look around.' } },
       push: { t: 'Push off the wall', s: all(() => `${kbd('push')} pushes you where you look.`) },
       catch: { t: 'Catch a star', s: all(() => `Drift into a star and hold ${kbd('grab')} to stop.`) },
-      crawl: { t: 'Crawl along it', s: { key: a => `Hold ${kbd('grab')} and use ${kbdMove()} to crawl along the star.${a.roll ? ` Hold ${kbd('setdown')} and move the mouse to roll.` : ''}`, pad: () => `Hold ${kbd('grab')} and use ${kbdMove()} to crawl along the star.`, touch: () => `Hold ${kbd('grab')} and use ${kbdMove()} to crawl along the star.` } },
+      crawl: { t: 'Crawl along it', s: { key: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.${a.roll ? ` Hold ${kbd('setdown')} and move the mouse to roll.` : ''}`, pad: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.`, touch: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.` } }, // (auto: Auto grab is on, so the star holds you by itself)
       longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')}, then let go for a big push.`) },
       trim: { t: 'Steer in the air', s: all(() => `${kbdMove()} in the air steers you.`) },
       kick: { t: 'Kick through', s: all(() => `${kbd('push')} as you land and you leave where you look.`) },

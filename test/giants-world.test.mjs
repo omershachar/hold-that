@@ -134,7 +134,7 @@ test('every suit in the deepwood starts standing on the ground in a clearing, cl
 
 test('a 4 v 4 of bots in the deepwood replays to the same hash and costs well under a millisecond a tick', () => {
   const minute = () => { const w = createWorld({ giants: true, map: 'deepwood', battle: 'tdm', team: 4, pilots: 0, seed: 3 }); for (let i = 0; i < 60; i++) step(w);
-    const t0 = process.hrtime.bigint(); for (let i = 0; i < 20 * 60; i++) step(w); return { hash: stateHash(w), ms: Number(process.hrtime.bigint() - t0) / 1e6 / (20 * 60) }; };
+    const t0 = process.cpuUsage(); for (let i = 0; i < 20 * 60; i++) step(w); const { user, system } = process.cpuUsage(t0); return { hash: stateHash(w), ms: (user + system) / 1000 / (20 * 60) }; }; // (the processor's time, not the clock's)
   const a = minute(), b = minute(); assert.equal(a.hash, b.hash); console.log(`# deepwood 4 v 4: ${a.ms.toFixed(3)} ms a tick`);
   assert.ok(a.ms < 5, `${a.ms.toFixed(2)} ms a tick (the budget is 1 ms on a desktop; CI runners are slower)`);
 });
