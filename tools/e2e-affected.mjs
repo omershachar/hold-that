@@ -34,7 +34,7 @@ const RULES = [
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/sbx\w+\.js$/, ['grab', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
-  [/^src\/client\/(main|reelshow|giantsmenu|lastfreeze|ghostplay)\.js$/, ['flow', 'desktop', 'smoke', 'touch', 'pad']], // (the phone's and the controller's input is in it too)
+  [/^src\/client\/(main|page|reelshow|giantsmenu|lastfreeze|ghostplay|watching)\.js$/, ['flow', 'desktop', 'smoke', 'touch', 'pad']], // (the phone's and the controller's input is in it too)
   [/^src\/client\/(words|settings|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
