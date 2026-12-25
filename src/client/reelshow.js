@@ -5,7 +5,8 @@ import { SET, store } from './settings.js';
 import { SHOWREEL } from '../sim/index.js';
 import { makeDirector, reelClips, reelPicked, clipWorld, catchUp, makeRig, rigStep, reelLens, reelFirst, REEL_SECONDS } from './reel.js';
 import { renderer, camera, addBeam, RIFLE_BEAM, setStarMark, warmScene, warmAhead, emit } from './render.js';
-import { state, startBattle, last, startTitle, WATCH_LINK, reelFits, isTouch, world, attractCamera, colorOfArmy, setLast } from './main.js'; // (live, and only once the game runs: main.js loads after this file)
+import { isTouch } from './page.js';
+import { state, startBattle, last, startTitle, WATCH_LINK, reelFits, world, attractCamera, colorOfArmy, setLast } from './main.js'; // (live, and only once the game runs: main.js loads after this file)
 
 /* ================= the title's showreel: for the first three minutes of a visit the battle behind the menu is a few clips of a recorded one, filmed by a director (reel.js) ================= */
 // clips: what is played, in turn. dirs: a director a clip, made when it is first shown. on: a clip's world is the one on screen; i: which clip; start: the tick it was shown from; done: ticks of reel
