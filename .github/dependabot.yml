@@ -3,7 +3,8 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
-    groups: { minor-and-patch: { update-types: [minor, patch] } }
+    # three (the drawing and the rules' vectors) and playwright (the checks' browser) come each on its own: one of them breaking held the harmless ones back (#221)
+    groups: { minor-and-patch: { update-types: [minor, patch], exclude-patterns: [three, playwright] } }
   - package-ecosystem: npm
     directory: /desktop
     schedule: { interval: weekly }
