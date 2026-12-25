@@ -309,7 +309,11 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
+// box: a box op's ball, at most r m; a laid box's sides, [least, most] m; the most boxes one op takes out; the most a world may be given in all; what a laid box may be.
+// dig: a pit's columns (m a side, as the big rooms' ground), its radius and depth [least, most] (m), the most steps down, the least a column is left standing (m) and the most pits a world may have (more are refused).
+// fell: how near (m) a fell op's point must be to the trunk it tears down
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol'], keep: 16, clear: { weapon: 0.3, giant: 2 },
+  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, parts: ['rock', 'log', 'wall', 'bridge'] }, dig: { cell: 4, r: [2, 16], depth: [1, 40], steps: 8, keep: 1, pits: 300 }, fell: 6 };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)

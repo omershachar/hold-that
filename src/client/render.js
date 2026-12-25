@@ -493,6 +493,42 @@ function fellTick(world) {
     if (rec.landed) { room.remove(mesh); mesh.geometry.dispose(); fallers.splice(i, 1); continue; }
     const u = clamp((world.time - rec.t0) / rec.T, 0, 1), th = Math.PI / 2 * u * u; mesh.rotation.set(rec.dir[1] * th, 0, -rec.dir[0] * th); }
 }
+/* boxes a sandbox op changed (src/sim/sandbox.js: taken out, put in, the ground dug; world.edits): the wilds' chunks they touch built again, each with the chunks a column round it
+   (a pit's walls are the sides of the ground beside it, drawn by the chunk they stand in); in every other room its trees (the forest), its stars, the Sphere's and the Deep's included, and the Hull's
+   ship all again, a star taken out drawn as nothing, and a box the room's own drawing has no place for (the Lab, the forest's rocks) as a plain block. A world no op changed draws as it always did.
+   The same for a room's world a server plug-in reshaped (net/protocol.js `ed`: a mirror's world.edits) */
+let editWorld = null, editSeen = 0;
+function rebuildChunks(world, keys) {
+  const stars = world.stars, { chunks } = wildsParts(stars, keys), allTrunks = stars.filter(s => s.part === 'trunk'), r = mulberry(7 + stars.length);
+  for (const k of [...keys].sort((a, b) => a - b)) { const C = chunks[k], old = wildsChunks[k]; if (!old) continue;
+    for (const m of old.meshes) { wildsRoom.remove(m); m.geometry.dispose(); }
+    const x0 = old.x0, z0 = old.z0, inC = m => m[0] >= x0 && m[0] < x0 + WILDS_CHUNK && m[2] >= z0 && m[2] < z0 + WILDS_CHUNK, mx = x0 + WILDS_CHUNK / 2, mz = z0 + WILDS_CHUNK / 2; // (the canopy over the trees round it, as rebuildTreesAt lays it)
+    const trees = stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled && Math.abs(s.c.x - mx) < WILDS_CHUNK * 1.5 && Math.abs(s.c.z - mz) < WILDS_CHUNK * 1.5);
+    const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part, seed: st.i })), mulberry(8 + stars.length)); C.big = big.filter(inC); C.small = small.filter(inC);
+    wildsChunks[k] = chunkMeshes(C, r, allTrunks); }
+}
+export function renderEdits(world) {
+  const e = (world && world.edits) || [];
+  if (editWorld !== world) { editWorld = world; editSeen = 0; editMesh.count = 0; editMesh.visible = false; } // (a new world: what it was given before its first frame, a room's newcomer's mirror, drawn now)
+  if (e.length === editSeen) return; const fresh = e.slice(editSeen); editSeen = e.length;
+  if (wildsOn) { const half = WILDS_N * WILDS_CHUNK / 2, ci = v => clamp(Math.floor((v + half) / WILDS_CHUNK), 0, WILDS_N - 1), keys = new Set(), m = 4;
+    for (const r of fresh) for (let j = ci(r.z0 - m); j <= ci(r.z1 + m); j++) for (let i = ci(r.x0 - m); i <= ci(r.x1 + m); i++) keys.add(j * WILDS_N + i);
+    rebuildChunks(world, keys); return; }
+  if (forestOn) buildTrees(world.stars);
+  if (!forestOn && !labOn) { // the room's own stars again, each one taken out drawn as nothing (the Hull's ship built again from the pieces still there)
+    const all = world.stars; if (hullOn) setHull(all.filter(s => s.part !== 'gone'));
+    const stars = octaOnly(all), { octa, parts, of } = starHalves(stars), n = [0, 0], mt = new THREE.Matrix4();
+    for (const s of stars) { const k = of(s); if (n[k] >= MAX_STARS) continue; mt.compose(s.c, _eq, s.part === 'gone' ? _e0 : octa ? _es.set(s.s || 0, s.s || 0, s.s || 0) : _es.copy(s.h).multiplyScalar(2)); parts[k].setMatrixAt(n[k]++, mt); }
+    parts.forEach((p, k) => { p.count = n[k]; p.instanceMatrix.needsUpdate = true; }); tintStars(); }
+  // the boxes the room's own drawing leaves out (one put in: in the forest and the Lab a box that is not a tree, in a room of boxes one past what it holds, in a glass-ball room any box), drawn as plain blocks
+  const left = forestOn ? s => !TREE_PARTS[s.part] : labOn ? () => true : hullOn || starHalves(world.stars).octa ? s => !s.s && s.part == null : (s, i) => i >= MAX_STARS;
+  editMesh.material = forestOn || labOn ? editRock : starMesh.material; const mt = new THREE.Matrix4(); let k = 0;
+  world.stars.forEach((s, i) => { if (k >= EDIT_MAX || s.part === 'gone' || s.part === 'giant' || !left(s, i)) return; mt.compose(s.c, _eq, _es.copy(s.h).multiplyScalar(2)); editMesh.setMatrixAt(k++, mt); });
+  editMesh.count = k; editMesh.visible = k > 0; editMesh.instanceMatrix.needsUpdate = true;
+}
+const TREE_PARTS = { trunk: 1, bough: 1, log: 1, root: 1 }, EDIT_MAX = 1024, _eq = new THREE.Quaternion(), _e0 = new THREE.Vector3(0, 0, 0), _es = new THREE.Vector3();
+const editRock = new THREE.MeshStandardMaterial({ color: 0x7d7468, roughness: 0.95, metalness: 0 }), editMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), editRock, EDIT_MAX);
+editMesh.count = 0; editMesh.visible = false; editMesh.frustumCulled = false; scene.add(editMesh);
 export function renderGiants(world, me, dt) { fellTick(world); if (giantFigs && giantFigs[0] && world.giants && giantFigs[0].g === world.giants[0]) poseFigures(giantFigs, world, camera, me, dt, wildsOn ? wildsFar || WILDS_FOG[GFX.level] : Infinity); }
 function forestShades(list, mesh = forestShade) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, k = 0.45 + clamp((p.y + HY) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, -HY + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); mesh.setMatrixAt(n++, _shadeM); }
@@ -561,11 +597,9 @@ const hash3 = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 3
 const PLASTERS = [[1, 0.97, 0.9], [1, 0.88, 0.68], [1, 0.86, 0.8], [0.88, 0.92, 0.96], [1, 1, 1]], ROOFS = [[1, 0.96, 0.95], [0.8, 0.66, 0.58], [0.56, 0.62, 0.72], [0.9, 0.72, 0.68]];
 // the light on a face, by the way it faces (the sun is high, to +x and -z): baked into its colour
 const FACE = { py: 1, px: 0.86, nx: 0.62, pz: 0.7, nz: 0.8, ny: 0.5 }, UT = [[0, 0.999], [0.999, 0.999], [0.999, 0], [0, 0]]; // UT: one whole tile on a quad (short of 1, where fract would wrap)
-// this battle's boxes, cut into chunks: blocks, bark and leaves a mesh each per chunk, the water one mesh, the giants
-function buildWilds(stars, giants) {
-  for (const ch of wildsChunks) for (const m of ch.meshes) { wildsRoom.remove(m); m.geometry.dispose(); } wildsChunks = [];
-  for (const m of [...wildsRoom.children]) if (m.userData.water) { wildsRoom.remove(m); m.geometry.dispose(); }
-  WILDS_CHUNK = 2 * HX / WILDS_N; // (an eighth of the room a side: 125 m in the wilds, 250 m in the deepwood)
+// this battle's boxes, cut into chunks: the faces of each chunk's blocks, and its trunks and boughs, from every box; only: the chunks (their numbers, j * WILDS_N + i) to fill, null for all.
+// The water's sheets come with all of them
+function wildsParts(stars, only = null) {
   const half = WILDS_N * WILDS_CHUNK / 2, ci = v => clamp(Math.floor((v + half) / WILDS_CHUNK), 0, WILDS_N - 1);
   const chunks = Array.from({ length: WILDS_N * WILDS_N }, (_, k) => ({ i: k % WILDS_N, j: Math.floor(k / WILDS_N), b: { pos: [], uv: [], cell: [], col: [], idx: [] }, trunks: [], boughs: [], big: [], small: [] }));
   const at = (x, z) => chunks[ci(z) * WILDS_N + ci(x)];
@@ -589,7 +623,7 @@ function buildWilds(stars, giants) {
   for (const s of stars) {
     const p = s.part, { x: x0, y: y0, z: z0 } = s.min, { x: x1, y: y1, z: z1 } = s.max;
     if (p === 'ground' || p === 'bed') { // cut at the chunks' edges; a side is drawn only where the ground beside it is lower, from there up: the top block's side grassed, the rest dirt
-      for (let j = ci(z0); j <= ci(z1 - 1e-6); j++) for (let i = ci(x0); i <= ci(x1 - 1e-6); i++) { const B = chunks[j * WILDS_N + i].b, cx0 = Math.max(x0, -half + i * WILDS_CHUNK), cx1 = Math.min(x1, -half + (i + 1) * WILDS_CHUNK), cz0 = Math.max(z0, -half + j * WILDS_CHUNK), cz1 = Math.min(z1, -half + (j + 1) * WILDS_CHUNK);
+      for (let j = ci(z0); j <= ci(z1 - 1e-6); j++) for (let i = ci(x0); i <= ci(x1 - 1e-6); i++) { if (only && !only.has(j * WILDS_N + i)) continue; const B = chunks[j * WILDS_N + i].b, cx0 = Math.max(x0, -half + i * WILDS_CHUNK), cx1 = Math.min(x1, -half + (i + 1) * WILDS_CHUNK), cz0 = Math.max(z0, -half + j * WILDS_CHUNK), cz1 = Math.min(z1, -half + (j + 1) * WILDS_CHUNK);
         face(B, 'py', cx0, cx1, y0, y1, cz0, cz1, p === 'bed' ? TILE.bed : TILE.grass, WHITE3);
         if (p === 'bed') { if (i === ci(x0 + 1e-6) && j === ci(z0 + 1e-6)) water.push([x0, x1, z0, z1, y1 + WATER_Y]); continue; }
         for (const f of sides) { const onX = f === 'px' || f === 'nx', at0 = f === 'px' ? x1 : f === 'nx' ? x0 : f === 'pz' ? z1 : z0;
@@ -600,7 +634,7 @@ function buildWilds(stars, giants) {
           if (onX) { face(B, f, x0, x1, g0, y1, cz0, cz1, TILE.grassSide, WHITE3); if (low < g0) face(B, f, x0, x1, low, g0, cz0, cz1, TILE.dirt, WHITE3); }
           else { face(B, f, cx0, cx1, g0, y1, z0, z1, TILE.grassSide, WHITE3); if (low < g0) face(B, f, cx0, cx1, low, g0, z0, z1, TILE.dirt, WHITE3); } } }
       continue; }
-    const C = at(s.c.x, s.c.z);
+    const C = at(s.c.x, s.c.z); if (only && !only.has(C.j * WILDS_N + C.i)) continue;
     if (p === 'trunk') { C.trunks.push(s); continue; } if (p === 'bough' || p === 'log' || p === 'root') { C.boughs.push(s); continue; } if (p === 'giant' || p === 'gone') continue;
     const B = C.b, hx = hash3(s.c.x, s.c.z, 1), tint = PLASTERS[Math.floor(hash3(s.c.x, s.c.z, 2) * PLASTERS.length)];
     if (p === 'wall') box(B, s, TILE.stone, WHITE3, TILE.walk);
@@ -622,18 +656,28 @@ function buildWilds(stars, giants) {
           else quad(B, [[b1, ya, z0], [b0, ya, z0], [b0, yb, z0], [b1, yb, z0]], U, tile, cr, cg, cb); } } }
     else box(B, s, TILE.stone, WHITE3);
   }
+  return { chunks, water, at, half };
+}
+// a chunk's meshes from its parts: its blocks, its bark (r: the bark's random), its leaves, put in the room
+function chunkMeshes(C, r, allTrunks) {
+  const ch = { x0: -WILDS_N * WILDS_CHUNK / 2 + C.i * WILDS_CHUNK, z0: -WILDS_N * WILDS_CHUNK / 2 + C.j * WILDS_CHUNK, meshes: [], leaf: null, low: 0, full: 0 }, B = C.b;
+  if (B.pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); geo.setAttribute('cell', new THREE.Float32BufferAttribute(B.cell, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); geo.setIndex(B.idx); ch.meshes.push(new THREE.Mesh(geo, wildsBlockMat)); }
+  if (C.trunks.length || C.boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat); ch.meshes.push(ch.bark); }
+  if (C.big.length || C.small.length) { const lg = canopyGeometry([...C.big, ...C.small], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = C.big.length * ICO_N; ch.meshes.push(ch.leaf); }
+  for (const m of ch.meshes) { m.matrixAutoUpdate = false; wildsRoom.add(m); } return ch; // (they never move: their matrices are made once)
+}
+// this battle's boxes, cut into chunks: blocks, bark and leaves a mesh each per chunk, the water one mesh, the giants
+function buildWilds(stars, giants) {
+  for (const ch of wildsChunks) for (const m of ch.meshes) { wildsRoom.remove(m); m.geometry.dispose(); } wildsChunks = [];
+  for (const m of [...wildsRoom.children]) if (m.userData.water) { wildsRoom.remove(m); m.geometry.dispose(); }
+  WILDS_CHUNK = 2 * HX / WILDS_N; // (an eighth of the room a side: 125 m in the wilds, 250 m in the deepwood)
+  const { chunks, water, at } = wildsParts(stars);
   // the trees: the canopy is laid over all of them at once (forest.js), then each mass goes to the chunk its middle is in
   const trees = stars.filter(s => (s.part === 'trunk' || s.part === 'bough') && !s.felled), allTrunks = stars.filter(s => s.part === 'trunk');
   const { big, small } = canopyMasses(trees.map(st => ({ x: st.c.x, y: st.c.y, z: st.c.z, hx: st.h.x, hy: st.h.y, hz: st.h.z, part: st.part, seed: st.i })), mulberry(8 + stars.length));
   for (const m of big) at(m[0], m[2]).big.push(m); for (const m of small) at(m[0], m[2]).small.push(m);
   const r = mulberry(7 + stars.length);
-  for (const C of chunks) {
-    const ch = { x0: -half + C.i * WILDS_CHUNK, z0: -half + C.j * WILDS_CHUNK, meshes: [], leaf: null, low: 0, full: 0 }, B = C.b;
-    if (B.pos.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); geo.setAttribute('cell', new THREE.Float32BufferAttribute(B.cell, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3)); geo.setIndex(B.idx); ch.meshes.push(new THREE.Mesh(geo, wildsBlockMat)); }
-    if (C.trunks.length || C.boughs.length) { ch.bark = new THREE.Mesh(barkGeometry(C.trunks, C.boughs, r, allTrunks), barkMat); ch.meshes.push(ch.bark); }
-    if (C.big.length || C.small.length) { const lg = canopyGeometry([...C.big, ...C.small], r); ch.leaf = new THREE.Mesh(lg, leafMat); ch.full = lg.attributes.position.count; ch.low = C.big.length * ICO_N; ch.meshes.push(ch.leaf); }
-    for (const m of ch.meshes) { m.matrixAutoUpdate = false; wildsRoom.add(m); } wildsChunks.push(ch); // (they never move: their matrices are made once)
-  }
+  for (const C of chunks) wildsChunks.push(chunkMeshes(C, r, allTrunks));
   // the rivers' water: a flat sheet over each bed, under the banks
   if (water.length) { const wp = [], wi = []; for (const [x0, x1, z0, z1, y] of water) { const n = wp.length / 3; wp.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0); wi.push(n, n + 1, n + 2, n, n + 2, n + 3); }
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi); const wm = new THREE.Mesh(wg, wildsWaterMat); wm.userData.water = true; wm.renderOrder = 2; wildsRoom.add(wm); }

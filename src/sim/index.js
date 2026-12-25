@@ -23,7 +23,7 @@ export { bind, W as bound } from './ctx.js'; // (bound: the world bound now, for
 export { TEAM } from './mind/commander.js';
 export { armed as mineArmed } from './mine.js';
 export { ACTS, ACT_NAMES, flagStrike } from './windup.js';
-export { sanitizeSbx, sandboxReset } from './sandbox.js';
+export { sanitizeSbx, sandboxReset, editWorld, applyEdits, landEdits } from './sandbox.js';
 export { standStill, hangs } from './stop.js';
 export { SCENES, SCENE, sceneOf, playScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sceneFeeder, sceneOpsFit } from './scenes.js';
 export { WILDS, wildsLayout } from './wilds.js';
