@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="What could be cleaned up: files and exports nothing uses, code written twice, branches and worktrees whose work is already in main. It only lists. Run it after a release"
+#USAGE flag "--json" help="One JSON object, for a script or an agent"
+set -euo pipefail
+git fetch -q --prune origin 2>/dev/null || echo "(GitHub did not answer: the branches there are as this checkout last saw them)" >&2
+args=(); [ "${usage_json:-false}" = true ] && args+=(--json)
+exec node tools/tidy.mjs "${args[@]}"

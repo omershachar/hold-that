@@ -39,11 +39,14 @@ export const dlog = x => {
 // a square, which is what `x ** 2` was
 export const sq = x => x * x;
 // base to a power; an integer power is plain multiplication, and any other is exp(p log base)
+// (tidy: keep dpow: the whole set stays, so that no rule reaches for Math.pow)
 export const dpow = (b, p) => { if (p === 2) return b * b; if (Number.isInteger(p) && Math.abs(p) <= 64) { let r = 1, n = Math.abs(p); for (let x = b; n; n >>= 1, x *= x) if (n & 1) r *= x; return p < 0 ? 1 / r : r; } return b === 0 ? (p > 0 ? 0 : Infinity) : dexp(p * dlog(b)); };
 
 // the inverse ones, from atan2 and sqrt; (1 - x)(1 + x) keeps the precision of 1 - x * x near 1
+// (tidy: keep datan: the whole set stays)
 export const datan = x => Math.atan2(x, 1);
 export const dacos = x => Math.atan2(Math.sqrt((1 - x) * (1 + x)), x);
+// (tidy: keep dasin: the whole set stays)
 export const dasin = x => Math.atan2(x, Math.sqrt((1 - x) * (1 + x)));
 
 /* three.js's quaternion helpers with these inside, line for line the same otherwise */

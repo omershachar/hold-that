@@ -51,6 +51,7 @@ function landStrike(s, P) {
 }
 const strike = (s, aim) => landStrike(s, planStrike(s, aim));
 // the strike now, in world `w`, with no wind-up (tools and tests)
+// (tidy: keep flagStrike: the tests ask the rule itself)
 export function flagStrike(w, s, aim) { bind(w); return strike(s, aim); }
 
 // The kick (KICK), one foot (n 0) or both (n 1). One rule for every body, frozen or live: momentum. He gets the impulse along your look at the point your look meets him, so a kick off his middle turns him;

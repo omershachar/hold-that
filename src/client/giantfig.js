@@ -118,6 +118,7 @@ function sharedGeo(parts, lo) {
 // a skinned part's normal turned by the inverse transpose of its bone, as a mesh's is by its normal matrix: the parts are squashed spheres, and the bone alone would tip their normals.
 // A hidden part's bone is all zeros (its corner too, where a real bone has 1): it collapses to a point, so its normals are left alone and the inverse is not worked out
 const SKIN_NORMAL = THREE.ShaderChunk.skinnormal_vertex.replace('objectNormal = vec4( skinMatrix * vec4( objectNormal, 0.0 ) ).xyz;', 'if ( boneMatX[ 3 ][ 3 ] != 0.0 ) objectNormal = transpose( inverse( mat3( skinMatrix ) ) ) * objectNormal;');
+// (tidy: keep SKIN_NORMAL_PATCHED: the test that a newer three still takes the patch)
 export const SKIN_NORMAL_PATCHED = SKIN_NORMAL !== THREE.ShaderChunk.skinnormal_vertex; // (a test checks the line was found: a newer three may word it differently)
 const skinNormals = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinnormal_vertex>', SKIN_NORMAL); };
 const BODY = new THREE.MeshLambertMaterial({ vertexColors: true }), EYES = new THREE.MeshBasicMaterial({ vertexColors: true }); BODY.onBeforeCompile = skinNormals;

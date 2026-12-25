@@ -3,13 +3,11 @@
 // No DOM, and the rules are handed in (sim): the page passes the copy its game runs on, so the world it films is the
 // one the game draws. make(name) makes an object of a class an edit names (three's Vector3 and Quaternion).
 import { patch } from './record.js';
-import { TABLES } from '../client/tune.js';
 import * as S from '../sim/index.js'; // every table the rules export, where the copy handed in has not got it
 
 
-// Every table of the rules a recording can carry a change to: the tuning panel's own list (TABLES), so a table the panel learns to tune is replayed
-// without a word here. (STRIKE, the graded strike, went with the long gravity sword: a recording that changed it no longer replays to its hashes anyway)
-export const REPLAY_TABLES = [...TABLES];
+// Every table of the rules a recording can carry a change to. (STRIKE, the graded strike, went with the long gravity sword: a recording that changed it no longer replays to its hashes anyway)
+export const REPLAY_TABLES = ['LINE', 'GRAV', 'TRIM', 'BOT_FOREST', 'GIANT', 'FOREST', 'WILDS', 'DEEPWOOD', 'TUCK', 'SHOT', 'TUNE'];
 // each table by name: the copy of the rules handed in where it has one (the page's game), else the rules' constants (the same module where both are one copy)
 export function replayTables(sim = {}) {
   const t = {}; for (const n of REPLAY_TABLES) { t[n] = sim[n] || S[n]; if (!t[n] || typeof t[n] !== 'object') throw new Error(`the replay has no table ${n}`); } return t;

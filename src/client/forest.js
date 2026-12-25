@@ -26,6 +26,7 @@ export function speedFeel(speed, motion = true) {
    boxes: { x, y, z, hx, hy, hz, part, seed }; r: a seeded random. big: one broad mass a trunk, drawn at every quality; small: the rest.
    A box with a seed (its star's number) draws its masses from a random of its own, so taking a felled tree out of the list leaves every other tree's crown as it was;
    each mass carries a seed of its own at [7], for its dents and its green */
+// (tidy: keep CROWN: the tests hold the trees to it)
 export const DENT = 1.16, CROWN = 6;
 // a small seeded random (mulberry32), one a tree
 export function treeRand(seed) { let a = (Math.imul(seed | 0, 2654435761) + 0x9e3779b9) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

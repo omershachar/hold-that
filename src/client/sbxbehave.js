@@ -18,8 +18,6 @@ export function ringStep(has, current, dir, handsOn) {
 // (the first of these that has no action in the keys in force; where every one has, B: its order, Spread out, is one a fight does not need)
 export const WATCH_KEYS = ['KeyB', 'KeyV', 'KeyG', 'KeyC', 'KeyT', 'KeyZ', 'KeyX', 'KeyR'];
 export const watchKeyIn = map => WATCH_KEYS.find(c => !Object.values(map).includes(c)) || 'KeyB';
-// ...or the one the player chose, while no action has taken it since
-export const watchKeyOf = (map, chosen) => chosen && !Object.values(map).includes(chosen) ? chosen : watchKeyIn(map);
 
 // 4. Mines on one key: a tap lays (on its release), a hold of MINE_HOLD seconds sets them off (at that moment, once), a tap with the bag empty sets them off too. Times are the caller's, in seconds
 export const MINE_HOLD = 0.4;

@@ -33,6 +33,7 @@ export function placeAt(r, W, H, s = 1) {
   return { ax, ay, x: Math.round(left + ax * r.width - ax * W), y: Math.round(top + ay * r.height - ay * H), s };
 }
 // and back: where it is in that window (w, h: its size as made)
+// (tidy: keep rectOf: the tests put a panel back where it was with it)
 export const rectOf = (p, w, h, W, H) => ({ left: p.ax * W + p.x - p.ax * w * p.s, top: p.ay * H + p.y - p.ay * h * p.s, width: w * p.s, height: h * p.s });
 
 /* ---------- the page ---------- */

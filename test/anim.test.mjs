@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, freezePart, nearestSurface, sanitizeCommand, R, STEP, CHARGE_TIME, PUSH_MIN, PUSH_MAX, FORMATION, SPIN, V3 } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig } from '../src/net/protocol.js';
 import { leaveBlock, dissolve, join } from '../src/sim/formation.js';
-import { poseLegs, solveArm, HIP, LEG, swordHands, SLUMP, SHIELD, TUCK_FEET, shielding } from '../src/client/rig.js';
+import { poseLegs, solveArm, HIP, LEG, swordHands, SLUMP, SHIELD, shielding } from '../src/client/rig.js';
 
 const look = { q: [0, 0, 0, 1], aim: [0, 1, 0] };
 const cmd = (w, extra, id = 0) => setCommand(w, id, { ...emptyCommand(), ...look, ...extra });

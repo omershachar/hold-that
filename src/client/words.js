@@ -660,12 +660,11 @@ export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: 
 // what a surface is called: a box by its part (a trunk a giant tore down is a stump; a box with no part, or one this table does not know, is a block); the room's own
 // floor, a face that points up, is the ground, and anything else of the room is its edge
 export const gravSurfaceKey = (kind, star, ny) => kind === 'star' && star ? (star.part === 'trunk' && star.felled ? 'stump' : Object.hasOwn(WORDS.grav.surface, star.part) && star.part !== 'edge' ? star.part : 'block') : ny >= 0.7 ? 'ground' : 'edge';
-export const gravSurface = (kind, star, ny) => WORDS.grav.surface[gravSurfaceKey(kind, star, ny)];
 // which of the situations the pilot is in: one word for the hint line
 const gravState = (s, stunned) => stunned ? 'stun' : s.contact ? (s.crawl ? 'climb' : s.contact.n.y >= 0.7 ? 'stand' : s.grab ? 'hold' : 'lean') : s.line || s.line2 ? 'rope' : 'air';
 // the hint line
 export const gravHint = (s, stunned) => { const st = gravState(s, stunned), H = WORDS.grav.hints; return say(st === 'stun' ? H.stun : s.fr && s.fr.legs && st !== 'rope' ? (st === 'air' ? H.hurtAir : H.hurtGround) : st === 'rope' ? H.rope : st === 'air' ? H.air : st === 'stand' ? H.ground : st === 'lean' ? H.lean : H.hold, { gas: s.gas > 0 }); };
-// the feed's line for a landing that put a suit down: where: the surface it hit (gravSurface's key), or null
+// the feed's line for a landing that put a suit down: where: the surface it hit (gravSurfaceKey), or null
 const capital = t => t && t[0].toUpperCase() + t.slice(1);
 export const tookDown = (where, who) => { const w = where && (WORDS.grav.tookDown[where] || capital(WORDS.grav.surface[where])); return w ? `${w} took ${who} down` : WORDS.grav.hitHard({ who }); };
 // the word by the crosshair for an impact: its tier, and whether a roll took one off

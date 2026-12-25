@@ -32,6 +32,7 @@ export function colourWord(hex) {
   const h = (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   return h < 20 || h >= 335 ? 'red' : h < 45 ? 'orange' : h < 70 ? 'yellow' : h < 165 ? 'green' : h < 200 ? 'teal' : h < 255 ? 'blue' : h < 290 ? 'purple' : 'pink';
 }
+// (tidy: keep stripTags: the tests measure a line's length with it)
 // the text of a prompt's line without the markup round a key's name: a tag is a < with at least one character before the next >.
 // It is only ever measured, never put into the page, so it is a scan rather than a sanitizer: no regex for a "<script" to survive
 export function stripTags(html) {
@@ -39,10 +40,4 @@ export function stripTags(html) {
   while (i < s.length) { const lt = s.indexOf('<', i); if (lt < 0) { out += s.slice(i); break; } out += s.slice(i, lt);
     const gt = s.indexOf('>', lt + 1); if (gt > lt + 1) i = gt + 1; else { out += '<'; i = lt + 1; } }
   return out;
-}
-// the visible length of a prompt's line: its text without the markup, a named character (&middot;) counted as one
-export function shownLength(html) {
-  const s = stripTags(html); let n = 0;
-  for (let i = 0; i < s.length; i++) { n++; if (s[i] !== '&') continue; let j = i + 1; while (j < s.length && s[j] >= 'a' && s[j] <= 'z') j++; if (j > i + 1 && s[j] === ';') i = j; }
-  return n;
 }

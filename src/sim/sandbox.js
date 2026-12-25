@@ -44,7 +44,7 @@ import { lowerGuard, freezePart } from './combat.js';
 import { setStill } from './stop.js';
 import { ghostOp, handOp } from './ghost.js';
 
-// the tables a rule op may write, by the names the Tune knobs use (src/client/tune.js TABLES)
+// the tables a rule op may write, by name
 const TABLES = { LINE, GRAV, TRIM, BOT_FOREST, GIANT, FOREST, WILDS, DEEPWOOD, TUCK, SHOT };
 const KEY = /^[A-Za-z_]+(\.[A-Za-z0-9_]+){1,3}$/;
 

@@ -15,8 +15,6 @@ const off = () => { cue.on = false; cue.kind = null; cue.close = cue.bite = cue.
 // a swing already going, the wait after one (unless the grace of a landed one is open: chainOpen), a stagger
 export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && s.blade && s.hand === 'blade' && !s.full && !s.fr.arms && !s.carry && !s.dormant && !s.inHand && !s.zombie
   && !s.arc && w.time >= s.staggerT && (s.slashCd <= 0 || (!!s.arcEnd && w.time - s.arcEnd.t <= ARC.grace + 1e-9)));
-// the speed of the swing's point, m/s, for the swing (ARC): its sweep over its ticks, at the blade's length (the mean: an even swing's only pace)
-export const pointSpeed = (st, len) => st.angle * Math.PI / 180 / (st.ticks * STEP) * len;
 // a fresh swing of `st` (ARC) as startArc builds one (no plane: the speeds and timings read only the arc's shape), so the sim's own arcAngle answers for it and a change to the curve reaches the cue
 const freshArc = st => ({ t0: 0, th: 0, th0: 0, ticks: st.ticks, ang: st.angle * Math.PI / 180, wt: st.weight });
 let sweep = null; // { ticks, angle, top, look } of the one swing (ARC), worked out again only when ARC is tuned

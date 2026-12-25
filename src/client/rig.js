@@ -44,7 +44,6 @@ const RELAX = [V3(-0.16, -0.76, 0.1), V3(0.16, -0.62, 0.24)], TUCK = [V3(-0.14, 
 // minGap: the least clear space between the two feet, a hand and a gun wide (the boots are `boot` wide).
 export const SHIELD = { feet: [V3(-0.31, 0.2, 0.7), V3(0.31, 0.2, 0.7)], poles: [V3(-0.25, 1, 0), V3(0.25, 1, 0)], gun: V3(0.09, 0.27, 0.56), ease: 9, boot: 0.2, minGap: 0.3,
   fp: { knee: V3(0.21, -0.21, -0.72), gun: V3(0.06, -0.33, -0.5) } };
-export const TUCK_FEET = TUCK;
 // is this soldier holding the shield? `tucked`: your own view passes what your key says, ahead of the rules' echo
 export const shielding = (s, tucked = s.tucked) => !!tucked && !!s.fr.legs && !s.full;
 const _pw = [V3(), V3()], _fw = V3(), _dn = V3(), _ac = V3(), _sf = { x: 0, lift: 0 };

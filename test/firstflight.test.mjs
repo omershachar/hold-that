@@ -1,7 +1,7 @@
 // The first flight is offered once, to a player nothing says has flown; its words and the full tutorial's stay short on every device.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_STEPS, hasFlown, shownLength, stripTags, guideStar, colourWord } from '../src/client/firstflight.js';
+import { FIRST_STEPS, hasFlown, stripTags, guideStar, colourWord } from '../src/client/firstflight.js';
 import { WORDS, say } from '../src/client/words.js';
 import { input } from '../src/client/keys.js';
 
@@ -17,8 +17,6 @@ test('the giants\' game does not cancel the first flight: its bests and a lesson
   for (const st of [{ giantsBest: { 'giants:alone:forest': { score: 9000 } } }, { learned: { hang: true } }, { giantsBest: { x: {} }, learned: { rope: true }, unlocked: 1 }]) assert.equal(hasFlown(st), false, JSON.stringify(st));
 });
 
-test('a line is measured without its markup, as it was before, odd brackets and all', () => {
-  // (the lengths the old tag-stripping regex gave, written out: a copy of that regex here would itself be flagged by code scanning)
-  for (const [h, n] of [['Press <kbd>Space</kbd> to push', 19], ['<<script>alert(1)</script>>', 9], ['a <> b', 6], ['a < b', 5], ['x &middot; y &amp', 10], ['&;', 2], ['<b>&lt;</b>', 1], ['tail <kbd', 9], ['', 0]]) assert.equal(shownLength(h), n, h);
-  assert.equal(stripTags('<<x>>'), '>'); assert.equal(stripTags('<kbd>W</kbd>'), 'W');
+test('a line loses its markup and nothing else, odd brackets and all', () => {
+  for (const [h, t] of [['Press <kbd>Space</kbd> to push', 'Press Space to push'], ['<<script>alert(1)</script>>', 'alert(1)>'], ['a <> b', 'a <> b'], ['a < b', 'a < b'], ['tail <kbd', 'tail <kbd'], ['', '']]) assert.equal(stripTags(h), t, h);
 });

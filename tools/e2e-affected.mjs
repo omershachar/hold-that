@@ -30,12 +30,12 @@ const RULES = [
   [/^src\/client\/(voice\w*|wrist\w*|tellpanel)\.js$/, ['voice', 'watch', 'smoke']],
   [/^(src\/net\/|server\/)/, ['smoke', 'watch', 'line']],
   [/^src\/client\/net\.js$/, ['watch', 'line', 'smoke']],
-  [/^src\/client\/(render|sphere|giantfig|bladedraw|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
+  [/^src\/client\/(render|sphere|giantfig|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/sbx\w+\.js$/, ['grab', 'flow']],
   [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
   [/^src\/client\/main\.js$/, ['flow', 'desktop', 'smoke', 'touch', 'pad']], // (the phone's and the controller's input is in it too)
-  [/^src\/client\/(words|settings|tune|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/(words|settings|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };

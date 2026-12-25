@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, GRAV, EYE, ARC, STEP, BLADE, arcAngle, lookTicks } from '../src/sim/index.js';
 import { stillBots } from './helpers.mjs';
-import { strikeCue, pointSpeed, sweepSpeed, sweepTicks } from '../src/client/strikecue.js';
+import { strikeCue, sweepSpeed, sweepTicks } from '../src/client/strikecue.js';
 
 // the pilot hangs at height looking down -Z; the foe hangs `d` metres ahead. Both still unless given a velocity; the giants are laid down out of the way
 function stage(vel = [0, 0, 0], d = 1.8) {
@@ -25,7 +25,7 @@ test('the cue reads the swing as the rules turn it: the cut is fastest across th
   const len = BLADE.knife, a = { t0: 0, ticks: ARC.ticks, ang: ARC.angle * Math.PI / 180 }, T = ARC.ticks;
   let top = 0; for (let e = 1; e <= T; e++) top = Math.max(top, (arcAngle(a, e) - arcAngle(a, e - 1)) / STEP * len);
   const mid = (arcAngle(a, Math.ceil(T / 2)) - arcAngle(a, Math.ceil(T / 2) - 1)) / STEP * len;
-  assert.ok(Math.abs(sweepSpeed(ARC, len) - top) < 1e-9 && Math.abs(top - mid) < 1e-9, `${sweepSpeed(ARC, len)} against ${top} and the middle tick ${mid}`); assert.ok(sweepSpeed(ARC, len) > pointSpeed(ARC, len));
+  assert.ok(Math.abs(sweepSpeed(ARC, len) - top) < 1e-9 && Math.abs(top - mid) < 1e-9, `${sweepSpeed(ARC, len)} against ${top} and the middle tick ${mid}`); assert.ok(sweepSpeed(ARC, len) > a.ang / (T * STEP) * len);
   assert.equal(sweepTicks(ARC), lookTicks()); assert.ok(sweepTicks(ARC) > T * 0.35 && sweepTicks(ARC) < T * 0.65, 'the point reaches the look about halfway through the cut');
 });
 

@@ -492,6 +492,7 @@ export function grabBody(s, o) {
   return true;
 }
 // what the grip is carrying around its middle right now, the pair's turn and what the muscles hold against it: for the tests, and for what a release hands back
+// (tidy: keep holdAngular: the tests weigh a grip with it)
 export const holdAngular = s => { const h = s.holdS; return h ? V3().copy(h.L).add(h.Lr) : V3(); };
 export function releaseBody(s) {
   const o = s.hold; if (!o) return; const h = s.holdS; s.hold = null; o.heldBy = null; s.holdS = null; s.clearOf = o;
