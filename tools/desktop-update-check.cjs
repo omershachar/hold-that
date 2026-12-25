@@ -12,12 +12,11 @@
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { spawnSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
-// The game was "Battle Room" until the release this proof installs first (OLD in the workflow, v0.21.0), and "Hold That" from the
-// next one. The old names below are that release's own: its installer's file name, its folder, its shortcuts, its page's hook and
-// the prefix of its saves. They are what the proof has to see gone, or carried, and must stay as long as the proof starts from it.
+// The game was "Battle Room" until v0.21.0 and "Hold That" from the next one; the proof starts from the release named OLD in the workflow. The old names below are that release's own: its installer's file name, its folder, its shortcuts, its page's hook and
+// the prefix of its saves. They are what the proof has to see gone, or carried, and must stay as long as the proof can start from it.
 const WAS = { name: 'Battle Room', hook: '__battleroom', key: 'battleroom.updateProof' };
 const NOW = { name: 'Hold That', hook: '__holdthat', key: 'hold-that.updateProof' };
-const idOf = v => v === process.env.OLD ? WAS : NOW;
+const RENAMED = v => { const [a, b] = v.split('.').map(Number); return a > 0 || b > 21; }, idOf = v => RENAMED(v) ? NOW : WAS;
 const GL = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const exe = id => path.join(process.env.LOCALAPPDATA, 'Programs', id.name, id.name + '.exe');
 const logFile = () => path.join(process.env.APPDATA, NOW.name, 'update.log');
@@ -96,7 +95,7 @@ const steps = {
     await sleep(25000); // long enough for a look at a feed that is not there to fail
     const seen = await look(win, id.key); await quit(app);
     // under the new name: the title says so, the saves are in the new folder and the old one is gone, and the app wrote that it carried them
-    const s = installed(), named = id !== NOW || (seen.title === NOW.name && seen.origin === 'app://hold-that' && s.data.join() === NOW.name && !!s.carried);
+    const s = installed(), named = id !== NOW || (seen.title === NOW.name && seen.origin === 'app://hold-that' && s.data.join() === NOW.name && (RENAMED(process.env.OLD || '0.21.0') || !!s.carried));
     // the log's lines start with their time: a look made by this launch, and its failure, are the lines after t0
     const log = updateLog() || [], mine = log.filter(l => /^\d{4}-/.test(l) && l.slice(0, 24) >= t0), looked = mine.some(l => l.includes('Checking for update')), failed = mine.some(l => / error /.test(l));
     const ok = named && oneInstall(s, v) && seen.page === `v${v}` && seen.app === v && seen.saved === text && seen.update === null && seen.note === '' && errors.length === 0 && (feed === 'dead' ? looked && failed : !looked);
