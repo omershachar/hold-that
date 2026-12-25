@@ -93,7 +93,7 @@ function think(s, dt) {
   s.ai.press = s.ai.letGo = false;
   c.autoCatch = !!s.ai.goal && !s.fr.legs; // it catches whatever it lands on when it is going somewhere, and pushes on from there
   if (s.mount != null) gunHands(s);
-  if (W.hands && c.fire && s.contact && (c.move[0] || c.move[1])) noMove(c); // where the hands that pull cannot shoot (world.js CRAWL), it stops for the shot and goes on after it
+  if (W.hands && W.hands !== 'c' && c.fire && s.contact && (c.move[0] || c.move[1])) noMove(c); // where the hands that pull cannot shoot (world.js CRAWL), it stops for the shot and goes on after it
 }
 // a tick of a bot's mind. Its dice are its own, so whoever else is thinking, or whether anyone is, changes nothing for it, and nothing for the rules' dice
 export function soldierThink(s, dt) {
