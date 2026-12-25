@@ -1,6 +1,7 @@
 // The clean-up list (tools/tidy.mjs): what it calls unused, and what it must not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { readCode, unusedExports, unusedFiles, copies } from '../tools/tidy.mjs';
 
 test('an export nobody names is unused, one only a test names is said apart, and a name in a comment is no use', () => {
@@ -19,5 +20,5 @@ test('the same lines in two files are found once, whole, and a few short ones ar
 });
 
 test('nothing in the game is unused: an export nothing names is deleted, or says in its file why it is kept', () => {
-  const files = readCode(new URL('..', import.meta.url).pathname); assert.deepEqual(unusedExports(files).nowhere, []); assert.deepEqual(unusedFiles(files), []);
+  const files = readCode(fileURLToPath(new URL('..', import.meta.url))); assert.deepEqual(unusedExports(files).nowhere, []); assert.deepEqual(unusedFiles(files), []);
 });
