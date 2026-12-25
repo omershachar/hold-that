@@ -156,7 +156,7 @@ vec3 scarfAt(vec3 p, float t, inout vec3 n) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGauge; varying float vGas; varying vec3 vGlow;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   float gLit = vGauge > -0.5 ? step(vGauge, vGas) : 0.0; if (vGauge > -0.5) diffuseColor.rgb = mix(vec3(0.03, 0.035, 0.04), vec3(1.0, 0.72, 0.28), gLit);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float far = smoothstep(30.0, 100.0, length(vViewPosition)); totalEmissiveRadiance += gLit * vec3(1.1, 0.62, 0.18) + vGlow * (1.0 + 2.5 * far);'); // (trimGlow, in the shader)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float far = smoothstep(30.0, 100.0, length(vViewPosition)); totalEmissiveRadiance += gLit * vec3(1.1, 0.62, 0.18) + vGlow * (1.0 + 2.5 * far);'); // (the army's trim glows brighter with distance, 1 near to 3.5 at 100 m, so its colour outlasts the fog)
   };
   accent.customProgramCacheKey = () => 'pilot-accent';
   return { plain, accent, glass, uTime };
@@ -174,7 +174,5 @@ export const streakOf = sp => Math.max(0, Math.min(1, (sp - PILOT.streakFrom) / 
    the same size on the screen from there (about as tall as a pilot is at 30 m), lifted clear of the helmet. d: metres from the camera. Into out: { k (0 none .. 1 full), size, lift } */
 export const RANGE = { from: 40, full: 60, size: 0.02, lift: 1.25 };
 export function rangeMark(d, out = {}) { const u = Math.max(0, Math.min(1, (d - RANGE.from) / (RANGE.full - RANGE.from))); out.k = u * u * (3 - 2 * u); out.size = RANGE.size * d * out.k; out.lift = RANGE.lift + RANGE.size * d * 0.9; return out; }
-// how much brighter the army's trim glows with distance (1 near, 3.5 at 100 m and past), so its colour outlasts the fog and the few pixels it is drawn in
-export const trimGlow = d => { const u = Math.max(0, Math.min(1, (d - 30) / 70)); return 1 + 2.5 * u * u * (3 - 2 * u); };
 // what is left in the tank, 0 to 1
 export const gasLeft = (gas, tank) => tank > 0 ? Math.max(0, Math.min(1, gas / tank)) : 0;

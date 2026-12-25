@@ -881,7 +881,6 @@ export function addSign(s, kind, o = {}) {
   const col = L.rgb ? new THREE.Color(...L.rgb) : (o.tint ? o.tint.clone().multiplyScalar(2.4) : new THREE.Color(1.2, 1.8, 2.6));
   if (SIGNS.length >= MAX_SIGNS) SIGNS.shift(); SIGNS.push({ s, kind, t: now, to: o.to, at: o.at, star: o.star, gate: o.gate ? o.gate.clone() : null, marks: o.marks || [], mine: !!o.mine, own: !!o.own, col });
 }
-export const clearSigns = () => { SIGNS.length = 0; };
 // where the signing hand is in the room: the rig's hand as last drawn, or for your own body (not drawn) a little below and right of the eye
 function signHandAt(g, out) { const s = g.s, pos = s.rpos || s.pos;
   if (g.own && vmSignHand(out)) return out;

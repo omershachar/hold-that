@@ -12,6 +12,7 @@ import { AMMO_KINDS, ammoOn, sparesOf } from './ammo.js';
 export const LOOK_ID = /^[a-z0-9]{1,24}$/, EXTRA_SCALE = [0.1, 12], SHAPE_MAX = 4;
 const point = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) <= SHAPE_MAX);
 const shapeOf = o => o && typeof o === 'object' && point(o.a) && point(o.b) && Number.isFinite(o.r) && o.r > 0 && o.r <= SHAPE_MAX ? Object.freeze({ a: Object.freeze([...o.a]), b: Object.freeze([...o.b]), r: o.r }) : undefined;
+// (tidy: keep setExtra: a host's plug-in calls it through api.sim, server/extras.mjs)
 export function setExtra(w, id, o) {
   const m = w.soldiers[id]; if (!m || !o || typeof o !== 'object') return false;
   if ('look' in o) m.look = typeof o.look === 'string' && LOOK_ID.test(o.look) ? o.look : undefined;
@@ -20,6 +21,7 @@ export function setExtra(w, id, o) {
   if ('hp' in o) m.hp = Number.isFinite(o.hp) && o.hp > 0 ? Math.min(100000, Math.round(o.hp)) : undefined;
   return true;
 }
+// (tidy: keep extraOf: a host's plug-in calls it through api.sim, server/extras.mjs)
 export const extraOf = (w, id) => { const m = w.soldiers[id]; return m ? { look: m.look, scale: m.scale, shape: m.shape, hp: m.hp } : null; };
 // everything a suit is issued, put back to full: ropes and their gas, magazines, grenades, mines
 export function resupply(w, id) {

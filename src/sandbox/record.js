@@ -69,6 +69,7 @@ export const configOf = w => { const { versus, ...c } = worldConfig(w); return {
 //   before(w) just before every tick and after(w) just after it (the debug hook's tap calls both);
 //   outside(fn) around any code that writes to the world from outside the rules;
 //   done(extra) is the recording.
+// (tidy: keep makeRecorder: makes the recordings the replay is tested on)
 export function makeRecorder(world, { hash, tune = null, every = 60, meta = {} }) {
   const cfg = configOf(world), steps = [], hashes = [[world.tick, hash(world)]], last = world.pilots.map(() => ({ c: '', k: null }));
   let pending = [], tabs = [], on = true;

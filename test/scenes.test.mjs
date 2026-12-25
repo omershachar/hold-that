@@ -1,7 +1,7 @@
 // The sandbox's scenes (src/sim/scenes.js): staged moments kept as data, and restart, undo and a recording as replays of (scene, log).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENES, SCENE, playScene, restartScene, undoScene, recordScene, replayScene, sceneOpsFit, sanitizeSbx, sandboxReset, stateHash, drainEvents, emptyCommand, GIANT } from '../src/sim/index.js';
+import { SCENES, SCENE, playScene, recordScene, replayScene, sceneOpsFit, sanitizeSbx, sandboxReset, stateHash, drainEvents, emptyCommand, GIANT } from '../src/sim/index.js';
 import { SITUATIONS } from '../src/sandbox/situations.js';
 import { startReplay } from '../src/sandbox/replay.js';
 import { createWorld, step } from '../src/sim/index.js';
@@ -37,20 +37,13 @@ test('the staged scenes do what their titles say: a shot sent back, a parry and 
   has('frozen-suit', 300, e => e.type === 'freeze' && e.id === 1 && e.full);
 });
 
-test('the rules\' tables are the rules\' own again after a restart of a scene that changed them', () => {
-  const sight = GIANT.sight, w = playScene('forest', [sbx(70, [{ op: 'rule', key: 'GIANT.sight', value: 0 }])], { tick: 80 }); assert.equal(GIANT.sight, 0); restartScene('duel-swing', w); assert.equal(GIANT.sight, sight);
+test('the rules\' tables are the rules\' own again after another scene takes the place of one that changed them', () => {
+  const sight = GIANT.sight, w = playScene('forest', [sbx(70, [{ op: 'rule', key: 'GIANT.sight', value: 0 }])], { tick: 80 }); assert.equal(GIANT.sight, 0); playScene('duel-swing', [], { old: w }); assert.equal(GIANT.sight, sight);
 });
 
 test('a restart on the spot is the same world as a fresh start of the scene, whatever was done before it', () => {
   const fresh = stateHash(playScene('clash')), played = playScene('clash', [sbx(70, [{ op: 'bot', at: [0, 0, 0], side: 1 }]), { t: 80, p: 0, c: { ...emptyCommand(), move: [0, 1] } }], { tick: 200 });
-  assert.notEqual(stateHash(played), fresh); assert.equal(stateHash(restartScene('clash', played)), fresh);
-});
-
-test('an undo is the same world as one that never had the last op, and the keys sent with that op stay', () => {
-  const log = [sbx(70, [{ op: 'gravity', g: 3 }]), { t: 80, p: 0, c: { ...emptyCommand(), move: [0.5, 0] } }, { t: 90, p: 0, c: { ...emptyCommand(), move: [0.5, 0], sbx: [{ op: 'bot', at: [5, 14, 0], side: 1 }] } }];
-  const { w, log: after } = undoScene('guard-shot', log, { tick: 150 }), never = playScene('guard-shot', [log[0], log[1], { t: 90, p: 0, c: { ...emptyCommand(), move: [0.5, 0] } }], { tick: 150 });
-  assert.equal(stateHash(w), stateHash(never)); assert.equal(after[2].c.sbx, undefined); assert.deepEqual(after[2].c.move, [0.5, 0]);
-  assert.equal(stateHash(undoScene('guard-shot', after, { tick: 150 }).w), stateHash(playScene('guard-shot', [log[1], after[2]], { tick: 150 })), 'a second undo takes the op before');
+  assert.notEqual(stateHash(played), fresh); assert.equal(stateHash(playScene('clash', [], { old: played })), fresh);
 });
 
 test('a recording is the scene, the seed and the log, and it replays to the same hashes', () => {

@@ -135,6 +135,7 @@ export const reelPicked = (clips, list = REEL_PLAY) => { const got = list.map(k 
 export const HALO = [50, 110];
 export const haloFade = px => clamp((HALO[1] - px) / (HALO[1] - HALO[0]), 0, 1);
 // what the title plays: the clips in turn, round again, until `seconds` have passed; the clip that is on when they do plays to its end. [{ clip: its index, at: seconds in, len: seconds }]
+// (tidy: keep reelProgramme: the tests measure the showreel with it)
 export function reelProgramme(clips, seconds = REEL_SECONDS, hz = CUT.hz) {
   const out = []; let at = 0; if (!clips.length || clips.some(c => !(endOf(c, hz) > (c.from ?? 0)))) return out;
   for (let i = 0; at < seconds; i++) { const c = clips[i % clips.length], len = (endOf(c, hz) - (c.from ?? 0)) / hz; out.push({ clip: i % clips.length, at, len }); at += len; }
@@ -219,6 +220,7 @@ function fitTan(theta, S, T, asp, lo, hi) {
 // a point moved out until it is `m` metres from every surface
 function pushClear(e, m) { for (let i = 0; i < 16; i++) { const ns = nearestSurface(e, _n, 0), d = ns && typeof ns === 'object' ? ns.d : ns; if (!(d < m)) break; e.addScaledVector(_n, m - d + 0.02); } }
 // how far a point is from the nearest wall or star of the rig's world
+// (tidy: keep reelClearance: the tests measure the showreel with it)
 export function reelClearance(world, p) { bind(world); const ns = nearestSurface(p, _n, 0); return ns && typeof ns === 'object' ? ns.d : ns; }
 // the two gates' bright discs: what a camera must not look straight into from near
 const lights = () => [V3(0, 0, H), V3(0, 0, -H)];

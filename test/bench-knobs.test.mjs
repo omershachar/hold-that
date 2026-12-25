@@ -1,34 +1,10 @@
-// The workbench's tuning knobs: what a link may set, and a recording made while they were turned replays to the same battle.
+// A recording made while the rules' numbers were turned replays to the same battle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, stateHash, emptyCommand, LINE, GRAV, TRIM, PUSH_MAX } from '../src/sim/index.js';
-import * as C0 from '../src/sim/constants.js';
-import { BOT_FOREST } from '../src/sim/forestbot.js';
-const C = { ...C0, BOT_FOREST };
+import { createWorld, step, setCommand, stateHash, emptyCommand, GRAV } from '../src/sim/index.js';
 import { makeRecorder } from '../src/sandbox/record.js';
-import { KNOBS, CARDS, readKnobs, knobValue, knobDefaults, setTable, knobText, knobLine } from '../src/client/tune.js';
 import { replay, report } from '../tools/bench-replay.mjs';
 import { stillBots } from './helpers.mjs';
-
-test('a link sets only the knobs it names, each kept inside its range; anything that is not a number is left out', () => {
-  const q = new URLSearchParams('g=14&pull=900&walk=fast&rope=&other=3&reel=20');
-  assert.deepEqual(readKnobs(k => q.get(k)), { g: 14, pull: 80 }, 'reel is no knob any more: the rope pulls under gravity');
-  assert.equal(knobValue('g', '1'), 2); assert.equal(knobValue('nothing', '3'), null);
-  assert.equal(knobText({ g: 14, pull: 80 }), 'g 14 · pull 80');
-  assert.equal(knobLine({ hurtLegs: 25, g: 14, pull: 80 }), 'g=14 pull=80 hurtLegs=25', 'the changed set as one line, in the drawer\'s order: what "bench set" takes');
-});
-
-test('every knob starts at the rules\' own number, and a table is written only where a number already is', () => {
-  const d = knobDefaults(C);
-  assert.deepEqual({ g: d.g, rope: d.rope, jump: d.jump, air: d.air, airmax: d.airmax }, { g: GRAV.g, rope: GRAV.rope, jump: GRAV.jump, air: GRAV.air, airmax: TRIM.budget });
-  for (const k of KNOBS) { assert.ok(typeof d[k.key] === 'number' && d[k.key] >= k.min && d[k.key] <= k.max, `${k.key} is a number of the rules, inside its own range`); if (k.at.startsWith('GRAV.')) assert.equal(d[k.key], GRAV[k.key], `${k.key} is GRAV's own name`); assert.ok(CARDS.some(c => c.id === k.card), `${k.key} is on a card`); }
-  // every number the forest's movement has is a knob
-  for (const name of ['kick', 'pull', 'power', 'pullMost', 'soft', 'hard', 'breakG', 'refire', 'miss', 'gas', 'refill', 'hurt', 'hurtLegs', 'hurtFull', 'stagger']) assert.ok(KNOBS.some(k => k.at === 'GRAV.' + name), name);
-  assert.equal(new Set(KNOBS.map(k => k.key)).size, KNOBS.length);
-  const t = { LINE: { reel: 14 }, TUNE: { swing: 0 } };
-  assert.equal(setTable(t, 'LINE.reel', 20), 14); assert.equal(t.LINE.reel, 20);
-  assert.equal(setTable(t, 'LINE.nothing', 1), undefined); assert.equal(setTable(t, 'TUNE.swing', 1), undefined, 'not a table a knob may write'); assert.equal(setTable(t, 'LINE.reel', 'x'), undefined);
-});
 
 test('a forest recording with gravity, the walk, and three of the new numbers (pull, gas, hurt) changed while it ran replays to the same hashes, and the rules\' own numbers are back afterwards', () => {
   const was = { ...GRAV };

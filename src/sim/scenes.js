@@ -111,17 +111,9 @@ export function sceneFeeder(scene, log = []) {
   const at = byTick(sceneOf(scene), log);
   return w => { for (const e of at.get(w.tick) || []) { const p = w.pilots[e.p]; if (!p) continue; if (e.sbx) setCommand(w, e.p, { ...p.cmd, sbx: e.sbx }); else setCommand(w, e.p, e.c); } };
 }
-// back to the scene's start, on the spot: the same as a fresh start of it
-export const restartScene = (scene, old) => playScene(scene, [], { old });
-// the world as it is now without your last op: the log with the sbx taken off its last command that carries one, played to the same tick.
-// Returns { w, log } (the log to keep: undo again takes the op before). Your other keys on that command stay
-export function undoScene(scene, log, { tick, old } = {}) {
-  const i = log.findLastIndex(e => e.c && e.c.sbx); if (i < 0) return { w: playScene(scene, log, { tick, old }), log };
-  const { sbx, ...c } = log[i].c, next = log.slice(); next[i] = { ...log[i], c };
-  return { w: playScene(scene, next, { tick, old }), log: next };
-}
 // A recording: { kind: 'hold-that-scene', v: 2, scene, world, seed, log, ticks, hashes } and nothing else. scene: the id it was played from, or null for a world
 // config of its own (world), which then holds everything; seed: the world's; hashes: [tick, stateHash] every `every` ticks and at the end, the proof a replay is the same battle
+// (tidy: keep recordScene: makes the recordings the replay is tested on)
 export function recordScene(scene, log, { tick, every = 60, old } = {}) {
   const s = sceneOf(scene), hashes = [], w = playScene(s, log, { tick, old, each: w => { if (w.tick % every === 0) hashes.push([w.tick, stateHash(w)]); } });
   if (!hashes.length || hashes[hashes.length - 1][0] !== w.tick) hashes.push([w.tick, stateHash(w)]);
@@ -140,4 +132,5 @@ export function replayScene(rec, { old } = {}) {
   return { w, ok: diverged === null, diverged, lastGood };
 }
 // a scene's op lists, each within what one command carries
+// (tidy: keep sceneOpsFit: the tests hold every scene to it)
 export const sceneOpsFit = s => Object.values(s.ops || {}).every(l => l.length <= SBX.most);

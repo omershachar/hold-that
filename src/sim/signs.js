@@ -11,7 +11,6 @@ import { isActive } from './combat.js';
 // seen: metres a sign carries (a teammate farther than that would not make it out). behind: how far behind a pilot's look an enemy has to be for 'look' (the cosine), near: and how close to him.
 // pilotGap: seconds between two signs to one pilot, so a bot asks for attention now and then and never nags
 export const SIGN = { every: 20, gap: 4, toon: 2.5, seen: 45, behind: -0.25, near: 22, pilotGap: 7, helpIn: 35 };
-export const SIGN_KINDS = ['that', 'hold', 'follow', 'gate', 'spread', 'lock', 'look', 'help'];
 const _f = V3(), _d = V3();
 const starIndex = st => st ? W.stars.indexOf(st) : -1;
 // to: the soldier it is for (-1 its squad). at: the soldier it points at. star: the star. which: the squad an order went to (5 every squad)

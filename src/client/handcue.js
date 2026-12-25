@@ -49,6 +49,7 @@ export function handEvent(cue, e, myId, now) {
 function flashOn(cue, kind, now) { cue.flash = kind; cue.flashT = now; }
 // how much of the flash is left, 1 just now to 0 gone; and the kind still showing, or null
 export const flashLeft = (cue, now) => cue.flash ? Math.max(0, 1 - (now - cue.flashT) / HANDCUE.flash) : 0;
+// (tidy: keep flashKind: how the tests read the flash)
 export const flashKind = (cue, now) => flashLeft(cue, now) > 0 ? cue.flash : null;
 // whether the flash is the hand's or the guard's
 export const GUARD_FLASH = ['parry', 'block'];

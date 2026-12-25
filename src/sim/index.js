@@ -17,7 +17,7 @@ export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './
 export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf, sideOf, guardCrosses, guardHolds } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
-export { SIGN, SIGN_KINDS } from './signs.js';
+export { SIGN } from './signs.js';
 export { BOT_FOREST, tuneOf } from './forestbot.js';
 export { bind, W as bound } from './ctx.js'; // (bound: the world bound now, for one who must bind another a moment and give it back)
 export { TEAM } from './mind/commander.js';
@@ -25,7 +25,7 @@ export { armed as mineArmed } from './mine.js';
 export { ACTS, ACT_NAMES, flagStrike } from './windup.js';
 export { sanitizeSbx, sandboxReset } from './sandbox.js';
 export { standStill, hangs } from './stop.js';
-export { SCENES, SCENE, sceneOf, playScene, restartScene, undoScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sceneFeeder, sceneOpsFit } from './scenes.js';
+export { SCENES, SCENE, sceneOf, playScene, recordScene, replayScene, isSceneRecording, sceneOfRecording, sceneFeeder, sceneOpsFit } from './scenes.js';
 export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { CITY, cityLayout } from './city.js';

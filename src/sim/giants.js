@@ -790,6 +790,7 @@ const _u = V3(), _n = V3();
 // the giant has moved (its place, yaw, look or crouch): its boxes follow, and what is on them or in their way
 function moved(g, dt) { for (let j = 0; j < 3; j++) _old[j].copy(g.boxes[j].c); place(g); carry(g); clearBodies(g, dt); }
 // a giant set down at x, y, z over one tick, as its walk, a crouch or a leap would (the tests)
+// (tidy: keep moveGiant: the tests put a giant in its place with it)
 export function moveGiant(w, g, x, z, dt = STEP, y = g.pos.y) { bind(w); for (const b of W.blades) if (b.giant === g.i) b.rest = false; g.pos.x = x; g.pos.y = y; g.pos.z = z; moved(g, dt); }
 // how much madder than the room's fury giant `g` of world `w` is now, from the kills it heard (GIANT.rage)
 export function giantRage(w, g) { bind(w); return rageOf(g); }
