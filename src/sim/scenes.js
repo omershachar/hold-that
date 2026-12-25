@@ -37,6 +37,7 @@ export const SCENES = [
     ops: { 60: [{ op: 'set', id: 0, at: [0, 0, 6], hand: 'blade' }, { op: 'set', id: 1, at: [0, 0, -6], face: [0, 0, 1], hand: 'blade' }, endless] }, setup: 'The styles and the bot\'s level, from the page.' },
   { id: 'duel-swing-big', title: 'The same duel in the big room', group: 'dojo', world: duelIn(undefined, { arms: 'blades' }), tick: 60, ops: { 60: [endless] }, setup: 'Where the two start: the clearest spot near the middle, found by the page.' },
   { id: 'forest', title: 'The forest: just fly', group: 'forest', world: duelIn('forest'), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'clear', keep: [] }, endless] } },
+  { id: 'city', title: 'The city: just swing', group: 'city', world: duelIn('city'), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [22, -78.93, 26], face: [0, 0, -1] }, { op: 'clear', keep: [] }, endless] } },
   { id: 'forest-duel', title: 'The forest: you against one bot', group: 'forest', world: duelIn('forest'), tick: 60,
     ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'set', id: 1, at: [2, -43.93, -18], face: [0, 0, 1] }, endless] } },
   { id: 'forest-watch', title: 'The forest: watch four bots against four', group: 'forest', world: { battle: 'tdm', map: 'forest', seats: [0], sandbox: true }, tick: 60,

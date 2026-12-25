@@ -209,18 +209,18 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const crawl = await (async () => { const p0 = await B(page, () => __holdthat.player.pos.toArray()); await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyD'); await B(page, () => __holdthat.step(40)); await page.keyboard.up('KeyD'); await B(page, () => __holdthat.step(2)); await page.keyboard.up('ShiftLeft');
     return B(page, p0 => { const s = __holdthat.player; return { moved: +Math.hypot(s.pos.x - p0[0], s.pos.y - p0[1], s.pos.z - p0[2]).toFixed(2), contact: !!s.contact }; }, p0); })();
   check('Shift and WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
-  // tuck, set down (on the semicolon, and a setting: off, the key does nothing), toon select, orders via keys
-  await B(page, () => { __holdthat.SET.rollKeys = 0; }); await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.setDowns); await B(page, () => { __holdthat.SET.rollKeys = 1; });
-  await page.keyboard.press('KeyC'); await page.keyboard.press('Semicolon'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
-  const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, setDowns: b.P.setDowns, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
-  await B(page, () => { __holdthat.SET.rollKeys = 0; });
+  // tuck, toon select, orders via keys (the semicolon was Turn upright once: it does nothing now)
+  await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.levels);
+  await page.keyboard.press('KeyC'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
+  const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, levels: b.P.levels, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
   await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
-  check('C tucks, the semicolon sets down only with its setting on, 7 selects squad 3 (the squads are on 5 to 9), V orders it to the gate, and 0 selects every squad again', rOff === 0 && keysR.tucked && keysR.setDowns === 1 && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
-  // The semicolon: the room's up is your up again, and you look where you looked. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
-  const upright = await B(page, () => { const b = __holdthat, { Quaternion: Q, Vector3: V } = b.THREE, look = () => new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), b.P.pitch).applyQuaternion(b.P.bodyQ), q0 = b.P.bodyQ.clone(), p0 = b.P.pitch, r = b.SET.rollKeys; b.SET.rollKeys = 1;
-    b.P.setDown = null; b.P.bodyQ.setFromAxisAngle(new V(0.3, 1, 0.2).normalize(), 0.7).multiply(new Q().setFromAxisAngle(new V(0, 0, 1), 2.4)); b.P.pitch = 0.3; const was = look(); window.__R = { q0, p0, r, was, look }; return new V(0, 1, 0).applyQuaternion(b.P.bodyQ).y; });
-  await page.keyboard.press('Semicolon'); await page.waitForFunction(() => !__holdthat.P.setDown); const after = await B(page, () => { const b = __holdthat, R = window.__R, up = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, off = R.look().angleTo(R.was); b.P.bodyQ.copy(R.q0); b.P.pitch = R.p0; b.SET.rollKeys = R.r; return { up, off }; });
-  check('the semicolon turns you upright, and you go on looking at the same spot', upright < 0 && after.up > 0.999 && after.off < 0.02, { upright, ...after });
+  check('C tucks, the semicolon does nothing, 7 selects squad 3 (the squads are on 5 to 9), V orders it to the gate, and 0 selects every squad again', rOff === keysR.levels && keysR.tucked && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
+  // C twice, quickly: the room's up is your up again, you look where you looked, and your knees are as they were. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
+  const tilted = await B(page, () => { const b = __holdthat, { Quaternion: Q, Vector3: V } = b.THREE, look = () => new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), b.P.pitch).applyQuaternion(b.P.bodyQ), s = b.player, q0 = b.P.bodyQ.clone(), p0 = b.P.pitch;
+    s.contact = null; s.grab = false; s.crawl = null; b.step(1); b.P.bodyQ.setFromAxisAngle(new V(0.3, 1, 0.2).normalize(), 0.7).multiply(new Q().setFromAxisAngle(new V(0, 0, 1), 2.4)); b.P.pitch = 0.3; const was = look(); window.__R = { q0, p0, was, look, n: b.P.levels, knees: b.P.tucked }; return new V(0, 1, 0).applyQuaternion(b.P.bodyQ).y; });
+  await frames(page, 2); await page.keyboard.press('KeyC'); await page.keyboard.press('KeyC'); await page.waitForFunction(() => new __holdthat.THREE.Vector3(0, 1, 0).applyQuaternion(__holdthat.P.bodyQ).y > 0.9999 && !__holdthat.UP.S.on, null, { timeout: 20000 }).catch(() => {});
+  const after = await B(page, () => { const b = __holdthat, R = window.__R, up = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ).y, off = R.look().angleTo(R.was), knees = b.P.tucked === R.knees, n = b.P.levels - R.n; b.P.bodyQ.copy(R.q0); b.P.pitch = R.p0; return { up, off, knees, n }; });
+  check('Tuck twice levels your view, and you go on looking at the same spot with your knees as they were', tilted < 0 && after.up > 0.999 && after.off < 0.02 && after.knees && after.n === 1, { tilted, ...after });
   const wheel = await B(page, async () => { const b = __holdthat, d = b.P.dragLook; b.P.dragLook = true; const turn = async y => { window.dispatchEvent(new WheelEvent('wheel', { deltaY: y, cancelable: true })); b.step(3); await new Promise(r => setTimeout(r, 150)); return b.player.hand; }, h = [b.player.hand, await turn(100), await turn(-100)]; b.P.dragLook = d; return h; });
   check('the mouse wheel draws the next weapon, and turned back, the one before', wheel[1] && wheel[1] !== wheel[0] && wheel[2] === wheel[0], wheel);
   // fire: aim at the nearest visible enemy and click
@@ -229,10 +229,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const fire = await B(page, () => { const b = __holdthat, w = b.world, s = b.player, T = b.THREE; s.shieldT = 1e9;
     const e = w.armies[1].soldiers.filter(x => !x.full)[0]; s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos).add(new T.Vector3(0, 0, 3)); s.vel.set(0, 0, 0); // close enough that nobody drifts between; off the star the crawl left us on
     // face it: camera looks down -Z by default, enemy is straight ahead
-    b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
+    b.P.bodyQ.identity(); b.P.pitch = 0; const shots = b.pilot.stats.shots; return { shots, target: e.id }; });
   // the click queues the shot; the view is reset in the same call that steps, so no frame (a slow set-down
   // animation from an earlier check, say) can turn it in between
-  await page.mouse.down(); await page.mouse.up(); await B(page, () => { const b = __holdthat; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(2); });
+  await page.mouse.down(); await page.mouse.up(); await B(page, () => { const b = __holdthat; b.P.bodyQ.identity(); b.P.pitch = 0; b.step(2); });
   const fired = await B(page, f => { const b = __holdthat, e = b.world.soldiers[f.target], ls = b.lastShot;
     return { shots: b.pilot.stats.shots - f.shots, hits: b.pilot.stats.hits, frozen: Object.entries(e.fr).filter(([, v]) => v).map(([k]) => k), target: f.target, shot: ls && { hit: ls.hit, part: ls.part, absorbed: ls.absorbed, from: ls.from.map(v => +v.toFixed(1)), to: ls.to.map(v => +v.toFixed(1)) }, targetAt: e.pos.toArray().map(v => +v.toFixed(1)) }; }, fire);
   check('left click fires; a point-blank shot freezes a part', fired.shots === 1 && fired.hits >= 1 && fired.frozen.length >= 1, fired);
@@ -242,10 +242,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
     const id = await B(page, f => { const b = __holdthat, w = b.world, s = b.player; s.shieldT = 1e9; b.step(40); window.__shots = b.pilot.stats.shots; const e = w.armies[1].soldiers.filter(x => x.id !== f.target && !x.full && !Object.values(x.fr).some(Boolean) && !x.hold && !x.heldBy)[0]; // (not one in a grip: a shot moves a pair as one body, half the kick each)
       // (he is stood in the emptiest spot of the room first: in his own ranks the shot would meet a neighbour)
       let p = null, best = -1; for (let y = -16; y <= 16; y += 8) for (let x = -16; x <= 16; x += 8) for (let z = -40; z <= 40; z += 8) { let room = Infinity; for (const c of w.cover) room = Math.min(room, Math.hypot(c.c.x - x, c.c.y - y, c.c.z - z) - (c.s || c.h.x) * 1.8); for (const o of w.soldiers) if (o !== s && o !== e) room = Math.min(room, Math.hypot(o.pos.x - x, o.pos.y - y, o.pos.z - z)); if (room > best) { best = room; p = [x, y, z]; } }
-      e.contact = null; e.grab = false; e.crawl = null; e.pos.set(...p); e.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos); s.pos.z += 3; s.vel.set(0, 0, 0); b.P.bodyQ.identity(); b.P.pitch = 0; b.P.setDown = null; return e.id; }, fire);
+      e.contact = null; e.grab = false; e.crawl = null; e.pos.set(...p); e.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.crawl = null; s.pos.copy(e.pos); s.pos.z += 3; s.vel.set(0, 0, 0); b.P.bodyQ.identity(); b.P.pitch = 0; return e.id; }, fire);
     await page.mouse.down(); await page.mouse.up();
     // (our eye is level with the middle of his chest: a shot from our own height would land on his head, over the knees)
-    return B(page, ([id, EYE]) => { const b = __holdthat, s = b.player, e = b.world.soldiers[id], me = { mode: b.state.mode, active: !s.full && !s.disabled, hand: s.hand, held: !!s.heldBy, queued: b.P.pendingFire }; b.P.setDown = null; b.P.bodyQ.identity(); b.P.pitch = 0; s.pos.copy(e.pos); s.pos.z += 3; s.pos.y -= EYE; s.vel.set(0, 0, 0);
+    return B(page, ([id, EYE]) => { const b = __holdthat, s = b.player, e = b.world.soldiers[id], me = { mode: b.state.mode, active: !s.full && !s.disabled, hand: s.hand, held: !!s.heldBy, queued: b.P.pendingFire }; b.P.bodyQ.identity(); b.P.pitch = 0; s.pos.copy(e.pos); s.pos.z += 3; s.pos.y -= EYE; s.vel.set(0, 0, 0);
       e.contact = null; e.grab = false; e.crawl = null; e.q.identity(); e.tucked = true; e.fr.legs = true; e.shieldT = 0; e.vel.set(0, 0, 0); if (e.ai) e.ai.think = 99; b.step(2); s.shieldT = 0; const ls = b.lastShot;
       return { shots: b.pilot.stats.shots - window.__shots, hit: !!ls && ls.hit === id, part: ls && ls.part, absorbed: !!ls && ls.absorbed, vz: +e.vel.z.toFixed(3), across: +Math.hypot(e.vel.x, e.vel.y).toFixed(3), full: e.full, k: e.mass / (e.mass + e.load), me }; }, [id, EYE]);
   })();
@@ -385,6 +385,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'kickBall': { air(); const o = w().armies[1].soldiers[0]; s().pos.copy(o.pos); s().pos.z += 2; s().vel.set(0, 0, 0); b.step(1); s().pos.copy(o.pos); s().pos.z += 2; b.pushDown(); b.step(2); break; }
         case 'shield': { air(); const o = w().armies[1].soldiers[1]; s().vel.set(0, 0, 0); s().pos.copy(o.pos); s().pos.z += 2; s().vel.copy(o.vel); b.keys.add('ShiftLeft'); b.step(3); b.keys.delete('ShiftLeft'); break; }
         case 'tuck': b.toggleTuck(true); break;
+        case 'level': for (let i = 0; i < 2; i++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); } break;
         case 'blade': b.bladeSlash(); b.step(2); break;
         case 'guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
         case 'hands': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;

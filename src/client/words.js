@@ -44,7 +44,7 @@ export const WORDS = {
   // index.html names the entry (data-w="pause.resume") and carries the same words, for the moment before main.js fills it in. One action has one name on every screen:
   // Start, Back, Main menu, Play again, Resume, Leave room. "Back to the room" and "Back to Multiplayer" say where they go, which is not where Play again goes
   // name: the game's name, in the two words the wordmark colours apart; joined by a space, it is the page's title. This is the one place it is written for the game's own screens
-  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', prev: 'Previous', next: 'Next', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Knife duel', swordLine: 'One against one in the Dojo, knives only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', suit: 'Suit', teaser: 'Teaser',
+  title: { name: ['Hold', 'That'], play: 'Play', modes: 'Modes', mode: 'Mode', map: 'Map', prev: 'Previous', next: 'Next', multiplayer: 'Multiplayer', sandbox: 'Sandbox', sandboxLine: 'Alone in a small cube with every weapon, to try the keys', city: 'City', cityLine: 'Swing between towers and climb them', training: 'Training', first: 'First flight', tutorial: 'Full training', practice: 'Practice', sword: 'Knife duel', swordLine: 'One against one in the Dojo, knives only', help: 'Help', lab: 'Bot Lab', board: 'Board', settings: 'Settings', dress: 'Dressing room', suit: 'Suit', teaser: 'Teaser',
     // the sub-lines under Training's and Extras' items: what each one starts, in a few words
     firstLine: 'Five short steps: look, push off, catch, shoot, the gate', tutorialLine: 'Every move, one lesson at a time', practiceLine: 'Free practice: shoot, kick and hold the balls',
     extras: 'Extras', about: 'About us', labLine: 'Watch the bots think, and jump into one',
@@ -238,8 +238,6 @@ export const WORDS = {
     trim: { key: () => `In the air ${wasd()} steers a little. Off: a flight is a straight line, by the book`, pad: () => `In the air ${padName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book`, touch: () => `In the air the ${touchName('forward').replace(' ↑', '')} steers a little. Off: a flight is a straight line, by the book` },
     // the real swing, an experiment: the line under its row
     swing: { key: () => SWING_LINE, pad: () => SWING_LINE, touch: () => SWING_LINE },
-    // Set down and the roll keys: off unless asked for. The line under its row
-    rollKeys: { key: () => `On: tap ${key('setdown')} to turn upright; hold it and move the mouse to roll`, pad: () => `On: ${padName('setdown')} turns you upright`, touch: () => `On: a ${touchName('setdown')} button turns you upright` },
     // a key refused while binding (keys.js BROWSER_KEYS): the browser's own, and the binding goes on listening
     browserKey: 'Ctrl, Alt and the system key belong to the browser: with a move key they are its shortcuts (Ctrl+W closes the tab). Press another key.',
     hints: { key: 'What you can do right now, in your own keys', pad: 'What you can do right now, in your own keys', touch: 'What you can do right now, by the buttons on screen' },
@@ -325,7 +323,7 @@ export const WORDS = {
       look: { t: 'Look around', s: { key: () => `Move the ${FIXED.look.toLowerCase()} to look around.`, pad: () => `Move the ${padName('look')} to look around.`, touch: 'Drag anywhere to look around.' } },
       push: { t: 'Push off the wall', s: all(() => `${kbd('push')} pushes you where you look.`) },
       catch: { t: 'Catch a star', s: all(() => `Drift into a star and hold ${kbd('grab')} to stop.`) },
-      crawl: { t: 'Crawl along it', s: { key: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.${a.roll ? ` Hold ${kbd('setdown')} and move the mouse to roll.` : ''}`, pad: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.`, touch: a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.` } }, // (auto: Auto grab is on, so the star holds you by itself)
+      crawl: { t: 'Crawl along it', s: all(a => `${a.auto ? `${kbdMove()} crawls` : `Hold ${kbd('grab')} and use ${kbdMove()} to crawl`} along the star.`) }, // (auto: Auto grab is on, so the star holds you by itself)
       longPush: { t: 'A long push', s: all(() => `Hold ${kbd('push')}, then let go for a big push.`) },
       trim: { t: 'Steer in the air', s: all(() => `${kbdMove()} in the air steers you.`) },
       kick: { t: 'Kick through', s: all(() => `${kbd('push')} as you land and you leave where you look.`) },
@@ -340,8 +338,8 @@ export const WORDS = {
         touch: () => `Tap ${chip(touchName('fire'))} to fire. Light five red-seamed balls.` } },
       kickBall: { t: 'Kick off a ball', s: all(() => `${kbd('push')} as a ball comes close kicks off it.`) },
       shield: { t: 'Hold a body as a shield', s: all(() => `Hold ${kbd('grab')} by a ball: it takes your hits. ${kbd('push')} throws it.`) },
-      setdown: { t: 'Turn upright', s: { key: () => `Tap ${kbd('setdown')}: upright. Hold it and move the mouse: roll.`, pad: () => `${kbd('setdown')} turns you upright.`, touch: () => `${kbd('setdown')} turns you upright.` } },
       tuck: { t: 'Knees up', s: all(() => `${kbd('tuck')} pulls your knees up to take hits.`) },
+      level: { t: 'Level again', s: all(() => `${kbd('tuck')} twice, quickly, and your view is level again.`) },
       blade: { t: 'Draw your knife', s: { key: () => `${chip(FIXED.blade)} draws the knife and cuts. ${kbd('last')} swaps back.`,
         pad: () => `${padName('blade')} draws the knife and cuts. ${kbd('last')} swaps back.`,
         touch: () => `${chip(touchName('blade'))} draws the knife and cuts. ${kbd('last')} swaps back.` } },
@@ -553,7 +551,7 @@ export const WORDS = {
     live: { go: 'Try it', done: 'Done', still: 'Freeze everyone', view: 'From behind', mouse: 'Click the room to aim', locked: 'Esc frees the mouse' },
     // the bots' skill, one name everywhere: the stored values are the same 0, 1, 2 as before (SET.diff, the giants' pick, a level in Tune)
     bots: 'Bots', levels: ['Easy', 'Even', 'Hard'], room: 'Room', arms: 'Arms', myArms: 'Your arms', myArmsTip: 'What you carry in a Mixed battle.', ropes: 'Ropes', ropesOpts: { on: 'On', off: 'Off', endless: 'Endless' }, teams: 'Teams', yours: 'Yours', theirs: 'Theirs', auto: 'Auto',
-    mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', autoGrab: 'Auto grab', autoGrabTip: 'On: every surface stops you. Off: only while you hold Grab.', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', signs: 'Signs', signsTip: 'Lines and rings that show where a sign points.', shotLines: 'Shot lines', shotLinesTip: 'A line of light from the gun to where the shot goes.', third: 'Third person', thirdTip: 'See yourself from behind.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
+    mouse: 'Aim', stick: 'Stick', thumb: 'Look', thumbTip: 'Two thumbs and Gestures: how fast a drag turns you.', fov: 'View', invert: 'Invert Y', autoGrab: 'Auto grab', autoGrabTip: 'On: every surface stops you. Off: only while you hold Grab.', comic: 'Comic', comicTip: 'Flat colours, ink lines, printed dots.', signs: 'Signs', signsTip: 'Lines and rings that show where a sign points.', shotLines: 'Shot lines', shotLinesTip: 'A line of light from the gun to where the shot goes.', third: 'Third person', thirdTip: 'See yourself from behind.', surface: 'Feet down', surfaceTip: 'The surface you hold is your floor.', motion: 'Motion', motionTip: 'Off: no shake, steadier view.',
     quality: 'Quality', qualityTip: a => a && a.name ? `Now ${a.name} at ${a.scale}x${a.auto ? ' (auto)' : ''}.` : 'Auto picks for this machine.',
     map: 'Map', mapTurns: 'Turns', mapFixed: 'Fixed', mapTip: 'Turns: ahead is up. Fixed: the far gate is up.', ordersOpen: 'Orders', ordersTip: 'Keep the orders panel open.',
     hud: { label: 'Layout', arrange: 'Arrange', own: 'Yours', done: 'Done', hide: 'Hide', show: 'Show', help: 'Drag a panel. Its corner or the wheel sizes it. Arrows move it, H hides it.', presets: { standard: 'Standard', corners: 'Corners', cockpit: 'Cockpit', bare: 'Bare' },
@@ -563,7 +561,7 @@ export const WORDS = {
       tabs: { size: 'Size', shape: 'Shape', colour: 'Colour', clear: 'Fade', symbol: 'Symbol' }, shapes: { round: 'Round', soft: 'Soft', square: 'Square', hex: 'Six sides' }, faces: { both: 'Both', sym: 'Symbol', word: 'Word' }, colours: { '': 'As made', blue: 'Blue', ice: 'Ice', green: 'Green', amber: 'Amber', red: 'Red', violet: 'Violet', white: 'White' },
       // what the panel More opens says (touchgroups.js); the editor's way to the combos
       groups: 'Combos', count: a => a.n === 1 ? '1 step' : `${a.n ?? 0} steps`, who: a => a.n ? `Squad ${a.n}` : 'Everyone', back: 'Back', empty: 'Nothing here yet', orders: { hold: 'Hold that star', gate: 'Rush the gate', follow: 'Follow me', spread: 'Spread out', lock: 'Lock on me' },
-      names: { stick: 'Move', tFire: 'Fire', tPush: 'Push', tGrab: 'Grab', tBlade: 'Knife', tTuck: 'Tuck', tKick: 'Kick', tThrow: 'Throw, Scope', tDown: 'Upright', tOrders: 'Orders', tLineL: 'Left rope', tLineR: 'Right rope', tStow: 'Hands', tUse: 'Gun', tReload: 'Reload', tNade: 'Grenade', tPause: 'Pause', tAll: 'More', xGun: 'Gun out', xKnife: 'Knife out', xRifle: 'M24 out', xNades: 'Grenades out', xLast: 'Last weapon', xScope: 'Scope' } },
+      names: { stick: 'Move', tFire: 'Fire', tPush: 'Push', tGrab: 'Grab', tBlade: 'Knife', tTuck: 'Tuck', tKick: 'Kick', tThrow: 'Throw, Scope', tOrders: 'Orders', tLineL: 'Left rope', tLineR: 'Right rope', tStow: 'Hands', tUse: 'Gun', tReload: 'Reload', tNade: 'Grenade', tPause: 'Pause', tAll: 'More', xGun: 'Gun out', xKnife: 'Knife out', xRifle: 'M24 out', xNades: 'Grenades out', xLast: 'Last weapon', xScope: 'Scope' } },
     // one press that does several things (combopage.js)
     combos: { names: { tThrow: 'Throw knife', tUse: 'Use', tBlade: 'Cut' }, new: 'New combo', fresh: a => `Combo ${a.n ?? 1}`, ready: 'Ready made', readyNames: { pull: 'Both ropes', rush: 'Rush', split: 'Split up', duck: 'Throw, tuck' }, name: 'Name', symbol: 'Symbol', back: 'All combos', del: 'Delete', gone: a => `${a.name || 'Combo'} is gone.`, undo: 'Undo', try: 'Try it',
       steps: 'Steps', first: 'Tap what it should do, in order.', tapStep: 'Tap a step to change it.', add: { moves: 'Moves', arms: 'Weapons', orders: 'Orders' }, cut: 'Take out', sooner: 'Sooner', later: 'Later',
@@ -591,7 +589,7 @@ export const WORDS = {
    The card shows them under four heads; Settings > Keys names its rows from the same list (keyLabel). No key is written here: a row's caps are read
    from the live key map for the device in hand (keyCap), so a rebind, a pad or a phone changes the card and nothing else has to.
    A row: id (an action of keys.js, one of FIXED's, or a few together: move, ropes, orders), name (its row in Settings > Keys), does (the card's words),
-   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, knife, swap, scope, roll, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
+   grav (the same in a room with gravity), if (shown only when the battle has it: ropes, knife, swap, scope, own, squads, nade: grenades carried, mg: a machine gun, mines: a battle with mines) */
 export const KEYCARD = [
   ['Move', [
     { id: 'look', does: 'look' },
@@ -601,7 +599,7 @@ export const KEYCARD = [
     { id: 'tuck', name: 'Tuck', does: 'knees up, or crouch' },
     { id: 'kick', does: 'kick · held: both feet' },
     { id: 'ropes', does: 'ropes, a hand each', if: 'ropes' },
-    { id: 'setdown', name: 'Upright', does: 'turn upright', if: 'roll' },
+    { id: 'level', does: 'twice: level your view' },
   ]],
   ['Weapons', [
     { id: 'fire', does: 'fire · cut', gunOnly: 'fire', bladeOnly: 'cut' },
@@ -646,15 +644,15 @@ export const KEYCARD = [
 const KEY_NAMES = { watch: 'Watch', forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', lineL: 'Rope left', lineR: 'Rope right',
   reload: 'Reload', slot1: 'Weapon 1 · gun', slot2: 'Weapon 2 · knife', slot3: 'Weapon 3 · M24', slot4: 'Weapon 4 · grenades', squad1: 'Squad 1', squad2: 'Squad 2', squad3: 'Squad 3', squad4: 'Squad 4', squad5: 'Squad 5', squadAll: 'All squads' };
 export const keyLabel = id => KEY_NAMES[id] || KEYCARD.flatMap(([, rows]) => rows).find(r => r.id === id)?.name;
-// several controls on one row, by the device: a pad has one rope button and no roll, only a phone has an Orders button, only a keyboard has the weapons' numbers and a key a squad.
+// several controls on one row, by the device: a pad has one rope button, only a phone has an Orders button, only a keyboard has the weapons' numbers and a key a squad.
 // a.slots: the numbers this battle's arms answer to (the places in the rules' SLOTS that are carried), all four when not told
 // a.watch: the watch is worn, and its key held talks to it; without it F5 opens the Tell us form
-const TOGETHER = { watch: (f, a) => f === 'key' ? a.watch ? kbd('watch') : chip(FIXED.tell) : '', move: () => kbdMove(), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
+const TOGETHER = { watch: (f, a) => f === 'key' ? a.watch ? kbd('watch') : chip(FIXED.tell) : '', move: () => kbdMove(), level: () => kbd('tuck'), ropes: f => f === 'pad' ? kbd('lineR') : kbd('lineL') + kbd('lineR'), orders: f => f === 'touch' ? chip(touchName('follow').split(':')[0]) : '',
   slots: (f, a) => f === 'key' ? (a.slots || [1, 2, 3, 4]).map(n => kbd(`slot${n}`)).join('') : '', toons: f => f === 'key' ? chip(squadKeys()) : kbd('toons') };
-// a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key, a pad no roll)
+// a row's key caps for the device in hand, or nothing when that device has no control for it (a phone has no map key)
 // (a phone reaches the card through the pause, whose own row says so: it gets no row for the card itself)
 export const keyCap = (id, f = form(), a = {}) => TOGETHER[id] ? TOGETHER[id](f, a) : f === 'touch' && id === 'help' ? '' : f === 'key' ? (FIXED[id] ? chip(FIXED[id]) : KEY[id] ? kbd(id) : '') : (f === 'pad' ? padName(id) : touchName(id)) ? kbd(id) : '';
-// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, roll, own, squads, crate, mg, slots), grav (a room with gravity)
+// the card's markup. a: what this battle has (ropes, gun, blade, swap, scope, own, squads, crate, mg, slots), grav (a room with gravity)
 export const keyCard = (a = {}) => { const f = form(), has = { ...a, squadKeys: a.squads && f !== 'touch' };
   return KEYCARD.map(([head, rows]) => { const li = rows.filter(r => !r.if || has[r.if]).map(r => [f === 'touch' && r.id === 'fire' && a.gun === false ? chip('Cut') : keyCap(r.id, f, a), (a.grav && r.grav) || (!a.blade && r.gunOnly) || (a.gun === false && r.bladeOnly) || r.does]).filter(([cap]) => cap).map(([cap, does]) => `<li><span class="caps">${cap}</span><span>${does}</span></li>`).join(''); return li ? `<section><h3>${head}</h3><ul>${li}</ul></section>` : ''; }).join(''); };
 /* A room with gravity: the HUD's words there. Nothing here is read in a room without gravity.

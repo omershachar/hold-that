@@ -4,7 +4,7 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf, ROPE_IN } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
 import { fixedRope, ropeKick, ropePoints } from './gravity.js';
@@ -16,7 +16,7 @@ const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // where a line would go right now: where you look, the one mark on the screen, as with a shot or a cut. A body close to the crosshair, or the first thing under it, or a star just off it,
 // so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
 // grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
-export function pickAnchor(s, w = W, grace = 0) {
+export function pickAnchor(s, w = W, grace = 0, side = 0) {
   eye(s, _e); _d.copy(s.aim); const range = ropeRangeOf(w) + grace, bodyRange = LINE.bodyRange + grace;
   let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);
   for (const o of w.soldiers) {
@@ -34,6 +34,14 @@ export function pickAnchor(s, w = W, grace = 0) {
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
+  return best || (ROPE_IN[w.map]?.find ? wallNear(w, range, side) || (side ? wallNear(w, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
+}
+/* a room to swing in (ROPE_IN's find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you.
+   _e and _d are pickAnchor's eye and look */
+const RINGS = [0.18, 0.36, 0.62, 1], ROUND = [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], _r = V3(), _u = V3();
+function wallNear(w, range, side) {
+  _r.set(-_d.z, 0, _d.x); if (_r.lengthSq() < 1e-4) return null; _r.normalize(); _u.crossVectors(_r, _d);
+  let best = null, most = 0; for (const k of RINGS) for (const [x, y] of ROUND) { if (x * side < 0) continue; _t.copy(_d).addScaledVector(_r, x * k).addScaledVector(_u, y * k).normalize(); const d = rayEnv(_e, _t), up = Math.min(30, _t.y * d) - k * 12; if (d > range || d < 6 || up <= most) continue; most = up; best = { at: _e.clone().addScaledVector(_t, d), body: null, star: null, dist: d }; }
   return best;
 }
 // frozen legs do not stop a rope, in any room: the hands fire it, and only frozen arms (or the whole suit) leave you without one
@@ -42,7 +50,7 @@ export const canLine = s => W.lines !== false && !s.inHand && !s.full && !s.fr.a
 export const endlessLines = w => w.lines === 'endless';
 export function fireLine(s, side) {
   if (!canLine(s)) return false;
-  const a = pickAnchor(s, W, LINE.grace); if (!a) return false;
+  const a = pickAnchor(s, W, LINE.grace, side); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
   if (W.gravity) ropeKick(s, l); else if (!endlessLines(W)) s.lines--;

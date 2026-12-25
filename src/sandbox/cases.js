@@ -20,7 +20,11 @@ const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -
 const suit = (id, name, look, o) => white(id, name, look, { room: 'The new suit', ...o });
 const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }];
 
+const city = (id, title, look, me) => ({ ...fight(id, title, look, { battle: 'duel', map: 'city', arms: 'all', diff: 1 }, S, { [S]: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: [0, 0, -1], ...me }] }), room: 'City' });
 export const CASES = [
+  // the city (2026-12-25): nobody in it but you, ropes without end
+  city('city-swing', 'The city: swing', 'Hold E, then Q, then E: a rope from each hand down the street. A rope sent into open air finds a wall by itself.', { at: [22, -44, 138], vel: [0, 4, -20] }),
+  city('city-climb', 'The city: climb', 'Walk to the tower in front of you and climb it with W. The wall becomes your floor. C twice levels your view.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
   // the handgun, a proof of concept (2026-12-24): one hand, quick, wide at range, twelve rounds. The men only float there
   white('handgun', 'Handgun', 'A burst of three a click. Hold Shift: your other hand steadies it. Hold the right button: its sight. Tap R: a new clip.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [{ op: 'kit', arms: 'sidearm', mags: 2 }, you([0, 0, 9], { hand: 'pistol', vel: [0, 0, 0] })], men: float }),
   white('handgun-bots', 'Handgun on the others', 'Three men with handguns who only float there: look at how they hold it, out in front in both hands.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [you([0, 0, 5], { hand: 'blade', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, 1], face: [0, 0, 1] }, { at: [-2, 0, 0], face: [1, 0, 0] }, { at: [2, 0.5, 0], face: [0, 0, -1] }] }),
@@ -28,7 +32,7 @@ export const CASES = [
   suit('suit-kick', 'Kick', 'Press the middle mouse button: one foot. Hold it a moment: both feet, harder. A new man is in front of you every 5 seconds.', { n: 1, secs: 5, first: [you([0, 0, 8], { hand: 'gun', vel: [0, 0, 0] })],
     again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.6] }] }),
   suit('suit-swap', 'Change weapons', 'Turn the wheel, or press 1 to 4. The sword comes from your back, the guns from your pack. The comma key shows you from behind.', { secs: 8, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: float }),
-  suit('suit-hands', 'Free hands', 'Press Y to put your weapon away. Then hold the left or the right button: a rope from that hand. F turns you upright.', { map: 'sphere', n: 1, secs: 20, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -12] }] }),
+  suit('suit-hands', 'Free hands', 'Press Y to put your weapon away. Then hold the left or the right button: a rope from that hand. C twice levels your view.', { map: 'sphere', n: 1, secs: 20, first: [you([0, 0, 9], { hand: 'gun', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, -12] }] }),
   suit('suit-grab', 'Grab with the sword out', 'He is close enough to touch: hold Shift and your free hand takes him. Space throws him.', { n: 1, secs: 8, first: [you([0, 0, 8], { hand: 'blade', vel: [0, 0, 0] })],
     again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.7] }] }),
   suit('suit-nade', 'Two ways to throw', 'Left button: a far throw. Right button: a short, soft one. It leaves your hand.', { secs: 8, first: [you([0, 0, 9], { hand: 'grenade', vel: [0, 0, 0] })], men: float }),
