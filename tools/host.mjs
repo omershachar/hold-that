@@ -23,10 +23,12 @@ for (const [name, list] of Object.entries(os.networkInterfaces())) {
   for (const a of list || []) if (a.family === 'IPv4' && !a.internal) addresses.push({ who: 'the same network, if the firewall allows it', url: `http://${a.address}:${port}/` });
 }
 
-// the public address, while mise run share on has its tunnel up: the last one the tunnel printed
+// the public address, while mise run share on has its tunnel up: the last one the tunnel printed. dead: Cloudflare has dropped it (the tunnel's last word is
+// "Tunnel not found", mise-tasks/share), so nobody can open it though the tunnel still runs
 let share = { on: false, url: null };
 try { const row = JSON.parse(run('docker', ['compose', '--profile', 'share', 'ps', '--format', 'json', 'tunnel']).trim().split('\n')[0] || 'null');
-  if (row && row.State === 'running') { const m = run('docker', ['compose', '--profile', 'share', 'logs', '--no-log-prefix', 'tunnel']).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); share = { on: true, url: m ? m[m.length - 1] + '/' : null }; if (share.url) addresses.push({ who: 'ANYONE who has this link', url: share.url }); } } catch { }
+  if (row && row.State === 'running') { const said = run('docker', ['compose', '--profile', 'share', 'logs', '--no-log-prefix', 'tunnel']), m = said.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g); const dead = (said.match(/Registered tunnel connection|Tunnel not found/g) || []).pop() === 'Tunnel not found';
+    share = dead ? { on: false, url: null, dead: true } : { on: true, url: m ? m[m.length - 1] + '/' : null }; if (share.url) addresses.push({ who: 'ANYONE who has this link', url: share.url }); } } catch { }
 
 // the host's status page, when the server was started with the STATUS_TOKEN this shell has too (mise reads .env for both). The token
 // is a key: it is printed for a person at a terminal, and never into --json or a pipe, where an agent's transcript would keep it. --no-key keeps it out
@@ -50,7 +52,7 @@ else if (!info) {
   const w = Math.max(...addresses.map(a => a.url.length));
   for (const a of addresses) console.log(`    ${a.url.padEnd(w)}   ${a.who}`);
   if (statusPage) console.log(`\n  Your status page (yours only: the link is the key):\n    ${statusPage}${process.stdout.isTTY && !process.argv.includes('--no-key') ? `?token=${token}` : '?token=<STATUS_TOKEN from .env>   (mise run status in a terminal prints it whole)'}`);
-  console.log(share.on ? '\n  The public link is open: mise run share off closes it' : '\n  Someone outside your network: mise run share on');
+  console.log(share.on ? '\n  The public link is open: mise run share off closes it' : share.dead ? '\n  The public link is dead (Cloudflare dropped it): mise run share on makes a new one' : '\n  Someone outside your network: mise run share on');
   console.log('  stop it: mise run down · what it says: mise run logs · update it: git pull && mise run up');
 }
 process.exit(info || !process.argv.includes('--require') ? 0 : 1);

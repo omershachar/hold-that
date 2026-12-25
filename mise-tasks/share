@@ -6,21 +6,24 @@
 set -euo pipefail
 dc() { docker compose --profile share "$@"; }
 url() { dc logs --no-log-prefix tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1 || true; }
+# Cloudflare drops a quick tunnel now and then (after hours, or when this machine lost its network): the tunnel runs on, its address is gone for good and it asks for ever.
+# The last word in its log says which: joined, or not found
+dead() { [ "$(dc logs --no-log-prefix tunnel 2>&1 | grep -oE 'Registered tunnel connection|Tunnel not found' | tail -1 || true)" = "Tunnel not found" ]; }
 case "${usage_state:-}" in
   on)
     curl -sf -m 2 "http://localhost:${PORT:-8790}/healthz" >/dev/null || { echo "the game is not running: mise run up first" >&2; exit 1; }
     # where the tunnel joined Cloudflare (its log's location=, e.g. tlv04) and where people near this machine enter it (the colo of /cdn-cgi/trace,
     # e.g. TLV). When they differ every message crosses Cloudflare twice more: measured from Israel, a tunnel in Marseille cost 150 ms of round
     # trip against 65 in Tel Aviv. A new tunnel often lands elsewhere, so it is opened again, a few times, until the two cities match
-    joined() { dc logs --no-log-prefix tunnel 2>&1 | grep -o 'location=[a-z]*' | head -1 | cut -d= -f2; }
-    entry() { curl -s -m 5 --doh-url https://cloudflare-dns.com/dns-query "$1/cdn-cgi/trace" 2>/dev/null | sed -n 's/^colo=//p' | tr 'A-Z' 'a-z'; }
+    joined() { dc logs --no-log-prefix tunnel 2>&1 | grep -o 'location=[a-z]*' | head -1 | cut -d= -f2 || true; }
+    entry() { curl -s -m 5 --doh-url https://cloudflare-dns.com/dns-query "$1/cdn-cgi/trace" 2>/dev/null | sed -n 's/^colo=//p' | tr 'A-Z' 'a-z' || true; }
     up1() {
       dc up -d --no-deps --force-recreate tunnel >/dev/null 2>&1
       # Cloudflare prints the address a few seconds in, and it answers a few seconds after that. The name is asked of
       # Cloudflare's own DNS: asking this machine's resolver before the name exists makes it remember "no such name" for minutes
       ok=; for _ in $(seq 45); do u=$(url); [ -n "$u" ] && curl -sf -m 5 --doh-url https://cloudflare-dns.com/dns-query "$u/healthz" >/dev/null 2>&1 && { ok=1; break; }; sleep 1; done
     }
-    if [ -n "$(dc ps -q --status running tunnel 2>/dev/null)" ]; then echo "already open:"; ok=1
+    if [ -n "$(dc ps -q --status running tunnel 2>/dev/null)" ] && ! dead; then echo "already open:"; ok=1
     else
       for try in 1 2 3 4 5 6; do up1; u=$(url); [ -n "$ok" ] || continue; j=$(joined); e=$(entry "$u")
         if [ -n "$e" ] && [ "${j:0:3}" = "$e" ]; then echo "the tunnel joined Cloudflare in $j, where people near this machine enter it"; break; fi
@@ -34,5 +37,6 @@ case "${usage_state:-}" in
   off)
     dc rm -sf tunnel >/dev/null 2>&1 || true; echo "closed. The old link is dead; share on makes a new one" ;;
   *)
-    if [ -n "$(dc ps -q --status running tunnel 2>/dev/null)" ]; then echo "open: $(url)/"; else echo "closed. mise run share on opens a public link"; fi ;;
+    if [ -z "$(dc ps -q --status running tunnel 2>/dev/null)" ]; then echo "closed. mise run share on opens a public link"
+    elif dead; then echo "dead: Cloudflare dropped $(url)/. mise run share on makes a new link"; else echo "open: $(url)/"; fi ;;
 esac
