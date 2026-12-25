@@ -77,18 +77,31 @@ const stamp = () => new Date().toISOString();
 // themselves. The proxy appends the address it saw to x-forwarded-for, so the last entry is the one to take, not the first
 const peerOf = req => String(req.socket.remoteAddress || '?').replace('::ffff:', '');
 const trustedPeer = a => a === '::1' || /^127\./.test(a) || /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.1$/.test(a);
-function clientIp(req) {
+// Also believed: the proxies the host names (TRUSTED_PROXIES, IPv4 addresses or a.b.c.d/n, e.g. the file server in front, which sits on Docker's network at an address that is not a gateway's). Each is [network, mask] as unsigned numbers
+const v4 = a => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a); return m && m.slice(1).every(n => +n < 256) ? ((+m[1] << 24 | +m[2] << 16 | +m[3] << 8 | +m[4]) >>> 0) : null; };
+export function parseProxies(list) {
+  const out = [];
+  for (const raw of String(list || '').split(',').map(s => s.trim()).filter(Boolean)) {
+    const [a, bits = '32'] = raw.split('/'), n = v4(a), b = /^\d{1,2}$/.test(bits) ? +bits : -1;
+    if (n === null || b < 0 || b > 32) throw new Error(`TRUSTED_PROXIES: "${raw}" is not an IPv4 address or a.b.c.d/bits`);
+    const mask = b === 0 ? 0 : (0xffffffff << (32 - b)) >>> 0; out.push([(n & mask) >>> 0, mask]);
+  }
+  return out;
+}
+export const trusting = proxies => a => trustedPeer(a) || (proxies.length > 0 && (n => n !== null && proxies.some(([net, mask]) => ((n & mask) >>> 0) === net))(v4(a)));
+function clientIp(req, trusted = trustedPeer) {
   const peer = peerOf(req), fwd = req.headers['x-forwarded-for'];
-  if (trustedPeer(peer) && typeof fwd === 'string') { const last = fwd.split(',').pop().trim().replace('::ffff:', ''); if (/^[\da-fA-F:.]{2,45}$/.test(last)) return last; }
+  if (trusted(peer) && typeof fwd === 'string') { const last = fwd.split(',').pop().trim().replace('::ffff:', ''); if (/^[\da-fA-F:.]{2,45}$/.test(last)) return last; }
   return clean(peer, 45);
 }
 // whether clientIp took the address from the proxy's header (so the proxy in front does pass real addresses), for a count on the status page, never the address
-const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return trustedPeer(peerOf(req)) && typeof fwd === 'string' && /^[\da-fA-F:.]{2,45}$/.test(fwd.split(',').pop().trim().replace('::ffff:', '')); };
+const forwarded = (req, trusted = trustedPeer) => { const fwd = req.headers['x-forwarded-for']; return trusted(peerOf(req)) && typeof fwd === 'string' && /^[\da-fA-F:.]{2,45}$/.test(fwd.split(',').pop().trim().replace('::ffff:', '')); };
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, extras = null,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, extras = null, trustedProxies = [],
 } = {}) {
+  const trusted = trusting(trustedProxies);
   if (inbox) inbox = path.resolve(inbox);
   // play moments (journey.mjs): a folder of daily files, off when no folder is named or it cannot be made. The address is only the key of the window below and is never written
   let moments = null; if (journey) try { fs.mkdirSync(path.resolve(journey), { recursive: true }); moments = createJourneyLog(path.resolve(journey), { maxMb: journeyMaxMb }); } catch (e) { console.error(`Play moments are OFF: ${e.message}`); }
@@ -249,7 +262,7 @@ export function createGameServer({
   }
 
   function handle(req, res) {
-    const ip = clientIp(req);
+    const ip = clientIp(req, trusted);
     let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
     if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
     if (url.pathname === '/api/info') {
@@ -305,7 +318,7 @@ export function createGameServer({
   });
   server.on('upgrade', (req, socket, head) => {
     let pathname = ''; try { pathname = new URL(req.url, 'http://x').pathname; } catch { }
-    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head, clientIp(req), forwarded(req)); else socket.destroy();
+    if (rooms && pathname === '/ws') rooms.upgrade(req, socket, head, clientIp(req, trusted), forwarded(req, trusted)); else socket.destroy();
   });
 
   return {

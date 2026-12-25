@@ -1,0 +1,131 @@
+# The file server in front of the game (compose.yaml, service "front"): it owns the published ports and answers what needs no room from files,
+# so the game's one thread, which steps every room, is not spent reading pictures, films and the page's own files and writing them to a socket.
+# Everything else goes to the game unchanged: /ws, /api/*, /r/CODE, /status, /healthz, /log, /logs.
+#   /srv/vol/dist   the page the game's own image carries, copied there at every start by "dist" (compose.yaml)
+#   /srv/inbox   the game's kept folder, read-only; only board/pics in it is ever served
+# A request this file does not answer from a file (a name the game would refuse, a file that is not there, a method other than GET and HEAD)
+# falls through to the game, which says what it has always said. Headers are the game's own (server/app.mjs SECURITY, serveStatic, sendFile).
+{
+	auto_https off
+	admin off
+	servers {
+		# the game must see the address of the player, as its last x-forwarded-for entry (server/app.mjs clientIp). A proxy in front of this one (a tunnel,
+		# Tailscale Funnel: private addresses, this machine) is believed; anyone else is the address it connected from, whatever header it writes
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+(security) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
+
+:8790 {
+	# the page at the root is index.html under its own name (file_server would send a redirect from /index.html to /)
+	rewrite / /index.html
+
+	# the Board's pictures and films (before the game's /api/*): a name the game accepts, that is a file; Range is answered by the file server
+	@pic {
+		method GET HEAD
+		path_regexp ^/api/board/pic/[a-z0-9][a-z0-9-]{0,40}\.(jpg|png|webp|webm|mp4)$
+		file {
+			root /srv/inbox/board/pics
+			try_files /{http.request.uri.path.file}
+		}
+	}
+	handle @pic {
+		import security
+		header Cache-Control "public, max-age=86400"
+		rewrite * /{http.request.uri.path.file}
+		file_server {
+			root /srv/inbox/board/pics
+			index off
+		}
+	}
+
+	# the game, as it is
+	@game {
+		path /ws /ws/* /api/* /r/* /status /healthz /log /logs /logs/*
+	}
+	handle @game {
+		reverse_proxy hold-that:8790 {
+			header_up X-Forwarded-For {client_ip}
+			flush_interval -1
+			header_down -Server
+			header_down -Via
+		}
+	}
+
+	# the page and its files
+	@dist {
+		method GET HEAD
+		file {
+			root /srv/vol/dist
+			try_files {path}
+		}
+	}
+	@plain not path_regexp ^/assets/voiceworker-[\w-]+\.js$
+	@voiceworker path_regexp ^/assets/voiceworker-[\w-]+\.js$
+	@hashed path /assets/*
+	@loose not path /assets/*
+	@html path *.html
+	@js path *.js
+	@css path *.css
+	@json path *.json
+	@manifest path *.webmanifest
+	@wasm path *.wasm
+	@zip path *.zip
+	@png path *.png
+	@svg path *.svg
+	@ico path *.ico
+	@woff2 path *.woff2
+	@woff path *.woff
+	@txt path *.txt
+	@mp4 path *.mp4
+	@other not path *.html *.js *.css *.json *.webmanifest *.wasm *.zip *.png *.svg *.ico *.woff2 *.woff *.txt *.mp4
+	handle @dist {
+		header -Server
+		header X-Content-Type-Options nosniff
+		header Referrer-Policy no-referrer
+		header @plain Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+		header @loose Cache-Control no-cache
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		# the same content types as the game's table; a file type it does not name is octet-stream there (.glb, .webp), and here
+		header @other Content-Type application/octet-stream
+		header @html Content-Type "text/html; charset=utf-8"
+		header @js Content-Type text/javascript
+		header @css Content-Type text/css
+		header @json Content-Type application/json
+		header @manifest Content-Type application/manifest+json
+		header @wasm Content-Type application/wasm
+		header @zip Content-Type application/zip
+		header @png Content-Type image/png
+		header @svg Content-Type image/svg+xml
+		header @ico Content-Type image/x-icon
+		header @woff2 Content-Type font/woff2
+		header @woff Content-Type font/woff
+		header @txt Content-Type "text/plain; charset=utf-8"
+		header @mp4 Content-Type video/mp4
+		# Voice orders' worker compiles WebAssembly and its glue builds functions from strings: that script alone, as in the game
+		header @voiceworker Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http: https: ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+		file_server {
+			root /srv/vol/dist
+			index off
+		}
+	}
+
+	# anything else: the game answers (a 404, a share link, a method it refuses)
+	handle {
+		reverse_proxy hold-that:8790 {
+			header_up X-Forwarded-For {client_ip}
+			header_down -Server
+			header_down -Via
+		}
+	}
+}
