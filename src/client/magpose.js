@@ -32,7 +32,7 @@ export function changePose(at, C, drop, from = 0, out = newPose()) {
 // rounds to light: all of them, or on the way up to them after a change
 export const litRounds = (n, light) => Math.round(n * clamp(light, 0, 1));
 // few enough left to warn of, and how a magazine's window is coloured: 'ok', 'low' or 'none'
-export const LOW = { gun: 5, m24: 1 };
+export const LOW = { gun: 5, m24: 1, pistol: 3 }; // (one burst left)
 export const magTone = (kind, n) => n <= 0 ? 'none' : n <= (LOW[kind] ?? 0) ? 'low' : 'ok';
 // a magazine put at its place in a weapon (g: its group, M: the weapon's MAG row with where it goes, how far it leans and how long it is), `slide` of its length out of the well. The whole turn is set, not only
 // the lean: the one in the hand is given the world's turn each frame (render.js), and a turn left in its y and z is carried into the next frame's, so it spun, and the glove that follows it went round it

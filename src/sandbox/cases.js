@@ -21,6 +21,9 @@ const suit = (id, name, look, o) => white(id, name, look, { room: 'The new suit'
 const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }];
 
 export const CASES = [
+  // the handgun, a proof of concept (2026-12-24): one hand, quick, wide at range, twelve rounds. The men only float there
+  white('handgun', 'Handgun', 'A burst of three a click. Hold Shift: your other hand steadies it. Hold the right button: its sight. Tap R: a new clip.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [{ op: 'kit', arms: 'sidearm', mags: 2 }, you([0, 0, 9], { hand: 'pistol', vel: [0, 0, 0] })], men: float }),
+  white('handgun-bots', 'Handgun on the others', 'Three men with handguns who only float there: look at how they hold it, out in front in both hands.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [you([0, 0, 5], { hand: 'blade', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, 1], face: [0, 0, 1] }, { at: [-2, 0, 0], face: [1, 0, 0] }, { at: [2, 0.5, 0], face: [0, 0, -1] }] }),
   // the new suit (2026-12-23): its body, the sword on its back, and one thing for each of Grab, Use and the three mouse buttons
   suit('suit-kick', 'Kick', 'Press the middle mouse button: one foot. Hold it a moment: both feet, harder. A new man is in front of you every 5 seconds.', { n: 1, secs: 5, first: [you([0, 0, 8], { hand: 'gun', vel: [0, 0, 0] })],
     again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.6] }] }),
