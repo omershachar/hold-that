@@ -176,7 +176,7 @@ export const ARMS = { thaw: 4 };
 // home) and t (the weapon fires again). keep puts the old one back on the belt, drop lets it go in the room and is quicker. top: seconds to move one round between two magazines, while reload is held;
 // spares: the most spare magazines this weapon is ever issued, whatever the world asks (the M24: one, so ten shots a life). hold: seconds reload is held before rounds start to move.
 // spare: what a world is made with where nobody chose (the menus' default); most: the most a world can be asked for
-export const AMMO = { gun: { mag: 20, keep: { out: 0.5, in: 1.9, t: 2.4 }, drop: { out: 0.35, in: 1.35, t: 1.8 }, top: 0.25 }, m24: { mag: 5, keep: { out: 0.6, in: 2.5, t: 3.2 }, drop: { out: 0.45, in: 1.9, t: 2.6 }, top: 0.6, spares: 1 }, hold: 0.3, spare: 2, most: 4 };
+export const AMMO = { gun: { mag: 20, keep: { out: 0.5, in: 1.9, t: 2.4 }, drop: { out: 0.35, in: 1.35, t: 1.8 }, top: 0.25 }, m24: { mag: 5, keep: { out: 0.6, in: 2.5, t: 3.2 }, drop: { out: 0.45, in: 1.9, t: 2.6 }, top: 0.6, spares: 1 }, pistol: { mag: 18, keep: { out: 0.35, in: 1.2, t: 1.6 }, drop: { out: 0.25, in: 0.9, t: 1.25 }, top: 0.25 }, hold: 0.3, spare: 2, most: 4 };
 // A magazine dropped with rounds in it is a thing in the room, like a loose weapon (LOOSE), for anyone with Grab in reach who can use it. speed: m/s it leaves the weapon with (ammo.magThrow);
 // scatter: m/s of random speed on top; r: m it is round; life: s it floats; max: in the room at once, the oldest gone first (a cap of its own, so magazines never push weapons out of LOOSE.max);
 // mine: s before the one who dropped it takes it back, so a hand already on Grab does not undo the drop
@@ -234,7 +234,7 @@ export const FIRE_CD = 0.22;
 export const FIRE_RATE = { rates: [0.5, 1, 1.5, 2], carry: 0.05 };
 export const cleanFireRate = x => (FIRE_RATE.rates.includes(x) ? x : 1);
 // seconds between two shots of a gun in world `w` ('gun', 'm24' or 'mg'). Normal's waits are the numbers in the data, met on whole ticks (0.22 s is 14 ticks); another rate divides what Normal really waits
-const GUN_CD = { gun: () => FIRE_CD, m24: () => M24.cd, mg: () => MG.cd };
+const GUN_CD = { gun: () => FIRE_CD, m24: () => M24.cd, mg: () => MG.cd, pistol: () => PISTOL.cd };
 export const gunGap = (w, kind) => { const cd = GUN_CD[kind](), r = w && w.fireRate; return !r ? cd : kind === 'mg' ? cd / r : Math.ceil(cd / STEP - 1e-6) * STEP / r; };
 // a hand gun's wait: is it over, and the next one, begun by a shot
 export const gunReady = (w, s) => (w.fireRate ? s.fireCd <= 1e-9 : !(s.fireCd > 0));
@@ -305,7 +305,7 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
@@ -333,6 +333,10 @@ export const KICK = { windup: [0.2, 0.42], reach: [1.6, 1.75], speed: [8, 14], s
 // The M24 (weapons.js, combat.js): a bolt-action rifle whose beam passes through frozen suits and locks whole the first live one it meets, wherever it lands.
 // cd: seconds between shots. Its spread, in degrees: braced (holding a surface, on frozen legs, or holding a body) it is `braced`; otherwise loose + perSpeed for each m/s + perSpin for each rad/s of tumble;
 // stagger: more, either way, for a moment after a kick. recoil: m/s back along the shot for a shooter holding nothing
+// The handgun (weapons.js), a proof of concept: a pull of the trigger is a burst. burst: the rounds in it; gap: seconds from one to the next; cd: seconds from one pull to the next, so held it throws
+// 10 rounds a second to the flash gun's 4.5, the three of a burst within a twentieth of a second. spread: times a flash gun's for the first round; climb: that much more for each round after it, so the burst opens as it goes and it is a weapon for close in
+// hold: braced (brace.js: Grab in free flight, the other hand on its magazine) the burst climbs that much less, on top of the brace's own steadier first round (BRACE.spread)
+export const PISTOL = { cd: 0.3, burst: 3, gap: 1 / 30, spread: 2.2, climb: 0.9, hold: 0.7 };
 export const M24 = { cd: 1.5, braced: 0, loose: 0.6, perSpeed: 0.2, perSpin: 0.3, stagger: 0.75, recoil: 0.8 };
 // The brace, a draft (brace.js; a world made with `brace`, off everywhere unless chosen): in free flight with nothing in reach, holding Grab brings the other hand to what is in the hands.
 // settle: seconds it takes to take hold (everything below grows from nothing to its full size over it: bracing late is no better than not bracing), release: seconds after letting go before a hand can close on a body.

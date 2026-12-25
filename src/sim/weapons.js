@@ -1,7 +1,7 @@
 // What a soldier can carry and what the hand does with it. A battle's `arms` picks a loadout; `s.hand` is the weapon
 // drawn, and only that weapon works. To add a weapon: an entry in WEAPONS, and name it in the loadouts that carry it.
 import { W, emit, rand } from './ctx.js';
-import { V3, gunReady, gunWait, M24, GRENADE, STAR, LOOSE, MINE, BRACE } from './constants.js';
+import { V3, gunReady, gunWait, M24, PISTOL, GRENADE, STAR, LOOSE, MINE, BRACE } from './constants.js';
 import { braceK } from './brace.js';
 import { fireRay, eyeOf, pilotSpread, m24Spread, spreadDir } from './combat.js';
 import { slash } from './blade.js';
@@ -20,9 +20,11 @@ export const LOADOUTS = {
   all: { name: 'All weapons', carries: ['gun', 'blade', 'm24', 'grenade'], hand: 'gun', grenades: 2 },
   // every soldier a loadout of its own (MIXED): `s.arms` names it, and what this entry carries is only what a reader that asks no soldier is told
   mixed: { name: 'Mixed', mixed: true, carries: ['gun', 'blade'], hand: 'gun' },
+  // the handgun, a proof of concept: last in the list, so the loadouts before it keep their numbers (world.js ARMS_KEYS); in no deal of a mixed battle and not in All weapons, whose recorded battles replay as they were
+  sidearm: { name: 'Handgun and blade', carries: ['pistol', 'blade'], hand: 'pistol' },
 };
 // the weapons by number, the same for every soldier and on every client: the command's `slot` is a place in this list, counted from 1
-export const SLOTS = ['gun', 'blade', 'm24', 'grenade'];
+export const SLOTS = ['gun', 'blade', 'm24', 'grenade', 'pistol'];
 // a mixed battle: every suit, a pilot's too, is dealt one of `deal` by the world's dice each time it is issued (dealOf). pick: the order the loadouts are numbered in on the wire.
 // place: what a world made with a star (the showreel's recorded battles, `w.byPlace`) issues instead, by a suit's place in its toon, over and over, as those battles were recorded.
 // unpicked and swapFor are no rule any more (a pilot picked a loadout once): they stay only until the screens that read them are changed
@@ -82,7 +84,28 @@ export const WEAPONS = {
     has: s => s.grenades > 0,
     trigger(s, aim, soft) { if (s.fireCd > 0) return false; if (!throwGrenade(s, _a.copy(aim), !!soft)) return false; s.fireCd = Math.max(s.fireCd, GRENADE.cd); return true; },
   },
+  // the handgun (constants.PISTOL), a proof of concept: the flash gun's shot in bursts. The pull fires the first round and burstStep the rest, along the aim of the pull. Its shots say so (`weapon: 'pistol'`)
+  pistol: {
+    gun: true,
+    has: () => true,
+    trigger(s, aim) {
+      if (s.burst > 0 || !gunReady(W, s) || !spend(s, 'pistol')) return false; s.fireCd = gunWait(W, s, 'pistol');
+      s.burst = PISTOL.burst - 1; s.burstT = PISTOL.gap; (s.burstAim || (s.burstAim = V3())).copy(aim); pistolRound(s, 0); return true;
+    },
+  },
 };
+
+// one round of a handgun's burst, the n-th after the first: wider each time
+function pistolRound(s, n) {
+  const k = braceK(W, s), steady = W.brace ? 1 : 1 - (1 - BRACE.spread) * k; // (in a world with the brace draft pilotSpread has it already)
+  fireRay(s, eyeOf(s, _o), spreadDir(_a.copy(s.burstAim), pilotSpread(s) * steady * (PISTOL.spread + PISTOL.climb * n * (1 - PISTOL.hold * k)), _d), null, false, false, 'pistol');
+}
+// the rest of a burst, once a tick for every soldier (world.applyCommand): the next round when its time has come. The handgun out of the hand, frozen arms or an empty magazine end it
+export function burstStep(s, dt) {
+  if (!(s.burst > 0)) return; if (s.hand !== 'pistol' || s.fr.arms || s.full || s.zombie) { s.burst = 0; return; }
+  s.burstT -= dt; if (s.burstT > 1e-9) return;
+  if (!spend(s, 'pistol')) { s.burst = 0; return; } pistolRound(s, PISTOL.burst - s.burst); s.burst--; s.burstT += PISTOL.gap;
+}
 
 // a fresh suit: what the battle's loadout issues (in a mixed battle, the soldier's own, chosen here), with its main weapon in hand and the blade, if any, on the back.
 // `id`: the loadout he took at his crate (crate.js) instead, his own until he is issued again; anywhere else a suit of an unmixed battle goes back to the battle's

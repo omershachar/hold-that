@@ -95,7 +95,7 @@ export function buildServer() {
     seed: z.number().int().optional().describe('same seed, same battle: for reproducible runs'),
     reaction_time: z.number().min(0).max(2).default(0.25).describe('seconds of battle time each action costs'),
     map: z.enum(Object.keys(MAPS)).optional().describe('the room: the glass sphere with octahedral stars (the default), the steel cube, The Deep, nearly twice its size, or The Hull: the top of a ship in open space, with big stars of many sizes and a machine gun on its bridge (use beside it takes it, or hold; fire fires it). The others are rooms of blocks or rocks, each named for what it is'),
-    arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'all', 'mixed']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), all (gun, blade, M24 and two grenades: weapon_slot puts one in your hand by its number), or mixed: every soldier, you too, is dealt one of the first five each time a suit comes back (observe: you.arms); nobody picks'),
+    arms: z.enum(['standard', 'guns', 'blades', 'sniper', 'grenadier', 'all', 'mixed', 'sidearm']).optional().describe('gun and blade, guns only, blades only, sniper (M24 and blade), grenadier (gun, blade, two grenades), all (gun, blade, M24 and two grenades: weapon_slot puts one in your hand by its number), sidearm (handgun and blade: a burst of three a pull, fast and wide), or mixed: every soldier, you too, is dealt one of the first five each time a suit comes back (observe: you.arms); nobody picks'),
     lines: z.union([z.boolean(), z.literal('endless')]).optional().describe("false: a battle with no lines, for anyone; 'endless': a line fired uses none up"),
     team: z.array(z.number().int().min(1).max(40)).length(2).optional().describe('[your side, their side]'),
     mines: z.boolean().optional().describe('true: every soldier carries two mines (lay_mine, detonate); off unless asked'),
@@ -185,7 +185,7 @@ export function buildServer() {
     need(); const was = me().hand; S.view.edges.swap = true; await S.act(); await settle(() => me().hand === was);
     return { did: me().hand === was ? `nothing to swap to: still ${was || 'empty-handed'}` : `now in hand: ${me().hand}` };
   });
-  tool('weapon_slot', 'Put a weapon in your hand by its number: 1 the gun, 2 the blade, 3 the M24, 4 a grenade. It is as fast as swap_weapon, and no faster. One your loadout does not carry, or has none left of, is refused (only the All weapons loadout carries all four).', { slot: z.number().int().min(1).max(SLOTS.length) }, async ({ slot }) => {
+  tool('weapon_slot', 'Put a weapon in your hand by its number: 1 the gun, 2 the blade, 3 the M24, 4 a grenade, 5 the handgun (a burst of three a pull; only the sidearm loadout carries it). It is as fast as swap_weapon, and no faster. One your loadout does not carry, or has none left of, is refused (only the All weapons loadout carries all four).', { slot: z.number().int().min(1).max(SLOTS.length) }, async ({ slot }) => {
     need(); const want = SLOTS[slot - 1], was = me().hand; if (was === want) return { did: `already in hand: ${want}` };
     S.view.edges.slot = slot; await S.act(); await settle(() => me().hand === was && !hears());
     return { did: me().hand === want ? `now in hand: ${want}` : `refused: ${hears() || `no ${want} to take`}. Still ${me().hand || 'empty-handed'}` };
