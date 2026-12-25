@@ -27,6 +27,7 @@
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
 //   { op: 'endless', on }                                                   no score and no clock ends the battle
+//   { op: 'prone', on }                                                 lying flat (world.js proneRule) on or off for this world; off, whoever lies stands up
 //   { op: 'brace', on }                                                 the brace draft (brace.js) on or off for this world (the sandbox's drafts row); off, every suit's brace is let go
 //   { op: 'crouch', on }                                                the crouch on or off for this world: a player's Tuck held on a floor, a wall or a star lowers the body; off, every suit stands
 //   { op: 'gravity', g }                                                the world's gravity, 0..GRAV.most
@@ -89,6 +90,7 @@ const OPS = {
   clear: o => Array.isArray(o.keep) ? { op: 'clear', keep: o.keep.slice(0, SBX.keep).map(v => int(v, 0, 1e6)).filter(v => v != null) } : o.keep == null ? { op: 'clear', keep: [] } : null,
   ghost: o => o.into === null ? { op: 'ghost', into: null } : int(o.into, 0, 1e6) != null ? { op: 'ghost', into: o.into } : null,
   hand: o => { const id = int(o.id, 0, 1e6), to = place(o.to); return id != null && to ? { op: 'hand', id, to } : null; },
+  prone: o => typeof o.on === 'boolean' ? { op: 'prone', on: o.on } : null,
   brace: o => typeof o.on === 'boolean' ? { op: 'brace', on: o.on } : null,
   crouch: o => typeof o.on === 'boolean' ? { op: 'crouch', on: o.on } : null,
   still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
@@ -353,6 +355,7 @@ function apply(p, o) {
     const was = W.limits; if (o.on === false) { if (!was) return no(p, op, 'It has its limits'); W.def = was.def; W.timeLimit = was.timeLimit; W.stopT = (W.stopT || 0) + W.time - was.t; W.timeLimit += W.time - was.t; W.limits = null; return say(p, op, { on: false }); }
     if (!was) W.limits = { def: W.def, timeLimit: W.timeLimit, t: W.time }; W.def = { ...W.def, scoreTo: Infinity, timeLimit: Infinity }; W.timeLimit = Infinity; return say(p, op, {}); }
   if (op === 'crouch') { if (o.on) W.crouch = true; else { delete W.crouch; for (const s of W.soldiers) s.crouched = false; } return say(p, op, { on: !!W.crouch }); }
+  if (op === 'prone') { if (o.on) W.prone = true; else { delete W.prone; for (const s of W.soldiers) { s.prone = false; s.tuckT = 0; } } return say(p, op, { on: !!W.prone }); }
   if (op === 'brace') { if (o.on) W.brace = true; else { delete W.brace; for (const s of W.soldiers) s.braceT = -1; } return say(p, op, { on: !!W.brace }); }
   if (op === 'box') return boxOp(p, o);
   if (op === 'dig') return digOp(p, o);

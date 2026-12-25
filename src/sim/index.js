@@ -14,7 +14,7 @@ export { swordSide, swordOut, twoHands, handsFree } from './twohand.js';
 export { makeGuns, canMount, gunInReach, aimGun } from './mg.js';
 export { cutRopes, releaseLine, pickAnchor, canLine, ropeOn, endlessLines } from './line.js';
 export { HORDE_POOL, REVIVE_TIME, REVIVE_REACH, WAVE_BREAK, LIMB_THAW } from './modes.js';
-export { zoneOf, zoneAlong, freezePart, fireRay, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf, sideOf, guardCrosses, guardHolds } from './combat.js';
+export { zoneOf, zoneAlong, freezePart, fireRay, castShot, pilotSpread, m24Spread, braced, guards, covers, hitR, eyeOf, sideOf, guardCrosses, guardHolds } from './combat.js';
 export { hasFooting } from './gravity.js';
 export { ORDER_NAMES, BOT_SWING } from './ai.js';
 export { SIGN } from './signs.js';

@@ -3,7 +3,7 @@
 //   whether the blow is enough is Newton: the momentum at the place it touches (blow), the mass the arm puts behind that place times the speed the two close at
 // Only a world with `crouch` (every one the game makes today) is played by it: a recording made before keeps the ball round each suit it was made with
 import * as THREE from 'three';
-import { R, V3, ARC, TOUCH, clamp, swordOf } from './constants.js';
+import { R, V3, ARC, TOUCH, PRONE, clamp, swordOf } from './constants.js';
 import { drawnQ, hitR, zoneOf } from './combat.js';
 import { twoHands } from './twohand.js';
 import { W } from './ctx.js';
@@ -21,8 +21,16 @@ export function heldSword(s, from, dir) {
   if (s.guard) { guardLine(s.guardG, _h, dir); _h.y += y; from.copy(_h).addScaledVector(dir, 0.14); } else if (twoHands(s)) { from.set(-0.13, 0.41 + y, 0.53); dir.set(-0.17, 0.87, 0.31).normalize(); } else { from.set(-0.25, 0.34 + y, 0.74); dir.set(0.1, 0.18, 0.93).normalize(); }
   drawnQ(s, _q); from.multiplyScalar(k).applyQuaternion(_q).add(s.pos); dir.applyQuaternion(_q); return true;
 }
+// a man lying flat (the prone experiment): on his chest on the floor, head the way he looks, arms ahead of it, legs behind
+function flatCaps(s, k) {
+  const y = -PRONE.drop, put = (i, part, ax, az, bx, bz, r) => { const c = caps[i]; c.part = part; c.a.set(ax, y, az); c.b.set(bx, y, bz); c.r = r * k; };
+  put(0, 'torso', 0, 0, 0, 0.4, 0.23); put(1, 'head', 0, 0.72, 0, 0.78, 0.18); put(2, 'arms', -0.33, 0.47, -0.2, 0.95, 0.08); put(3, 'arms', 0.33, 0.47, 0.2, 0.95, 0.08); put(4, 'legs', -0.13, -0.08, -0.17, -0.78, 0.12); put(5, 'legs', 0.13, -0.08, 0.17, -0.78, 0.12);
+  drawnQ(s, _q); for (const c of caps) { c.a.multiplyScalar(k).applyQuaternion(_q).add(s.pos); c.b.multiplyScalar(k).applyQuaternion(_q).add(s.pos); }
+  return caps;
+}
 export function bodyCaps(s) {
   const y = -sinkOf(s), k = s.scale || 1, ball = s.tucked && !s.crouched, set = (i, part, ax, ay, az, bx, by, bz, r) => { const c = caps[i]; c.part = part; c.a.set(ax, ay + y, az); c.b.set(bx, by + y, bz); c.r = r * k; };
+  if (s.prone) return flatCaps(s, k);
   set(0, 'torso', 0, 0, 0, 0, 0.4, 0, 0.23); set(1, 'head', 0, 0.72, 0, 0, 0.78, 0.02, 0.18);
   if (s.guard) { guardLine(s.guardG, _h, _gd); set(2, 'arms', -0.33, 0.47, 0.02, _h.x, _h.y, _h.z, 0.08); } else set(2, 'arms', -0.33, 0.47, 0.02, -0.27, 0.33, 0.6, 0.08);
   set(3, 'arms', 0.33, 0.47, 0.02, s.contact ? 0.31 : 0.17, s.contact ? 0.02 : 0.36, s.contact ? 0.2 : 0.52, 0.08);

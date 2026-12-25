@@ -246,6 +246,9 @@ export const owed = cd => (cd > 1e-6 - FIRE_RATE.carry ? cd : 0);
 export const gunWait = (w, s, kind) => (w.fireRate ? owed(s.fireCd) : 0) + gunGap(w, kind);
 // The crouch (a world made with `crouch`, as the game's own and its servers' are; an old recording's is not): a player's Tuck while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
 export const CROUCH = { eye: 0.4, walk: 0.5 };
+// Lying flat (the prone experiment, a world made with `prone: true`): Tuck held on a floor with gravity. hold: seconds the key is held to go down; r and drop: the hit ball is this small and this far below the body's centre;
+// eye: how far the eye goes down (m); walk: the low crawl's share of the walk's pace; notice: the share of a bot's sight he is seen from
+export const PRONE = { hold: 0.5, r: 0.35, drop: 0.7, eye: 1.32, walk: 0.12, notice: 0.4 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
 export const STEP = 1 / 60;               // fixed simulation tick

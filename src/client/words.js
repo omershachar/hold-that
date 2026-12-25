@@ -249,7 +249,7 @@ export const WORDS = {
     watching: { key: `The battle goes on. ${FIXED.pause} to go back.`, pad: `The battle goes on. ${FIXED.pause} to go back.`, touch: 'The battle goes on. Tap outside to go back.' },
     online: 'The battle goes on. You hold still.',
     alone: 'The battle waits for you.',
-    restart: 'Restart',
+    restart: 'Restart', sure: 'Sure?',
   },
   // jumped in from the Bot Lab (jumpin.js). name: whose body, clock: the second of the battle
   jump: {
@@ -273,7 +273,7 @@ export const WORDS = {
       again: 'Start again', pause: 'Pause', leave: 'Leave battle', view: 'View', aim: 'Aim', music: 'Music', volume: 'Volume', sfx: 'Effects', mute: 'Mute', exp: 'Experiments' },
   },
   // the watch's Experiments app (experiments.js): one word or two for each, the drafts keep the names they had under their switches
-  exp: { names: { grabuse: 'Shift', hands: 'Hands', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
+  exp: { names: { grabuse: 'Shift', hands: 'Hands', wheel: 'Wheel', mines: 'Mines', brace: 'Brace', prone: 'Lie flat', capstalk: 'Caps', firstMinute: 'First minute', gravity: 'Gravity rooms' } },
   tell: {
     open: 'Tell us', heading: 'Tell us', kinds: { bug: 'Bug', idea: 'Idea', other: 'Other' }, text: 'What happened?', picture: 'The battle as you saw it',
     record: 'Record', stop: 'Stop', again: 'Record again', live: ({ s = 0 } = {}) => `Recording, ${s} s`, kept: ({ s = 0 } = {}) => `${s} s recorded`, noMic: 'No microphone. Type it instead.',

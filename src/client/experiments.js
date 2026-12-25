@@ -3,9 +3,10 @@
 // settings (SET.exp, settings.js), as { id: true }, and nowhere else. No DOM here (test/experiments.test.mjs).
 //   grabuse .. capstalk: behaviours of the keys and the mouse (rules in sbxbehave.js, main.js behaveKey), in any battle of your own, never online
 //   brace: Grab in free flight brings the other hand to the weapon (src/sim/brace.js), single player only
+//   prone: Tuck held on a floor with gravity lies you flat (src/sim/world.js proneRule), single player only
 //   firstMinute: a new player's first minute (firstminute.js)
 //   gravity: the rooms with gravity (forest, wilds, deepwood) and the giants' game: offered by the watch only when it is on (About us, under Extras, is there always)
-export const EXPERIMENTS = ['grabuse', 'hands', 'wheel', 'mines', 'brace', 'capstalk', 'firstMinute', 'gravity'].map(id => ({ id }));
+export const EXPERIMENTS = ['grabuse', 'hands', 'wheel', 'mines', 'brace', 'prone', 'capstalk', 'firstMinute', 'gravity'].map(id => ({ id }));
 export const EXP_IDS = EXPERIMENTS.map(e => e.id);
 export const isExp = id => EXP_IDS.includes(id);
 // on and set, on a settings object S (the page's SET, or a plain one in a test). An id not in the list is never on, and cannot be set
