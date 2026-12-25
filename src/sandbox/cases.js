@@ -20,7 +20,11 @@ const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -
 const suit = (id, name, look, o) => white(id, name, look, { room: 'The new suit', ...o });
 const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }];
 
+const city = (id, title, look, me) => ({ ...fight(id, title, look, { battle: 'duel', map: 'city', arms: 'all', diff: 1 }, S, { [S]: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: [0, 0, -1], ...me }] }), room: 'City' });
 export const CASES = [
+  // the city (2026-12-25): nobody in it but you, ropes without end
+  city('city-swing', 'The city: swing', 'Hold E, then Q, then E: a rope from each hand down the street. A rope sent into open air finds a wall by itself.', { at: [22, -44, 138], vel: [0, 4, -20] }),
+  city('city-climb', 'The city: climb', 'Walk to the tower in front of you and climb it with W. The wall becomes your floor. C twice levels your view.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
   // the new suit (2026-12-23): its body, the sword on its back, and one thing for each of Grab, Use and the three mouse buttons
   suit('suit-kick', 'Kick', 'Press the middle mouse button: one foot. Hold it a moment: both feet, harder. A new man is in front of you every 5 seconds.', { n: 1, secs: 5, first: [you([0, 0, 8], { hand: 'gun', vel: [0, 0, 0] })],
     again: [{ op: 'set', id: 0, at: [0, 0, 8], vel: [0, 0, 0], spin: [0, 0, 0] }], men: () => [{ at: [0, 0, 6.6] }] }),

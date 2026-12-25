@@ -34,7 +34,7 @@ export function pickAnchor(s, w = W, grace = 0, side = 0) {
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
-  return best || (ROPE_IN[w.map]?.find ? wallNear(w, range, side) : null);
+  return best || (ROPE_IN[w.map]?.find ? wallNear(w, range, side) || (side ? wallNear(w, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
 }
 /* a room to swing in (ROPE_IN's find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you.
    _e and _d are pickAnchor's eye and look */
