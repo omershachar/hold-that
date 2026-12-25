@@ -50,7 +50,7 @@ async function grabChecks({ browser, url, check, watch }) {
   check('grab: a real Shift near a surface under 6 m/s stops dead with no swing, and the hint says nothing about a swing', stoppedAt >= 0 && stoppedAt < 30 && m.swings === 0 && !m.swing && !/release|fly off/.test(quiet), { stoppedAt, v: m.v, swings: m.swings, grab: m.grab, hint: quiet });
   await page.keyboard.up('ShiftLeft'); await step(1);
 
-  /* ---------- Auto grab: off as it comes, a surface keeps you only while Shift is down; on, by itself ---------- */
+  /* ---------- Auto grab: on as it comes, a surface keeps you by itself; off, only while Shift is down ---------- */
   { const meet = async (auto, shift) => { await B(a => { __holdthat.SET.autoCatch = a; }, auto); await enter(); await B(() => { const s = __holdthat.player, st = window.__st; s.contact = null; s.grab = false; s.pushCd = 0; s.pos.set(st.c.x, st.c.y, st.max.z + 3); s.vel.set(0, 0, -5); }); if (shift) await page.keyboard.down('ShiftLeft'); await step(90); const r = await me(); if (shift) await page.keyboard.up('ShiftLeft'); return { grab: r.grab, v: r.v }; };
     const off = await meet(0, false), held = await meet(0, true), on = await meet(1, false); await B(() => { __holdthat.SET.autoCatch = 0; }); check('auto grab: off, a star sends you off again unless Shift is held; on, it stops you by itself', !off.grab && off.v > 0.3 && held.grab && held.v < 0.01 && on.grab && on.v < 0.01, { off, held, on }); }
 

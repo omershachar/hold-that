@@ -533,7 +533,7 @@ function tutorialStart() { tutorial.step = -1; tutorial.done = false; tutorial.t
 // rebuilt when the last device used changes, so its words follow your hands
 function tutorialSteps() {
   if (state.fm) return FM_STEPS.map(id => ({ id })); // (the first minute's own machine knows when a prompt is done)
-  const st = () => me().stats, s = () => mySoldier(), a = { min: SWING.min, whipMin: WHIP.min, whipWindow: WHIP.window, round: world.round, roll: !!tutorial.roll };
+  const st = () => me().stats, s = () => mySoldier(), a = { min: SWING.min, whipMin: WHIP.min, whipWindow: WHIP.window, round: world.round, roll: !!tutorial.roll, auto: !!SET.autoCatch };
   // the words of each step are in words.js; here is how the game knows it was done
   const step = (id, check, start) => ({ id, t: WORDS.tutorial.steps[id].t, s: say(WORDS.tutorial.steps[id].s, a), check, start });
   const every = [
@@ -665,7 +665,7 @@ function answerLine(s, word) {
 const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
-  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.loose = !SET.autoCatch && !world.gravity && TL.look === 'classic'; c.autoCatch = !c.loose; /* (off, the default: a surface keeps you while Grab is held and no longer. Gestures has no Grab button and Two thumbs has it only once you touch, so those two still catch) */ c.trim = !!SET.trim;
+  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.loose = !SET.autoCatch && !world.gravity && TL.look === 'classic'; c.autoCatch = !c.loose; /* (Auto grab off: a surface keeps you while Grab is held and no longer. Gestures has no Grab button and Two thumbs has it only once you touch, so those two still catch) */ c.trim = !!SET.trim;
   if (GH.on) { ghostCommand(); if (P.pendingOrders.length) c.order = P.pendingOrders.shift(); }
   else if (state.mode === 'play' && !state.paused) {
     if (s && !isActive(s)) { P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
