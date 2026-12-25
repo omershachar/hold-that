@@ -114,7 +114,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.click('#settingsBtn');
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
   for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 1], ['sMusicOn', 0]]) await turn(page, '#' + id, v);
-  await B(page, () => { const S = __holdthat.SET; S.autoCatch = 1; S.trim = 0; }); // (trim is no longer a row in Settings, still stored: Reset puts it back too)
+  await B(page, () => { const S = __holdthat.SET; S.autoCatch = 0; S.trim = 0; }); // (trim is no longer a row in Settings, still stored: Reset puts it back too)
   await B(page, () => __holdthat.showTab('keys', 'key')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
   const changed = await B(page, () => ({ fov: __holdthat.SET.fov, q: __holdthat.GFX.level, auto: __holdthat.GFX.auto, music: __holdthat.Music.level(), sfx: __holdthat.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
