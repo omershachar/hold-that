@@ -90,7 +90,7 @@ import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from '
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
 import { pick as pickOf, parts as partsOf } from './keyshare.js';
-import { makeRunner, begunBy, setupCode, readSetup } from './combos.js'; import { makeComboPage } from './combopage.js';
+import { makeRunner, begunBy, setupCode, readSetup, READY, freeSlot } from './combos.js'; import { newWall, wayOf, wallAble, wallDown, wallUp, wallStep, wallGoes, wallTurns } from './wallwalk.js'; import { makeComboPage } from './combopage.js';
 import { withGroups, isAway, sideOf, applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, PRESETS as KEY_PRESETS, lookOf, slotOf, cleanKeys, ownLayouts, layoutPick, cleanMine, presetOf, smallPic, keysNow } from './touchkeys.js';
 import { iconSvg, iconMask, BUTTON_ICONS } from './touchicons.js';
 import { makeMore } from './touchgroups.js';
@@ -631,7 +631,7 @@ function look(dx, dy, scale = SET.sens, turn = undefined) {
 }
 /* your up is the surface you are on (surfaceview.js), a setting, off in every room unless turned on: a view that turns by itself made people sick, however gently it turned (Natural Selection's makers built the same and left it out). The way back to a level view, Tuck twice, works either way.
    UP.shotT: the last shot or cut asked for, which the view holds still for */
-const UP = { S: newSurfaceView(), C: newClimbWay(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => !!SET.surface;
+const UP = { S: newSurfaceView(), C: newClimbWay(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => !!SET.surface || wallTurns(WL.S, wallWay()) || performance.now() < WL.backT; // (the wall press's way b turns the view for as long as it is on, and gives it a moment after to come back level)
 function goLevel() { if (state.mode !== 'play' || state.paused || state.watching) return; levelView(UP.S); P.levels++; Audio.tick(0.5); }
 // what holds you: a hand or a crawl on it, or footing where there is gravity. A surface only brushed past is nobody's floor
 const holds = s => !!s.contact && (s.grab || !!s.crawl || (!!world.gravity && s.contact.n.y >= GRAV.footing));
@@ -671,6 +671,21 @@ function answerLine(s, word) {
     aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world, 0, side) : null; if (a) { if (net) ownMove(s, net.seq + 1, t); pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
 }
 const _climbF = V3(), _climbW = V3(); // (scratch for climbWay)
+/* on the wall (wallwalk.js): the combo's press xWall, in a room with gravity. The page holds Grab for him while it is on, and walks him the last step to the wall; the rules see Grab and the move keys and nothing else.
+   The way of it (a, b, c, d) is kept by address: the test room's menu changes it, and a is what a player who adds the combo gets */
+const WL = { S: newWall(), near: null, nearT: -1, to: V3(), d: V3(), backT: -1 }, wallWay = () => wayOf(store.get('wallWay', 'a'));
+// the unit way to the nearest wall a hand reaches from where he stands, or null: eight ways round him and the way he looks, level
+function wallNear(s) { if (!s || !world || !world.gravity) return null; if (WL.nearT === world.tick) return WL.near; WL.nearT = world.tick; bind(world); let best = SIM_C.R + SIM_C.REACH, hit = false;
+  for (let i = 0; i <= 8; i++) { if (i === 8) { lookForward(WL.d); WL.d.y = 0; if (WL.d.lengthSq() < 1e-4) continue; WL.d.normalize(); } else WL.d.set(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)); const t = SIM_C.rayEnv(s.pos, WL.d); if (t < best) { best = t; WL.to.copy(WL.d); hit = true; } }
+  return WL.near = hit ? WL.to : null; }
+const wallAbleNow = () => wallAble(WL.S, { way: wallWay(), gravity: !!(world && world.gravity), near: wallNear(mySoldier()) }), wallEnd = () => { if (wallWay() === 'b') WL.backT = performance.now() + 2500; };
+const wallPress = () => { const way = wallWay(), r = wallDown(WL.S, { way, gravity: !!world.gravity, near: wallNear(mySoldier()) }); if (r) Audio.tick(0.5); if (r === 'off') wallEnd(); }, wallLetGo = () => { if (wallUp(WL.S, { way: wallWay() })) wallEnd(); };
+// what begins the player's wall combo on the device in his hands, as words for the hint; none when he has no such combo
+const wallKeys = () => { const g = SET.touchKeys && SET.touchKeys.groups ? cleanKeys(SET.touchKeys).groups.find(q => q.c.some(c => c.id === 'xWall')) : null; if (!g) return ''; const f = form(); return f === 'key' ? (g.key ? g.key.map(keyName).join(' + ') : '') : f === 'touch' ? g.n : g.pad ? g.n : ''; };
+const wallHeld = s => !!s.contact && s.contact.n.y < GRAV.footing && (s.grab || !!s.crawl);
+function wallCue(s) { const way = wallWay(); if (way === 'd' || !world.gravity) return ''; const keys = wallKeys(); if (!keys) return ''; const a = { keys, hold: way === 'c' }; return WL.S.on ? say(WORDS.grav.hints.wallOn, a) : !(wallHeld(s) && s.wantGrab) && wallNear(s) ? say(WORDS.grav.hints.wall, a) : ''; }
+// the combo for it, put among the player's own when he has none (the test room does, once): Shift and C when nothing of his has them
+function wallCombo() { const G = cleanKeys(SET.touchKeys).groups, r = READY.find(q => q.n === 'wall'), k = freeSlot(G); if (k < 0 || G.some(g => g.c.some(c => c.id === 'xWall'))) return false; takeTouch(withGroups(SET.touchKeys, l => { l.push({ k, n: WORDS.set.combos.readyNames.wall, i: r.i, all: 1, c: r.c, ...(l.some(g => g.key && g.key.join() === r.key.join()) ? {} : { key: r.key }) }); })); return true; }
 const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
@@ -683,7 +698,7 @@ function buildCommand() {
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
-    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
+    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; if (WL.S.on) { if (!s || !isActive(s)) Object.assign(WL.S, newWall()); else { if (wallStep(WL.S, { steep: wallHeld(s), dt: STEP })) wallEnd(); if (WL.S.on) c.grab = true; } } c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
     behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
@@ -717,6 +732,7 @@ function buildCommand() {
   else if (TP.on && s && s.contact && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) lookForward(_v).toArray(c.aim);
   // (and with a level view, round a ledge the way they were going: climbWay)
   if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, lookForward(_climbF), P.bodyQ, _climbW)) _climbW.toArray(c.aim);
+  if (wallGoes(WL.S) && s && !s.hold) { c.move[0] = 0; c.move[1] = 1; c.aim[0] = WL.S.to[0]; c.aim[1] = WL.S.to[1]; c.aim[2] = WL.S.to[2]; } // (the wall press: the step to the wall it found is walked for him)
   heldAhead = c.move[1]; heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -1608,14 +1624,14 @@ holdBtn('tPause', () => togglePause());
 /* the player's combos (combos.js): begun here by a key (keydown), a controller's button (padCombos) or a phone's, each a press of what the player could press himself. Fire, Grab and Reload are held beside a thumb's own, so letting a combo go never lets go of his */
 const LIKE = { xGun: 1, xKnife: 2, xRifle: 3, xNades: 4 }, comboKeys = new Map(), comboOrder = (kind, who) => { const was = P.selected; P.selected = who; orderFromPlayer(kind); P.selected = was; };
 HOLD.xLast = { down: () => drawLast() }; for (const id in LIKE) HOLD[id] = { down: () => drawSlot(LIKE[id]) };
-const COUNTED = ['tFire', 'tGrab', 'tReload'], CB = makeRunner({ able: () => !state.watching && !GH.on && !!canAct(), canOrder: () => !!me() && !world.arena, order: comboOrder,
+const COUNTED = ['tFire', 'tGrab', 'tReload'], CB = makeRunner({ able: id => !state.watching && !GH.on && !!canAct() && (id !== 'xWall' || wallAbleNow()), canOrder: () => !!me() && !world.arena, order: comboOrder,
   down: id => { if ((id === 'tFire' || id === 'tBlade') && freeRope('combo ' + id, id === 'tFire' ? 1 : -1)) return; if (COUNTED.includes(id)) { comboOn.set(id, (comboOn.get(id) || 0) + 1); if (id === 'tFire') playerFire(); if (id === 'tGrab') P.pendingGrab = true; } else if (id === 'tBlade') bladeDown(performance.now(), false); else HOLD[id].down({ type: 'touchstart', timeStamp: performance.now() }); },
   up: (id, cancelled) => { if (freeRopeUp('combo ' + id)) return; if (COUNTED.includes(id)) { const n = comboOn.get(id) - 1; if (n > 0) comboOn.set(id, n); else comboOn.delete(id); return; } if (id === 'tBlade') { if (cancelled) { P.bladeHold = null; P.aimAt = null; } else bladeUp(); } else if (HOLD[id].up) HOLD[id].up({ type: cancelled ? 'touchcancel' : 'touchend', timeStamp: performance.now() }); } });
 const comboFor = (dev, code, isHeld) => SET.touchKeys && SET.touchKeys.groups && SET.touchKeys.groups.length ? begunBy(cleanKeys(SET.touchKeys).groups, dev, code, isHeld) : null;
 // the first of two buttons, held: what letting it go would have done (a push, a throw, the next squad) is not done
 const spareHeld = act => { if (act === 'push') P.charge = null; else if (act === 'blade') { P.bladeHold = null; P.aimAt = null; if (P.scope === 'hold') P.scope = false; } };
 // More, and the player's combos: a panel that shows nothing until it is opened
-HOLD.xScope = HOLD.tScope;
+HOLD.xScope = HOLD.tScope; HOLD.xWall = { down: () => wallPress(), up: () => wallLetGo() };
 const MORE = makeMore({ box: $('tkPanel'), canvas, get: () => SET.touchKeys, words: () => WORDS.set.keys, down: (id, e) => HOLD[id].down(e), up: (id, e) => { const u = HOLD[id].up; if (u) u(e); },
   canOrder: () => !!me() && !world.arena, order: comboOrder, run: g => { haptic(6); CB.start(g); }, release: (k, taken) => { if (taken) CB.stop(k); else CB.release(k); }, onOpen: () => document.body.classList.remove('orders-open') });
 holdBtn('tAll', () => MORE.toggle('tAll')); for (const id of KEY_SLOTS) holdBtn(id, () => { const g = cleanKeys(SET.touchKeys).groups.find(q => q.k === slotOf(id)); if (g && g.all) { MORE.close(); haptic(6); CB.start(g); } else MORE.toggle(id); }, e => { if (e.type === 'touchcancel') CB.stop(slotOf(id)); else CB.release(slotOf(id)); }); touchResets.push(() => { MORE.close(); CB.stop(); });
@@ -2945,7 +2961,7 @@ function liveOn() {
   if (settingsTab !== 'keys' && settingsTab !== 'screen') showTab('keys'); else { renderKeyboard(); renderPadPic(); } $('settings').scrollTop = 0; liveBar(); focusGame();
 }
 // nothing pressed for one battle goes on into the other
-function liveClean() { CB.stop(); MORE.close(); keys.clear(); comboKeys.clear(); releaseTouch(); acc = 0; beams.length = 0; OPS.length = 0; P.charge = null; P.bladeHold = null; P.tucked = false; P.scope = false; P.aimAt = null; P.pendingPush = null; P.pendingOrders.length = 0; P.pendingSlash = P.pendingThrow = P.pendingUse = P.pendingLast = P.pendingNade = false; P.pendingSlot = P.pendingKick = 0; P.nadeBack = null; P.lineAim = null; P.markS = null; }
+function liveClean() { CB.stop(); Object.assign(WL.S, newWall()); MORE.close(); keys.clear(); comboKeys.clear(); releaseTouch(); acc = 0; beams.length = 0; OPS.length = 0; P.charge = null; P.bladeHold = null; P.tucked = false; P.scope = false; P.aimAt = null; P.pendingPush = null; P.pendingOrders.length = 0; P.pendingSlash = P.pendingThrow = P.pendingUse = P.pendingLast = P.pendingNade = false; P.pendingSlot = P.pendingKick = 0; P.nadeBack = null; P.lineAim = null; P.markS = null; }
 function liveOff() {
   if (!LT.on) return; const tab = settingsTab, dev = settingsDev, from = settingsReturn, B = LT.back; LT.on = false; LT.back = null; COMBOS.stop(); liveClean(); document.body.classList.remove('live'); $('liveBar').hidden = true; if (camera.view && camera.view.enabled) camera.clearViewOffset(); for (const id of AIM_MARKS) $(id).style.translate = '';
   try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
@@ -3340,7 +3356,7 @@ function updateHint(s) {
     const hs = !state.online && LK.rec.on ? LK.rec.struck.get(s.id) : null;
     if (hs && hs.full && world.tick - hs.tick < 210 && world.tick - hs.tick > 20) t = h(H.replay); // (you have just put somebody out)
     else if (gun || mountable(world, s)) t = ''; // the machine gun has its own prompt and panel (updateGunHud), on whether or not the hints are
-    else if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = lesson(s, world.tick < s.stunT) || (sword && (s.contact || twoHands(s)) && world.tick >= s.stunT && h(twoHands(s) ? H.swordTwo : H.swordOne)) || gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
+    else if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = wallCue(s) || lesson(s, world.tick < s.stunT) || (sword && (s.contact || twoHands(s)) && world.tick >= s.stunT && h(twoHands(s) ? H.swordTwo : H.swordOne)) || gravHint(s, world.tick < s.stunT); // a room with gravity has its own few moves
     else if (drift) t = h(H.letGo);
     else if (kneesUp(s) && s.contact && !s.heldBy && !s.block) t = h(H.kneesUp);
     else if (s.heldBy) t = ''; // the held bar says it (updateHeld)
@@ -3402,7 +3418,7 @@ window.__holdthat = {
   get world() { return LK.behind ? LK.real : world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { const w = LK.behind ? LK.real : world; return w && w.pilots[seatWas ?? (LK.behind ? LK.pilot : myPilot)]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, tutorialNext, openSettings, closeSettings, showTab, toTitle,
-  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, board, playerFire, toggleTuck, goLevel, UP, surfaceOn, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,
+  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, board, playerFire, toggleTuck, goLevel, UP, surfaceOn, wallWalk: { get way() { return wallWay(); }, setWay: v => { store.set('wallWay', wayOf(v)); if (WL.S.on) wallEnd(); Object.assign(WL.S, newWall()); return wallWay(); }, get on() { return WL.S.on; }, get had() { return WL.S.had; }, get able() { return wallAbleNow(); }, get keys() { return wallKeys(); }, combo: wallCombo }, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,
   anim: ANIM,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won
   get ribbons() { return ribbons; }, // how many ropes the last frame drew

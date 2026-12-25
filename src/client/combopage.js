@@ -2,7 +2,7 @@
 import { ORDERS, ACTS, EXTRA, GROUPS_MAX, cleanKeys, withGroups } from './touchkeys.js';
 import { GROUP_ICONS, iconSvg, stepIcon } from './touchicons.js';
 import { READY, freeSlot, bindTo, delayOf, holdOf, MINE } from './combos.js';
-const GALLERY = [['moves', ['tPush', 'tGrab', 'tTuck', 'tKick', 'tLineL', 'tLineR', 'tUse']], ['arms', ['tFire', 'tBlade', 'tThrow', 'xScope', 'tNade', 'tReload', 'xGun', 'xKnife', 'xRifle', 'xNades', 'xLast', 'tStow']], ['orders', ORDERS]];
+const GALLERY = [['moves', ['tPush', 'tGrab', 'xWall', 'tTuck', 'tKick', 'tLineL', 'tLineR', 'tUse']], ['arms', ['tFire', 'tBlade', 'tThrow', 'xScope', 'tNade', 'tReload', 'xGun', 'xKnife', 'xRifle', 'xNades', 'xLast', 'tStow']], ['orders', ORDERS]];
 /* get, set: the stored layout, combos in it. words(): the page's words; names(id): a move's; keyName, padName: a key's and a controller's button's; taken(dev, code): what that button did till now, or ''.
    touch: a phone; roomy(): whether this layout has buttons to stand among; placed(k), place(k): whether it has a button on the screen, and to it; canTry(), tryIt(): into a battle; code(), take(text): the whole setup as text, out and in; take gives back the way to undo it, or null for no setup */
 export function makeComboPage({ box, get, set, words, names, keyName, padName, taken, touch, roomy, placed, place, canTry, tryIt, code, take, click }) {
@@ -45,7 +45,7 @@ export function makeComboPage({ box, get, set, words, names, keyName, padName, t
   const scroll = () => { const s = box.querySelector('[data-step][aria-pressed=true]'); if (s) s.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; click(); if (listen && !d.bind) { listen = null; got = []; } if (!('undo' in d)) { note = ''; undo = null; }
     if (d.open) { cur = +d.open; sel = -1; turn('back'); } else if ('back' in d) api.up();
-    else if ('new' in d || d.ready) { const r = READY[d.ready], G = all(), k = freeSlot(G); if (k < 0) return; set(withGroups(get(), l => put(r ? { k, n: W().readyNames[r.n], i: r.i, all: 1, c: r.c } : { k, n: W().fresh({ n: k + 1 }), i: GROUP_ICONS[k % GROUP_ICONS.length], all: 1, c: [] }, l))); cur = k; sel = -1; turn('back'); }
+    else if ('new' in d || d.ready) { const r = READY[d.ready], G = all(), k = freeSlot(G); if (k < 0) return; set(withGroups(get(), l => put(r ? { k, n: W().readyNames[r.n], i: r.i, all: 1, c: r.c, ...(r.key && !G.some(g => g.key && g.key.join() === r.key.join()) ? { key: r.key } : {}) } : { k, n: W().fresh({ n: k + 1 }), i: GROUP_ICONS[k % GROUP_ICONS.length], all: 1, c: [] }, l))); cur = k; sel = -1; turn('back'); }
     else if ('faces' in d) { faces = !faces; draw(); } else if (d.icon) { change(g => { g.i = d.icon; }); faces = false; draw('faces'); }
     else if ('del' in d) { const was = get(); undo = () => set(was); note = W().gone({ name: one().n }); set(withGroups(was, G => { G.splice(G.findIndex(g => g.k === cur), 1); })); cur = null; sel = -1; turn('undo'); }
     else if ('undo' in d) { const f = undo; undo = null; note = ''; f(); draw('new'); }
