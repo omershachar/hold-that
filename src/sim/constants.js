@@ -47,6 +47,9 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
 // The dash: in the air with the roll still waiting (rollCd), the same press is the same burst for dashGas seconds of the tank (none if it has less), and nothing else: no smaller body, no new wait but rollLock
 // On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
+// The landing roll (a world made with `roll`, as the game's own are; gravity.landRoll): Tuck held as a live body meets any surface at rollFrom m/s or more into it, and under the speed that takes the legs (hurtLegs),
+// turns the whole arrival along the surface, the way it was going (slower along it than rollLook m/s: the way he looks): rollKeep of it, no more than rollTop m/s but never less than he had along it. For rollLand ticks
+// he rolls: no hands, no legs, no steering. Then he is on his feet, walking from the speed he has
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
@@ -57,7 +60,7 @@ export const GRAV = { fight: 4, g: 14, most: 50, terminal: 60, footing: 0.7, wal
   air: 17, jump: 11, rope: 60,
   kick: 12, pull: 60, power: 2000, pullMost: 70, soft: 55, hard: 75, breakG: 600, refire: 0.2, miss: 0.3, gas: 11.5, refill: 7.5, perch: 22.5, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 25, hurtLegs: 36.5, hurtFull: 50, stagger: 30, jumpUp: 0.72,
-  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5,
+  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5, rollFrom: 8, rollLand: 36, rollTop: 22, rollLook: 1.5,
   reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, giantCut: 5.5 };
 // ROPE_IN: a room with a rope of its own, GRAV with some numbers changed. The city's streets are 14 m wide and a rope there is to swing on, all day: a pull a third as hard, slower at the top, off a tank that does not empty (burn), no wall hurts you (safe), and a rope sent into open air finds a wall near the crosshair (find)
 export const ROPE_IN = { city: Object.assign(Object.create(GRAV), { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: true }) };

@@ -124,6 +124,7 @@ const tierOf = v => ROPE_IN[W.map]?.safe ? 0 : v >= GRAV.hurtFull ? 3 : v >= GRA
 // from physics.bounce, as a body meets a surface of normal n at `speed` into it. True: the body is in a roll and goes on along the surface, and the surface has nothing more to say
 export function landing(s, n, speed) {
   if (s.full || s.orb) return false; const G = GRAV;
+  if (W.roll && s.tucked && !s.roll && speed >= G.rollFrom && tierOf(speed) <= 1 && landRoll(s, n, speed)) return true;
   if (speed >= G.rest && !(s.hit && s.hit.speed >= speed)) {
     const tier = tierOf(speed); s.hit = { tick: W.tick, tier, speed, vt: V3().copy(s.vel).addScaledVector(n, speed) };
     if (s.roll && s.roll.kind === 'air') s.roll = null;
@@ -133,6 +134,18 @@ export function landing(s, n, speed) {
   if (s.roll && s.roll.kind !== 'air') { const vn = s.vel.dot(n); if (vn < 0) s.vel.addScaledVector(n, -vn); return true; }
   return false;
 }
+/* The landing roll (a world made with `roll`). One rule for every surface and every arrival: knees up at the contact, the body goes over its shoulder and what it arrived with goes on along the surface,
+   the way it was going there, or the way he looks when he came straight down onto it. Nothing is read but the speed and the surface; a body with no legs for it, or with its hands full, lands as ever */
+function landRoll(s, n, speed) {
+  if (s.fr.legs || W.tick < s.stunT || s.heldBy || s.hold || s.block || s.inHand) return false; const G = GRAV, all = s.vel.length();
+  _t.copy(s.vel).addScaledVector(n, speed); const along = _t.length();
+  if (along < G.rollLook) { _t.copy(s.aim).addScaledVector(n, -s.aim.dot(n)); if (_t.lengthSq() < 1e-6) _t.copy(s.fwd).addScaledVector(n, -s.fwd.dot(n)); if (_t.lengthSq() < 1e-6) return false; }
+  s.vel.copy(_t.normalize()).multiplyScalar(Math.max(along, Math.min(all * G.rollKeep, G.rollTop)));
+  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.hit = null; for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l);
+  s.roll = { start: W.tick, end: W.tick + G.rollLand, kind: 'land' }; emit('roll', { id: s.id, kind: 'land', speed, out: s.vel.length(), at: s.pos.toArray() }); return true;
+}
+// how far through a landing roll a soldier is, 0 to 1, or -1 when he is in none (the world is a parameter: it reads no other). On a mirror there is no state: the page counts GRAV.rollLand ticks from the `roll` event
+export const rollOf = (w, s) => s.roll && s.roll.kind === 'land' ? Math.min(1, Math.max(0, (w.tick - s.roll.start) / (s.roll.end - s.roll.start))) : -1;
 function settle(s, rolled) {
   const h = s.hit, G = GRAV; s.hit = null; if (s.full) return;
   const works = rolled && h.speed < G.rollMost; let tier = h.tier;
@@ -145,6 +158,9 @@ function settle(s, rolled) {
 // each tick, before a body moves: an impact whose moment for a late roll has passed is settled as it was, and a roll that has run its ticks ends (on the ground, standing)
 export function settleImpacts(s) {
   if (s.hit && W.tick - s.hit.tick >= GRAV.rollAfter) settle(s, false);
-  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; } s.roll = null; }
+  if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; }
+    // out of a landing roll onto his feet: a walk from the speed he has, which the legs bring to their own pace, or to a stop with no key (applyCommand)
+    if (s.roll.kind === 'land' && s.roll.start != null && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.fr.legs) { const n = s.contact.n; s.crawl = V3().copy(s.vel).addScaledVector(n, -s.vel.dot(n)); }
+    s.roll = null; }
 }
 
