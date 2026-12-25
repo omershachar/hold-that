@@ -5,21 +5,14 @@ import assert from 'node:assert/strict';
 import { createGameServer } from '../server/app.mjs';
 import { createMirror, applySnapshot, advanceMirror, encodeSnapshot, worldConfig, pressLine, letGoLine, LINE_ANSWER, PROTOCOL, STRIDE, SNAP_EVERY } from '../src/net/protocol.js';
 import { emptyCommand, createWorld, setCommand, step, bind, pushExit, canLine, ropeOn, V3, STEP, WHIP, PUSH_MIN, PUSH_MAX, KICK_POWER, R } from '../src/sim/index.js';
-import { sleep } from './helpers.mjs';
+import { sleep, wsClient } from './helpers.mjs';
 
 const app = createGameServer({ multiplayer: true, diagnostics: false, maxSoldiers: 1e6, maxSoldiersPerIp: 1e6 });
 const { port } = await app.listen(0, '127.0.0.1');
 after(() => app.close());
 const base = `http://127.0.0.1:${port}`;
 
-function client(token) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${token ? '?token=' + token : ''}`); const inbox = []; const waiters = [];
-  ws.onmessage = e => { const m = JSON.parse(e.data); inbox.push(m); for (const w of waiters.slice()) if (w.pred(m)) { waiters.splice(waiters.indexOf(w), 1); w.res(m); } };
-  const next = (pred, ms = 4000) => { const hit = inbox.find(pred); if (hit) { inbox.splice(inbox.indexOf(hit), 1); return Promise.resolve(hit); }
-    return new Promise((res, rej) => { const w = { pred: m => { if (pred(m)) { inbox.splice(inbox.indexOf(m), 1); return true; } return false; }, res }; waiters.push(w); setTimeout(() => rej(new Error('timeout waiting')), ms); }); };
-  const open = new Promise(r => { ws.onopen = r; });
-  return { ws, inbox, next, open, send: m => ws.send(JSON.stringify(m)) };
-}
+const client = token => wsClient(port, token);
 
 test('/api/info says what the server offers; diagnostics are off by default', async () => {
   const info = await (await fetch(base + '/api/info')).json();
@@ -49,7 +42,8 @@ test('two players: lobby, sides, start, commands and snapshots into a mirror wor
   assert.equal(mirror.pilots.length, 2); const me = mirror.pilots[sa.pilot].soldier;
   assert.equal(me.army.side, sa.side); assert.ok(me.contact, 'starts on the wall');
   const c = emptyCommand(); c.push = { dir: [0, 0, sa.side === 0 ? -1 : 1], power: 1 }; a.send({ t: 'cmd', c });
-  for (let i = 0; i < 6; i++) { snap = await a.next(m => m.t === 'snap'); applySnapshot(mirror, snap, 0); }
+  // as many snapshots as it takes: on a busy machine some were on their way before the push, or the push itself is late (a fixed six failed there)
+  for (const end = Date.now() + 15000; me.vel.length() <= 14 && Date.now() < end;) { snap = await a.next(m => m.t === 'snap'); applySnapshot(mirror, snap, 0); }
   assert.ok(me.vel.length() > 14, `the push reached the server and came back: ${me.vel.length().toFixed(2)} m/s`);
   assert.ok(snap.tick > 0 && snap.s.length === mirror.soldiers.length * STRIDE);
   a.ws.close(); b.ws.close();
