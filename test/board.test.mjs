@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyChange, cleanChange, emptyBoard, openPlace, layOut, voiceKind, voiceSecs, AREAS, BOARD, CLOTH } from '../src/net/board.js';
+import { applyChange, cleanChange, emptyBoard, inOrder, slotY, slotAt, settle, settleAll, voiceKind, voiceSecs, AREAS, BOARD, CLOTH, SLOT, FIRST } from '../src/net/board.js';
+import { createBoard } from '../server/board.mjs';
 import { createGameServer } from '../server/app.mjs';
 
 const at = '2026-12-17T20:00:00.000Z', add = (b, text, area = 'todo', id = 'n' + String(b.v).padStart(4, '0')) => { const r = applyChange(b, cleanChange({ op: 'add', text, area, by: 'Noa' }), { id, at }); return r.ok ? b.notes.find(n => n.id === r.id) : r; };
@@ -23,8 +24,10 @@ test('a note moves, is written over only by who has read it, and one put away co
   assert.ok(go({ op: 'away', id: n.id }).ok); assert.equal(b.notes.length, 0); assert.equal(go({ op: 'move', id: n.id, area: 'done' }).why, 'gone'); assert.ok(go({ op: 'back', id: n.id }).ok); assert.equal(b.notes[0].text, 'a calmer menu'); assert.equal(b.notes[0].area, 'doing');
 });
 
-test('notes added with no place named do not lie on each other while there is room', () => {
-  const b = emptyBoard(); for (let i = 0; i < 12; i++) add(b, 'n' + i); const spots = new Set(b.notes.map(n => `${n.x} ${n.y}`)); assert.equal(spots.size, 12); assert.equal(openPlace(b.notes, 'done').join(), '0,0'); assert.deepEqual(AREAS, ['draft', 'todo', 'doing', 'done']);
+test('a note added with no place goes to the end of its column, and in Done to the top: Done is newest first', () => {
+  const b = emptyBoard(); for (let i = 0; i < 12; i++) { add(b, 't' + i); add(b, 'd' + i, 'done', 'd' + String(i).padStart(4, '0')); } const names = a => inOrder(b.notes, a).map(n => +n.text.slice(1)), up = [...Array(12).keys()];
+  assert.deepEqual(names('todo'), up); assert.deepEqual(names('done'), [...up].reverse()); assert.deepEqual(AREAS, ['draft', 'todo', 'doing', 'done']);
+  const n = b.notes.find(m => m.text === 't3'); applyChange(b, cleanChange({ op: 'move', id: n.id, area: 'done' }), { id: 'zzzz', at }); assert.equal(inOrder(b.notes, 'done')[0].id, n.id, 'what is done last is first in Done');
 });
 
 test('the board takes no more than it holds', () => { const b = emptyBoard(); for (let i = 0; i < BOARD.notes; i++) add(b, 'n' + i); assert.equal(add(b, 'one more').why, 'full'); assert.equal(b.notes.length, BOARD.notes); });
@@ -74,7 +77,6 @@ test('a note names who asked for it and carries a picture the host put in its fo
   for (const p of ['..%2Fboard.json', 'nope.jpg', '%2e%2e/board.json.bak']) assert.equal((await fetch(base + p)).status, 404, p); assert.ok(!('pic' in (await h.post({ op: 'pic', id: made.id, pic: '' })).notes[0]));
 });
 
-const overlap = rs => rs.some((a, i) => rs.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
 test('anybody adds a column after Done: a name, no two alike, eight at most; a note lives in it, and it is taken away only when it is empty', () => {
   const b = emptyBoard(), go = (c, id = 'q' + b.v + 'zz') => applyChange(b, cleanChange(c), { id, at });
   assert.equal(cleanChange({ op: 'lane', name: '  ' }), null); assert.equal(cleanChange({ op: 'lane', name: 'x'.repeat(40) }).name.length, BOARD.lane); assert.equal(cleanChange({ op: 'unlane', id: 'todo' }), null);
@@ -85,12 +87,35 @@ test('anybody adds a column after Done: a name, no two alike, eight at most; a n
   for (let i = 0; i < BOARD.lanes; i++) assert.ok(go({ op: 'lane', name: 'c' + i }).ok); assert.equal(go({ op: 'lane', name: 'one more' }).why, 'lanes'); assert.equal(b.lanes.length, 8);
 });
 
-test('a column grows downward with no end: a place past the foot is kept, every note added finds a free one, and none is drawn on another', () => {
+// puts a note in slot i of a column as the page does, and gives the column's texts back
+const drop = (b, n, area, i) => { const r = applyChange(b, cleanChange({ op: 'move', id: n.id, area, x: 0, y: slotY(inOrder(b.notes, area).filter(m => m !== n), area, i) }), { id: 'zzzz', at }); assert.ok(r.ok); return inOrder(b.notes, area).map(m => m.text); };
+test('a note put in a slot lands in that slot, and every other note keeps its order, however often it is done and in every column', () => {
+  for (const area of ['todo', 'done']) { const b = emptyBoard(); for (let i = 0; i < 9; i++) add(b, 'n' + i, area); let seed = 7; const pick = k => (seed = (seed * 48271) % 2147483647) % k;
+    for (let k = 0; k < 600; k++) { const n = b.notes[pick(9)], i = k % 3 ? pick(9) : k % 2 ? 0 : 8, rest = inOrder(b.notes, area).filter(m => m !== n).map(m => m.text); rest.splice(i, 0, n.text); assert.deepEqual(drop(b, n, area, i), rest, area + ' move ' + k); } }
+  const b = emptyBoard(); for (let i = 0; i < 4; i++) { add(b, 'a' + i); add(b, 'b' + i, 'done', 'd' + i + 'xyz'); } const n = b.notes.find(m => m.text === 'a1');
+  assert.deepEqual(drop(b, n, 'done', 2), ['b3', 'b2', 'a1', 'b1', 'b0']); assert.deepEqual(inOrder(b.notes, 'todo').map(m => m.text), ['a0', 'a2', 'a3']); assert.deepEqual(drop(b, n, 'todo', 1), ['a0', 'a1', 'a2', 'a3']); assert.deepEqual(drop(b, n, 'doing', 0), ['a1']);
+});
+test('a move changes no other note, but for the numbers of a column that has run out of room between two', () => {
+  const b = emptyBoard(); for (let i = 0; i < 5; i++) add(b, 'n' + i); const was = structuredClone(b.notes), n = b.notes[4]; drop(b, n, 'todo', 1); for (const m of b.notes) if (m !== n) assert.deepEqual(m, was.find(q => q.id === m.id));
+  const rs = b.notes.filter(m => m !== n).map(m => m.r); for (let k = 0; k < 40; k++) drop(b, n, 'todo', k % 2 ? 1 : 2); assert.deepEqual(b.notes.filter(m => m !== n).map(m => m.r), rs, 'nobody writing on another note is told it changed');
+});
+test('notes from before the slots, on one spot or a hair apart, open in the order they had and get numbers of their own; nothing else on the board changes', () => {
+  const old = { v: 9, lanes: [{ id: 'labcd', name: 'x' }], away: [{ id: 'gone1', area: 'todo', x: 1, y: 0 }], notes: [['a', 1, 0], ['b', 1, 0], ['c', 0, 0], ['d', 0.5, 0.0005], ['e', 0.9, 3]].map(([text, x, y]) => ({ id: text + '000', text, area: 'todo', x, y, r: 4, says: [{ text: 'hi' }], pic: 'p.jpg' })) };
+  const b = settleAll(structuredClone(old)); assert.deepEqual(inOrder(b.notes, 'todo').map(n => n.text), ['c', 'a', 'b', 'd', 'e']); assert.deepEqual(inOrder(b.notes, 'todo').map(n => n.y), [0, 1, 2, 3, 4].map(i => Math.round((FIRST + i * SLOT) * 1000) / 1000));
+  const bare = o => ({ ...o, notes: o.notes.map(({ x, y, ...n }) => n) }); assert.deepEqual(bare(b), bare(old)); const again = structuredClone(b); settleAll(again); assert.deepEqual(again, b, 'once is enough');
+  const roomy = [{ id: 'q', area: 'todo', x: 0.3, y: 0.2 }, { id: 'w', area: 'todo', x: 1, y: 0.7 }], same = structuredClone(roomy); settle(roomy, 'todo'); assert.deepEqual(roomy, same, 'a column with room is left as it is');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-')); fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify(old)); const k = createBoard(dir); assert.deepEqual(k.shown().notes, b.notes); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')), old, 'opening a board writes nothing'); k.release(); fs.rmSync(dir, { recursive: true, force: true });
+});
+test('an Undo is refused when somebody changed the note since; a move that names no version is taken, as from an older page', () => {
+  const b = emptyBoard(), n = add(b, 'x'), go = c => applyChange(b, cleanChange(c), { id: 'zzzz', at }); go({ op: 'move', id: n.id, area: 'doing' }); const r = n.r; go({ op: 'say', id: n.id, text: 'an answer is no change' }); go({ op: 'move', id: n.id, area: 'done' });
+  assert.equal(go({ op: 'move', id: n.id, area: 'todo', x: 0, y: 0.05, r }).why, 'changed'); assert.equal(n.area, 'done'); assert.ok(go({ op: 'move', id: n.id, area: 'todo', x: 0, y: 0.05, r: n.r }).ok); assert.ok(go({ op: 'move', id: n.id, area: 'doing' }).ok);
+});
+test('the slot under the pointer: each as high as a note and its gap, the free one at the foot the last', () => {
+  const step = CLOTH.h + CLOTH.gap; assert.deepEqual([-50, 0, step - 10, step, 2.5 * step, 99 * step].map(y => slotAt(y, 3)), [0, 0, 0, 1, 2, 3]); assert.equal(slotAt(500, 0), 0);
+});
+test('a column holds every note there may be, each at a y of its own', () => {
   assert.equal(cleanChange({ op: 'move', id: 'abcd', area: 'todo', x: 0, y: 3.5 }).y, 3.5); assert.equal(cleanChange({ op: 'add', text: 'x', area: 'todo', x: 0, y: 1e9 }).y, CLOTH.ymax);
-  const b = emptyBoard(); for (let i = 0; i < BOARD.notes; i++) add(b, 'n' + i); assert.ok(Math.max(...b.notes.map(n => n.y)) > 1); assert.equal(new Set(b.notes.map(n => n.x + ' ' + n.y)).size, BOARD.notes); assert.ok(!overlap([...layOut(b.notes).values()]));
-  // notes put on top of each other by hand, and ones with pictures twice as wide, still each get their own room
-  const c = emptyBoard(); for (let i = 0; i < 6; i++) add(c, 'here', 'done'); c.notes.forEach((n, i) => { n.x = 0.5; n.y = 0; if (i % 2) n.pic = 'p.jpg'; }); const r = [...layOut(c.notes).values()]; assert.ok(!overlap(r)); assert.equal(r.filter(x => x.w === CLOTH.bigW).length, 3);
-  const [x, y] = openPlace(c.notes, 'done', true); assert.equal(x, 0); assert.ok(!overlap([...r, { x: 0, y: y * CLOTH.yh, w: CLOTH.bigW, h: CLOTH.bigH }]));
+  const b = emptyBoard(); add(b, 'far down'); b.notes[0].y = CLOTH.ymax; for (let i = 1; i < BOARD.notes; i++) add(b, 'n' + i); assert.equal(new Set(b.notes.map(n => n.y)).size, BOARD.notes); assert.equal(inOrder(b.notes, 'todo')[0].text, 'far down'); assert.equal(inOrder(b.notes, 'todo').at(-1).text, 'n' + (BOARD.notes - 1));
 });
 
 test('a page from before the added columns is never sent one, nor a note in one, and sees a note past the foot at the foot; the columns are kept across a restart', async () => {
@@ -98,7 +123,7 @@ test('a page from before the added columns is never sent one, nor a note in one,
   const l = await h.post({ op: 'lane', name: 'Ideas', by: 'Dan' }); assert.equal(l.code, 200); assert.ok(!('lanes' in l), 'the answer to an old page'); assert.equal((await h.post({ op: 'add', text: 'x', area: 'lnope1234' })).code, 409);
   await h.post({ op: 'add', text: 'in ideas', area: l.id }); await h.post({ op: 'add', text: 'far down', area: 'todo', x: 0, y: 4 }); await h.post({ op: 'add', text: 'a draft', area: 'draft' });
   const old = await h.get(), four = await h.get('?a=4'), now = await h.get('?a=5'); assert.deepEqual(old.notes.map(n => n.text), ['far down']); assert.equal(old.notes[0].y, 1); assert.ok(!('lanes' in old));
-  assert.deepEqual(four.notes.map(n => n.text), ['far down', 'a draft']); assert.deepEqual(now.notes.map(n => [n.text, n.y]), [['in ideas', 0], ['far down', 4], ['a draft', 0]]); assert.deepEqual(now.lanes.map(x => x.name), ['Ideas']);
+  assert.deepEqual(four.notes.map(n => n.text), ['far down', 'a draft']); assert.deepEqual(now.notes.map(n => [n.text, n.y]), [['in ideas', FIRST], ['far down', 4], ['a draft', FIRST]]); assert.deepEqual(now.lanes.map(x => x.name), ['Ideas']);
   await h.app.close(); const again = await host({ dir: h.dir }); after(() => again.app.close()); assert.deepEqual((await again.get('?a=5')).lanes.map(x => [x.id, x.name]), [[l.id, 'Ideas']]);
   assert.equal((await again.post({ op: 'unlane', id: l.id })).code, 409, 'not while a note is in it');
 });

@@ -1,7 +1,59 @@
 #!/usr/bin/env node
 // The Board's view (src/client/board.js): it opens at a size to read from the chair, the right button moves the cloth from anywhere and opens no menu, Back is a drawn arrow, the name field saves, the new column's button adds a column.
+// And moving a note: it lands in the slot shown and leaves the others in their order, a press, a scroll, Esc and a drop outside move nothing, Undo takes back only one's own move, and it all works with a finger and with the keyboard.
 //   node tools/e2e-board-view.cjs <url>     a server of your own with BOARD_DIR set (an empty Board gets a few notes); never the live game
 const { chromium } = require('playwright'), { ARGS, flownPlayers, wait } = require('./e2e-lib.cjs');
+
+async function moving(browser, b, url, check, errors, shot) {
+  const { inOrder } = await import('../src/net/board.js'), api = new URL('/api/board?a=5', url), all = async () => (await (await fetch(api)).json()).notes;
+  const post = async o => (await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ by: 'check', ...o }) })).json(), order = async a => inOrder(await all(), a).map(n => n.id), every = async () => JSON.stringify((await all()).map(n => [n.id, n.area, n.x, n.y, n.r]));
+  const text = 'move ' + Date.now().toString(36); for (let i = 0; i < 4; i++) await post({ op: 'add', text: text + ' ' + i, area: 'doing' });
+  let posts = 0; const count = p => p.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/board')) posts++; }); count(b);
+  const mid = (p, id) => p.evaluate(i => { const r = document.querySelector('.bd-note[data-id="' + i + '"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }; }, id);
+  const slot = p => p.evaluate(() => { const s = document.querySelector('#board .bd-slot'); if (!s) return null; const kids = [...s.parentNode.children].filter(e => !e.hidden && !e.classList.contains('held') && !e.classList.contains('bd-older')); return { a: s.closest('.bd-area').dataset.area, i: kids.indexOf(s) }; });
+  const isOpen = p => p.evaluate(() => !document.getElementById('boardForm').hidden), fitAll = p => p.evaluate(() => [...document.querySelectorAll('.bd-zoom button')].find(x => x.textContent === 'Fit all').click()), undo = p => p.evaluate(() => { const u = document.querySelector('#boardNote .bd-undo.named'); return u && u.textContent; });
+  await b.waitForFunction(t => [...document.querySelectorAll('.bd-note span')].filter(e => e.textContent.startsWith(t)).length === 4, text, { timeout: 15000 }); await fitAll(b); await wait(200);
+  let was = await every(), ids = await order('doing'), id = ids.at(-1), p = await mid(b, id);
+  await b.mouse.move(p.x, p.y); await b.mouse.down(); await b.mouse.move(p.x + 14, p.y + 14, { steps: 4 }); await b.mouse.up(); await wait(300);
+  check('moving: a press that slips 20 px opens the note and moves nothing', await isOpen(b) && await every() === was && posts === 0); await b.keyboard.press('Escape'); await wait(200);
+  // from the last slot to the first of the same column
+  const first = await mid(b, ids[0]); await b.mouse.move(p.x, p.y); await b.mouse.down(); await b.mouse.move(first.x, first.y, { steps: 12 }); const seen = await slot(b); await shot('move-in-the-air'); await b.mouse.up(); await wait(500);
+  let now = await order('doing'); check('moving: the empty slot shows where it lands, and it lands there; the others keep their order', seen && seen.a === 'doing' && seen.i === 0 && now[0] === id && now.slice(1).join() === ids.slice(0, -1).join(), { seen });
+  check('moving: no note opens after a carry, and an Undo is offered', !(await isOpen(b)) && await undo(b) === 'Undo'); await shot('move-undo');
+  await b.click('#boardNote .bd-undo'); await wait(500); check('moving: Undo puts it back where it was', (await order('doing')).join() === ids.join());
+  // Esc, and a drop outside every column
+  was = await every(); posts = 0; p = await mid(b, id); await b.mouse.move(p.x, p.y); await b.mouse.down(); await b.mouse.move(first.x, first.y, { steps: 8 }); await b.keyboard.press('Escape'); const gone = await slot(b); await b.mouse.move(first.x + 90, first.y + 90, { steps: 3 }); await b.mouse.up(); await wait(300);
+  check('moving: Esc puts it back, leaves the Board open and opens no note', !gone && await every() === was && posts === 0 && !(await isOpen(b)) && await b.evaluate(() => !document.getElementById('board').hidden && !document.querySelector('.bd-lift,.bd-slot,.held')));
+  await b.mouse.move(p.x, p.y); await b.mouse.down(); await b.mouse.move(p.x, 20, { steps: 8 }); const home = await slot(b); await b.mouse.up(); await wait(300); check('moving: over no column the slot is where it came from, and let go there nothing moves', home && home.a === 'doing' && home.i === ids.length - 1 && await every() === was && posts === 0, home);
+  // to another column, and somebody else changes it before the Undo
+  const todo = await order('todo'), box = await b.evaluate(() => { const r = document.querySelector('.bd-area[data-area=todo] .bd-pane').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 4 }; });
+  p = await mid(b, id); await b.mouse.move(p.x, p.y); await b.mouse.down(); await b.mouse.move(box.x, box.y, { steps: 10 }); await b.mouse.up(); await wait(400); now = await order('todo'); check('moving: to the first slot of another column, both columns else as they were', now[0] === id && now.slice(1).join() === todo.join() && (await order('doing')).join() === ids.slice(0, -1).join());
+  await post({ op: 'move', id, area: 'draft' }); was = await every(); await b.click('#boardNote .bd-undo'); await wait(500); const said = await b.textContent('#boardNote'); check('moving: Undo does not take back what somebody else did since, and says so', await every() === was && said === 'Somebody changed it since.', said);
+  { const i = errors.findIndex(e => /409 \(Conflict\)/.test(e)); if (i >= 0) errors.splice(i, 1); } // (the browser writes that refusal, the one asked for here, in its console)
+  // the keyboard alone: open it, choose the column, close
+  await b.focus('.bd-note[data-id="' + id + '"]'); await b.keyboard.press('Enter'); await b.waitForSelector('#boardForm', { state: 'visible' }); await shot('move-to'); for (let i = 0; i < 20 && !(await b.evaluate(() => document.activeElement.textContent === 'Done' && !!document.activeElement.closest('#boardWhere'))); i++) await b.keyboard.press('Tab');
+  await b.keyboard.press('Enter'); await b.keyboard.press('Escape'); await wait(600); check('moving: with the keyboard, from the opened note, to the top of Done, with an Undo', (await order('done'))[0] === id && await undo(b) === 'Undo' && !(await isOpen(b)));
+  // Done folds behind its number, and deletes nothing
+  for (let i = 0; i < 7; i++) await post({ op: 'add', text: text + ' done ' + i, area: 'done' }); const dn = (await order('done')).length; await b.waitForFunction(n => +document.querySelector('.bd-area[data-area=done] h3 i').textContent === n, dn, { timeout: 15000 });
+  const fold = () => b.evaluate(() => ({ shown: [...document.querySelectorAll('.bd-area[data-area=done] .bd-note')].filter(e => e.offsetParent).length, says: document.querySelector('.bd-older').textContent })), f0 = await fold(); await fitAll(b); await wait(200); await b.click('.bd-older'); const f1 = await fold(); await fitAll(b); await wait(200); await b.click('.bd-older');
+  check('Done shows its six newest and the rest behind their number', f0.shown === 6 && f0.says === (dn - 6) + ' older' && f1.shown === dn, { f0, f1 });
+
+  // fingers, real ones to the browser: upright the page scrolls, sideways the cloth moves
+  for (const [name, w, h] of [['upright', 390, 844], ['sideways', 844, 390]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), t = await c.newPage(); t.on('pageerror', e => errors.push('PAGEERROR ' + e.message)); count(t);
+    await t.goto(url); await t.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 120000 }); await t.evaluate(() => document.getElementById('boardBtn').click()); await t.waitForSelector('.bd-note'); await wait(600);
+    const cdp = await c.newCDPSession(t), finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }), at = () => t.evaluate(() => document.getElementById('board').scrollTop + ' ' + document.querySelector('.bd-cloth').style.transform);
+    const col = 'doing'; let list = await order(col); const see = async i => { await t.evaluate(() => document.activeElement.blur()); await t.evaluate(i => document.querySelector('.bd-note[data-id="' + i + '"]').focus(), i); if (w < 700) await t.evaluate(i => document.querySelector('.bd-note[data-id="' + i + '"]').scrollIntoView({ block: 'center' }), i); await wait(200); return mid(t, i); };
+    was = await every(); posts = 0; let q = await see(list[1]);
+    await finger('touchStart', q.x, q.y); await wait(60); await finger('touchEnd'); await wait(400); check('a finger, ' + name + ': a tap opens the note and moves nothing', await isOpen(t) && await every() === was); await t.keyboard.press('Escape'); await wait(300);
+    q = await see(list[1]); const v0 = await at(); await finger('touchStart', q.x, q.y); for (let i = 1; i <= 10; i++) { await finger('touchMove', q.x, q.y - i * 14); await wait(16); } const air = await slot(t); await wait(500); const held = await slot(t); await finger('touchEnd'); await wait(400);
+    check('a finger, ' + name + ': a scroll that begins on a note scrolls, picks nothing up and moves nothing', await at() !== v0 && !air && !held && !(await isOpen(t)) && await every() === was && posts === 0, { v0, v1: await at() });
+    if (w > 700) { await fitAll(t); await wait(200); } q = await see(list[1]); await finger('touchStart', q.x, q.y); await wait(550); const up = await slot(t); for (let i = 1; i <= 10; i++) { await finger('touchMove', q.x, q.y - i * q.h * 1.1 / 10); await wait(16); } await wait(100); await shot2(t, 'move-finger-' + name); const over = await slot(t); await finger('touchEnd'); await wait(500); now = await order(col);
+    check('a finger, ' + name + ': held still, the note is picked up and lands in the slot shown; the others keep their order', up && up.i === 1 && over && over.a === col && over.i === 0 && now.join() === [list[1], list[0], ...list.slice(2)].join(), { up, over });
+    const u = await t.evaluate(() => { const r = document.querySelector('#boardNote .bd-undo').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }); await t.tap('#boardNote .bd-undo'); await wait(500); check('a finger, ' + name + ': the Undo is in sight and works', u && (await order(col)).join() === list.join()); await c.close();
+  }
+}
+const shot2 = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
 
 (async () => {
   const url = process.argv[2];
@@ -60,6 +112,7 @@ const { chromium } = require('playwright'), { ARGS, flownPlayers, wait } = requi
   await b.click('#boardBtn'); await wait(500); await b.keyboard.press('Escape'); await wait(300); check('Escape leaves it too', !(await shown()));
   await b.click('#boardBtn'); await wait(500);
   const v5 = await view(); check('the view the player left is kept (not the opening one) when it is set', v5.z === 1, v5);
+  await moving(browser, b, url, check, errors, shot);
   check('board view: no console errors or page errors', errors.length === 0, errors.slice(0, 5));
   await browser.close(); console.log(`\n${total - failed}/${total} passed`); process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
