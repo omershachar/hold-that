@@ -3,24 +3,38 @@
 // What it copies: one press that lines you up with the floor (Dead Space 2, Shattered Horizon), a view that follows so you need not (Super Mario Galaxy), a turn of the up held to so many degrees a second.
 import { Quaternion, Vector3 } from 'three';
 
-/* turn: the fastest the view turns by itself (degrees a second) and acc: how fast it gathers that and gives it back (a second, a second); level: the same for the way back you ask for; calm: with the Motion setting off.
+/* turn: the fastest the view turns by itself (degrees a second), acc: the fastest it gathers that and gives it back (a second, a second), jerk: the fastest that push itself comes and goes (a second, a second, a second), which is what the
+   stomach feels; level: the same for the way back you ask for, and its push also stops a turn when you aim; tight: how closely it keeps to a way up that moves; calm: with the Motion setting off.
    dwell: how long a surface must be yours before the view answers (a kick through a wall is over sooner). A new way up is believed once it has lasted `sure` seconds, or where there is gravity, and so houses with ledges, `over` metres of climbing (`late` seconds at most): two walls
    of a corner taking turns and a ledge you climb over leave the view alone. Believed, it is followed as it turns, until it has kept still for `rest` seconds. slack: less than this is no new way up;
    corner: more than this in one frame is another surface; air: how long after the last footing a room with gravity turns you upright. aim: what a degree of the look moved costs beside a degree of roll, when a landing chooses how to turn */
-export const SV = { turn: 150, acc: 600, level: 240, levelAcc: 900, calm: 0.6, dwell: 0.12, corner: 20, sure: 0.18, over: 3.8, late: 0.5, slack: 0.5, rest: 0.25, air: 0.25, aim: 4, levelAim: 8, still: 0.35, low: -1.9, high: 1.45,
+export const SV = { turn: 140, acc: 450, jerk: 8000, level: 240, levelAcc: 800, levelJerk: 14000, tight: 20, calm: 0.6, dwell: 0.12, corner: 20, sure: 0.18, over: 3.8, late: 0.5, slack: 0.5, rest: 0.25, air: 0.25, aim: 4, levelAim: 8, still: 0.35, low: -1.9, high: 1.45,
   lift: { from: -0.85, to: -0.6, wait: 0.35, rate: 0.9 }, tap: 320 };
 const RAD = Math.PI / 180, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
-const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _f = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _e = new Quaternion(), _d = new Quaternion(), _t = new Quaternion();
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _f = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _p = new Quaternion(), _e = new Quaternion(), _d = new Quaternion(), _t = new Quaternion(), _s = new Vector3();
 
-/* q, p: what was written last, so a look since then is seen as what it is. to, tp: where the view is going. w: how the picture turns now, an angular velocity; pr: how fast the pitch is handed over. up: the way up it goes by. on: turning. landed: this hold's landing has been answered.
+/* q, p: what was written last, so a look since then is seen as what it is. to, tp: where the view is going. w, a: how the picture turns now, an angular velocity, and how that changes; pr, pa: the same for the pitch handed over (x only). up: the way up it goes by. on: turning. landed: this hold's landing has been answered.
    lift: a landing face-on, and the look not moved since */
-export const newSurfaceView = () => ({ q: new Quaternion(), p: 0, to: new Quaternion(), tp: 0, fresh: true, chase: false, restT: 0, w: new Vector3(), pr: 0, on: false, fast: false, up: new Vector3(0, 1, 0), touchT: 0, airT: 0, jumpT: 0, cand: new Vector3(), stillT: 0, landed: false, lift: false, level: false, rate: 0 });
-export function resetSurfaceView(S) { S.fresh = true; S.on = S.landed = S.lift = S.level = S.fast = S.chase = false; S.w.set(0, 0, 0); S.pr = S.touchT = S.airT = S.jumpT = S.stillT = S.rate = 0; }
+export const newSurfaceView = () => ({ q: new Quaternion(), p: 0, to: new Quaternion(), tp: 0, fresh: true, chase: false, restT: 0, w: new Vector3(), a: new Vector3(), pr: new Vector3(), pa: new Vector3(), on: false, fast: false, up: new Vector3(0, 1, 0), touchT: 0, airT: 0, jumpT: 0, cand: new Vector3(), stillT: 0, landed: false, lift: false, level: false, rate: 0 });
+const stop = S => { for (const v of [S.w, S.a, S.pr, S.pa]) v.set(0, 0, 0); };
+export function resetSurfaceView(S) { S.fresh = true; S.on = S.landed = S.lift = S.level = S.fast = S.chase = false; stop(S); S.touchT = S.airT = S.jumpT = S.stillT = S.rate = 0; }
 
 const camera = (out, q, p) => out.copy(q).multiply(_p.setFromAxisAngle(X, p));
 const angleOf = q => 2 * Math.atan2(Math.hypot(q.x, q.y, q.z), Math.abs(q.w));
 // a unit a turned onto a unit b the shortest way; from one way to its opposite there is no shortest, and it goes over the axis given
 function between(out, a, b, over) { const d = a.dot(b); if (d < -0.9999) return out.setFromAxisAngle(_c.copy(over).addScaledVector(a, -over.dot(a)).normalize(), Math.PI); return out.setFromUnitVectors(a, b); }
+
+/* a turn as a train starts and stops: x is what is left to turn, w its speed, a its push. The speed wanted falls with what is left, the push wanted falls with the speed still missing, and the push itself only changes so fast.
+   In small steps of its own, so it is the same turn at any frame rate; all three carry over from frame to frame, so a way up that moves bends the turn and never starts it again. Returns, in m, how far this frame turns */
+const ramp = (m, k, most) => m < most / k / k ? k * m : Math.sqrt(2 * most * (m - most / k / k / 2)); // (straight near the end, then what a steady push can still stop)
+const cut = (v, most) => { const l = v.length(); return l > most ? v.multiplyScalar(most / l) : v; }, size = (v, to) => { const l = v.length(); return l > 1e-12 ? v.multiplyScalar(to(l) / l) : v; };
+function ease(m, x, w, a, most, acc, jerk, busy, dt) {
+  const n = Math.max(1, Math.ceil(dt * 240 - 1e-6)), h = dt / n, g = SV.tight * 1.5, k = SV.tight / 2.25; m.set(0, 0, 0);
+  for (let i = 0; i < n; i++) {
+    if (busy) _s.set(0, 0, 0); else size(_s.copy(x).sub(m).addScaledVector(w, -0.75 / SV.tight), l => Math.min(most, ramp(l, k, acc)));
+    size(_s.sub(w), l => Math.min(acc, ramp(l, g / 2, jerk * 0.7))); a.addScaledVector(cut(_s.sub(a).multiplyScalar(2 * g), jerk), h); w.addScaledVector(a, h); m.addScaledVector(w, h); }
+  return m;
+}
 
 /* a landing: of all the ways to stand on n, the one that moves the picture least. Roll makes people sick first, so it is what is saved, but the spot you look at is worth more still (SV.aim): flying at a wall costs
    nothing at all (you look down at your new floor, the top of the screen is the way on), and past a wall it is one roll about the crosshair. Writes S.to and S.tp */
@@ -42,7 +56,7 @@ export function stepSurfaceView(S, { on, q, pitch, n = null, crawling = false, s
   if (S.fresh) { S.q.copy(q); S.to.copy(q); S.p = S.tp = pitch; S.up.set(0, 1, 0).applyQuaternion(q); S.fresh = false; }
   // the look since the last frame is the player's, and it goes into where the view is going as it went into the view. A turn no look can make (a new body, a room faced) starts all over
   _d.copy(S.q).invert().multiply(q); const dp = pitch - S.p; let looked = angleOf(_d) + Math.abs(dp);
-  if (angleOf(_d) > 1e-6) { if (Math.hypot(_d.x, _d.z) > 0.02) { S.to.copy(q); S.tp = pitch; S.w.set(0, 0, 0); S.pr = 0; S.on = S.landed = S.lift = false; looked = 0; } else S.to.multiply(_d).normalize(); }
+  if (angleOf(_d) > 1e-6) { if (Math.hypot(_d.x, _d.z) > 0.02) { S.to.copy(q); S.tp = pitch; stop(S); S.on = S.landed = S.lift = false; looked = 0; } else S.to.multiply(_d).normalize(); }
   S.tp = clamp(S.tp + dp, SV.low, SV.high); S.stillT = looked > 1e-4 ? 0 : S.stillT + dt; if (Math.abs(dp) > 0.004) S.lift = false;
   // what up is now: the surface held; under gravity what is stood on is level, and so is nothing at all, a moment after the last hold
   let up = null; const settled = n && S.touchT >= SV.dwell;
@@ -59,20 +73,19 @@ export function stepSurfaceView(S, { on, q, pitch, n = null, crawling = false, s
         if (another) S.chase = true; S.restT = S.up.angleTo(up) > 1e-3 ? 0 : S.restT + dt; S.up.copy(up); S.jumpT = 0; S.on = true; S.landed = !!n; }
     } else { S.jumpT = 0; S.landed = !!n; if ((S.restT += dt) > SV.rest) S.chase = false; }
   }
-  const turning = _u.set(0, 1, 0).applyQuaternion(q).angleTo(S.up) > 0.02; // (one thing at a time: a corner first, then the look)
+  const turning = _u.set(0, 1, 0).applyQuaternion(q).angleTo(S.up) > 0.02; // (a landing first, then the look; round an edge the two go together, for they turn opposite ways and the picture moves less)
   // you landed looking straight into your new floor, and now you go along it: the look comes up, slowly, to where you are going, unless you have looked somewhere yourself
-  if (S.lift && on && motion && !busy && n && !turning && ahead > 0.5 && S.stillT > SV.lift.wait) { S.tp = Math.min(SV.lift.to, S.tp + SV.lift.rate * dt); S.on = true; if (S.tp >= SV.lift.to) S.lift = false; }
-  // the turn itself: a speed that is gathered and given back, never above SV.turn, held still under an aim. The picture turns the shortest way there; meanwhile the pitch is handed over, which is not seen (the body turns
+  if (S.lift && on && motion && !busy && n && (!turning || S.chase) && ahead > 0.5 && S.stillT > SV.lift.wait) { S.tp = Math.min(SV.lift.to, S.tp + SV.lift.rate * dt); S.on = true; if (S.tp >= SV.lift.to) S.lift = false; }
+  // the turn itself (ease): never above SV.turn, held still under an aim. The picture turns the shortest way there; meanwhile the pitch is handed over, which is not seen (the body turns
   // one way under the look and the pitch the other)
   S.rate = 0; let out = pitch;
   if (S.on) {
     camera(_q, q, pitch); camera(_e, S.to, S.tp).multiply(_t.copy(_q).invert()); if (_e.w < 0) _e.set(-_e.x, -_e.y, -_e.z, -_e.w);
-    const calm = motion ? 1 : SV.calm, most = (S.fast ? SV.level : SV.turn) * RAD * calm, acc = (S.fast ? SV.levelAcc : SV.acc) * RAD * calm, cam = angleOf(_e), lean = S.tp - pitch, pace = x => busy ? 0 : Math.min(most, Math.sqrt(1.6 * acc * x), x / dt);
-    _a.set(_e.x, _e.y, _e.z); if (cam > 1e-7) _a.setLength(pace(cam)); else _a.set(0, 0, 0); _b.subVectors(_a, S.w); const l = _b.length(), max = acc * 1.6 * dt; if (l > max) S.w.addScaledVector(_b, max / l); else S.w.copy(_a);
-    const pr = Math.sign(lean) * pace(Math.abs(lean)); S.pr += clamp(pr - S.pr, -acc * 1.6 * dt, acc * 1.6 * dt); out = pitch + S.pr * dt;
-    const w = S.w.length(); if (w > 1e-9) _q.premultiply(_t.setFromAxisAngle(_c.copy(S.w).divideScalar(w), w * dt)); S.rate = w / RAD;
-    if (!busy && cam < 1e-3 && Math.abs(lean) < 1e-3) { q.copy(S.to); out = S.tp; S.on = S.fast = false; S.w.set(0, 0, 0); S.pr = 0; }
-    else q.copy(_q).multiply(_p.setFromAxisAngle(X, -out)).normalize();
+    const calm = (motion ? 1 : SV.calm) * RAD, quick = S.fast || busy, most = (S.fast ? SV.level : SV.turn) * calm, acc = (quick ? SV.levelAcc : SV.acc) * calm, jerk = (quick ? SV.levelJerk : SV.jerk) * calm, cam = angleOf(_e), lean = S.tp - pitch;
+    _a.set(_e.x, _e.y, _e.z); if (cam > 1e-7) _a.setLength(cam); else _a.set(0, 0, 0); ease(_b, _a, S.w, S.a, most, acc, jerk, busy, dt); out = pitch + ease(_c, _a.set(lean, 0, 0), S.pr, S.pa, most, acc, jerk, busy, dt).x;
+    const w = _b.length(); if (w > 1e-9) _q.premultiply(_t.setFromAxisAngle(_b.divideScalar(w), w)); S.rate = S.w.length() / RAD;
+    if (!busy && cam < 1e-3 && Math.abs(lean) < 1e-3 && S.w.length() < 0.01) { S.on = S.fast = false; stop(S); } // (what is left is less than a pixel: a jump onto it would be a jerk)
+    q.copy(_q).multiply(_p.setFromAxisAngle(X, -out)).normalize();
   }
   S.q.copy(q); S.p = out; return out;
 }
