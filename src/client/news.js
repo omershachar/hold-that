@@ -9,6 +9,7 @@ export function touches(n) { const text = n.items.join(' '), at = Object.entries
 export const NEWS = [
   { v: '0.78.0', date: '2026-12-25', items: [
     'The City, under Training: swing between towers on your ropes and climb them. A rope sent into open air finds a wall, and no fall hurts you.',
+    'A handgun: three shots a click. Hold Grab in flight and your other hand steadies it. Pick Handgun and blade on Modes or for a new room.',
     'Feet down, in Settings: the surface you hold is your floor. It is on in the City and off in every other room.',
     'Tuck twice, quickly, and your view is level again. It replaces Turn upright and rolling with the mouse.',
     'Auto grab is on again: every surface you reach stops you. To hold on only with Grab, turn it off in Settings, Keys.',
