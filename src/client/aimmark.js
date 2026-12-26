@@ -15,5 +15,9 @@ MARK.same = 0.04; MARK.pair = 0.62; // (pair: the size of each mark there, of th
 export function handMarks(pick, held, out) {
   out.length = 0; for (const side of [-1, 1]) { const a = held(side) ? null : pick(side); if (a && !out.some(b => a.body ? b.body === a.body : !b.body && b.at.distanceTo(a.at) < Math.max(0.5, a.dist * MARK.same))) out.push(a); } return out;
 }
+// The push's mark: how big its ring is drawn, as a share of its full size, by how far it is from the eye. Its full size from about 19 m on; nearer it shrinks with the distance,
+// so its edge is never more than `angle` (radians) from its middle, at the top of its pulse too, and it stays a mark round the crosshair where the wall is at arm's length
+export const RING = { r: 1.15, hole: 0.9, dot: 0.18, pulse: 0.15, angle: 4 * Math.PI / 180 };
+export const ringScale = dist => Math.min(1, dist * Math.tan(RING.angle) / (RING.r * (1 + RING.pulse)));
 // how hard a push is that is shown before it is made: the kick off a wall has all of the legs, whatever the press (wall: the rules' own wallKick), and any other the share it is given
 export const pushLegs = (wall, share, min, max) => wall ? max : min + (max - min) * share;
