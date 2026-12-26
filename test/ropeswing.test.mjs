@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, bind, stateHash, LINE, R } from '../src/sim/index.js';
-import { ropeOn } from '../src/sim/line.js';
+import { pickAnchor, ropeOn } from '../src/sim/line.js';
 import { configOf } from '../src/sandbox/record.js';
 import { PLAY } from '../src/sim/playground.js';
 
@@ -51,12 +51,24 @@ test('a rope on something straight ahead, below, or wound right in holds him and
 });
 
 // he runs, jumps, and looks down the street all the way: a rope from one hand until he swings up at `up` m/s, then one from the other
-const chain = (seed, first, up, log) => { const { w, s } = world({ seed }), go = c => { if (log) log.push(c); tick(w, c); }, J = [0, 0.8, -0.6]; put(s, X, 0, 107); for (let i = 0; i < 10; i++) go({ aim: AHEAD }); for (let i = 0; i < 45; i++) go({ aim: AHEAD, move: [0, 1] }); go({ aim: J, push: { dir: J, power: 1 } }); for (let i = 0; i < 20; i++) go({ aim: AHEAD });
+const chain = (seed, first, up, log, look = AHEAD) => { const { w, s } = world({ seed }), go = c => { if (log) log.push(c); tick(w, c); }, J = [0, 0.8, -0.6]; put(s, X, 0, 107); for (let i = 0; i < 10; i++) go({ aim: AHEAD }); for (let i = 0; i < 45; i++) go({ aim: AHEAD, move: [0, 1] }); go({ aim: J, push: { dir: J, power: 1 } }); for (let i = 0; i < 20; i++) go({ aim: AHEAD });
   let side = first, ropes = 0, slow = Infinity, fell = false, from = null, touched = null; for (let i = 0; i < 900 && !(from != null && ropes >= 4 && from - s.pos.z >= 120); i++) { const l = ropeOn(s, side); if (l && s.vel.y < -1) fell = true; if (l && fell && s.vel.y > up) { side = -side; fell = false; }
-    const had = ropeOn(s, side); go({ aim: AHEAD, line: side }); if (!had && ropeOn(s, side)) { ropes++; if (from == null) from = s.pos.z; } if (ropes > 1) slow = Math.min(slow, s.vel.length()); if (s.contact) touched = touched || s.pos.toArray().map(Math.round); }
+    const had = ropeOn(s, side); go({ aim: look, line: side }); if (!had && ropeOn(s, side)) { ropes++; if (from == null) from = s.pos.z; } if (ropes > 1) slow = Math.min(slow, s.vel.length()); if (s.contact) touched = touched || s.pos.toArray().map(Math.round); }
   return { w, s, ropes, slow, touched, far: from - s.pos.z }; };
 test('looking down the street and changing hands at each upswing, ropes carry him 120 m, never slow and touching nothing', () => {
   for (const seed of [1, 2, 3, 7, 99]) for (const first of [1, -1]) for (const up of [3, 5]) { const c = chain(seed, first, up), say = JSON.stringify([seed, first, up, c.ropes, c.slow, c.far, c.touched]); assert.ok(!c.touched && c.ropes >= 4 && c.far >= 120 && c.slow >= 10, say); }
+});
+// a look down the street, so many degrees under the horizon
+const under = deg => { const a = deg * Math.PI / 180; return [0, -Math.sin(a), -Math.cos(a)]; };
+test('the chain down the street works as well with the look 10 and 20 degrees under the horizon, on the street itself', () => {
+  for (const deg of [10, 20]) for (const seed of [1, 2, 3, 7, 99]) for (const first of [1, -1]) for (const up of [3, 5]) { const c = chain(seed, first, up, null, under(deg)), say = JSON.stringify([deg, seed, first, up, c.ropes, c.slow, c.far, c.touched]); assert.ok(!c.touched && c.ropes >= 4 && c.far >= 120 && c.slow >= 10, say); }
+});
+test('a look a little under the horizon ropes a high hold, and a steep one the street, a look at a wall that wall, and a look at a body that body, each where the mark is', () => {
+  const at = (aim, prep) => { const { w, s, o } = world(); put(s, X, 10, 60); if (prep) prep(o); s.aim.set(...aim); const mark = pickAnchor(s, w), eye = s.pos.y; tick(w, { aim, line: 1 }); assert.ok(s.line); return { l: s.line, mark, eye, s, o }; };
+  for (const deg of [15, 25, 34]) { const { l, mark, eye } = at(under(deg)); assert.ok(l.at.y > eye + 10 && mark.at.y > eye + 10, deg + ' down: ' + l.at.y); }
+  for (const deg of [37, 60]) { const { l, mark } = at(under(deg)); assert.ok(Math.abs(l.at.y - F) < 0.01 && Math.abs(mark.at.y - F) < 0.01, deg + ' down: ' + l.at.y); }
+  { const { l, mark, s } = at([0.8, -0.3, -0.52]); assert.ok(Math.abs(l.at.x - PLAY.street.x[1]) < 0.01 && l.at.y < s.pos.y && l.at.distanceTo(mark.at) < 0.1, 'the wall, ' + l.at.toArray()); }
+  { const { l, mark, o } = at(under(20), b => { const d = under(20); put(b, X, 10.62 + d[1] * 15, 60 + d[2] * 15); }); assert.ok(l.body === o && mark.body === o, 'the body'); }
 });
 test('a chain of ropes replays from its commands to the same hash', () => {
   const log = [], a = chain(3, 1, 3, log), { w } = world({ ...configOf(a.w), sandbox: true, lines: 'endless', noIntro: true }); put(w.pilots[0].soldier, X, 0, 107); for (const c of log) tick(w, c); assert.equal(stateHash(w), stateHash(a.w)); a.s.line.r += 0.5; assert.notEqual(stateHash(w), stateHash(a.w), 'the length is in the hash');

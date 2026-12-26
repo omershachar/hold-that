@@ -6,6 +6,7 @@
 //   rope.drift   a rope on a body adrift winds too (a room whose rope does not: it keeps its length)
 //   rope.find    null: a rope sent into open air finds nothing. Or how it finds a wall near the crosshair (line.wallNear): the look is ringed by the tangents `rings`, at the points `round` [across, up] of each; a hold is worth its height over the eye,
 //                `up` metres of it at most, less `off` for each unit of ring, and `ahead` a metre down the look, over the ground. level: a look under the horizon is taken as level, and these holds come before a thing just off the crosshair.
+//                down: how far under the horizon (the sine) a look on to a street or a roof still goes for these holds first, and only with none for the point it is on. A steeper look, or one at a wall or a body, is a rope to that very point
 //                past: the metres of open air the look must have beyond the hold, or the swing ends at a wall; one with less loses `shut`. long: what a hold loses for each metre it is farther than a swing from it clears the ground (rope.swing)
 //   rope.swing   null: a rope is as short as it has been, and lets a body go after its time. Or it keeps its length, slack or taut, until he lets go, W and S are the reel's alone, and on his feet it pulls nobody but with W. With neither key it takes in only what brings
 //                the lowest point of the swing `clear` metres over what is under him, `rise` of what is left a second, at `most` m/s
@@ -21,8 +22,8 @@ const over = (row, o) => Object.create(row, Object.getOwnPropertyDescriptors(o))
 // (today's reel winds by itself, whatever the keys: three speeds, one number)
 const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; }, get out() { return LINE.reel; } }, WALL = { from: 3, off: 0.6, push: 1 };
 // the holds round the crosshair: any, and the high ones down a street
-const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0 };
-const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3 };
+const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
+const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
 const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null };
 const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null };
