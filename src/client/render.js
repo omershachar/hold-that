@@ -18,7 +18,7 @@ import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
 import { buildCityRoom } from './cityroom.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { HANG as SWUNG, clearHead, hangLean, inFist, letGo, newRope, newTail, ropeArm, startRope, stepFree, stepRope, stepTail, ROPE } from './ropelook.js'; import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, ROLLBODY, rollNow, rollTuck, rollLow, rollWay, rollQuat, rollBody, newRoll } from './rollpose.js';
+import { HANG as SWUNG, clearHead, hangLean, inFist, letGo, newRope, newTail, ropeArm, startRope, stepFree, stepRope, stepTail, handBends, ROPE } from './ropelook.js'; import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, ROLLBODY, rollNow, rollTuck, rollLow, rollWay, rollQuat, rollBody, newRoll } from './rollpose.js';
 import { groundMode, atWall, groundBusy, newGround, stepGround, groundTrunk, groundLean, groundHand, groundElbow, groundBlade, groundLow } from './groundpose.js'; const _down = new THREE.Vector3(0, -1, 0), _gpQ = new THREE.Quaternion(), _gpU = new THREE.Quaternion(), _rbQ = new THREE.Quaternion(), ROLLGUN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3().fromArray(ROLLBODY.gun.to).normalize());
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
@@ -2473,7 +2473,7 @@ const ropeMat = new THREE.ShaderMaterial({ ...ONE_PASS, transparent: true, depth
       #include <colorspace_fragment>
     }` });
 const ropeMesh = new THREE.Mesh(ropeGeo, ropeMat); ropeMesh.frustumCulled = false; ropeMesh.visible = false; scene.add(ropeMesh);
-const _la = V3(), _cw = V3(), _ha = [0, 0, 0], _en = [0, 0, 0], _td = [0, 0, 0], _rs = new THREE.Vector2(), _rc = [0, 0, 0], _tp = new Float64Array(18), ropeSlots = new Map(), ropeLoose = [], ropeSpare = []; let ropeN = 0, ropeWorld = null, ropeFrame = 0;
+const _la = V3(), _cw = V3(), _ha = [0, 0, 0], _en = [0, 0, 0], _td = [0, 0, 0], _rs = new THREE.Vector2(), _rc = [0, 0, 0], _tp = new Float64Array(18), _bend = [0, 0, 0], NO_WRAPS = [], ropeSlots = new Map(), ropeLoose = [], ropeSpare = []; let ropeN = 0, ropeWorld = null, ropeFrame = 0;
 // the way from a body to where its rope goes (between the two of them, with two), unit, into out
 const _hw = V3(), _hw2 = V3(), ropeEnd = l => l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.at;
 function ropeWay(s, out) { const p = s.rpos || s.pos; out.set(0, 0, 0); if (s.line) out.add(_hw2.subVectors(ropeEnd(s.line), p).normalize()); if (s.line2) out.add(_hw2.subVectors(ropeEnd(s.line2), p).normalize()); if (out.lengthSq() < 1e-4) out.copy(s.up); return out.normalize(); }
@@ -2482,14 +2482,14 @@ function ropePoint(x, y, z, dx, dy, dz, v, thick) {
   if (ropeN >= ROPE_PTS) return; const P = ropeA.position.array, D = ropeA.aDir.array, A = ropeA.aAt.array, C = ropeA.aCol.array;
   for (let k = 0, o = ropeN * 6; k < 2; k++, o += 3) { P[o] = x; P[o + 1] = y; P[o + 2] = z; D[o] = dx; D[o + 1] = dy; D[o + 2] = dz; A[o] = k ? 1 : -1; A[o + 1] = v; A[o + 2] = thick; C[o] = _rc[0]; C[o + 1] = _rc[1]; C[o + 2] = _rc[2]; } ropeN++;
 }
-// a strip through n points of a flat array; sub: how many pieces each stretch is rounded into (1: straight). v0: metres along the rope at its start. bend: more points after them (vectors), the last first
-function ropeStrip(p, n, sub, v0, thick, l = null) {
+// a strip through n points of a flat array; sub: how many pieces each stretch is rounded into (1: straight). v0: metres along the rope at its start. more: points after them, straight from one to the next
+function ropeStrip(p, n, sub, v0, thick, past = null) {
   let v = v0, lx = 0, ly = 0, lz = 0, dx = 0, dy = 1, dz = 0, first = true;
   const put = (x, y, z, last) => { if (first) { lx = x; ly = y; lz = z; first = false; return; } const ex = x - lx, ey = y - ly, ez = z - lz, m = Math.hypot(ex, ey, ez); if (m > 1e-5) { dx = ex / m; dy = ey / m; dz = ez / m; } if (v === v0) ropePoint(lx, ly, lz, dx, dy, dz, v, 0); ropePoint(lx, ly, lz, dx, dy, dz, v, thick); v += Math.max(m, 1e-6); lx = x; ly = y; lz = z; if (last) { ropePoint(x, y, z, dx, dy, dz, v, thick); ropePoint(x, y, z, dx, dy, dz, v, 0); } };
-  const more = l && !l.body && l.wraps ? l.wraps.length : 0;
+  const more = past ? past.length : 0;
   for (let i = 0; i < n; i++) { const o = i * 3; if (!i) { put(p[0], p[1], p[2], false); continue; } const a = i > 1 ? o - 6 : o - 3, b = o - 3, d = i < n - 1 ? o + 3 : o;
     for (let j = 1; j <= sub; j++) { const t = j / sub, t2 = t * t, t3 = t2 * t, w0 = -0.5 * t3 + t2 - 0.5 * t, w1 = 1.5 * t3 - 2.5 * t2 + 1, w2 = -1.5 * t3 + 2 * t2 + 0.5 * t, w3 = 0.5 * t3 - 0.5 * t2; put(w0 * p[a] + w1 * p[b] + w2 * p[o] + w3 * p[d], w0 * p[a + 1] + w1 * p[b + 1] + w2 * p[o + 1] + w3 * p[d + 1], w0 * p[a + 2] + w1 * p[b + 2] + w2 * p[o + 2] + w3 * p[d + 2], !more && i === n - 1 && j === sub); } }
-  for (let i = more - 1; i >= 0; i--) { const q = i ? l.wraps[i - 1].at : l.at; put(q.x, q.y, q.z, i === 0); } // (the straight runs past the nearest bend, to what it holds)
+  for (let i = 0; i < more; i++) { const q = past[i]; put(q[0], q[1], q[2], i === more - 1); } // (the straight runs past the nearest bend, to what it holds)
 }
 const ropeColour = s => { const c = colorOf(s.army); _rc[0] = c.r; _rc[1] = c.g; _rc[2] = c.b; };
 // a rope made fast to a wrist: two and a half turns of it round the arm at c, along ax, the last of them on the side the rope goes to (to), where it leaves. Into _coil, and that place into out
@@ -2511,13 +2511,15 @@ function heldRope(s, l, own, dt, g) {
   if (S.on && (S.body !== l.body || (!l.body && S.at.distanceToSquared(l.at) > 2.25))) dropRope(S, g); // (that hand has thrown another)
   const fresh = !S.on; S.on = true; S.seen = ropeFrame; S.body = l.body; S.at.copy(l.at); S.vel.copy(s.vel); S.s = s; const d = _la.distanceTo(end);
   let spare = 0; if (!g || !l.body) { if (l.pred === undefined) spare = Math.max(0, l.r - (s.rpos || s.pos).distanceTo(end)); else if (!g) { S.len = fresh ? d : Math.max(d, S.len - 14 * dt); spare = S.len - d; } } // (a mirror is not told the rope's length: it is taken in as the reel would)
-  S.path.length = 0; if (near) { S.path.push(_ha.slice(0, 3), _en.slice(0, 3)); if (l.wraps && !l.body) for (let i = l.wraps.length - 1; i >= 0; i--) S.path.push((i ? l.wraps[i - 1].at : l.at).toArray()); }
-  if (!near) { S.near = false; _tp.set(_ha, 0); _tp.set(_en, 3); ropeStrip(_tp, 2, 1, 0, 1, l); return; }
-  if (S.eye !== (s === own)) { S.eye = s === own; S.tail.on = false; if (!fresh) startRope(S.r, _ha, _en, false); }
-  if (fresh || !S.near) startRope(S.r, _ha, _en, fresh && !(l.t > 0.25)); else stepRope(S.r, dt, _ha, _en, spare, g); S.near = true;
-  ropeStrip(S.r.p, ROPE.n, S.eye ? 5 : S.r.mode === 'throw' || S.r.slack ? 3 : 1, 0, 1, S.r.mode === 'throw' ? null : l);
+  // its way: the hand, its bends, what it holds. The bend nearest the hand is found again from the hand, for the rules find it from the middle of the body (ropelook.js handBends)
+  const ws = !l.body && l.wraps || NO_WRAPS, past = []; let m = ws.length, bends = null; if (near && g && !l.body) { bends = handBends(_ha, m > 1 ? ws[m - 2].at.toArray(_bend) : l.at.toArray(_bend), ropeWorld.stars); if (bends) m = Math.max(0, m - 1); }
+  if (bends) for (const p of bends) past.push(p); for (let i = m - 1; i >= 0; i--) past.push(ws[i].at.toArray()); past.push(l.body ? _en.slice(0, 3) : l.at.toArray()); const to = past.shift(); S.path.length = 0; if (near) S.path.push(_ha.slice(0, 3), to, ...past);
+  if (!near) { S.near = false; _tp.set(_ha, 0); _tp.set(to, 3); ropeStrip(_tp, 2, 1, 0, 1, past); return; }
+  if (S.eye !== (s === own)) { S.eye = s === own; S.tail.on = false; if (!fresh) startRope(S.r, _ha, to, false); }
+  if (fresh || !S.near) startRope(S.r, _ha, to, fresh && !(l.t > 0.25)); else stepRope(S.r, dt, _ha, to, spare, g, past); S.near = true;
+  ropeStrip(S.r.p, ROPE.n, S.eye ? 5 : S.r.mode === 'throw' || S.r.bowed ? 3 : 1, 0, 1, S.r.mode === 'throw' ? null : past);
   if (!tail || (s !== own && _la.distanceToSquared(_cw) > ROPE_LOOK.tail * ROPE_LOOK.tail)) { S.tail.on = false; return; } const tl = S.eye ? 0.55 : 1; // (your own is short: a longer one would hang before your eye)
-  for (let k = 0; k < 3; k++) _td[k] = (_en[k] - _ha[k]) / Math.max(d, 1e-6); const T = stepTail(S.tail, dt, _ha, _td, g); // the short end under the fist: on along the rope as it leaves the hand, then down
+  for (let k = 0; k < 3; k++) _td[k] = (to[k] - _ha[k]) / Math.max(S.r.len - S.r.over, 1e-6); const T = stepTail(S.tail, dt, _ha, _td, g); // the short end under the fist: on along the rope as it leaves the hand, then down
   for (let i = 0; i < 6; i++) { const u = i / 5, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u; for (let k = 0; k < 3; k++) _tp[i * 3 + k] = _ha[k] + (-_td[k] * 0.17 * b + (T.p[k] - _ha[k]) * c + S.r.s[k] * 0.09 * Math.sin(u * 4.4) * u) * tl; /* (a cord keeps a little of its curl) */ } ropeStrip(_tp, 6, 1, -3, 1);
 }
 // let go, or cut: what is left of it falls by itself

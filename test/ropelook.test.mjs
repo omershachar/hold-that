@@ -1,7 +1,7 @@
 // The rope as it is drawn (src/client/ropelook.js): straight when taut, hanging when slack, its ends where they belong, gone in its time
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROPE, TAIL, newRope, startRope, stepRope, letGo, stepFree, newTail, stepTail, hangLean, LIE, HEAD, ropeArm, inFist, clearHead } from '../src/client/ropelook.js';
+import { ROPE, TAIL, newRope, startRope, stepRope, letGo, stepFree, newTail, stepTail, hangLean, LIE, HEAD, ropeArm, inFist, clearHead, handBends } from '../src/client/ropelook.js';
 
 const DT = 1 / 60, N = ROPE.n, at = (r, i) => [r.p[i * 3], r.p[i * 3 + 1], r.p[i * 3 + 2]], sound = r => r.p.every(Number.isFinite);
 const off = (r, a, b) => { const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d); let most = 0; for (let i = 0; i < N; i++) { const v = at(r, i).map((x, k) => x - a[k]), u = v.reduce((s, x, k) => s + x * d[k] / l, 0); most = Math.max(most, Math.hypot(...v.map((x, k) => x - d[k] / l * u))); } return most; };
@@ -67,4 +67,20 @@ test('a rope let go beside a wall and over a street stays out of both, and lies 
 test('a falling rope asks for one point in three a frame, and one far from everything falls as it did', () => {
   let n = 0; const a = startRope(newRope(), [0, 0, 0], [0, 20, -20], false), b = startRope(newRope(), [0, 0, 0], [0, 20, -20], false), P = [[0, 0, 0], [0, 20, -20]]; letGo(a, P, [0, 0, -10], 14, () => 0.3); letGo(b, P, [0, 0, -10], 14, () => 0.3);
   for (let i = 0; i < 30; i++) { stepFree(a, DT); stepFree(b, DT, () => { n++; return 50; }); } assert.deepEqual(a.p, b.p); assert.equal(n, 30 * N / LIE.every);
+});
+// the sharpest corner between two neighbouring pieces of the cord, in degrees
+const corner = r => { let most = 0; for (let i = 1; i < N - 1; i++) { const a = at(r, i).map((x, k) => x - at(r, i - 1)[k]), b = at(r, i + 1).map((x, k) => x - at(r, i)[k]), c = a.reduce((s, x, k) => s + x * b[k], 0) / Math.max(Math.hypot(...a) * Math.hypot(...b), 1e-12); most = Math.max(most, Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI); } return most; };
+test('a bend that gives twelve metres of spare rope over three metres of way makes no zigzag, coming or going', () => {
+  const r = startRope(newRope(), [0, 0, 0], [6, 20, 18], false), B = [0.72, 2.4, -4.18], top = [[6, 20, 18]]; let h, worst = 0; // (the bend goes, as a real one does, when the hand has come in line with it)
+  const go = (n, end, spare, past) => { for (let i = 0; i < n; i++) { h = [h ? h[0] : 0, 0, (h ? h[2] : 0) - 0.15]; stepRope(r, DT, h, end, spare, 14, past); assert.ok(sound(r)); worst = Math.max(worst, corner(r)); } };
+  go(20, [6, 20, 18], 0, []); go(12, B, 11.75, top); go(4, B, 0.9, top); go(12, B, 0, top); assert.ok(off(r, h, B) < 0.05, 'straight again: ' + off(r, h, B)); go(20, [6, 20, 18], 0, []); assert.ok(worst < 40, worst + ' degrees'); assert.ok(off(r, h, [6, 20, 18]) < 0.05);
+});
+test('a bend that comes to a rope does not make it jump: a frame later it is still about where it was, and soon on its new way', () => {
+  const A = [0, 20, -20], r = startRope(newRope(), [0, 0, 0], A, false); for (let i = 0; i < 90; i++) stepRope(r, DT, [0, 0, 0], A, 3, 14, []); const was = Array.from({ length: N }, (_, i) => at(r, i)), B = was[8]; stepRope(r, DT, [0, 0, 0], B, 0, 14, [A]);
+  const gap = p => Math.min(...was.slice(1).map((b, i) => { const a = was[i], d = b.map((x, k) => x - a[k]), u = Math.max(0, Math.min(1, d.reduce((s, x, k) => s + x * (p[k] - a[k]), 0) / d.reduce((s, x) => s + x * x, 0))); return Math.hypot(...p.map((x, k) => x - a[k] - d[k] * u)); }));
+  const far = Math.max(...Array.from({ length: N }, (_, i) => gap(at(r, i)))); assert.ok(far < 0.15, 'moved ' + far); for (let i = 0; i < 15; i++) stepRope(r, DT, [0, 0, 0], B, 0, 14, [A]); assert.ok(off(r, [0, 0, 0], B) < 0.03, 'straight on its new way: ' + off(r, [0, 0, 0], B));
+});
+test('the rope is bent round a ledge for the hand that holds it, and not at all where the hand sees what it holds', () => {
+  const V = (x, y, z) => ({ x, y, z }), ledge = [{ min: V(0, 0, -10), max: V(4, 1, 10) }], q = [3, 9, 0]; assert.deepEqual(handBends([-1, 5, 0], q, ledge), []);
+  const b = handBends([-1, -3, 2], q, ledge); assert.equal(b.length, 1); assert.ok(Math.abs(b[0][0] + 0.02) < 1e-9 && b[0][1] >= 1 && b[0][2] > 0 && b[0][2] < 2, String(b)); assert.equal(handBends([2, -3, 0], [2, 9, 0], ledge), null, 'in by one face and out by the opposite one: no way round is nearest');
 });

@@ -1,16 +1,16 @@
 // How a rope looks: a chain of points from the hand to what it holds. Drawing only: the rules (sim/line.js, sim/gravity.js) know a rope as a length and a straight line, catch at once and let go at once,
-// and nothing here is read back by them. A rope is thrown (it flies out with a loose wave behind its end), then held (taut: straight, with a shiver as it snaps tight; slack: a chain that hangs, or floats
+// and nothing here is read back by them. A rope is thrown (it flies out with a loose wave behind its end), then held (taut: straight, with a shiver as it snaps tight; slack: one smooth bow that hangs, or floats
 // where there is no gravity), then let go (it whips back, falls or drifts, and thins away). No DOM and no renderer, so node --test runs it. Numbers in flat arrays: nothing is made in a frame.
 export const ROPE = {
   n: 18, step: 1 / 120, most: 12, // points of a chain; the fixed step; at most this many steps a frame (a stalled page catches up no further)
   fly: 240, flyMin: 0.12, flyMax: 0.2, // the throw: metres a second, and the least and most seconds it takes
   wave: 0.028, waveMost: 0.75, turns: 1.7, // the wave behind the end: its height as a share of the length, metres at most, and how many turns of it
   omega: 58, zeta: 0.16, // a taut rope's shiver
-  slackIn: 0.12, slackOut: 0.05, // metres to spare before it hangs, and under which it is taut again
+  slackIn: 0.12, slackOut: 0.05, pay: 6, deep: 0.3, float: 0.4, bow: 15, pull: 32, settle: 28, // metres to spare before it hangs, and under which it is taut again; how fast spare rope is let into the picture (m/s); its deepest bow, a share of its way, and how much of the bow it has with nothing to pull it down (seen end on, from the hand, a whole one stands across the view); how quick it falls into the bow, is pulled straight, and settles after a bend came or went (1/s)
   gone: 1.05, thin: 0.35, whip: 5.5, curl: 2.4, drag: 0.8, carry: 0.2, fall: 2, // let go: seconds until it is gone, the last of them it thins over, the recoil and the loose curl (m/s), the air, how much of the hand's speed it keeps, and how many times heavier than the room it falls (it has a second to be seen falling in)
 };
 const N = ROPE.n;
-export const newRope = () => ({ mode: 'off', p: new Float64Array(N * 3), q: new Float64Array(N * 3), o: new Float64Array(N * 3), w: new Float64Array(N * 3), len: 0, t: 0, T: 0, acc: 0, slack: false, g: 0, h: [0, 0, 0], e: [0, 0, 0], s: [1, 0, 0], u: [0, 1, 0], pin: 0, thick: 1, c: new Float64Array(N * 4), look: 0 });
+export const newRope = () => ({ mode: 'off', p: new Float64Array(N * 3), q: new Float64Array(N * 3), o: new Float64Array(N * 3), w: new Float64Array(N * 3), len: 0, t: 0, T: 0, acc: 0, slack: false, g: 0, h: [0, 0, 0], e: [0, 0, 0], s: [1, 0, 0], u: [0, 1, 0], pin: 0, thick: 1, c: new Float64Array(N * 4), look: 0, b: [0, 0, 0], v: [0, 0, 0], over: 0, j: new Float64Array(N * 3), k: 0, past: [], bowed: false });
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const put = (to, a) => { to[0] = a[0]; to[1] = a[1]; to[2] = a[2]; };
 // two directions square to the way from a to b, into r.s (sideways) and r.u (the upward one)
@@ -23,7 +23,7 @@ function across(r, a, b) {
 function lay(r) { for (let i = 0; i < N; i++) { const f = i / (N - 1); for (let k = 0; k < 3; k++) r.p[i * 3 + k] = r.h[k] + (r.e[k] - r.h[k]) * f + r.o[i * 3 + k]; } ends(r, true, true); }
 // a rope leaves the hand (thrown) or is simply there, taut (one first seen when it was already out)
 export function startRope(r, hand, end, thrown = true) {
-  put(r.h, hand); put(r.e, end); r.len = dist(hand, end); r.t = r.acc = 0; r.T = Math.max(ROPE.flyMin, Math.min(ROPE.flyMax, r.len / ROPE.fly)); r.slack = false; r.thick = 1; r.o.fill(0); r.w.fill(0); across(r, hand, end);
+  put(r.h, hand); put(r.e, end); r.len = dist(hand, end); r.t = r.acc = 0; r.T = Math.max(ROPE.flyMin, Math.min(ROPE.flyMax, r.len / ROPE.fly)); r.slack = r.bowed = false; r.thick = 1; r.o.fill(0); r.w.fill(0); r.b.fill(0); r.v.fill(0); r.over = r.k = 0; r.past = NONE; across(r, hand, end);
   if (thrown) { r.mode = 'throw'; throwPose(r); } else { r.mode = 'held'; lay(r); } r.q.set(r.p); return r;
 }
 // where the thrown rope is: its end x of the way there, fast at first, and behind it a wave that runs down the rope and dies as the rope pulls out
@@ -32,21 +32,51 @@ function throwPose(r) {
   for (let i = 0; i < N; i++) { const f = i / (N - 1), e = Math.sin(Math.PI * f) * (0.3 + 0.9 * f) * a, ph = Math.PI * 2 * (f * ROPE.turns - x * 1.4), c = Math.sin(ph) * e, d = Math.cos(ph) * e * 0.55;
     for (let k = 0; k < 3; k++) { const j = i * 3 + k, v = i && i < N - 1 ? c * r.u[k] + d * r.s[k] : 0; r.o[j] = v; r.p[j] = r.h[k] + (r.e[k] - r.h[k]) * f * out + v; } }
 }
-/* one frame of a rope in the hand. hand, end: where its two ends are now (the end: what it holds, or the nearest bend); spare: metres of rope more than the way between them; g: gravity, m/s2 down */
-export function stepRope(r, dt, hand, end, spare = 0, g = 0) {
-  if (!(dt > 0)) dt = 0; const moved = dist(end, r.e), hx = hand[0] - r.h[0], hy = hand[1] - r.h[1], hz = hand[2] - r.h[2], jump = moved > 1.5 || Math.hypot(hx, hy, hz) > 4 + dt * 80; r.t += dt; r.g = g;
-  put(r.h, hand); put(r.e, end); const d = dist(hand, end); r.len = d + Math.max(0, spare);
-  if (r.mode === 'throw') { across(r, hand, end); throwPose(r); if (r.t < r.T) return r; r.mode = 'held'; r.w.fill(0); }
-  if (jump) { r.o.fill(0); r.w.fill(0); r.slack = false; } // (it bent round a corner, or its owner was put somewhere else: the straight run starts afresh)
-  const was = r.slack; r.slack = spare > (was ? ROPE.slackOut : ROPE.slackIn);
-  r.acc = Math.min(r.acc + dt, ROPE.most * ROPE.step); 
-  if (!r.slack) { // taut: each point swings about its own place on the straight way, and settles
-    if (was) for (let i = 1; i < N - 1; i++) { const f = i / (N - 1); for (let k = 0; k < 3; k++) { const j = i * 3 + k; r.o[j] = r.p[j] - (r.h[k] + (r.e[k] - r.h[k]) * f); r.w[j] = 0; } }
-    const K = ROPE.omega * ROPE.omega, C = 2 * ROPE.zeta * ROPE.omega; while (r.acc >= ROPE.step) { r.acc -= ROPE.step; for (let j = 3; j < N * 3 - 3; j++) { r.w[j] += (-K * r.o[j] - C * r.w[j]) * ROPE.step; r.o[j] += r.w[j] * ROPE.step; } }
-    lay(r); r.q.set(r.p); return r; }
-  if (!was) { lay(r); const s = ROPE.step / Math.max(dt, ROPE.step); for (let i = 0; i < N; i++) { const f = 1 - i / (N - 1); // it goes on the way it was carried, and a rope with nothing to pull it down is given a first bow to float into
-      r.q[i * 3] = r.p[i * 3] - hx * f * s; r.q[i * 3 + 1] = r.p[i * 3 + 1] - hy * f * s; r.q[i * 3 + 2] = r.p[i * 3 + 2] - hz * f * s; const b = Math.sin(Math.PI * f) * 0.6 * ROPE.step; for (let k = 0; k < 3; k++) r.q[i * 3 + k] -= (r.s[k] * 0.7 + r.u[k] * 0.4) * b * (g > 0 ? 0.3 : 1); } }
-  while (r.acc >= ROPE.step) { r.acc -= ROPE.step; chain(r, true, true, 0.8); } ends(r, true, true); return r;
+/* one frame of a rope in the hand. hand, end: where its two ends are now (the end: what it holds, or the nearest bend); spare: metres of rope more than the way between them, as the rules count it; g: gravity, m/s2 down;
+   past: the points it goes on to after the end (its other bends, then what it holds). Taut it is straight, loose it is one smooth bow, and it goes from one to the other in a few frames. It is a shape and not a
+   chain: at a bend the rules pay out metres of rope in one tick (12 m of it over 3 m of way), and a chain given those at once folds up like a ruler */
+export function stepRope(r, dt, hand, end, spare = 0, g = 0, past = NONE) {
+  if (!(dt > 0)) dt = 0; const moved = dist(end, r.e), hx = hand[0] - r.h[0], hy = hand[1] - r.h[1], hz = hand[2] - r.h[2], put_ = Math.hypot(hx, hy, hz) > 4 + dt * 80, bent = past.length !== r.past.length || moved > 1.5; r.t += dt; r.g = g;
+  if (r.mode === 'throw') { put(r.h, hand); put(r.e, end); r.past = past; r.len = dist(hand, end) + Math.max(0, spare); across(r, hand, end); throwPose(r); if (r.t < r.T) return r; r.mode = 'held'; r.w.fill(0); }
+  const was = bent && !put_ ? drawnWas(r, hx, hy, hz) : null;
+  put(r.h, hand); put(r.e, end); r.past = past; const d = dist(hand, end);
+  if (bent || put_) { r.o.fill(0); r.w.fill(0); r.b.fill(0); r.v.fill(0); r.over = 0; r.slack = false; r.k = 0; }
+  r.over = Math.max(0, Math.min(spare, r.over + ROPE.pay * dt)); r.len = d + r.over; r.slack = r.over > (r.slack ? ROPE.slackOut : ROPE.slackIn);
+  // where the bow goes: down, and behind the hand as it flies; with nothing to pull it down, off to a side. Always square to the rope, so it never doubles back on itself
+  const B = _bow; B[0] = r.s[0] * 0.7 + r.u[0] * 0.4; B[1] = r.s[1] * 0.7 + r.u[1] * 0.4; B[2] = r.s[2] * 0.7 + r.u[2] * 0.4;
+  if (g > 0) { const lag = dt > 0 && !put_ ? 0.25 / dt : 0; for (let k = 0; k < 3; k++) B[k] = B[k] * 2 - (k === 0 ? hx : k === 1 ? hy : hz) * lag - (k === 1 ? g : 0); }
+  if (d > 1e-6) { const x = (end[0] - hand[0]) / d, y = (end[1] - hand[1]) / d, z = (end[2] - hand[2]) / d, c = B[0] * x + B[1] * y + B[2] * z; B[0] -= x * c; B[1] -= y * c; B[2] -= z * c; }
+  const l = Math.hypot(B[0], B[1], B[2]), h = r.slack && l > 1e-6 ? sagOf(d, r.over) * (g > 0 ? 1 : ROPE.float) / l : 0, W = r.slack ? ROPE.bow : ROPE.pull, Z = 2 * (r.slack ? 0.6 : 0.95) * W; B[0] *= h; B[1] *= h; B[2] *= h;
+  const K = ROPE.omega * ROPE.omega, C = 2 * ROPE.zeta * ROPE.omega, S = ROPE.step; r.acc = Math.min(r.acc + dt, ROPE.most * S);
+  while (r.acc >= S) { r.acc -= S; for (let k = 0; k < 3; k++) { r.v[k] += ((B[k] - r.b[k]) * W * W - r.v[k] * Z) * S; r.b[k] += r.v[k] * S; } for (let j = 3; j < N * 3 - 3; j++) { r.w[j] += (-K * r.o[j] - C * r.w[j]) * S; r.o[j] += r.w[j] * S; } }
+  r.k *= Math.exp(-ROPE.settle * dt); if (r.k < 0.01) r.k = 0;
+  if (was) blend(r, was); pose(r); return r;
+}
+const NONE = [], _bow = [0, 0, 0];
+// how far the middle of a rope hangs off the straight way d, with that much more rope than way: the bow whose length is right, and never deeper than ROPE.deep of the way (the rest is in the hand)
+export const sagOf = (d, over) => Math.min(ROPE.deep * d, Math.sqrt(0.375 * d * Math.max(0, over)));
+// the held rope's points: the straight way, its bow, its shiver, and what is left of the shape it had before a bend came or went
+function pose(r) { for (let i = 0; i < N; i++) { const f = i / (N - 1), m = 4 * f * (1 - f); for (let k = 0; k < 3; k++) { const j = i * 3 + k; r.p[j] = r.h[k] + (r.e[k] - r.h[k]) * f + m * r.b[k] + r.o[j] + r.k * r.j[j]; } } ends(r, true, true); r.bowed = r.slack || r.k > 0 || Math.hypot(r.b[0], r.b[1], r.b[2]) > 0.02; }
+/* a bend came or went: the rope as it was drawn, carried along by the hand to where that is now, and then the new shape starts from it: at the same metres along the rope, the difference between the two,
+   which dies away in a few frames (ROPE.settle). So the cord never jumps, whatever the rules did with its bends */
+function drawnWas(r, hx, hy, hz) { const w = []; for (let i = 0; i < N; i++) { const f = 1 - i / (N - 1); w.push([r.p[i * 3] + hx * f, r.p[i * 3 + 1] + hy * f, r.p[i * 3 + 2] + hz * f]); } for (const p of r.past) w.push(p); return w; }
+function blend(r, was) { const d = dist(r.h, r.e); let i = 1, gone = 0, run = dist(was[0], was[1]);
+  for (let n = 0; n < N; n++) { const at = d * n / (N - 1); while (i < was.length - 1 && at > gone + run) { gone += run; i++; run = dist(was[i - 1], was[i]); } const f = run > 1e-9 ? Math.min(1, (at - gone) / run) : 0, x = n / (N - 1);
+    for (let k = 0; k < 3; k++) { const a = was[i - 1][k] + (was[i][k] - was[i - 1][k]) * f; r.j[n * 3 + k] = a - (r.h[k] + (r.e[k] - r.h[k]) * x); } }
+  for (let k = 0; k < 3; k++) { const last = r.j[N * 3 - 3 + k]; for (let n = 1; n < N; n++) { const x = n / (N - 1); r.j[n * 3 + k] -= last * x * x * (3 - 2 * x); } r.j[k] = 0; for (let m = 0; m < 3; m++) for (let n = 1, a = 0; n < N - 1; n++) { const j = n * 3 + k, b = r.j[j]; r.j[j] = b * 0.5 + (a + r.j[j + 3]) * 0.25; a = b; } } r.k = 1; } // (the end itself is on its bend from the first frame, and the rope runs up to it without a corner; a corner it had there is rounded)
+/* the bends of a rope from q (what it holds, or a bend further on) to the hand, round boxes ({ min, max }): the points of them, the nearest to the hand first; null when there is no way to bend it.
+   The rules bend it for the middle of the body, and the hand is up to a metre from there: a rope drawn from the hand to their bend goes through the ledge they bent it round, or bends in the open air */
+export const BEND = { in: 0.05, out: 0.02, most: 3 };
+const AX = ['x', 'y', 'z'];
+function meets(a, b, boxes) { // the first box on the way from a to b, and the faces it goes in and out by
+  let best = null, bt = 1; for (const st of boxes) { if (!st.min) continue; let t0 = 0, t1 = 1, i0 = -1, i1 = -1, s0 = 0, s1 = 0, hit = true;
+    for (let k = 0; k < 3; k++) { const o = a[k], d = b[k] - o, lo = st.min[AX[k]] + BEND.in, hi = st.max[AX[k]] - BEND.in; if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { hit = false; break; } continue; }
+      const ta = ((d > 0 ? lo : hi) - o) / d, tb = ((d > 0 ? hi : lo) - o) / d; if (ta > t0) { t0 = ta; i0 = k; s0 = d > 0 ? -1 : 1; } if (tb < t1) { t1 = tb; i1 = k; s1 = d > 0 ? 1 : -1; } if (t0 >= t1) { hit = false; break; } }
+    if (hit && i0 >= 0 && i1 >= 0 && t0 < bt) { bt = t0; best = { st, i0, s0, i1, s1 }; } } return best; }
+export function handBends(hand, q, boxes) {
+  const out = []; let a = q; for (let n = 0; n <= BEND.most; n++) { const m = meets(a, hand, boxes); if (!m) return out; if (m.i0 === m.i1 || n === BEND.most) return null;
+    const c = 3 - m.i0 - m.i1, e0 = (m.s0 > 0 ? m.st.max : m.st.min)[AX[m.i0]] + m.s0 * BEND.out, e1 = (m.s1 > 0 ? m.st.max : m.st.min)[AX[m.i1]] + m.s1 * BEND.out, da = Math.hypot(a[m.i0] - e0, a[m.i1] - e1), dh = Math.hypot(hand[m.i0] - e0, hand[m.i1] - e1);
+    const p = [0, 0, 0]; p[m.i0] = e0; p[m.i1] = e1; p[c] = Math.max(m.st.min[AX[c]], Math.min(m.st.max[AX[c]], a[c] + (hand[c] - a[c]) * (da + dh > 1e-9 ? da / (da + dh) : 0))); if (dist(p, a) < 1e-4) return null; out.unshift(p); a = p; } return null;
 }
 function ends(r, a, b) { const m = N * 3 - 3; for (let k = 0; k < 3; k++) { if (a) r.p[k] = r.q[k] = r.h[k]; if (b) r.p[m + k] = r.q[m + k] = r.e[k]; } }
 // one step of the free chain. a, b: is the hand's end held, is the far one
