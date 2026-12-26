@@ -2,8 +2,8 @@
 
 Spec: docs/superpowers/specs/2026-12-26-body-with-weight-design.md. Everything lands as numbers and branches of the 'swing' row in src/sim/moves.js; no map's name in the rules. Old recordings of other rooms keep their hashes.
 
-- [ ] 0. Bugs first (sim-rules): replay clips/try/1.json and 2.json; list every tick that loses over 4 m/s or moves him over 0.25 m more than his speed, with its cause. Keep the script as tools/run-report.mjs. This list is the test for the rest.
-- [ ] 1. Research, short: how shipped games define these (Titanfall 2, Mirror's Edge, Apex, Dying Light, Spider-Man): paces, jump heights, gravity, air control, wall run, landing. One table with sources; correct the starting numbers by it.
+- [x] 0. Bugs first (sim-rules): replay clips/try/1.json and 2.json; list every tick that loses over 4 m/s or moves him over 0.25 m more than his speed, with its cause. Keep the script as tools/run-report.mjs. This list is the test for the rest.
+- [x] 1. Research, short: how shipped games define these (Titanfall 2, Mirror's Edge, Apex, Dying Light, Spider-Man): paces, jump heights, gravity, air control, wall run, landing. One table with sources; correct the starting numbers by it.
 - [ ] 2. Gravity, jump and air steering (sim-rules).
 - [ ] 3. Paces and sprint (sim-rules, then the key and the setup in client-screens). Shift is Grab today: check bots, touch, pad, agents and the wire; a new command field needs sanitizeCommand and the wiki's API page.
 - [ ] 4. Momentum: landings, roll, wall run in and out (sim-rules).

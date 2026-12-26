@@ -10,7 +10,7 @@ His run is clips/try/1.json (342 s, replays to its hash), the one without gravit
 | landings 42 > 10, 33 > 5, 31 > 19 m/s in one tick | the fold and the roll take speed at once (rollTop 22) |
 | starting a wall run 26 > 12, 25 > 7, 23 > 6 | meetWall drops all that went into the wall in one tick |
 | hands on a wall 10.5 > 0, many times | Grab closes and stops him |
-| a fall at 58 m/s | terminal 60, falls from 100 m |
+| 58 m/s on two ropes; the fastest fall 42 | nothing holds the ropes' speed down (corrected by the run report) |
 | "gravity acts weird" | steering in the air (GRAV.air 17) is stronger than gravity (GRAV.g 14); a full jump leaves at 15 m/s, about 8 m high; a wall run weighs a quarter |
 | no sense of running | the walk is 12.5 m/s, there in half a second (walkAcc 25), with no step between standing and flat out |
 
@@ -22,7 +22,11 @@ His run is clips/try/1.json (342 s, replays to its hash), the one without gravit
 5. **No sticking.** Shift no longer holds a wall. Hands do only what they do by themselves: catch a ledge and pull him over it. Holding and climbing a bare wall needs **grip gloves**, off by default, one switch in the setup; with them on, Shift in the air at a wall grips.
 6. **The rope swings by the same gravity**: a pendulum that gains going down and pays going up. W and S reel as now; the reel must not out-pull gravity so much that the swing disappears.
 
-Starting numbers to try, to be tuned against films and research, not promises: g 20, walk 4, run 8, sprint 12 m/s; to run pace in about 0.4 s, to a sprint in about 1.5 s; a jump about 1.4 m; air steering 6 m/s2.
+Numbers, after the research (2026-12-26-movement-research.md): g 20; run 7, sprint 11 m/s, slower by an analog stick or crouched, no walk key; 7 in about 0.4 s, 11 in about 1.8 s on a flattening curve; stopping 25 m/s2; a jump 1.4 m, a tap 1.0; air steering 6 m/s2, never adding speed over 7 or what he had; coyote time and jump buffer 0.15 s. Tuned on films.
+
+The body is a row of its own, `moves: 'weight'`, over the row 'swing', which stays as it is: his recordings go on replaying, and the same commands run on both rows are the before and after.
+
+The run report (2026-12-26-run-report.md, tools/run-report.mjs) counts 245 faults in his run. The most common is not the ground but the rope: 71 times it went taut and turned him by up to 20 m/s in one tick. A rope takes up over several ticks. Landings and walls met head-on count too, though the tool lists them apart: 14 rolls lost the whole fall in one tick.
 
 ## The test room
 F8 and F9 write the verdict and he **stays where he is**, playing on. A short line says "Good, saved." Going to another moment is only ever his own press, on a button that names it. The keys are written on the screen while a moment is open.
