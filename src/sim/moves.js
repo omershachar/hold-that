@@ -13,19 +13,23 @@
 //   rope.burn    the share of its time a pull takes from the tank
 //   wall         null: a wall is as the room's gravity has it. Or a wall met in the air is a floating room's: from, the least speed into it (m/s) that folds a body on it with no Grab held; off, the clear air under his feet (m)
 //                for it to count as met in the air (under that he is on the ground beside it, and it is the wall it always was); push, the legs' share off it. Hands go round an edge there, and a rope is kept through a pivot
+//   wall.run     null: every meeting is that fold. Or a wall met in the air with no Grab held, at `from` m/s or more along it, is run along (physics.meetWall, s.run): only what went into it is lost, and he weighs `light` of himself for `time` seconds and then
+//                all of it, until he is slower than `stay`. At an inside corner the legs turn `turn` of what goes into the new wall along it. Slower along it and head-on it is the fold, softer than wall.from he slides on. A push out of a run or a fold is a kick at
+//                full strength, charged or not, on top of his speed along the wall. Hands hold a wall there only while Grab is held, and take his speed off over a moment, never at once; with a rope in hand and still fast, the rope wins over the hands
+//   roll         null: a landing rolls only with the key (gravity.landing). Or one at GRAV.rollFrom or more, with this much speed along the ground (m/s), rolls by itself and keeps what it had along it
 // A number GRAV or LINE has is read there each time (a getter, or GRAV behind the rope), so a table tuned while a battle runs, live or in a recording, is felt at once.
 import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX } from './constants.js';
 
 // a row with some of its numbers changed: the rest are still the first one's
 const over = (row, o) => Object.create(row, Object.getOwnPropertyDescriptors(o));
 // (today's reel winds by itself, whatever the keys: three speeds, one number)
-const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; }, get out() { return LINE.reel; } }, WALL = { from: 3, off: 0.6, push: 1 };
+const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; }, get out() { return LINE.reel; } }, WALL = { from: 3, off: 0.6, push: 1, run: null }, RUN = { ...WALL, run: { from: 6, stay: 4, light: 0.25, time: 1.5, turn: 0.7 } };
 // the holds round the crosshair: any, and the high ones down a street
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3 };
 
-const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null };
-const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null };
+const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, roll: null };
+const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, roll: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -34,14 +38,14 @@ export const MOVES = {
   city: over(forest, { climb: 7, rope: over(forest.rope, { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: NEAR }) }),
 };
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
-MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24 } }), wall: WALL });
+MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24 } }), wall: RUN, roll: 3 });
 
 // the row of a world. moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
 export function movesOf({ map, gravity, moves, reelRope, wallMoves }) {
   const own = Object.hasOwn(MOVES, moves ?? map) ? MOVES[moves ?? map] : forest; let row = gravity > 0 ? own : space;
   if (!(gravity > 0) && own.rope.find) row = over(row, { rope: over(row.rope, { find: own.rope.find }) });
   if (gravity > 0 && reelRope === true) row = over(row, { rope: over(row.rope, { reel: SELF }) });
-  if (wallMoves === true) row = over(row, { wall: WALL });
+  if (wallMoves === true && !row.wall) row = over(row, { wall: WALL });
   return row;
 }
 // w.mv, given as the world is made, and again only when its gravity comes or goes (a sandbox op, the workbench): world.step looks. A plain field, not a getter: a getter on the world made every step of a battle a quarter slower

@@ -151,6 +151,8 @@ const tierOf = v => W.mv.rope.safe ? 0 : v >= GRAV.hurtFull ? 3 : v >= GRAV.hurt
 export function landing(s, n, speed) {
   if (s.full || s.orb) return false; const G = GRAV;
   if (W.roll && s.tucked && !s.roll && speed >= G.rollFrom && tierOf(speed) <= 1 && landRoll(s, n, speed)) return true;
+  // (moves.js, roll) a fast landing with speed along the ground rolls with no key, and goes on with just that speed
+  if (W.roll && W.mv.roll && !s.roll && n.y >= G.footing && speed >= G.rollFrom && tierOf(speed) <= 1 && s.vel.lengthSq() - speed * speed >= W.mv.roll * W.mv.roll && landRoll(s, n, speed, true)) return true;
   if (speed >= G.rest && !(s.hit && s.hit.speed >= speed)) {
     const tier = tierOf(speed); s.hit = { tick: W.tick, tier, speed, vt: V3().copy(s.vel).addScaledVector(n, speed) };
     if (s.roll && s.roll.kind === 'air') s.roll = null;
@@ -162,12 +164,13 @@ export function landing(s, n, speed) {
 }
 /* The landing roll (a world made with `roll`). One rule for every surface and every arrival: knees up at the contact, the body goes over its shoulder and what it arrived with goes on along the surface,
    the way it was going there, or the way he looks when he came straight down onto it. Nothing is read but the speed and the surface; a body with no legs for it, or with its hands full, lands as ever */
-function landRoll(s, n, speed) {
+// own: it came by itself, and nothing of the fall is turned along the ground
+function landRoll(s, n, speed, own = false) {
   if (s.fr.legs || W.tick < s.stunT || s.heldBy || s.hold || s.block || s.inHand) return false; const G = GRAV, all = s.vel.length();
   _t.copy(s.vel).addScaledVector(n, speed); const along = _t.length();
   if (along < G.rollLook) { _t.copy(s.aim).addScaledVector(n, -s.aim.dot(n)); if (_t.lengthSq() < 1e-6) _t.copy(s.fwd).addScaledVector(n, -s.fwd.dot(n)); if (_t.lengthSq() < 1e-6) return false; }
-  s.vel.copy(_t.normalize()).multiplyScalar(Math.max(along, Math.min(all * G.rollKeep, G.rollTop)));
-  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.hit = null; for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l);
+  s.vel.copy(_t.normalize()).multiplyScalar(own ? along : Math.max(along, Math.min(all * G.rollKeep, G.rollTop)));
+  s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.hit = null; for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l);
   s.roll = { start: W.tick, end: W.tick + G.rollLand, kind: 'land' }; emit('roll', { id: s.id, kind: 'land', speed, out: s.vel.length(), at: s.pos.toArray() }); return true;
 }
 // how far through a landing roll a soldier is, 0 to 1, or -1 when he is in none (the world is a parameter: it reads no other). On a mirror there is no state: the page counts GRAV.rollLand ticks from the `roll` event
@@ -176,7 +179,7 @@ function settle(s, rolled) {
   const h = s.hit, G = GRAV; s.hit = null; if (s.full) return;
   const works = rolled && h.speed < G.rollMost; let tier = h.tier;
   if (rolled) { s.rollTry = -1e9; emit('roll', { id: s.id, kind: 'land', speed: h.speed }); }
-  if (works) { tier = Math.max(0, tier - 1); s.vel.copy(h.vt).multiplyScalar(G.rollKeep); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = { end: W.tick + G.rollTicks, kind: 'land' }; }
+  if (works) { tier = Math.max(0, tier - 1); s.vel.copy(h.vt).multiplyScalar(G.rollKeep); s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.roll = { end: W.tick + G.rollTicks, kind: 'land' }; }
   if (h.tier > 0) emit('impact', { id: s.id, speed: h.speed, tier: IMPACT_TIERS[tier], rolled: works, at: s.pos.toArray() });
   if (tier > 0) { s.stunT = W.tick + G.stagger; s.staggerT = Math.max(s.staggerT, W.time + G.stagger * STEP); for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); }
   if (tier === 2) freezePart(s, 'legs', null); else if (tier === 3) freezePart(s, 'torso', null);
