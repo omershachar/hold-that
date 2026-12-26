@@ -7,7 +7,7 @@ import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
-import { landing, settleImpacts, ropePull, ropeLength, refillRate } from './gravity.js';
+import { landing, settleImpacts, ropePull, ropeLength, refillRate, anchorOf, fixedRope } from './gravity.js';
 
 const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
@@ -218,6 +218,16 @@ function runStep(s, d, dt) {
   // already against the wall as he gets the air for it (a jump beside it) or his speed over the ground: that is a meeting too. A fall down it is not
   if (on && d < R + 0.02 && c.n.y > -GRAV.footing && sq(s.vel.x) + sq(s.vel.z) >= G.from * G.from && Math.abs(s.vel.dot(c.n)) <= LEAVE && offWall(s, c.n)) startRun(s, c.n, 0);
 }
+// (moves.js, feet) is a rope being wound in carrying him up off the ground n? Then hands that do not have him yet take no hold of it, Grab or no Grab
+export const lifted = (s, n) => W.gravity > 0 && !!W.mv.feet && !!s.line && s.reel > 0 && n.y >= GRAV.footing && s.vel.dot(n) > W.mv.feet.lift;
+/* (moves.js, feet) has a body on its feet, with no Grab held, left the ground? A rope being wound in lifts him: his speed away from the ground n is more than feet.lift. Or he runs over an edge with nothing under his middle for feet.step:
+   he turns round it only while his weight can bend him that much, u * u / R for his speed u over the edge; faster, he flies on as he was going. Read from where he is and how he moves alone, so the command after (world.js) finds the same */
+export function leavesFeet(s, n) {
+  const G = W.gravity > 0 ? W.mv.feet : null; if (!G || s.wantGrab || s.full || n.y < GRAV.footing) return false;
+  if (lifted(s, n)) return true;
+  const u = s.vel.x * n.x + s.vel.z * n.z, h2 = n.x * n.x + n.z * n.z; // (u is that speed times the tilt of n)
+  return u > 0 && h2 > 1e-6 && u * u > W.gravity * R * h2 && rayEnv(s.pos, _down) > R + G.step;
+}
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
@@ -377,6 +387,12 @@ export function tether(s, at, r, reel, held = false, most = Infinity, back = TET
   }
 }
 
+/* (moves.js, rope.swing) a rope being wound in while a hand closes on a surface it does not touch yet: the hand draws him in no faster than he is moving, never all the way at once. How much of the way `gap` against n he may go this tick,
+   for the whole tick's move from where it began (_from) to be no longer than his speed makes it. What the rope lifted him off the surface in this very tick is taken back whole */
+const _from = V3(), _way = V3();
+function drawIn(s, n, gap, dt) {
+  const most = s.vel.length() * dt + W.mv.rope.swing.draw; _way.subVectors(s.pos, _from); const b = _way.dot(n), c = _way.lengthSq() - most * most, q = b * b - c; return q <= 0 ? Math.max(0, Math.min(gap, b)) : Math.max(0, Math.min(gap, b + Math.sqrt(q)));
+}
 const capSpeed = s => { const v2 = s.vel.lengthSq(); if (v2 > GRAV.hard * GRAV.hard) s.vel.multiplyScalar(GRAV.hard / Math.sqrt(v2)); };
 export function physicsStep(dt) {
   const list = W.soldiers, n = list.length; tickDt = dt;
@@ -385,6 +401,7 @@ export function physicsStep(dt) {
     const s = list[i];
     if (s.dormant) continue;
     if (s.inHand) { s.contact = null; s.run = null; continue; } // in a giant's hand (giants.js): the hand moves it
+    _from.copy(s.pos);
     if (W.gravity) settleImpacts(s);
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; }
@@ -406,10 +423,12 @@ export function physicsStep(dt) {
     if (W.gravity && s.line) ropeLength(s, false, e);
     _c.copy(s.pos); collide(s);
     if (W.gravity) { if (s.line) ropeLength(s, _c.distanceToSquared(s.pos) > 1e-12, e); capSpeed(s); }
+    if (s.swing && s.line && W.gravity && W.mv.rope.swing && s.pos.distanceTo(s.swing.at) > s.swing.r + W.mv.rope.swing.slack) endSwing(s); // (a rope to swing on that has carried him out of the arm's reach has won: the hand opens there, or it would snatch him back all the way once the rope ran out)
     noteHit(s);
     let res = nearestSurface(s.pos, tmpN, R);
     // a crawl pressed into a second surface, a concave corner (a gate tunnel's far wall and its ceiling): the hands go onto that surface, and the next command finds the way along it
     if (s.crawl && s.contact && !s.full && res.d < R + 0.35) { const cl = s.crawl.length(); if (cl > 1e-6) { _crp.copy(s.pos).addScaledVector(s.crawl, CORNER_PROBE / cl); const r2 = nearestSurface(_crp, _crn, R); if (r2.d < R + 0.35 && _crn.dot(s.crawl) < -0.5 * cl && _crn.dot(tmpN) < 0.5) { tmpN.copy(_crn); res = r2; } } }
+    if ((s.grab || s.crawl) && s.contact && (leavesFeet(s, s.contact.n) || leavesFeet(s, tmpN))) { s.crawl = null; s.grab = false; }
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
@@ -425,7 +444,9 @@ export function physicsStep(dt) {
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); }
+    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt), W.gravity && W.mv.rope.swing && s.line && s.reel > 0 ? drawIn(s, tmpN, res.d - want, dt) : Infinity)); }
+    // (moves.js, rope.swing) what holds him back, hands or the surface itself, holds the rope too: wound in against it, it would owe him the length and snatch him that far as it won
+    if (W.gravity && W.mv.rope.swing && s.line && s.contact) for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { const r = s.pos.distanceTo(anchorOf(l)); if (r > l.r + W.mv.rope.swing.draw) l.r = r; }
   }
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.

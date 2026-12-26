@@ -19,7 +19,7 @@ import { playgroundLayout } from './playground.js';
 import { huntSpots, startHunt, nearStarts } from './bigmaps.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, loose, nearestSurface, isKick, wallKick, runsWalls, handsBrake, push, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
+import { physicsStep, leavesFeet, lifted, loose, nearestSurface, isKick, wallKick, runsWalls, handsBrake, push, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
@@ -522,6 +522,7 @@ function applyCommand(s, c, dt, p) {
     if (!dir && W.hands === 'd' && !W.gravity && s.crawl && handsBusy(s)) { s.crawlT += dt; s.crawl.setLength(PILOT_CRAWL * handsShare(s, s.crawlT)); s.grab = false; } // (d: no stopping between two grip points: the swing goes on to the next)
     else if (!dir) { if (s.crawl) { s.hopN = -1; if (walking(s)) toward(s.crawl, _wz, GRAV.walkStop * dt); if (!walking(s) || s.crawl.lengthSq() === 0) { s.crawl = null; s.vel.set(0, 0, 0); if (!s.absorb) s.grab = true; } } } // (on footing under gravity the legs take walkStop to stop)
     else if (loose(s) && !s.grab && !s.crawl) { /* nothing holds him, so there is nothing to crawl along: Grab first (where a battle starts he is already held) */ }
+    else if (leavesFeet(s, s.contact.n) || !s.crawl && !s.grab && lifted(s, s.contact.n)) s.crawl = null; // (moves.js, feet: lifted off by his rope, or over an edge, he walks no more)
     else if (W.gravity && s.contact.n.y < GRAV.footing && !(s.wantGrab && W.tick >= s.stunT)) s.crawl = null; // under gravity the move keys hold nobody to a trunk or a bough: climbing is Grab's, and letting Grab go lets go
     else {
       // under gravity the move keys walk on anything that can be stood on, and climb, slower, on anything steeper
