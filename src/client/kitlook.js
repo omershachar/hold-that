@@ -7,6 +7,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAPS, isArenaRoom } from '../sim/index.js';
 
 // the rooms that dress their soldiers in kit: the weightless ones a player can pick. And the dojo, the small white room a fight is tried in, so what is judged there is the game's own look. The rooms with gravity keep the pilots
+// which body a room's soldiers are drawn as: 'pilot' (pilot.js, the rooms with gravity), 'body' (the suit of the floating rooms: bodies.js and the one figure, models/figure.json), 'kit' (the operators) or 'plain'.
+// The City has gravity and still draws the regular soldier, whatever the suit setting says. round: a glass ball's slate suits (world.round)
+export const CITY_BODY = map => map === 'city';
+export const soldierLook = (map, gravity, round, suit) => CITY_BODY(map) ? 'body' : gravity > 0 ? (round ? 'plain' : 'pilot') : !opRoom(map) ? 'plain' : suit !== 'kit' ? 'body' : 'kit';
 export const opRoom = map => Object.prototype.hasOwnProperty.call(MAPS, map) || map === 'dojo' || map === 'cube' || isArenaRoom(map);
 
 // a side's cloth. camo: the four colours of the pattern, the brightest last (the suit's instance colour is it, and the map is the pattern in shades of it); gear: the vest, the pack,
