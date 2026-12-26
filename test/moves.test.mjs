@@ -44,7 +44,7 @@ test('one flight in the City, with each of its two old options, both and neither
 
 test('a world is given its row by its map and its gravity, and a tuned number of the rules is read as it is now', () => {
   const at = (map, gravity, more) => movesOf({ map, gravity, ...more });
-  assert.equal(at('sphere', 0), MOVES.space); assert.equal(at('forest', 0), MOVES.space); assert.equal(at('sphere', 14), MOVES.forest); assert.equal(at('wilds', 14), MOVES.forest); assert.equal(at('lab', 14), MOVES.lab); assert.equal(at('city', 14), MOVES.city);
+  assert.equal(at('sphere', 0), MOVES.space); assert.equal(at('forest', 0), MOVES.space); assert.equal(at('sphere', 14), MOVES.forest); assert.equal(at('wilds', 14), MOVES.forest); assert.equal(at('lab', 14), MOVES.lab); assert.equal(at('city', 14), MOVES.city); assert.equal(at('playground', 14), MOVES.swing); assert.equal(at('city', 14, { moves: 'swing' }), MOVES.swing); assert.equal(at('playground', 0).rope.reel, MOVES.space.rope.reel); assert.equal(at('playground', 0).rope.swing, null);
   const w = createWorld({ battle: 'duel', map: 'forest', seats: [0], seed: 3 }), was = GRAV.walk; assert.equal(w.mv, MOVES.forest); w.gravity = 0; step(w); assert.equal(w.mv, MOVES.space); w.gravity = 14; step(w); assert.equal(w.mv, MOVES.forest);
   const o = createWorld({ battle: 'duel', map: 'forest', seats: [0], seed: 3, own: true }); applyOps(o, [{ op: 'gravity', g: 0 }]); assert.equal(o.mv, MOVES.space); applyOps(o, [{ op: 'rule', key: 'world.gravity', value: 9 }]); assert.equal(o.mv, MOVES.forest);
   try { GRAV.walk = 9; assert.equal(w.mv.walk, 9); assert.equal(MOVES.city.walk, 9); assert.equal(MOVES.lab.walk, 6); } finally { GRAV.walk = was; }

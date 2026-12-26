@@ -11,7 +11,7 @@ const clear = (B, x0, x1, y0, y1, z0, z1) => !B.some(b => b.x1 > x0 + 1e-6 && b.
 const inside = (B, x, y, z) => B.some(b => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1);
 const face = (B, high, from, to, at) => { for (let y = 0.5; y < high; y++) for (let u = from + 0.5; u < to; u++) if (!inside(B, ...at(u, y))) return false; return true; };
 const away = (b, [x, y, z]) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 + F - y, 0, y - b.y1 - F), Math.max(b.z0 - z, 0, z - b.z1));
-const world = (more = {}) => { const w = createWorld({ battle: 'duel', map: 'playground', crouch: true, freeHands: true, roll: true, reelRope: true, wallMoves: true, lines: 'endless', seats: [0], seed: 7, noIntro: true, sandbox: true, ...more }); bind(w); for (let i = 0; i < 5; i++) step(w); const s = w.pilots[0].soldier; for (const o of w.soldiers) if (o !== s) { o.pos.set(-88, F + R, 0); o.puppet = true; } return { w, s }; };
+const world = (more = {}) => { const w = createWorld({ battle: 'duel', map: 'playground', crouch: true, freeHands: true, roll: true, lines: 'endless', seats: [0], seed: 7, noIntro: true, sandbox: true, ...more }); bind(w); for (let i = 0; i < 5; i++) step(w); const s = w.pilots[0].soldier; for (const o of w.soldiers) if (o !== s) { o.pos.set(-88, F + R, 0); o.puppet = true; } return { w, s }; };
 const put = (s, x, y, z) => { s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.contact = null; s.grab = false; s.crawl = null; };
 const tick = (w, more = {}) => { setCommand(w, 0, { ...emptyCommand(), ...more }); step(w); };
 
@@ -41,15 +41,14 @@ test('on foot, over the low things, every stop on the ground can be reached from
     // and no yard is shut: every free metre of the ground is one of them
     for (let x = -half; x <= half; x++) for (let z = -half; z <= half; z++) if (free(x, z)) assert.ok(seen.has(key(x, z)), seed + ' shut in at ' + x + ', ' + z); }
 });
-test('dropped from anywhere in the air with no key held, a soldier ends standing on something, whole unless he fell faster than legs bear, and can walk on from there', () => {
-  const r = mulberry(3), H = PLAY.size / 2 - 2; let whole = 0, high = 0;
+test('dropped from anywhere in the air with no key held, a soldier ends standing on something, whole, and can walk on from there', () => {
+  const r = mulberry(3), H = PLAY.size / 2 - 2; let fell = 0, high = 0;
   for (let i = 0; i < 200; i++) { const { w, s } = world({ seed: SEEDS[i % 3] }), B = boxesOf(SEEDS[i % 3]); let p; do p = [(r() * 2 - 1) * H, F + 2 + r() * (PLAY.tall - 4), (r() * 2 - 1) * H]; while (B.some(b => away(b, p) < R + 0.1)); put(s, ...p);
     let fast = 0; for (let k = 0; k < 900; k++) { fast = Math.max(fast, s.vel.length()); tick(w); } const at = s.pos.toArray(), where = JSON.stringify([p, at].map(a => a.map(Math.round))); if (p[1] > F + 60) high++;
     assert.ok(s.vel.length() < 0.1, 'still moving ' + where); assert.ok(at[1] - R - F < 0.1 || B.some(b => Math.abs(b.y1 + F + R - at[1]) < 0.6 && away(b, at) < R + 0.1), 'on nothing ' + where);
-    // (this room has no row of numbers of its own yet, so a fall from 47 m up still freezes the legs, where the City's row makes every fall harmless)
-    if (fast < GRAV.hurtLegs) { whole++; assert.ok(!s.full && !s.fr.legs && !s.fr.arms, 'frozen ' + where); }
+    if (fast >= GRAV.hurtLegs) fell++; assert.ok(!s.full && !s.fr.legs && !s.fr.arms, 'frozen ' + where);
     let far = 0; for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { if (far > 3) break; const o = world({ seed: SEEDS[i % 3] }); put(o.s, ...at); for (let k = 0; k < 60; k++) tick(o.w, { aim: [x, 0, z], move: [0, 1] }); far = Math.max(far, Math.hypot(o.s.pos.x - at[0], o.s.pos.z - at[2])); } assert.ok(far > 3, 'stuck ' + where); }
-  assert.ok(whole > 60 && high > 60, whole + ' whole, ' + high + ' from high up');
+  assert.ok(fell > 20 && high > 60, fell + ' fast enough to freeze legs elsewhere, ' + high + ' from high up');
 });
 test('from the drop he runs back to the start over the low things with one key, and is never stopped', () => {
   for (const seed of [...SEEDS, 4, 5, 6]) { const { w, s } = world({ seed }), [X, , Z] = stop('back'); put(s, stop('drop')[0], F + R, C.z + 5); let k = 0, slow = 0; for (; k < 1500; k++) { const x = X - s.pos.x, z = Z - s.pos.z, d = Math.hypot(x, z); if (d < 3) break; tick(w, { aim: [x / d, 0, z / d], move: [0, 1] }); slow = k > 60 && Math.hypot(s.vel.x, s.vel.z) < 2 ? slow + 1 : 0; assert.ok(slow < 15, seed + ' stopped at ' + s.pos.toArray()); } assert.ok(k < 1500, seed + ' got back'); }
