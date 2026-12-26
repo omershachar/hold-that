@@ -1,7 +1,7 @@
 // The rope as it is drawn (src/client/ropelook.js): straight when taut, hanging when slack, its ends where they belong, gone in its time
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROPE, TAIL, newRope, startRope, stepRope, letGo, stepFree, newTail, stepTail, hangLean } from '../src/client/ropelook.js';
+import { ROPE, TAIL, newRope, startRope, stepRope, letGo, stepFree, newTail, stepTail, hangLean, LIE, HEAD, ropeArm, inFist, clearHead } from '../src/client/ropelook.js';
 
 const DT = 1 / 60, N = ROPE.n, at = (r, i) => [r.p[i * 3], r.p[i * 3 + 1], r.p[i * 3 + 2]], sound = r => r.p.every(Number.isFinite);
 const off = (r, a, b) => { const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d); let most = 0; for (let i = 0; i < N; i++) { const v = at(r, i).map((x, k) => x - a[k]), u = v.reduce((s, x, k) => s + x * d[k] / l, 0); most = Math.max(most, Math.hypot(...v.map((x, k) => x - d[k] / l * u))); } return most; };
@@ -48,4 +48,23 @@ test('the tail hangs a hand\'s length under the fist, and with no gravity goes o
 test('a body on a rope hangs along it, and one that has flown over its anchor is not turned upside down', () => {
   const up = { x: 0, y: 1, z: 0 }, o = { x: 0, y: 0, z: 0 }; hangLean(o, { x: 0, y: Math.SQRT1_2, z: -Math.SQRT1_2 }, up, 14); assert.ok(o.z < -0.6 && Math.abs(o.x) < 1e-9 && Math.abs(o.y) < 1e-9);
   hangLean(o, { x: 0, y: -0.9, z: -Math.sqrt(0.19) }, up, 14); assert.ok(Math.hypot(o.x, o.y, o.z) < 1e-9); hangLean(o, { x: 0, y: 1, z: 0 }, up, 14); assert.ok(Math.hypot(o.x, o.y, o.z) < 1e-9);
+});
+test('with a weapon out the empty hand holds the rope, whichever it was thrown as, and a second one goes round the other wrist', () => {
+  const R = { side: 1 }, L = { side: -1 };
+  for (const l of [R, L]) { assert.equal(ropeArm(l, null, 0), l.side); for (const free of [1, -1]) { assert.equal(ropeArm(l, null, free), free); assert.ok(inFist(ropeArm(l, null, free), free)); } }
+  for (const free of [1, -1]) { const own = free > 0 ? R : L, other = free > 0 ? L : R; assert.equal(ropeArm(own, other, free), free); assert.equal(ropeArm(other, own, free), -free); assert.ok(!inFist(ropeArm(other, own, free), free)); }
+  assert.equal(ropeArm(R, L, 0), 1); assert.equal(ropeArm(L, R, 0), -1); assert.ok(inFist(1, 0) && inFist(-1, 0));
+});
+test('a hand held up along its rope goes round the head, before the face or past his own ear, and is left alone away from it', () => {
+  const d = T => Math.hypot(T.x, T.y - HEAD.y, T.z); for (const side of [1, -1]) for (const back of [true, false]) { const T = clearHead({ x: -0.05 * side, y: 0.8, z: back ? -0.1 : 0.05 }, side, back); assert.ok(d(T) >= HEAD.r - 1e-9); if (back) assert.ok(T.x * side > 0); else assert.ok(T.z > 0); }
+  assert.deepEqual(clearHead({ x: 0.3, y: 1, z: 0.2 }, 1, false), { x: 0.3, y: 1, z: 0.2 });
+});
+test('a rope let go beside a wall and over a street stays out of both, and lies still in the street', () => {
+  const near = (x, y, z, n) => { n[2] = 0; if (x < y) { n[0] = 1; n[1] = 0; return x; } n[0] = 0; n[1] = 1; return y; }; // a wall at x = 0, a street at y = 0
+  const r = startRope(newRope(), [3, 1, 0], [0, 5, -6], false); letGo(r, [[3, 1, 0], [0, 5, -6]], [-12, 0, 4], 14, () => 0.3); let low = 9, in_ = 9, before; for (let i = 0; i < 60; i++) { stepFree(r, DT, near); assert.ok(sound(r)); if (i === 58) before = at(r, 0); for (let k = 0; k < N - 1; k++) { in_ = Math.min(in_, at(r, k)[0]); low = Math.min(low, at(r, k)[1]); } }
+  assert.ok(in_ > -0.15 && low > -0.15, in_ + ' ' + low); assert.ok(at(r, 0)[1] < 0.2, 'its end is down in the street: ' + at(r, 0)); assert.ok(Math.hypot(...at(r, 0).map((x, k) => x - before[k])) < 0.03, 'and lies there');
+});
+test('a falling rope asks for one point in three a frame, and one far from everything falls as it did', () => {
+  let n = 0; const a = startRope(newRope(), [0, 0, 0], [0, 20, -20], false), b = startRope(newRope(), [0, 0, 0], [0, 20, -20], false), P = [[0, 0, 0], [0, 20, -20]]; letGo(a, P, [0, 0, -10], 14, () => 0.3); letGo(b, P, [0, 0, -10], 14, () => 0.3);
+  for (let i = 0; i < 30; i++) { stepFree(a, DT); stepFree(b, DT, () => { n++; return 50; }); } assert.deepEqual(a.p, b.p); assert.equal(n, 30 * N / LIE.every);
 });
