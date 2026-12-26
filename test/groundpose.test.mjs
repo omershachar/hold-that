@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { solveArm, LEG } from '../src/client/rig.js';
+import { HIPJ } from '../src/client/figure.js';
 import { GROUND, newGround, stepGround, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow, groundLegs } from '../src/client/groundpose.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), DT = 1 / 60, DIST = 0.8, V = () => new THREE.Vector3();
@@ -44,6 +46,15 @@ test('at a run the heel kicks up behind the hips, the foot reaches out ahead of 
   assert.ok(heel > 0.4, 'the heel comes ' + heel + ' m up behind him'); assert.ok(land > 0.15 && ahead > land + 0.15, 'the foot reaches ' + ahead + ' m and lands at ' + land);
   const sinks = []; run(12.5, 2, G => { const r = { sink: 0.15, feet: [V(), V()], vel: [V(), V()], poles: [V(), V()], stride: 0 }; groundLegs(G, r, UP, DIST); sinks.push([groundDown(G, 0) || groundDown(G, 1), r.sink]); });
   const mean = on => { const a = sinks.slice(60).filter(x => x[0] === on).map(x => x[1]); return a.reduce((x, y) => x + y) / a.length; }; assert.ok(mean(true) > mean(false) + 0.02, 'the hips are ' + mean(true) + ' m down on a foot and ' + mean(false) + ' in flight');
+});
+
+test('in the flight of a run he never kneels in the air: while one shin lies flat behind, the other does not hang straight down', () => {
+  const deg = 180 / Math.PI, shin = (G, r, i) => { const kn = V(), an = V(); solveArm(HIPJ[i], r.feet[i], r.poles[i], LEG.thigh, LEG.shin, kn, an); return { turn: Math.atan2(an.z - kn.z, kn.y - an.y) * deg, reach: an.distanceTo(HIPJ[i]), z: an.z }; };
+  for (const speed of [9, 12.5]) { let n = 0, folded = 9, long = 0, late = 0; const was = [true, true];
+    run(speed, 4, (G, pos, now) => { const r = { sink: 0.15, feet: [V(), V()], vel: [V(), V()], poles: [V(0, 0, 1), V(0, 0, 1)], stride: 0 }; groundLegs(G, r, UP, DIST); if (now < 1000) return; const L = [shin(G, r, 0), shin(G, r, 1)], down = [groundDown(G, 0), groundDown(G, 1)];
+      for (let i = 0; i < 2; i++) { if (was[i] && !down[i]) long = Math.max(long, L[i].reach); if (down[i] && !was[i]) late = Math.max(late, L[i].reach); was[i] = down[i]; } if (down[0] || down[1]) return; n++;
+      for (let i = 0; i < 2; i++) { const back = L[i], front = L[1 - i]; folded = Math.min(folded, back.reach); assert.ok(!(back.turn < -60 && Math.abs(front.turn) < 20), 'kneeling at ' + speed + ' m/s: the rear shin ' + back.turn + ', the front one ' + front.turn); } });
+    assert.ok(n > 50); assert.ok(folded < 0.4, 'the heel folds to ' + folded + ' m from the hip'); assert.ok(long > 0.75 && late > 0.75, 'the leg is long as it leaves (' + long + ') and as it lands (' + late + ')'); }
 });
 
 test('the trunk leans forward more the faster he goes, 15 to 20 degrees at a run, and stands all but upright', () => {

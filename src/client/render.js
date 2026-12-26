@@ -18,8 +18,8 @@ import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
 import { buildCityRoom } from './cityroom.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, rollNow, rollTuck, rollLow, rollWay, rollQuat } from './rollpose.js';
-import { groundMode, groundBusy, newGround, stepGround, groundTrunk, groundLean, groundHand, groundElbow, groundBlade, groundLow } from './groundpose.js'; const _gpQ = new THREE.Quaternion(), _gpU = new THREE.Quaternion();
+import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, ROLLBODY, rollNow, rollTuck, rollLow, rollWay, rollQuat, rollBody, newRoll } from './rollpose.js';
+import { groundMode, groundBusy, newGround, stepGround, groundTrunk, groundLean, groundHand, groundElbow, groundBlade, groundLow } from './groundpose.js'; const _gpQ = new THREE.Quaternion(), _gpU = new THREE.Quaternion(), _rbQ = new THREE.Quaternion(), ROLLGUN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3().fromArray(ROLLBODY.gun.to).normalize());
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, glideOf, GLIDE, stumble, collapse, COLLAPSE, swingTwist, kick, spring, cutLean, pushLean, LANDFOLD, GAIT, TURN, BALLED, turnLag, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
@@ -1819,6 +1819,7 @@ function figGun(s, A, rig, q, pos, sc, now, dt, aimed, list, near) {
   const K = s.kp, port = K ? K.k * (K.both ? 1 : 0.45) : 0; if (port > 0) { G.q.slerp(PORT_Q, port); G.p.lerp(PORT_P, port); }
   { const low = A.ground ? groundLow(A.ground) : 0; if (low > 0) { G.q.slerp(LOW_Q, low); G.p.lerp(groundHand(A.ground, 1, true, _gm), low); } } // on his feet in the City with nothing to shoot at: the gun low in one hand at his side, the muzzle down ahead (groundpose.js)
   { const sh = s.fxAim ? (now - s.fxAim.t) / 1000 : 9, r = sh < 0.2 ? Math.sin(Math.PI * Math.min(1, sh / 0.2) ** 0.5) * (k === 'm24' ? 1.8 : 1) : 0; if (r > 0) { G.p.addScaledVector(_gdir.set(0, 0, 1).applyQuaternion(G.q), -0.028 * r); G.q.multiply(_tq.setFromAxisAngle(X_AXIS, -0.05 * r)); } } // the shot, into the shoulder
+  if (A.roll && A.roll.w > 0) { G.q.slerp(ROLLGUN, A.roll.w); G.p.lerp(_gm.fromArray(ROLLBODY.gun.at), A.roll.w); } // in a landing roll: held in across the chest, inside the ball (rollpose.js)
   toSling(k, G.w, G.p, G.q); G.hp.copy(G.p); if (G.reach < 1 && SLING[G.from]) G.hp.lerp(SLING[G.from].p, 1 - G.reach); return G;
 }
 function slungGuns(s, world, rig, pos, q, sc, near) { for (const k in SLING) if (farGuns[k] && (rig.G ? rig.G.kind !== k : s.hand !== k) && carries(world, k, s)) { _gp.copy(SLING[k].p); _gp.z += near; gunAtGrip(k, _gp, SLING[k].q, q, pos, sc); } }
@@ -1828,6 +1829,7 @@ function figSword(k, d, q, sc, pos) { figSwordD.copy(d).applyQuaternion(_qi.copy
 function figArm(s, rig, k, T, st) {
   const g = k ? rig.gR : rig.gL, gun = s.hand === 'gun' || s.hand === 'm24' || s.hand === 'pistol', two = figSwordK >= 0 && figSwordK !== k && twoHands(s) && !s.zombie; FJ.ep[k].copy(POLE[k]); FJ.curl[k] = Math.min(1, 0.22 + g * 0.8); _fw2.copy(T);
   { const GP = s.anim && s.anim.ground; if (GP && !gun) FJ.ep[k].lerp(groundElbow(GP, k, _gm), groundLow(GP)); } /* (on his feet in the City the elbows are in at the ribs: groundpose.js) */
+  { const RB = s.anim && s.anim.roll; if (RB && RB.w > 0) FJ.ep[k].lerp(_gm.set((k ? 1 : -1) * ROLLBODY.elbow[0], ROLLBODY.elbow[1], ROLLBODY.elbow[2]), RB.w); }
   const reach = () => { shoulderAt(k, _fw2, FJ.sh[k]); solveArm(FJ.sh[k], _fw2, FJ.ep[k], ARM.upper * st, ARM.fore * st, FJ.el[k], FJ.hd[k]); };
   const G = rig.G, P = rig.mag, held = G && G.kind && !(k === 1 && rig.rope[1]) ? k ? G.on : G.kind === 'grenade' ? 0 : Math.max(G.fw, P && P.hand > 0 && !s.hold && !s.carry && !rig.rope[0] ? P.hand : 0) : 0;
   if (held > 0.01 && !(k === 0 && DW.w > 0)) { // the hand goes to the weapon: the grip, the fore end, or the magazine on its way to the belt and back
@@ -1996,27 +1998,28 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     let CL = null; { const on = !limp && !KP && pk < 0.01 && climbs(s, world.gravity); if (on || A.climb) { const C = A.climb || (A.climb = newClimb()); C.own = own; CL = stepClimb(C, s.rpos || s.pos, on ? s.contact.n : null, dt, C.edge); if (on) C.edge = climbEdge(C, s.pos, (s.legs && s.legs.d) || R); else if (!CL) A.climb = null; } }
     if (CL && !own) q = _clQ.copy(q).slerp(CL.q, CL.k);
     // the landing roll (rollpose.js): tucked, once round over a shoulder the way he was going when it began, low on the ground, and up again. Your own eyes do not turn: main.js only dips them
-    const RP = limp || s.full || s.fr.legs ? -1 : rollNow(world, s); s.fxRollK = 0;
-    if (RP >= 0) { if (!A.rollOn) { A.rollN = (A.rollN || V3()).copy(world.gravity ? Y_AXIS : s.contact ? s.contact.n : s.up); A.rollOn = rollWay(s.vel, s.fwd, A.rollN, A.rollWay || (A.rollWay = V3())); }
-      if (A.rollOn) { s.fxRollK = rollTuck(RP); if (!own) { q = _rollQ.copy(rollQuat(RP, A.rollN, A.rollWay, _tq)).multiply(q); pos = _rollP.copy(pos).addScaledVector(A.rollN, -rollLow(RP)); } else pos = _rollP.copy(pos).addScaledVector(A.rollN, -ROLLPOSE.dip * s.fxRollK); } } else A.rollOn = false; // (your own body goes down with your eye, or the eye would be inside it)
+    const RP = limp || s.full || s.fr.legs ? -1 : rollNow(world, s); s.fxRollK = 0; let RS = null; // (RS: the ball on the ground others see; on a wall there is no ground to roll on, and he only turns)
+    if (RP >= 0) { if (!A.rollOn) { A.rollN = (A.rollN || V3()).copy(world.gravity ? Y_AXIS : s.contact ? s.contact.n : s.up); A.rollOn = rollWay(s.vel, s.fwd, A.rollN, A.rollWay || (A.rollWay = V3())); A.rollBall = A.rollOn && !(s.contact && s.contact.n.dot(A.rollN) < 0.6); A.rollD = R; }
+      if (A.rollOn) { s.fxRollK = rollTuck(RP); if (!own && A.rollBall) RS = A.roll || (A.roll = newRoll()); else if (!own) { q = _rollQ.copy(rollQuat(RP, A.rollN, A.rollWay, _tq)).multiply(q); pos = _rollP.copy(pos).addScaledVector(A.rollN, -rollLow(RP)); } else pos = _rollP.copy(pos).addScaledVector(A.rollN, -ROLLPOSE.dip * s.fxRollK); } } else A.rollOn = false; // (your own body goes down with your eye, or the eye would be inside it)
     // on his feet in the City (groundpose.js): the regular soldier stands, runs, jumps and falls as a person does, upright, never the floating room's pose. Not through his own eyes
-    let GP = null; { const md = own || limp || pk > 0.01 || !city || !bd || !suitOf(s).fig || (CL && CL.on) ? null : groundMode(s, world.gravity); if (md || A.ground) { const G = A.ground || (A.ground = newGround()); GP = stepGround(G, s.rpos || s.pos, s.vel, q, s.up, md, groundBusy(s, now), s.legs ? s.legs.crouch : 0, dt, now); if (GP) q = groundTrunk(GP, q, s.up, _gpQ); else A.ground = null; } }
-    const ball = (s.tucked || s.fxRollK > 0) && !limp && !s.full && !s.fr.legs && !s.block, onLegs = s.contact && s.contact.n.dot(s.up) > -0.3; springTo(A.curl, ball ? onLegs && !s.fxRollK ? BALLED.crouch : BALLED.ball * (s.fxRollK ? 0.5 + 0.5 * s.fxRollK : 1) : 0, BALLED.omega, dt, BALLED.zeta);
+    let GP = null; { const md = own || limp || pk > 0.01 || !city || !bd || !suitOf(s).fig || (CL && CL.on) ? null : RS ? RP < 0.5 ? 'air' : 'ground' : groundMode(s, world.gravity); if (md || A.ground) { const G = A.ground || (A.ground = newGround()); GP = stepGround(G, s.rpos || s.pos, s.vel, q, s.up, md, groundBusy(s, now), s.legs ? s.legs.crouch : 0, dt, now); if (GP) q = groundTrunk(GP, q, s.up, _gpQ); else A.ground = null; } }
+    if (RS) { if (GP && RP < ROLLBODY.w[1]) GP.phase = ROLLBODY.step; /* (the run waits with one foot under him, so he comes up pushing off it) */ q = _gpQ.copy(q); _la.set(0, 1, 0).applyQuaternion(q); rollBody(RP, _rbQ.setFromUnitVectors(_la, A.rollN).multiply(q), A.rollN, A.rollWay, RS, solveArm, bd && suitOf(s).fig ? HIPJ : HIP, LEG.thigh); q.slerp(RS.q, RS.w); } else if (A.roll) A.roll.w = 0; const rw = RS ? RS.w : 0; // (it is drawn over the run, which goes on under it: he comes up into his stride)
+    const ball = (s.tucked || s.fxRollK > 0) && !RS && !limp && !s.full && !s.fr.legs && !s.block, onLegs = s.contact && s.contact.n.dot(s.up) > -0.3; springTo(A.curl, ball ? onLegs && !s.fxRollK ? BALLED.crouch : BALLED.ball * (s.fxRollK ? 0.5 + 0.5 * s.fxRollK : 1) : 0, BALLED.omega, dt, BALLED.zeta);
     // the legs come round after the chest does, and a stride turns the hips and the shoulders against each other
     if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const held = s.fr.legs || s.full || limp || s.block; turnLag(A.lag, held ? 0 : 2 * Math.atan(_dqa.y / (Math.abs(_dqa.w) < 1e-3 ? 1e-3 : _dqa.w)), !!onLegs, !!s.crawl, dt); }
     const stride = !limp && s.legs && s.crawl ? s.legs.stride * GAIT.twist : 0;
-    const gunny = !own && gunUp(s, limp) && !(CL && CL.on); chestAim(s, A, q, now, dt, gunny);
-    A.stance += ((gunny && bd && suitOf(s).fig && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0, bend = (CL && !own ? -CLIMB.lean * CL.k : 0) + cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
-    let qUp = q; const tw = A.tw.x - stride + A.gunY + A.stance + (KP ? -kSide * 0.3 * KP.ex : 0); if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
-    if (GP && Math.abs(GP.lean) > 1e-4) qUp = _gpU.copy(qUp).multiply(_tq.setFromAxisAngle(X_AXIS, groundLean(GP))); /* (the trunk leans into the run from the hips) */
+    const gunny = !own && !RS && gunUp(s, limp) && !(CL && CL.on); chestAim(s, A, q, now, dt, gunny);
+    A.stance += ((gunny && bd && suitOf(s).fig && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0; let bend = (CL && !own ? -CLIMB.lean * CL.k : 0) + cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
+    if (rw > 0) bend += (RS.bend - bend) * rw; let qUp = q; const tw = (A.tw.x - stride + A.gunY + A.stance + (KP ? -kSide * 0.3 * KP.ex : 0)) * (1 - rw); if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
+    if (GP && Math.abs(GP.lean) > 1e-4) qUp = _gpU.copy(qUp).multiply(_tq.setFromAxisAngle(X_AXIS, groundLean(GP) * (1 - rw))); /* (the trunk leans into the run from the hips) */
     // your own body under your own eyes: no lean, twist or fold, which would swing its shoulders up in front of them
     if (own) q = qUp = _ownQ;
     // a guard taken braces: a small dip, as both blades come across
     if (s.guard && !A.gw) A.braceT = now; A.gw = !!s.guard; const brace = kick((now - A.braceT) / 1000, 0.28);
     if (brace > 0 && g > 0) pos = _la2.copy(pos).addScaledVector(s.up, -0.05 * brace);
     // the legs first: a crouch sinks everything above them toward the surface they stand on
-    const hipTurn = A.lag.x + stride * 0.6 + A.stance * 0.4 + (KP && !own ? kSide * (0.5 * KP.ex - 0.2 * KP.ch) : 0), qHip = Math.abs(hipTurn) > 1e-4 ? _qHip.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, hipTurn)) : q;
-    const legs = poseLegs(s, qHip, now, dt, limp, s.contact ? null : A.acc, A.lag.go ? TURN.lift * Math.min(1, Math.abs(A.lag.x) / 0.3) : 0, pk, CL); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
+    const hipTurn = (A.lag.x + stride * 0.6 + A.stance * 0.4 + (KP && !own ? kSide * (0.5 * KP.ex - 0.2 * KP.ch) : 0)) * (1 - rw), qHip = Math.abs(hipTurn) > 1e-4 ? _qHip.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, hipTurn)) : q;
+    const legs = poseLegs(s, qHip, now, dt, limp, s.contact ? null : A.acc, A.lag.go ? TURN.lift * Math.min(1, Math.abs(A.lag.x) / 0.3) : 0, pk, CL); if (rw > 0) { if (legs.hasN) A.rollD = legs.d; pos = _bp.copy(pos).addScaledVector(A.rollN, -legs.sink - (A.rollD - RS.h - legs.sink) * rw); for (let k = 0; k < 2; k++) { legs.feet[k].lerp(RS.feet[k], rw); legs.poles[k].lerp(RS.poles[k], rw); legs.vel[k].multiplyScalar(1 - rw); } } else if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
     // the head leads: it turns toward the nearest foe (or, with none near, along a fast flight) before the body does, and a turn of the body it is already looking into
     if (!limp && !s.full && !s.fr.head && !s.zombie) {
       if (!A.lookT) A.lookT = now + (s.id % 12) * 17; // (each suit's first look is on its own frame, and they keep their places: no frame looks for all of them at once)
@@ -2027,7 +2030,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const sg = _dqa.w < 0 ? -2 : 2; _lk[0] = clamp(_lk[0] + _dqa.y * sg / dt * LOOK.lead, -LOOK.yaw, LOOK.yaw); _lk[1] = clamp(_lk[1] + _dqa.x * sg / dt * LOOK.lead, -LOOK.pitch, LOOK.pitch); }
     } else _lk[0] = _lk[1] = 0;
     if (!s.fr.head || limp) { springTo(A.look[0], _lk[0], LOOK.omega, dt, LOOK.zeta); springTo(A.look[1], _lk[1], LOOK.omega, dt, LOOK.zeta); } A.pq.copy(s.rq);
-    _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x - pk * 1.15)); _hqw.copy(qUp).multiply(_hq); // (lying flat, the head comes up to look ahead)
+    _hq.setFromAxisAngle(Y_AXIS, A.look[0].x).multiply(_tq.setFromAxisAngle(X_AXIS, A.look[1].x - pk * 1.15)); if (rw > 0) _hq.slerp(RS.neck, rw); _hqw.copy(qUp).multiply(_hq); // (lying flat, the head comes up to look ahead)
     if (bd) dress(s, i); const fig = bd && suitOf(s).fig ? figures(suitOf(s).fig) : null; if (fig) { FJ.p.copy(pos); FJ.s = sc; FJ.qH.copy(qHip); FJ.qU.copy(qUp); FJ.qN.copy(_hqw); }
     for (const k in PARTS) {
       if (bd && k === 'visor') continue; const base = PARTS[k], hd = k !== 'torso';
@@ -2055,7 +2058,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     const cloth = bd ? armyCol : pl && !s.zombie ? armyCol : op && !s.zombie ? camoC : col, legsCol = s.fr.legs ? fz : cloth; // (a pilot's limb: its own colours, and the instance's, the army's, on its stripes; hurt, the bruise all over)
     for (let side = 0; side < 2; side++) {
       const L = side ? 'R' : 'L'; solveArm(fig ? HIPJ[side] : HIP[side], legs.feet[side], legs.poles[side], LEG.thigh, LEG.shin, _kn, _an);
-      if (fig) { FJ.kn[side].copy(_kn); FJ.an[side].copy(_an); FJ.kp[side].copy(legs.poles[side]); if (legs.set > 0.3 && legs.hasN) restFoot(FJ, side, 0, _fw2.copy(legs.n).applyQuaternion(_qi.copy(qHip).invert())); else restFoot(FJ, side, KP && (KP.both || KP.side === side) ? 0.55 - 0.65 * KP.k : s.tucked ? 0.2 : 0.55); continue; }
+      if (fig) { FJ.kn[side].copy(_kn); FJ.an[side].copy(_an); FJ.kp[side].copy(legs.poles[side]); if (legs.set > 0.3 && legs.hasN) restFoot(FJ, side, 0, _fw2.copy(legs.n).applyQuaternion(_qi.copy(qHip).invert())); else restFoot(FJ, side, KP && (KP.both || KP.side === side) ? 0.55 - 0.65 * KP.k : s.tucked ? 0.2 : 0.55); if (rw > 0) { FJ.toe[side].lerp(RS.toe[side], rw).normalize(); FJ.up[side].lerp(RS.up[side], rw); FJ.up[side].addScaledVector(FJ.toe[side], -FJ.up[side].dot(FJ.toe[side])).normalize(); } continue; }
       partMeshes['thigh' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, HIP[side], _kn, sc) : boneMatrix(pos, qHip, HIP[side], _kn, 0.21, 0.24, sc)); partMeshes['thigh' + L].setColorAt(i, legsCol); limbFx(pl, 'thigh' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
       if (op) { KJ.kn[side].copy(_kn); KJ.an[side].copy(_an); KJ.qL.copy(qHip); }
       partMeshes['shin' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, _kn, _an, sc) : boneMatrix(pos, qHip, _kn, _an, 0.16, 0.2, sc)); partMeshes['shin' + L].setColorAt(i, legsCol); limbFx(pl, 'shin' + L, i, s.fr.legs || s.zombie); if (s.fr.legs) frost();
@@ -2063,7 +2066,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       _toe.subVectors(_an, _kn).normalize(); _toe.z += 0.8; _toe.normalize(); _v2.copy(_an).addScaledVector(_toe, -0.06); _v3.copy(_an).addScaledVector(_toe, LEG.sole + 0.16);
       partMeshes['boot' + L].setMatrixAt(i, bd ? bodyBone(pos, qHip, _v2, _v3, sc) : boneMatrix(pos, qHip, _v2, _v3, 0.2, 0.18, sc)); partMeshes['boot' + L].setColorAt(i, s.fr.legs ? fz : bd ? armyCol : pl ? WHITE : SUIT_DARK); if (s.fr.legs) frost();
     }
-    const aimed = aimGun(s, A, qUp, now, dt, gunny), sw = swordHands(s), rig = (s.rig && (s.rig.level = A.curl.x), poseHands(s, now, dt, legs, sw, limp, qUp)), armsCol = s.fr.arms ? fz : cloth;
+    const aimed = aimGun(s, A, qUp, now, dt, gunny), sw = swordHands(s), rig = (s.rig && (s.rig.level = A.curl.x), poseHands(s, now, dt, legs, sw, limp, qUp)), armsCol = s.fr.arms ? fz : cloth; if (rw > 0 && !s.fr.arms) { rig.L.lerp(RS.hands[0], rw); rig.R.lerp(RS.hands[1], rw); }
     const recoil = kick(s.fxClash ? (now - s.fxClash) / 1000 : -1, 0.24), gj = kick(s.fxGuard ? (now - s.fxGuard) / 1000 : -1, 0.3); q = qUp;
     for (let side = 0; side < 2; side++) {
       // a clash throws both blades back toward the chest; a guard taken pushes them out a little and settles; a stumble flings the arms out
@@ -2071,7 +2074,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       // the empty hand's weight: it trails a turn or a shove of the body and catches up a little past where it belongs. A hand with a weapon or a flag in it keeps its ready pose,
       // and so does one on the room, a rope or a body held (a sword trailing down by the hip reads as a suit that has given up)
       { const armed = side ? (rig.sword || twoHands(s) || s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || s.hand === 'pistol') : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
-        const pinned = armed || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
+        const pinned = armed || rw > 0 || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
         _v.copy(_hk).applyQuaternion(q);
         if (pinned || !A.hOn[side] || !(dt > 0)) { A.hw[side].copy(_v); A.hv[side].set(0, 0, 0); A.hOn[side] = !pinned; }
         else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[side], A.hv[side], _v, HANDLAG.omega, dt, HANDLAG.zeta); _hk.copy(A.hw[side]).applyQuaternion(_qi.copy(q).invert()); } }
@@ -2097,6 +2100,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
         else if (s.blade && !s.zombie && !s.carry && (fig ? DW.held : s.hand === 'blade')) {
           if (!(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) { if (twoHands(s) && !s.arc) _sh.copy(TWO_POINT); else _sh.copy(s.hold && !s.arc ? HOLD_POINT : REST_POINT); if (side) _sh.x = -_sh.x; if (rig.level) _sh.applyAxisAngle(X_AXIS, -rig.level); } // at rest: the pose first person draws too
           if (A.ground && !s.hold && !s.arc && !(now - (s.fxSlash || -1e9) < 260) && !(now - (s.fxThrow || -1e9) < 340)) _sh.lerp(groundBlade(A.ground, side, _v), groundLow(A.ground)).normalize(); /* (carried in the City: back and down at his side, groundpose.js) */
+          if (rw > 0) _sh.lerp(_v.fromArray(ROLLBODY.blade).setX(side ? -1 : 1), rw).normalize(); // (in a landing roll: across him)
           if (rig.rope[side]) _sh.copy(ROPE_BLADE).add(TW_LIFT).normalize(); // on a rope: out ahead, not along the rope
           if (rig.gk > 0.01) { guardFrame(s); _sh.lerp(GUARD_UP, rig.gk).normalize(); } // in guard it lies across the cut
           if (s.fxKnock && !s.guard) { const u = (now - s.fxKnock) / (GUARD.knock * 1000); if (u < 1) _sh.lerp(KNOCK_UP, u < 0.55 ? 1 : (1 - u) / 0.45).normalize(); } // knocked aside: it hangs out and down until he has it back
