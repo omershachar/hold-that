@@ -24,7 +24,8 @@ function gpuTimer(gl, done) {
 function gpuName(gl) { const x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); }
 
 // b: the debug hook. frames: the frame log. hz(): the display's rate. lockMouse(): the mouse back to the game
-export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
+// waitFor(going): the moment just loaded stands still until his first press, unless he is in play already. waiting(): it still does
+export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, waiting }) {
   // settings are kept by address, so this page never sees what the owner turned on in the live game. Hands (the wheel goes to no weapon too) is how he plays: on here from the first visit, his to turn off
   if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
   // the level view is what is being tried (2026-12-25): Feet down off once, whatever this address had kept
@@ -59,9 +60,9 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   }
   function openList() { closeAsk(); S.at = null; if (away()) b.toTitle(); if (document.pointerLockElement) document.exitPointerLock(); drawList(); list.hidden = false; ears(); service(false); up = false; b.wrist.close(); S.said = ''; const n = list.querySelector('button.next') || list.querySelector('button'); if (n) n.focus({ preventScroll: true }); }
   function play(id) {
-    const c = caseById(id); if (!c) return; closeAsk(); list.hidden = true; S.at = c; S.ready = false; S.said = ''; up = false; b.wrist.close(); service(true); drawStrip('Getting it ready…');
+    const c = caseById(id); if (!c) return; const going = on && away() && !waiting(); closeAsk(); list.hidden = true; S.at = c; S.ready = false; S.said = ''; up = false; b.wrist.close(); service(true); drawStrip('Getting it ready…');
     // (after a picture of the line above: staging a long fight takes a moment)
-    requestAnimationFrame(() => requestAnimationFrame(() => { b.sandbox.load(c.scene); frames.clear(); S.at = c; S.ready = true; drawStrip(); askLock(); if (!isTouch) say(c.look); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { b.sandbox.load(c.scene); waitFor(going); frames.clear(); S.at = c; S.ready = true; drawStrip(); askLock(); if (!isTouch) say(c.look); }));
   }
   list.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if ('ears' in t.dataset) askToHear().then(ears); else if (t.dataset.case) { b.Audio.init(); play(t.dataset.case); } else if ('free' in t.dataset) { list.hidden = true; S.at = null; service(true); drawStrip(); } });
 
@@ -111,7 +112,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
     body.picture = await pic; const r = await fetch('/try/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); return r.ok;
   };
   function askWhat() {
-    if (!ask.hidden || S.sending) return; capture(); S.picture.then(() => b.skipReplay()); S.wrong.clear(); const was = b.state.mode === 'play' && !b.state.online; S.held = was; if (was) b.setManual(true); if (document.pointerLockElement) document.exitPointerLock();
+    if (!ask.hidden || S.sending) return; capture(); S.picture.then(() => b.skipReplay()); S.wrong.clear(); const was = b.state.mode === 'play' && !b.state.online && !waiting(); S.held = was; if (was) b.setManual(true); if (document.pointerLockElement) document.exitPointerLock();
     ask.innerHTML = `<div class="try-in"><h2>What was wrong?</h2><div class="try-chips">${WRONG.map(w => `<button type="button" data-w="${esc(w)}" aria-pressed="false">${esc(w)}</button>`).join('')}</div>
       <input type="text" maxlength="300" placeholder="Anything to add? (optional)" aria-label="Anything to add"><p class="try-note">${esc(sayFrames(S.shot.frames, chip))} The last moments are sent with it.</p>
       <div class="try-foot"><button type="button" data-a="send" class="main">Send</button><button type="button" data-a="no">Back to the game</button></div></div>`;
@@ -139,5 +140,5 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   }
   setInterval(() => { if (S.at && S.ready && on && !moment()) { S.at = null; drawStrip(); } if (!line || strip.hidden || S.hush > performance.now()) return; const r = frameReport(frames.list.slice(-120), [], hz()); line.textContent = `${r ? Math.round(r.fps) + ' fps' : ''}${S.stale ? ' · new version ready' : ''}`; line.dataset.slow = !!r && r.fps < 45; }, 500);
   poll(); setInterval(poll, 5000);
-  window.__try = { raise, get up() { return isTouch ? up : !!b.wrist.menu; }, get chosen() { const m = b.wrist.menu; return isTouch ? BY_ROOM[sel].id : m ? m.items[m.sel].id : null; }, play, openList, act, S, frames, chip, report: () => frameReport(frames.list, frames.gpus, hz()) };
+  window.__try = { raise, get up() { return isTouch ? up : !!b.wrist.menu; }, get waiting() { return waiting(); }, get chosen() { const m = b.wrist.menu; return isTouch ? BY_ROOM[sel].id : m ? m.items[m.sel].id : null; }, play, openList, act, S, frames, chip, report: () => frameReport(frames.list, frames.gpus, hz()) };
 }

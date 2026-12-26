@@ -8,7 +8,7 @@ import http from 'node:http';
 import { tryRoutes, say } from '../tools/try.mjs';
 import { playScene, replayScene, sceneOpsFit, sceneFeeder, step, setCommand, emptyCommand, stateHash, sanitizeSbx, drainEvents, isActive, SPIN } from '../src/sim/index.js';
 import { CASES, caseById } from '../src/sandbox/cases.js';
-import { makeFrameLog, frameReport, causeOf, sayFrames, makeRec, logCommand, logHash, recording, KEEP } from '../src/client/trylog.js';
+import { makeFrameLog, startsAtOnce, frameReport, causeOf, sayFrames, makeRec, logCommand, logHash, recording, KEEP } from '../src/client/trylog.js';
 
 // play a case on from where the owner takes over, with a command a tick; each(w, events) after every step
 function play(c, ticks, cmd = () => emptyCommand(), each = () => { }) {
@@ -23,6 +23,10 @@ test('every case opens with its own name, a line that says what to see, and you 
     for (const l of Object.values(c.scene.ops)) assert.equal(sanitizeSbx(l).length, l.length, `${c.id}: an op the rules drop`);
     const w = playScene(c.scene); assert.ok(isActive(w.pilots[0].soldier), `${c.id}: you are out`); assert.ok(!w.result, c.id); }
   assert.equal(playScene(caseById('army').scene).soldiers.length, 80); assert.equal(caseById('nothing'), null);
+});
+
+test('a moment waits for the first press, unless the pointer is taken or he goes on from another with no pointer to take', () => {
+  assert.equal(startsAtOnce({}), false); assert.equal(startsAtOnce({ locked: true }), true); assert.equal(startsAtOnce({ going: true }), false); assert.equal(startsAtOnce({ free: true }), false); assert.equal(startsAtOnce({ going: true, free: true }), true);
 });
 
 test('what was played replays to the same hashes from the case and the commands alone', () => {

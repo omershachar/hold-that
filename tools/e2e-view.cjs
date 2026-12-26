@@ -141,6 +141,39 @@ async function viewChecks({ browser, url, check, watch }) {
   await cityAt(P, { at: [45, -78.93, 56.3] }); await cityRun(P, 6); await chord('ShiftLeft', 'ControlLeft', 'KeyC'); await K.down('KeyW'); await cityRun(P, 40); await cityAt(P, { at: [22, -78.93, 60], look: [-0.6, 0, -0.8] }); const go = await cityRun(P, 60); await K.up('KeyW'); const g0 = go[0].at, g1 = last(go).at, ran = [g1[0] - g0[0], g1[2] - g0[2]], far = Math.hypot(...ran);
   check('move: a battle begun again while W is held on a climb runs him where he looks', far > 4 && (ran[0] * -0.6 + ran[1] * -0.8) / far > 0.99, { ran }); await c1.ctx.close();
   const c3 = await open({ width: 1280, height: 720 }); await battle(c3.page, 'duel'); check('view: and in a battle it is off until asked for', await c3.page.evaluate(() => !__holdthat.surfaceOn() && !__holdthat.SET.surface)); await c3.ctx.close();
+  await waitCheck({ browser, check, watch });
+}
+
+// the test room (mise run try) is in a build of its own, so this makes one and serves it: a moment opened by its link, the pointer free, stands on its tick until the first press, and that press does nothing else
+async function waitCheck({ browser, check, watch }) {
+  const fs = require('node:fs'), os = require('node:os'), root = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdthat-wait-')), dist = path.join(dir, 'dist'); let s = null;
+  try {
+    require('node:child_process').execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { cwd: root, env: { ...process.env, VITE_TRY: '1' }, stdio: ['ignore', 'ignore', 'inherit'] });
+    fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ id: 'check', note: '' }));
+    s = await (await import(pathToFileURL(path.join(__dirname, 'try.mjs')).href)).serve({ port: 0, host: '127.0.0.1', dir, dist }); const { replayScene } = await import(pathToFileURL(path.join(root, 'src/sim/index.js')).href);
+    const at = p => p.evaluate(() => { const b = __holdthat, r = b.sandbox.recording(); return { tick: b.world.tick, waiting: __try.waiting, frames: __try.frames.list.length, log: r.log.length, shots: b.pilot.stats.shots, ropes: window.__ropes, hand: b.player.hand, hint: !document.getElementById('lockhint').hidden, lock: !!document.pointerLockElement }; });
+    // (a script of Playwright's counts as the player's own press, and the page would be given the pointer for it: a page opened by a link has had none)
+    const unpressed = p => p.addInitScript(() => Object.defineProperty(navigator, 'userActivation', { value: { isActive: false, hasBeenActive: false } }));
+    // every shot, cut and rope of yours from here on
+    const heard = p => p.evaluate(() => { const b = __holdthat; window.__ropes = window.__acts = 0; b.tap((w, k) => { if (!k) return; const s = b.player; if (s.line || s.line2) window.__ropes++; for (const e of w.events) if (['shot', 'slash', 'line'].includes(e.type) && (e.id === s.id || e.by === s.id)) window.__acts++; }); });
+    const acts = p => p.evaluate(() => window.__acts), ready = (p, id) => p.waitForFunction(id => window.__try && __try.S.ready && __try.S.at.id === id && __holdthat.state.mode === 'play', id, { polling: 50, timeout: 90000 }), ran = p => p.waitForFunction(() => __holdthat.world.tick > window.__from + 60, null, { timeout: 60000 }), open = async (o, id) => { const c = await browser.newContext(o), p = await c.newPage(); watch(p); await unpressed(p); await p.goto(`http://127.0.0.1:${s.port}/?case=${id}`); await ready(p, id); await heard(p); return { c, p }; };
+    for (const button of ['left', 'right', 'middle']) {
+      const { c, p } = await open({ viewport: { width: 1280, height: 720 } }, 'city-swing'), a = await at(p); await wait(1000); const b = await at(p); await p.evaluate(() => { window.__from = __holdthat.world.tick; });
+      await p.mouse.move(640, 360); await p.mouse.down({ button }); await ran(p); const held = await at(p); await p.mouse.up({ button }); await wait(500); const e = await at(p), did = await acts(p), rec = await p.evaluate(() => __holdthat.sandbox.recording()), back = replayScene(rec), asked = rec.log.flatMap(l => ['fire', 'slash', 'line', 'kick', 'push', 'throw'].filter(k => l.c[k]));
+      check(`view: a moment opened by its link stands on its tick until the first press; the ${button} button starts it, held and let go it does nothing else, and what was played replays`, a.waiting && b.waiting && b.tick === a.tick && b.log === 0 && b.frames === 0 && b.hint && !held.waiting && held.lock && e.tick > held.tick && !did && !e.ropes && e.shots === 0 && e.hand === a.hand && !asked.length && back.ok, { asked, opened: a, waited: b, held, after: e, acts: did, replays: back.ok });
+      if (button === 'left') { await p.keyboard.press('F7'); await p.waitForFunction(t => __try.S.ready && __holdthat.world.tick < t, e.tick, { timeout: 60000 }); const w0 = (await at(p)); await wait(500); const w1 = await at(p); check('view: Again with the pointer taken starts the moment at once', w0.lock && !w0.waiting && w1.tick > w0.tick, { w0, w1 });
+        await p.mouse.down(); await wait(400); await p.mouse.up(); check('view: and the next click in it is a shot, as ever', await p.waitForFunction(() => __holdthat.pilot.stats.shots > 0, null, { timeout: 20000 }).then(() => true, () => false), await at(p)); }
+      await c.close();
+    }
+    // a phone: a finger on Fire, held, starts it and fires nothing
+    { const { c, p } = await open({ viewport: SIDEWAYS, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }, 'city-swing'), a = await at(p); await wait(1000); const b = await at(p), box = await p.locator('#tFire').boundingBox(), cdp = await c.newCDPSession(p); await p.evaluate(() => { window.__from = __holdthat.world.tick; });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] }); await ran(p); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(400); const e = await at(p), did = await acts(p);
+      check('view: on a phone the first touch starts the moment, and held on Fire it fires nothing', a.waiting && b.waiting && a.tick === b.tick && !e.waiting && !did && e.shots === 0 && !e.ropes, { a, b, e, did }); await c.close(); }
+    // a pad: its trigger, held, starts it and fires nothing; let go and pressed again it fires
+    { const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); watch(p); await unpressed(p); await p.addInitScript(() => { const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), pad = { id: 'check', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 }; navigator.getGamepads = () => [pad]; window.__pull = v => { buttons[7] = { pressed: v, touched: v, value: +v }; }; });
+      await p.goto(`http://127.0.0.1:${s.port}/?case=city-swing`); await ready(p, 'city-swing'); await heard(p); const a = await at(p); await wait(1000); const b = await at(p); await p.evaluate(() => { window.__from = __holdthat.world.tick; window.__pull(true); }); await ran(p); const e = await at(p), did = await acts(p); await p.evaluate(() => window.__pull(false)); await wait(300); await p.evaluate(() => window.__pull(true)); const again = await p.waitForFunction(() => __holdthat.pilot.stats.shots > 0, null, { timeout: 20000 }).then(() => true, () => false);
+      check('view: a pad\'s trigger starts the moment and fires nothing while it is held, and the next pull fires', a.waiting && b.waiting && a.tick === b.tick && !e.waiting && !did && e.shots === 0 && again, { a, b, e, did, again }); await c.close(); }
+  } finally { if (s) await s.app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 module.exports = { viewChecks };
