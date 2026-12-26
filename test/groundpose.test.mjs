@@ -1,0 +1,65 @@
+// On his feet in the City: the regular soldier's stand, walk, run, jump and fall (src/client/groundpose.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { GROUND, newGround, stepGround, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow } from '../src/client/groundpose.js';
+
+const UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), DT = 1 / 60, DIST = 0.8, V = () => new THREE.Vector3();
+// run straight ahead at a speed for some seconds; each frame the callback gets the state, the body's place and the clock (ms)
+function run(speed, secs, each, { busy = () => false, G = newGround(), t0 = 0 } = {}) {
+  const pos = new THREE.Vector3(3, 1, 0), vel = new THREE.Vector3(0, 0, speed); let now = t0;
+  for (let t = 0; t < secs; t += DT) { pos.z += speed * DT; now += DT * 1000; stepGround(G, pos, vel, Q, UP, 'ground', busy(now), 0, DT, now); if (each) each(G, pos, now); } return G;
+}
+const foot = (G, i) => groundFoot(G, i, UP, DIST, V()), cov = (a, b) => { const ma = a.reduce((x, y) => x + y) / a.length, mb = b.reduce((x, y) => x + y) / b.length; return a.reduce((x, y, j) => x + (y - ma) * (b[j] - mb), 0) / a.length; };
+
+test('the arms swing opposite the legs: a hand is ahead when the foot on its side is behind', () => {
+  for (const speed of [2, 6, 12]) { const h = [[], []], f = [[], []];
+    run(speed, 4, (G, pos, now) => { if (now < 1000) return; for (let i = 0; i < 2; i++) { h[i].push(groundHand(G, i, false, V()).z); f[i].push(foot(G, i).z); } });
+    for (let i = 0; i < 2; i++) { assert.ok(cov(h[i], f[i]) < -1e-4, 'hand ' + i + ' goes with its own foot at ' + speed + ' m/s'); assert.ok(cov(h[i], f[1 - i]) > 1e-4, 'hand ' + i + ' does not go with the other foot at ' + speed + ' m/s'); }
+    assert.ok(Math.max(...h[0]) - Math.min(...h[0]) > (speed > 5 ? 0.3 : 0.05), 'the hand hardly swings at ' + speed + ' m/s'); }
+});
+
+test('a planted foot does not move along the ground, and stands on it', () => {
+  for (const speed of [1.5, 6, 12.5]) { const held = [null, null]; let seen = 0, steps = 0;
+    run(speed, 4, (G, pos, now) => { if (now < 1000) return; for (let i = 0; i < 2; i++) { if (!groundDown(G, i)) { held[i] = null; continue; } const p = foot(G, i), z = p.z + pos.z;
+      assert.ok(Math.abs(p.y + DIST) < 1e-9, 'a foot that is down is on the ground');
+      if (held[i] != null) { seen++; assert.ok(Math.abs(z - held[i]) < 1e-6, 'it slid ' + (z - held[i]) + ' m at ' + speed + ' m/s'); } else { held[i] = z; steps++; } } });
+    assert.ok(seen > 20 && steps >= 4, 'feet were down for ' + seen + ' frames in ' + steps + ' steps at ' + speed + ' m/s'); }
+});
+
+test('the rear foot leaves the ground behind the hips and the front knee comes up', () => {
+  let back = 0, high = 0; run(12, 3, G => { for (let i = 0; i < 2; i++) { const p = foot(G, i); back = Math.min(back, p.z); high = Math.max(high, p.y + DIST); } });
+  assert.ok(back < -0.35, 'the rear foot goes ' + -back + ' m behind the hips'); assert.ok(high > 0.25, 'a foot swings through ' + high + ' m up');
+});
+
+test('the trunk leans forward more the faster he goes, 10 to 15 degrees at a run, and stands all but upright', () => {
+  const lean = speed => groundLean(run(speed, 3)) * 180 / Math.PI, stand = lean(0), walk = lean(3), jog = lean(6), sprint = lean(12.5);
+  assert.ok(stand >= 0 && stand < 4 && stand < walk && walk < jog && jog < sprint, [stand, walk, jog, sprint].join(' < ')); assert.ok(sprint >= 10 && sprint <= 15, 'at a run he leans ' + sprint + ' degrees'); assert.ok(walk < 8);
+});
+
+test('while he runs without attacking the sword hand is below the shoulder and the blade does not point forward', () => {
+  run(12, 3, (G, pos, now) => { if (now < 500) return; const h = groundHand(G, 0, true, V()), b = groundBlade(G, 0, V());
+    assert.ok(h.y < GROUND.shoulder - 0.15, 'the sword hand is at ' + h.y); assert.ok(b.z < 0 && b.y < 0, 'the blade points ' + b.toArray()); assert.ok(groundLow(G) > 0.95); });
+});
+
+test('a weapon comes up at once when it is used and goes back down about a second after', () => {
+  const G = newGround(), low = []; run(6, 4, (g, pos, now) => low.push([now, groundLow(g)]), { G, t0: 5000, busy: now => now > 6000 && now < 6500 });
+  const at = t => low.find(x => x[0] >= 5000 + t)[1]; assert.ok(at(900) > 0.9, 'down before'); assert.ok(at(1200) < 0.05, 'up 0.2 s into the swing: ' + at(1200)); assert.ok(at(2300) < 0.05, 'still up 0.8 s after'); assert.ok(at(3400) > 0.9, 'down again 1.9 s after: ' + at(3400));
+});
+
+test('in the air the trunk stays within 30 degrees of upright, the knees tuck on the way up and the legs reach down on the way down', () => {
+  const dive = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.4), out = new THREE.Quaternion(), feet = {};
+  for (const vy of [6, -9]) { const G = newGround(), pos = new THREE.Vector3(0, 5, 0), vel = new THREE.Vector3(0, vy, 8);
+    for (let t = 0; t < 0.6; t += DT) { pos.addScaledVector(vel, DT); stepGround(G, pos, vel, dive, UP, 'air', false, 0, DT, t * 1000); }
+    const q = groundTrunk(G, dive, UP, out).clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), groundLean(G))), tilt = V().set(0, 1, 0).applyQuaternion(q).angleTo(UP) * 180 / Math.PI;
+    assert.ok(tilt < 30, 'the trunk is ' + tilt + ' degrees from upright at ' + vy + ' m/s'); feet[vy] = [0, 1].map(i => groundFoot(G, i, null, 0, V()));
+    for (let i = 0; i < 2; i++) assert.ok(Math.abs(groundHand(G, i, false, V()).x) > 0.4, 'the arms are out for balance'); }
+  for (let i = 0; i < 2; i++) { assert.ok(feet[6][i].y > feet[-9][i].y + 0.1, 'foot ' + i + ' is tucked on the way up'); assert.ok(feet[-9][i].y < -0.7 && feet[-9][i].z > -0.1 && feet[-9][i].z < 0.35, 'foot ' + i + ' is under him on the way down, not behind'); }
+});
+
+test('nothing of it is in a room without gravity, on a wall, on a rope or in a roll', () => {
+  const s = { fr: {}, up: UP, contact: { n: new THREE.Vector3(0, 1, 0) } };
+  assert.equal(groundMode(s, 0), null); assert.equal(groundMode(s, 14), 'ground'); assert.equal(groundMode({ ...s, contact: null }, 14), 'air');
+  assert.equal(groundMode({ ...s, contact: { n: new THREE.Vector3(1, 0, 0) } }, 14), null); assert.equal(groundMode({ ...s, contact: null, line: {} }, 14), null); assert.equal(groundMode({ ...s, roll: {} }, 14), null);
+  const G = newGround(); assert.equal(groundTrunk(G, Q, UP, new THREE.Quaternion()), Q);
+});

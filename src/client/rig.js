@@ -9,6 +9,7 @@ import { R, V3, clamp, nearestSurface, sweepEnv } from '../sim/index.js';
 import * as THREE from 'three';
 import { flightSpread, landDepth, landTime, strideStep, strideAmp, strideFoot, springVec, STRIDE } from './motion.js';
 import { climbGap, climbLimb, climbPole, climbToBody } from './climbpose.js';
+import { groundLegs } from './groundpose.js';
 
 // two-bone IK in the body's own frame: joint S reaching for target T, the middle joint bent toward `pole`
 const _u = V3(), _pp = V3(), _dd = V3();
@@ -169,5 +170,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   for (let i = 0; i < 2; i++) if (r.went) { if (!outright[i]) { r.feet[i].add(r.step[i]); r.stepWas[i].copy(r.step[i]); } else r.stepWas[i].set(0, 0, 0); } else r.stepWas[i].set(0, 0, 0);
   // the climb: each foot on its place on the wall, kept there while the body goes past, the knees out to the sides (after everything else, so nothing eases it off its place)
   if (climb && climb.k > 0 && r.hasN && !KP && kicked > LEG.kick && pushed > LEG.pushHold) { const G = r.d - r.sink; for (let i = 0; i < 2; i++) { r.feet[i].lerp(climbToBody(climb, climbLimb(climb, 'foot', i, G, _a), _qi), climb.k); r.vel[i].multiplyScalar(1 - climb.k); r.poles[i].lerp(climbToBody(climb, climbPole('foot', i, _b), _qi), climb.k); } r.stride *= 1 - climb.k; }
+  // on his feet or in the air where there is gravity (groundpose.js): the run, the stand, the jump and the fall, written over the rest in the same way
+  { const GP = s.anim && s.anim.ground; if (GP && GP.k > 0 && !KP && kicked > LEG.kick) groundLegs(GP, r, r.hasN ? _nb : null, r.d - r.sink - LEG.sole); }
   return r;
 }
