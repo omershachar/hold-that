@@ -7,7 +7,7 @@ export { LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastW
 export { ammoOn, sparesOf, capOf, roundsOf, dryOf, magOffer, magNear, magThrow, changePlan, changeAt, AMMO_KINDS } from './ammo.js';
 export { looseNear, lootNear, lootable, canPick } from './loose.js';
 export { hasCrates, crateAt, atCrate, isBare, issuedTo, missing, short, canReclaim } from './crate.js';
-export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
+export { nearestSurface, turnOwn, overGate, holdAngular, grabBody, releaseBody, rayAABB, rayEnv, sweepEnv, blockingStar, tether, pushDir, pushExit, isKick, wallKick, legsExit, nearestStar, los, bodyInReach, canLetGo, pushShare, anchored, BODY_REACH, CATCH_SPEED } from './physics.js';
 export { arcShape, arcWind, cutTarget, armedBody, seatBlade, bladePose, bladePoseAt, arcAngle, arcTicks, swingAngle, swingPose, lookTicks, RECOIL } from './blade.js';
 export { guardLine, heldSword, bodyCaps } from './touch.js';
 export { braceK, braceHand, braceFree } from './brace.js';

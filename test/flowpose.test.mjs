@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FLOW, newFlow, flowMode, stepFlow, flowTrunk, flowLegs, flowTake, flowHand, flowDown } from '../src/client/flowpose.js';
-import { handMarks, pushLegs, wallKick } from '../src/client/aimmark.js';
+import { handMarks, pushLegs } from '../src/client/aimmark.js';
 import { rollNow, rollLeft } from '../src/client/rollpose.js';
 import { HIP, LEG, solveArm } from '../src/client/rig.js';
-import { createWorld, step, setCommand, emptyCommand, bind, pickAnchor, pushExit, MOVES, GRAV, PLAY, PUSH_MIN, PUSH_MAX, R } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, bind, pickAnchor, pushExit, wallKick, MOVES, GRAV, PLAY, PUSH_MIN, PUSH_MAX, R } from '../src/sim/index.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DT = 1 / 60, FACE = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI); // (he looks down -z)
 const body = () => ({ F: newFlow(), r: { feet: [V(-0.16, -0.76, 0.1), V(0.16, -0.62, 0.24)], vel: [V(), V()], poles: [V(0, 0, 1), V(0, 0, 1)], stepWas: [V(), V()], stride: 0 }, pos: V(), d: R, k: V(), h: V() });
@@ -48,7 +48,7 @@ test('the marks are where each free hand\'s rope goes, and one alone when both g
   const { w, s } = world(); put(s, [X, PLAY.floor + 16, 60], [0, 0, -14]); s.aim.set(0.8, -0.3, -0.52).normalize(); assert.equal(handMarks(d => pickAnchor(s, w, 0, d), () => false, []).length, 1); assert.equal(handMarks(() => null, () => false, []).length, 0);
 });
 test('what is shown of a kick off a wall is what the kick does', () => {
-  const { w, s } = world(); put(s, [PLAY.street.x[0] + R + 0.5, PLAY.floor + 16, -50], [-5, 0, -13]); for (let i = 0; i < 60 && !s.run; i++) { setCommand(w, 0, { ...emptyCommand(), aim: [0, 0, -1] }); step(w); } const d = V(1, 0.5, -0.6).normalize(), want = pushExit(s, d, pushLegs(wallKick(w, s), 0.6, PUSH_MIN, PUSH_MAX), s.run.n, null, V()); setCommand(w, 0, { ...emptyCommand(), aim: d.toArray(), push: { dir: d.toArray(), power: 0.6, kick: true } }); step(w); assert.ok(s.vel.distanceTo(want) < 0.4, s.vel.distanceTo(want) + ' m/s apart'); assert.equal(wallKick({ gravity: 0, mv: MOVES.space }, { run: { n: V(1, 0, 0) } }), false); assert.equal(pushLegs(false, 0.6, 7, 15), 7 + 8 * 0.6);
+  const { w, s } = world(); put(s, [PLAY.street.x[0] + R + 0.5, PLAY.floor + 16, -50], [-5, 0, -13]); for (let i = 0; i < 60 && !s.run; i++) { setCommand(w, 0, { ...emptyCommand(), aim: [0, 0, -1] }); step(w); } const d = V(1, 0.5, -0.6).normalize(), want = pushExit(s, d, pushLegs(wallKick(s), 0.6, PUSH_MIN, PUSH_MAX), s.run.n, null, V()); setCommand(w, 0, { ...emptyCommand(), aim: d.toArray(), push: { dir: d.toArray(), power: 0.6, kick: true } }); step(w); assert.ok(s.vel.distanceTo(want) < 0.4, s.vel.distanceTo(want) + ' m/s apart'); bind(createWorld({ battle: 'duel', map: 'sphere', seats: [0], seed: 1 })); assert.equal(wallKick({ run: { n: V(1, 0, 0) } }), false); assert.equal(pushLegs(false, 0.6, 7, 15), 7 + 8 * 0.6);
 });
 test('a roll that came by itself is let go of smoothly when he leaves it, and any other is drawn as before', () => {
   const s = { roll: { start: 100, end: 100 + GRAV.rollLand, kind: 'land', own: true }, fxRoll: 100 }; const p = rollNow({ tick: 110 }, s); assert.equal(rollLeft({ tick: 110 }, s), 1); s.roll = null; let was = 1; for (let t = 111; t < 119; t++) { assert.equal(rollNow({ tick: t }, s), p); const k = rollLeft({ tick: t }, s); assert.ok(k < was && was - k < 0.2); was = k; } for (let t = 119; t < 150; t++) assert.equal(rollNow({ tick: t }, s), -1);
