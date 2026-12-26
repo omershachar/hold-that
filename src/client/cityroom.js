@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mulberry, CITY, PLAY } from '../sim/index.js';
 import { cityRoom } from './citylook.js';
-import { canvasTex } from './sphere.js';
+import { canvasTex } from './sphere.js'; import { ROOM_EDGE, edgeAt, edgeGap } from './roomedge.js';
 
 const tiled = (w, h, draw) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 const S = CITY.storey, shade = (c, k) => 'rgb(' + c.map(v => Math.max(0, Math.min(255, v * k)) | 0).join() + ')';
@@ -56,6 +56,19 @@ function streets(boxes, sun, map, { size, floor }) {
   t.anisotropy = 8; return t;
 }
 
+// the room's own walls and its ceiling, which are drawn as open sky: a line grid on them round the point nearest you, once you are near (roomedge.js). One mesh, not drawn at all when every wall is far
+function edgeGrid({ size, floor }) {
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { uEye: { value: new THREE.Vector3() }, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() } },
+    vertexShader: 'varying vec3 vAt, vN; void main(){ vAt = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform vec3 uEye, uLo, uHi; varying vec3 vAt, vN; const float S = ${(1 / ROOM_EDGE.cell).toFixed(4)};
+      float line(float v){ float w = fwidth(v) * S; return (1. - smoothstep(.6, 1.6, abs(fract(v * S - .5) - .5) / max(w, 1e-5))) * (1. - smoothstep(.2, .5, w)); }
+      void main(){ vec3 n = abs(vN), to = vAt - uEye; if (vN.y < -.5) discard; float r = length(to * (1. - n)), k = dot(n, vN.x + vN.y + vN.z > 0. ? uHi : uLo) * (1. - smoothstep(${(ROOM_EDGE.wide * 0.35).toFixed(1)}, ${ROOM_EDGE.wide.toFixed(1)}, r));
+        vec2 p = n.x > .5 ? vAt.zy : n.y > .5 ? vAt.xz : vAt.xy; float a = max(line(p.x), line(p.y)) * k, close = 1. - smoothstep(2., 6., abs(dot(to, n))); if (close > 0.) a = max(a, max(line(p.x * 4.), line(p.y * 4.)) * k * close * .5); // (at the wall itself two metres are the whole view: finer lines come in between)
+        if (a < .01) discard; gl_FragColor = vec4(.02, .06, .09, a * .85); }` });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size - 0.04, -2 * floor - 0.04, size - 0.04), mat); mesh.visible = false; mesh.renderOrder = 2; const h = size / 2, u = mat.uniforms;
+  return { mesh, mat, tick(eye) { mesh.visible = edgeGap(eye, { size, floor }) < ROOM_EDGE.far; if (!mesh.visible) return; u.uEye.value.copy(eye); u.uLo.value.set(edgeAt(h + eye.x), 0, edgeAt(h + eye.z)); u.uHi.value.set(edgeAt(h - eye.x), edgeAt(-floor - eye.y), edgeAt(h - eye.z)); } };
+}
+
 // the room for these boxes (map: which of citylook.js's): { group, tick(camera), dispose() }
 export function buildCityRoom(map, stars, sun, haze, zenith) {
   const group = new THREE.Group(), bk = {}, room = cityRoom(map), size = room.size, y0 = room.floor, rd = mulberry(stars.length * 7 + 5); for (const k in TILE) bk[k] = { pos: [], nor: [], uv: [], col: [], idx: [] };
@@ -79,5 +92,6 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
   const dome = new THREE.SphereGeometry(300, 32, 20), sp = dome.attributes.position, sc = [], lo = new THREE.Color(haze), hi = new THREE.Color(zenith), warm = new THREE.Color(0xfff1d6), d = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(sun)); c.copy(lo).lerp(hi, Math.min(1, Math.pow(Math.max(0, d.y), 0.7) * 1.25)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.5 + Math.pow(sd, 80) * 0.6)); sc.push(c.r, c.g, c.b); } dome.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   const sky = new THREE.Mesh(dome, mats.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false })); sky.renderOrder = -10; sky.frustumCulled = false; group.add(sky);
-  return { group, tick: cam => cam.getWorldPosition(sky.position), dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
+  const edge = edgeGrid(room); mats.edge = edge.mat; group.add(edge.mesh);
+  return { group, tick: cam => edge.tick(cam.getWorldPosition(sky.position)), dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
 }
