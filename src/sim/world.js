@@ -39,6 +39,7 @@ import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 import { stillBefore, stillAfter, stopped, setStill } from './stop.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
+const wallFold = s => !!W.wallMoves && !!s.absorb && s.absorb.n.y < GRAV.footing; // (wallMoves) folded on a wall under gravity: the push out of it is as hard as it was charged, where a floating room's kick has no time to coil
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
 // a new world's bots stand as they will fight from the first tick (a cover army on The Deep feet first): faceBody only writes the command, which no tick has applied yet
 const faceNow = s => { faceBody(s); const c = s.ai.cmd; s.q.fromArray(c.q).multiply(Y_FLIP); s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim); };
@@ -198,7 +199,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, freeHands = false, roll = false, blade } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, freeHands = false, roll = false, wallMoves = false, blade } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -222,6 +223,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (crouch === true) w.crouch = true; // today's sword and the crouch: what a blade meets is the drawn body, a sword or a wall (touch.js), and Tuck with something under a player lowers him (applyCommand). Everything the game makes asks for it by name (its battles, the title, rooms, agents, the Bot Lab, the tools that measure bots); a world that does not say has none, so every recording made before plays on as it was
   if (freeHands === true) w.freeHands = true; // empty hands are free hands, however they came to be empty (twohand.js handsFree). Everything the game makes asks for it by name; a world that does not say gives it to a weapon on its clip alone, so every recording made before plays on
   if (roll === true) w.roll = true; // the landing roll (gravity.landRoll): Tuck held at a fast landing under gravity. Everything the game makes asks for it by name; a world that does not say lands as it always did, so every recording made before plays on
+  if (wallMoves === true) w.wallMoves = true; // the floating rooms' moves at a wall, under gravity (constants.WALL): the fold with no Grab and the kick through it, the whole push off a wall, a rope kept through a pivot. A world that does not ask plays and hashes as it always did
   if (prone === true) w.prone = true; // lying flat (proneRule): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true || HANDS.includes(hands)) w.hands = hands === true ? 'a' : hands; // the hands rule, one of its ways by letter (CRAWL; true is the first): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
@@ -566,7 +568,7 @@ function firePush(p, s, pw) {
   // cannot leave the surface before the fall counts. A landing that hurts sets the wait (pushCd) that refuses the push
   if (W.gravity && s.contact && !s.full) { const vn = s.vel.dot(s.contact.n); if (vn < -GRAV.rest) landing(s, s.contact.n, -vn); }
   if (s.pushCd > 0) return !pw.kick; // legs that have just straightened have nothing to push with yet: a kick may wait for them, anything else is lost
-  const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick || isKick(s) ? Math.min(pw.power, KICK_POWER) : pw.power); let ok = false; _v.fromArray(pw.dir); // a kick has no time to coil, whatever the command calls itself: no command can make it more
+  const speed = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick || isKick(s) && !wallFold(s) ? Math.min(pw.power, KICK_POWER) : pw.power); let ok = false; _v.fromArray(pw.dir); // a kick has no time to coil, whatever the command calls itself: no command can make it more
   if (s.block) {
     if (s.block.lead === s && s.contact) { launch(s.block, _v, speed); ok = true; } else return true; // in a block the leader's legs are the block's; nobody else's count
   } else if (s.heldBy) { const by = s.heldBy; releaseBody(by); ok = pushOffBody(s, by, _v, speed); } // break a hold by shoving off whoever has you
@@ -756,6 +758,7 @@ export function stateHash(w) {
   if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
   if (w.crouch) for (const s of w.soldiers) { if (parried(w, s)) mix(s.riposteT); const a = s.arc; if (a) { mix((a.p ? 1 : 0) + (a.nt ? 2 : 0) + (a.wet ? 4 : 0)); mix(a.left ?? 1); if (a.beat) for (const id of a.beat) mix(id + 1); } } // (what a swing carries to its next tick, and a parry the stab after it is quick from)
   if (w.crouch) for (const s of w.soldiers) mix(s.crouched ? 1 : 0); // (the crouch draft: only in a world that has it on)
+  if (w.wallMoves) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: only in a world made with them)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }

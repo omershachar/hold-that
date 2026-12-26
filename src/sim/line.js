@@ -141,7 +141,7 @@ export function linesStep(dt) {
       const o = l.body; l.t += dt;
       // a held rope stays until you let go, your arms freeze, it is cut, or what it is on is gone. Weightless nothing else takes it: not a cut or a guard of your own, not a body you take hold of, not time.
       // Under gravity a rope still lets go when you cut, guard or hold, and after its time (GRAV.ropeLife, LINE.bodyLife): the forest's swing is built on it
-      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && (s.absorb || s.swing || s.hold))) { releaseLine(s, false, l); continue; }
+      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && ((s.absorb || s.swing) && !W.wallMoves || s.hold))) { releaseLine(s, false, l); continue; }
       if (W.gravity && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
       if (W.gravity && fixedRope(l)) continue; // the tick's physics has done it: gravity.js
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
