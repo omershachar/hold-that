@@ -31,7 +31,7 @@ import { ammoStep, AMMO_KINDS } from './ammo.js';
 import { looseStep } from './loose.js';
 import { makeGuns, gunSeat, gunCheck, gunsStep, dismount, gunInReach } from './mg.js';
 import { fireLine, releaseLine, ropeOn, linesStep, canLine } from './line.js';
-import { landing } from './gravity.js';
+import { landing, outOfRoll } from './gravity.js';
 import { braceStep } from './brace.js';
 import { twoStep, twoHands, freeHanded, strikes, ropeHand, swordOut } from './twohand.js';
 import { cometHash } from './comet.js';
@@ -456,8 +456,10 @@ function applyCommand(s, c, dt, p) {
   if (W.prone) proneRule(s, c);
   // under gravity a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
-  // in a landing roll the hands and the legs are busy: no shot, no cut, no guard, no rope, no grip, no jump
-  if (W.roll && s.roll && s.roll.kind === 'land') { c.push = null; s.kickBuf = null; c.kick = 0; c.fire = c.slash = c.throw = c.guard = c.grab = c.use = c.lay = c.detonate = false; c.line = 0; }
+  // in a landing roll the hands and the legs are busy: no shot, no cut, no guard, no rope, no grip, no jump. Not in one that came by itself (moves.js, roll): there whatever he does ends it, and he does it from his feet at the speed he has (a rope ends it as it catches: below)
+  const rolled = !!(W.roll && s.roll && s.roll.own);
+  if (rolled) { if (c.push || s.kickBuf || c.kick || c.fire || c.slash || c.throw || c.guard || c.grab || c.use || c.lay || c.detonate) outOfRoll(s); }
+  else if (W.roll && s.roll && s.roll.kind === 'land') { c.push = null; s.kickBuf = null; c.kick = 0; c.fire = c.slash = c.throw = c.guard = c.grab = c.use = c.lay = c.detonate = false; c.line = 0; }
   s.wantGrab = !!c.grab; s.autoCatch = !!c.autoCatch; s.loose = !!c.loose;
   // mines (mine.js): lay one, or the signal. In a battle without them neither is anything, and says nothing
   if (c.lay) { c.lay = false; if (W.minesOn) { const m = layMine(s); if (typeof m === 'string') deny(p, m); } }
@@ -495,7 +497,7 @@ function applyCommand(s, c, dt, p) {
       continue; }
     if (want && !was && !l) { if (side < 0 && s.braceT >= 0 && (W.brace || s.hand === 'pistol')) deny(p, 'Both hands are on it'); else if (!ropeHand(s, side)) deny(p, 'That hand holds the sword'); else if (!fireLine(s, side)) deny(p, !W.lines ? 'No ropes in this battle' : s.lines <= 0 ? 'No ropes left: touch something' : 'Nothing there for a rope'); }
     else if (!want && l) releaseLine(s, was, l); }
-  s.wasLine = c.line;
+  s.wasLine = c.line; if (rolled && !s.roll && !s.crawl) outOfRoll(s);
   if (c.push) {
     const pw = c.push; c.push = null; s.charge = 0;
     if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) deny(p, 'Legs frozen: Push only lets go of a surface'); } // the hands, tucked or not: frozen legs are the shield
@@ -577,7 +579,7 @@ export function rearm(s, arms) {
 function firePush(p, s, pw) {
   // under gravity a foot that has touched footing it is still falling into has landed: the landing is taken first (gravity.landing), so a push pressed on that tick
   // cannot leave the surface before the fall counts. A landing that hurts sets the wait (pushCd) that refuses the push
-  if (W.gravity && s.contact && !s.full) { const vn = s.vel.dot(s.contact.n); if (vn < -GRAV.rest) landing(s, s.contact.n, -vn); }
+  if (W.gravity && s.contact && !s.full) { const vn = s.vel.dot(s.contact.n); if (vn < -GRAV.rest) landing(s, s.contact.n, -vn); if (s.roll && s.roll.own) outOfRoll(s); }
   if (s.pushCd > 0) return !pw.kick; // legs that have just straightened have nothing to push with yet: a kick may wait for them, anything else is lost
   const speed = wallKick(s) ? PUSH_MAX : PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick || isKick(s) && !wallFold(s) ? Math.min(pw.power, KICK_POWER) : pw.power); let ok = false; _v.fromArray(pw.dir); // a kick has no time to coil, whatever the command calls itself: no command can make it more
   if (s.block) {
@@ -747,7 +749,7 @@ export function stateHash(w) {
     // the swing: folded in only while a blade is in the air, so a hash recorded before the swing still holds
     if (s.guard) { mix(s.guardG[0]); mix(s.guardG[1]); } if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
     const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
-  if (w.reelRope || w.moves || w.mv.rope.swing) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); } // (the rope that winds: its length and its reel, only in a world that asked for its moves by name, or whose row has a rope to swing on)
+  if (w.reelRope || w.moves || w.mv.rope.swing) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); if (w.tick - l.pay <= 1) mix(l.pay); } // (a rope running out behind him: only while it does) (the rope that winds: its length and its reel, only in a world that asked for its moves by name, or whose row has a rope to swing on)
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
@@ -773,6 +775,7 @@ export function stateHash(w) {
   if (w.crouch) for (const s of w.soldiers) mix(s.crouched ? 1 : 0); // (the crouch draft: only in a world that has it on)
   if (w.wallMoves || w.moves || w.mv.rope.swing) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: the same)
   if (w.gravity && w.mv.wall && w.mv.wall.run) for (const s of w.soldiers) if (s.run) { mix(s.id + 1); mix(s.run.t); mix(s.run.n.x); mix(s.run.n.y); mix(s.run.n.z); } // (a run along a wall: only in a room that has them)
+  if (w.gravity && w.mv.roll) for (const s of w.soldiers) if (s.roll && s.roll.own) { mix(-17); mix(s.id); } // (a roll that came by itself: only in a room that has them)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
