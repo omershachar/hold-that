@@ -34,7 +34,7 @@ import { SIGN_LOOK, signAlpha, signHand } from './signfx.js';
 import { HIPJ, newJoints, shoulderAt, holdGrip, restHand, restFoot, gripAt, SHEATH } from './figure.js'; import { makeBodies } from './figuredraw.js'; import { nearFade } from './nearfade.js'; import FIGURE_FILE from './models/figure.json'; import BOSS_FILE from './models/boss.json';
 import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './bodies.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { opRoom, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
+import { opRoom, soldierLook, CITY_BODY, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
 import { camoMap, corduraMap, weaveNormal } from './kitpaint.js';
 
 // fog is mixed in before tone mapping, in linear light, in every built-in material: three mixes it after, in the screen's colours, so a picture drawn straight to the
@@ -702,9 +702,9 @@ function setCity(stars) {
   const key = stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
   cityKey = key; cityNow = buildCityRoom(stars, FOREST_SUN, FOREST_HAZE, FOREST_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group);
 }
-let opMap = false; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
+let opMap = false, roomMap = ''; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
 export function setRoom(map, beads = null) {
-  opMap = opRoom(map);
+  opMap = opRoom(map); roomMap = map;
   const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
   const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && rm !== 'city' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky || rm === 'city' ? 'forest' : rm]; setRoomSize(map); cityOn = map === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn || cityOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : cityOn ? cityFog : null;
@@ -875,7 +875,7 @@ function bodyKinds(w) {
   let P = BODY_USE.geos.get(want); if (!P) { P = bodyParts(want); for (const k in P) for (const a in bodyInst) P[k].setAttribute(a, bodyInst[a]); BODY_USE.geos.set(want, P); }
   BODY_USE.at = want; for (const k of ['head', 'torso', ...RIG]) { BODY_LOOK[k].geo = P[k.replace(/[LR]$/, '')]; if (bodyOn) partMeshes[k].geometry = BODY_LOOK[k].geo; }
 }
-const suitOf = s => s.suit || SUITS[SET.suit] || SUITS.cadet;
+const suitOf = s => s.suit || SUITS[SET.suit] || (CITY_BODY(roomMap) ? SUITS.base : SUITS.cadet); // (the City wears the one body whatever the setting says: 'kit' is the weightless rooms' own)
 /* the one body (figure.js): a soldier whose suit says `fig` is drawn by it and none of the pieces above. FJ: his joints this frame, filled as the loop of renderSoldiers works them out */
 const FIGS = {}, FIG_FILES = { suit: FIGURE_FILE, boss: BOSS_FILE }; const FJ = newJoints(), FIG_HID = {}, _fg = V3(), _fd = V3(), _fw2 = V3(), _fig2 = new THREE.Color(), _fig3 = new THREE.Color(), FIG_POLE = V3(0, -1, 0.2), GUN_UP = V3(0, 0.96, -0.28), GUN_FWD = V3(0, 0, 1);
 const figures = k => { if (!FIGS[k]) { bodyLook(true); FIGS[k] = makeBodies(FIG_FILES[k], BODY_LOOK.head.mat.envMap, MAX_SOLDIERS); nearFade(FIGS[k].mat); scene.add(FIGS[k].group); } return FIGS[k]; };
@@ -1921,7 +1921,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
   swW = world; mg3 = 0; camera.getWorldPosition(_camB); looksBegin(scene, dt, world);
   const list = world.soldiers, n = list.length, now = performance.now(), slate = world.round; let fi = 0, bi = 0, od = 0, ol = 0, mi = 0; ai = 0;
   drawTick = world.tick;
-  const pl = world.gravity > 0 && !slate, bd = opMap && !(world.gravity > 0) && SET.suit !== 'kit', op = opMap && !(world.gravity > 0) && !bd; if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
+  const lookNow = soldierLook(roomMap, world.gravity, slate, SET.suit), city = CITY_BODY(roomMap), pl = lookNow === 'pilot', bd = lookNow === 'body', op = lookNow === 'kit'; /* (kitlook.js soldierLook: the City's soldiers are the regular soldier, the suit of the floating rooms, not the pilot) */ if (!bd) bodyLook(false); pilotLook(pl, GFX.level === 0, op); if (bd) bodyLook(true); const look = (pl ? 1 : 0) + (bd ? 2 : 0) + (op ? 4 : 0); if (hidWorld !== world || hidN !== n || hidLook !== look) { hidWorld = world; hidN = n; hidLook = look; HID.length = 0; } /* (another look, gravity or not, kit or the new bodies, writes other meshes: every hidden suit is written once more) */ kl = kb = 0; if (op) for (const k in KIT_ON) KIT[k].count = n; if (pl || city) { PM.uTime.value = now / 1000; camera.getWorldPosition(_camW); camera.getWorldQuaternion(_camQ); } // a room with gravity: the pilots (pilot.js)
   farN.gun = farN.m24 = farN.pistol = 0; nadesHeld = 0; for (const k in FIGS) FIGS[k].begin();
   for (const k of ALL) partMeshes[k].count = n;
   const spin = now / 700, ease = 1 - Math.exp(-dt * 14), g = world.gravity || 0; drawFrame++;
@@ -2113,7 +2113,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       if (side === 1 && !s.zombie && !own) magsOf(s, rig, pos, q, sc, A, A.gripF === drawFrame ? A.gripQ : aimed ? A.gun : q);
     }
     // looking down you see your chest, belt and legs; the head is the eye, and an arm the view model draws is not drawn twice: the other one hangs at your side as it does for the others
-    if (fig) { if (!own && !s.zombie) slungGuns(s, world, rig, pos, q, sc, suitOf(s).fig === 'boss' ? 0.09 : 0); for (const k of FIG_OFF) partMeshes[k].setMatrixAt(i, HIDE); const u = suitOf(s), F = FIG_HID; F.head = own ? 2 : s.fr.head ? 1 : 0; F.torso = own && KP ? 4 : s.fr.torso ? 1 : 0; F.legs = s.fr.legs ? 1 : 0; F.arms = own ? vmArmSets[0].fore.visible ? 2 : 3 : s.fr.arms ? 1 : 0; fig.add(FJ, armyCol, _fig2.setHex(u.second), _fig3.setHex(u.accent), F, _camB.distanceTo(pos)); }
+    if (fig) { if (!own && !s.zombie) slungGuns(s, world, rig, pos, q, sc, suitOf(s).fig === 'boss' ? 0.09 : 0); for (const k of FIG_OFF) partMeshes[k].setMatrixAt(i, HIDE); const u = suitOf(s), F = FIG_HID; F.head = own ? 2 : s.fr.head ? 1 : 0; F.torso = own && (KP || (CL && CL.k > 0.01)) ? 4 : s.fr.torso ? 1 : 0; F.legs = s.fr.legs ? 1 : 0; F.arms = own ? vmArmSets[0].fore.visible ? 2 : 3 : s.fr.arms ? 1 : 0; fig.add(FJ, armyCol, _fig2.setHex(u.second), _fig3.setHex(u.accent), F, _camB.distanceTo(pos)); }
     if (own) { for (const k of FP_HIDE) partMeshes[k].setMatrixAt(i, HIDE); for (let a = 0; a < 2; a++) if (a || vmArmSets[a].fore.visible) for (const k of FP_ARM[a]) partMeshes[k].setMatrixAt(i, HIDE); }
     if (pl && !s.full && dt > 0) { // flight: gas off the canister's nozzle while a rope pulls (a burst as one fires), and a streak behind a pilot going faster than 30 m/s
       const fired = s.fxLine ? Math.max(s.fxLine[0], s.fxLine[1]) : -1e9, burst = now - fired < 120 && A.puffT !== fired;
@@ -2123,7 +2123,7 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
           arcTrail.setMatrixAt(ai, boneMatrix(ORIGIN, NO_TURN, _v2, _v3, 0.035, 0.035, 1)); arcTrail.setColorAt(ai++, _c.copy(armyCol).lerp(WHITE, 0.55).multiplyScalar(ink ? 0.5 : 0.75 * k)); } } }
     if (s.torn && goreOn) tearDraw(s, A, i, pos, q, sc, pl ? PILOT_SUIT : op ? camoC : col);
     if (op) { kitDraw(s, i, pos, sc, armyCol, fz, now / 1000); if (own) for (const k of ['helmet', 'elbowL', 'elbowR']) KIT[k].setMatrixAt(i, HIDE); }
-    if (pl && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
+    if ((pl || city) && !s.full && !s.disabled && !s.zombie && rangeMark(pos.distanceTo(_camW), _mk).k > 0) { // the side's mark over a pilot past 40 m
       _v.copy(pos).addScaledVector(s.up, _mk.lift); _s.setScalar(_mk.size); markFill.setMatrixAt(mi, _m4.compose(_v, _camQ, _s)); markFill.setColorAt(mi, _c.copy(armyCol).multiplyScalar(1.15));
       _s.multiplyScalar(1.5); markEdge.setMatrixAt(mi++, _m4.compose(_v, _camQ, _s)); }
     if (allySide != null && s.army.side === allySide && !s.full && !s.disabled && !own && s !== me) {
