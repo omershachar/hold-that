@@ -1,7 +1,7 @@
 // On the wall (src/client/wallwalk.js): the press that puts a player on a wall in a room with gravity. One way of it.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { WALL, newWall, wallAble, wallDown, wallStep, wallGoes } from '../src/client/wallwalk.js';
-import { READY, makeRunner, begunBy, MINE } from '../src/client/combos.js'; import { cleanKeys } from '../src/client/touchkeys.js';
+import { READY, makeRunner, begunBy, wallMoved, MINE } from '../src/client/combos.js'; import { cleanKeys } from '../src/client/touchkeys.js';
 
 const near = { x: 0, y: 0, z: -1 }, dt = 1 / 60, hold = S => { for (let i = 0; i < 3; i++) wallStep(S, { steep: true, dt }); };
 test('the press does something only with a wall within reach, and only where there is gravity', () => {
@@ -27,10 +27,18 @@ test('leaving the wall ends it: after a quarter of a second off it, and a ledge 
 test('a press whose wall is never reached gives up by itself', () => {
   const S = newWall(); wallDown(S, { near }); let n = 0; while (S.on && n < 100) { wallStep(S, { steep: false, dt }); n++; } assert.ok(Math.abs(n * dt - WALL.go) < 2 * dt);
 });
-test('the wall is a ready-made combo begun by Shift and C, on at the press, kept when the keys are let go, and refused with no wall in reach', () => {
-  const r = READY.find(q => q.n === 'wall'); assert.deepEqual(r.key, ['ShiftLeft', 'KeyC']); assert.deepEqual(r.c, [{ id: 'xWall', h: MINE }]);
+test('Shift, Ctrl and C give the wall press, Shift and C alone no longer do, and a wall combo kept on Shift and C moves to the three keys', () => {
+  const r = READY.find(q => q.n === 'wall'), G = cleanKeys({ groups: [{ k: 0, n: 'Wall', i: r.i, all: 1, c: r.c, key: r.key }, { k: 1, n: 'Duck', c: [{ id: 'tTuck' }], key: ['ControlLeft', 'KeyC'] }] }).groups, held = (...on) => c => on.includes(c);
+  assert.deepEqual(G[0].key, ['ShiftLeft', 'ControlLeft', 'KeyC']); assert.equal(begunBy(G, 'key', 'KeyC', held('ShiftLeft', 'ControlLeft')), G[0]);
+  assert.equal(begunBy(G, 'key', 'KeyC', held('ShiftLeft')), null, 'Shift and C are the regular moves\' again'); assert.equal(begunBy(G, 'key', 'KeyC', held()), null); assert.equal(begunBy(G, 'key', 'KeyC', held('ControlLeft')), G[1], 'Ctrl and C are another press');
+  for (const key of [['ControlLeft'], ['ShiftLeft', 'ControlLeft'], ['ShiftLeft', 'KeyC', 'ControlLeft'], ['ShiftLeft', 'AltLeft', 'KeyC'], ['ShiftLeft', 'ShiftLeft', 'KeyC'], ['KeyA', 'KeyB', 'KeyC', 'KeyD']]) assert.equal(cleanKeys({ groups: [{ k: 0, key }] }).groups[0].key, undefined, 'Ctrl is only ever held: ' + key);
+  assert.equal(cleanKeys({ groups: [{ k: 0, pad: [4, 5, 2] }] }).groups[0].pad, undefined);
+  const old = [{ k: 0, c: r.c, key: ['ShiftLeft', 'KeyC'] }, { k: 1, c: [{ id: 'tTuck' }], key: ['ShiftLeft', 'KeyC'] }]; assert.equal(wallMoved(old), 1); assert.deepEqual(old[0].key, r.key); assert.deepEqual(old[1].key, ['ShiftLeft', 'KeyC'], 'a combo of his own on Shift and C stays'); assert.equal(wallMoved(old), 0);
+});
+test('the wall is a ready-made combo begun by Shift, Ctrl and C, on at the press, kept when the keys are let go, and refused with no wall in reach', () => {
+  const r = READY.find(q => q.n === 'wall'); assert.deepEqual(r.key, ['ShiftLeft', 'ControlLeft', 'KeyC']); assert.deepEqual(r.c, [{ id: 'xWall', h: MINE }]);
   const G = cleanKeys({ groups: [{ k: 0, n: 'Wall', i: r.i, all: 1, c: r.c, key: r.key }] }).groups; assert.deepEqual(G[0].c, r.c); assert.deepEqual(G[0].key, r.key);
-  assert.equal(begunBy(G, 'key', 'KeyC', c => c === 'ShiftLeft'), G[0]); assert.equal(begunBy(G, 'key', 'KeyC', () => false), null);
+  assert.equal(begunBy(G, 'key', 'KeyC', c => c === 'ShiftLeft' || c === 'ControlLeft'), G[0]); assert.equal(begunBy(G, 'key', 'KeyC', () => false), null);
   const S = newWall(), said = []; let wall = null;
   const run = makeRunner({ able: id => id !== 'xWall' || wallAble(S, { gravity: true, near: wall }), canOrder: () => true, order() { }, down: () => said.push(wallDown(S, { near: wall })), up: () => said.push('up') });
   run.start(G[0]); assert.deepEqual(said, []); assert.equal(run.busy, false); // (no wall: the press is not made at all)
