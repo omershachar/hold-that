@@ -54,20 +54,14 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
-// fight: the most a walk goes with the guard up or both hands on the sword, m/s. WALK_IN: a room with a walk of its own: the lab is 60 m across, and at the forest's 12.5 two swordsmen meet before either can lift a guard
-// CLIMB_IN: the same for hands on a wall: the city is climbed, 100 m at a time
-// WALL: the floating rooms' moves at a wall, in a room with gravity (a world made with wallMoves; physics.offWall). from: the least speed into a wall (m/s) that folds a body on it with no Grab held;
-// off: the clear air under his feet (m) for a wall to count as met in the air: under it he is on the ground beside it, and it is the wall it always was
-export const WALL = { from: 3, off: 0.6 };
-export const WALK_IN = { lab: 6 }, CLIMB_IN = { city: 7 };
+// fight: the most a walk goes with the guard up or both hands on the sword, m/s
+// (what a room has of its own, a walk, a climb, a rope, a wall: moves.js)
 export const GRAV = { fight: 4, g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   air: 17, jump: 11, rope: 60,
   kick: 12, pull: 60, power: 2000, pullMost: 70, soft: 55, hard: 75, breakG: 600, refire: 0.2, miss: 0.3, gas: 11.5, refill: 7.5, perch: 22.5, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 25, hurtLegs: 36.5, hurtFull: 50, stagger: 30, jumpUp: 0.72,
   rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5, rollFrom: 3.5, rollLand: 36, rollTop: 22, rollLook: 1.5,
   reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, giantCut: 5.5 };
-// ROPE_IN: a room with a rope of its own, GRAV with some numbers changed. The city's streets are 14 m wide and a rope there is to swing on, all day: a pull a third as hard, slower at the top, off a tank that does not empty (burn), no wall hurts you (safe), and a rope sent into open air finds a wall near the crosshair (find)
-export const ROPE_IN = { city: Object.assign(Object.create(GRAV), { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: true }) };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
 // its middle weakUp over the ground, as wide as the neck and as tall as the gap with a little of the torso's top and the head's bottom, so a blade that passes the back of the neck meets it. napeFrom: metres behind the middle of the body (along its look, scaled with the giant) the hand must be for a blade to cut the weak spot: a long sword swung from in front passes through the head and does not reach it. clear: no giant stands nearer a start than this.
@@ -279,8 +273,7 @@ export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2
 export const bladeOf = w => w && w.blade > 0 ? w.blade : BLADE.len;
 export const swordOf = w => BLADE.knife - BLADE.len + bladeOf(w);
 // how far a whip reaches in world `w`: WHIP.reach, past the knife's own length
-// a full push in world `w` as a share of PUSH_MAX (GRAV.jump's under gravity), the rope's reach and the trim's m/s2: a room with gravity has its own, every other room the tables' as they were
-export const pushOf = w => w && w.gravity > 0 ? GRAV.jump / PUSH_MAX : 1;
+// the rope's reach in world `w`, and the trim's m/s2 (the push's share: moves.js): a room with gravity has its own, every other room the tables' as they were
 export const ropeRangeOf = w => w && w.gravity > 0 ? GRAV.rope : LINE.range;
 export const trimAccOf = w => w && w.gravity > 0 ? GRAV.air : TRIM.acc;
 export const whipOf = () => WHIP.reach;

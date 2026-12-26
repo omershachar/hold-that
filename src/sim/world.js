@@ -7,7 +7,8 @@
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
 import { AMMO, TAKE } from './constants.js';
-import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, HANDS, TRIM, FIRE_RATE, cleanFireRate, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, PRONE, WALK_IN, CLIMB_IN, STAB } from './constants.js';
+import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, HANDS, TRIM, FIRE_RATE, cleanFireRate, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, PRONE, STAB } from './constants.js';
+import { MOVES, giveMoves } from './moves.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, burstStep, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants, fallStep } from './giants.js';
@@ -40,7 +41,7 @@ import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 import { stillBefore, stillAfter, stopped, setStill } from './stop.js';
 
 const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
-const wallFold = s => !!W.wallMoves && !!s.absorb && s.absorb.n.y < GRAV.footing; // (wallMoves) folded on a wall under gravity: the push out of it is as hard as it was charged, where a floating room's kick has no time to coil
+const wallFold = s => !!W.mv.wall && !!s.absorb && s.absorb.n.y < GRAV.footing; // (moves.js, wall) folded on a wall under gravity: the push out of it is as hard as it was charged, where a floating room's kick has no time to coil
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
 // a new world's bots stand as they will fight from the first tick (a cover army on The Deep feet first): faceBody only writes the command, which no tick has applied yet
 const faceNow = s => { faceBody(s); const c = s.ai.cmd; s.q.fromArray(c.q).multiply(Y_FLIP); s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim); };
@@ -200,7 +201,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, freeHands = false, roll = false, reelRope = false, wallMoves = false, blade } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, giants, ambush = false, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, freeHands = false, roll = false, reelRope = false, wallMoves = false, moves, blade } = {}) {
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
@@ -224,8 +225,10 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (crouch === true) w.crouch = true; // today's sword and the crouch: what a blade meets is the drawn body, a sword or a wall (touch.js), and Tuck with something under a player lowers him (applyCommand). Everything the game makes asks for it by name (its battles, the title, rooms, agents, the Bot Lab, the tools that measure bots); a world that does not say has none, so every recording made before plays on as it was
   if (freeHands === true) w.freeHands = true; // empty hands are free hands, however they came to be empty (twohand.js handsFree). Everything the game makes asks for it by name; a world that does not say gives it to a weapon on its clip alone, so every recording made before plays on
   if (roll === true) w.roll = true; // the landing roll (gravity.landRoll): Tuck held at a fast landing under gravity. Everything the game makes asks for it by name; a world that does not say lands as it always did, so every recording made before plays on
-  if (reelRope === true && w.gravity > 0) w.reelRope = true; // the rope that reels (gravity.ropeReel): under gravity, the weightless rooms' rope: it winds by itself and keeps the angular momentum about its anchor. The City asks for it by name; a world that does not say has the rope gravity always had, so every recording made before plays on
-  if (wallMoves === true) w.wallMoves = true; // the floating rooms' moves at a wall, under gravity (constants.WALL): the fold with no Grab and the kick through it, the whole push off a wall, a rope kept through a pivot. A world that does not ask plays and hashes as it always did
+  if (reelRope === true && w.gravity > 0) w.reelRope = true; // the rope that winds (gravity.reelRope), under gravity too, the weightless rooms': it winds by itself and keeps the angular momentum about its anchor. The City asks for it by name; a world that does not say has the rope gravity always had, so every recording made before plays on
+  if (wallMoves === true) w.wallMoves = true; // the floating rooms' moves at a wall, under gravity (moves.js, wall): the fold with no Grab and the kick through it, the whole push off a wall, a rope kept through a pivot. A world that does not ask plays and hashes as it always did
+  if (typeof moves === 'string' && Object.hasOwn(MOVES, moves)) w.moves = moves; // a row of moves.js by its name, for a world with gravity, in place of its map's own
+  giveMoves(w); // w.mv: how a body moves here (after the options it reads)
   if (prone === true) w.prone = true; // lying flat (proneRule): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (brace === true) w.brace = true; // the brace draft (brace.js): off in every world that does not ask, and a world that does not ask hashes and plays as it always did
   if (hands === true || HANDS.includes(hands)) w.hands = hands === true ? 'a' : hands; // the hands rule, one of its ways by letter (CRAWL; true is the first): the game asks for it by name, a world that does not say crawls as it always did, so every recording made before plays on
@@ -374,7 +377,7 @@ export function applyOps(w, ops) { bind(w); const l = w.own && sanitizeSbx(ops);
 export function jumpOut(w) { bind(w); const p = w.pilots[0]; if (!p) return; if (w.still) setStill(false); if (p.ghost) p.connected = false; else if (p.connected) setPilotConnected(w, 0, false); delete p.ghost; delete p.home; p.army.lead = null; }
 
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
-// (wallMoves) corner: how alike (cos) the surfaces of two ticks are when they are one face or its rounded edge: less, and the hands have met another face. agree: how alike the look's way and the hands' must be for the look to have its say again
+// (moves.js, wall) corner: how alike (cos) the surfaces of two ticks are when they are one face or its rounded edge: less, and the hands have met another face. agree: how alike the look's way and the hands' must be for the look to have its say again
 const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3, corner: 0.9, agree: 0.9 }, _cq = new THREE.Quaternion();
 // a crawl turning with a look near face-on: within off (about 45 deg of straight out or in) it turns 180 deg a second, 3 deg a tick (cos, sin of that; no engine trigonometry in the rules)
 const CRAWL_TURN = { off: 0.7, jump: 0.9396926207859084, cos: 0.9986295347545738, sin: 0.05233595624294383 }; // (jump: cos 20 deg. A turn of the way up to that in a tick is steering, and goes at once)
@@ -407,7 +410,7 @@ function gripDist(s, dir) {
   return Math.max(0.5 * G, Math.min(1.5 * G, Math.abs(to - u) / Math.abs(du))); }
 // hands going over an edge: the surface turns under you until it faces your look, and then "where you look" is suddenly behind you. With the same
 // input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
-// (wallMoves) the same into a corner: up a wall and against the underside of a ledge, nothing is left of the old way and a look at the wall says back into it, and there he hung. The way he was going turns with the surface instead: out along the
+// (moves.js, wall) the same into a corner: up a wall and against the underside of a ledge, nothing is left of the old way and a look at the wall says back into it, and there he hung. The way he was going turns with the surface instead: out along the
 // underside, round its edge and up (h.round, until the look agrees or turns away). And up over a roof's edge with a look too steep to say which way is on, the walk goes on in over the roof rather than back off it
 function crawlCarry(s, c, dir) {
   const n = s.contact.n, was = s.crawl, h = s.crawlHeld, feet = walking(s), ml = Math.hypot(c.move[0], c.move[1]);
@@ -415,7 +418,7 @@ function crawlCarry(s, c, dir) {
   const same = held && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look;
   if (feet && !same) { s.crawlHeld = null; return; }
   if (same) {
-    if (W.wallMoves) { const wl = was.length(); if (!feet && h.n.dot(n) < CRAWL_CARRY.corner && was.dot(n) < -CRAWL_CARRY.least * wl) { was.applyQuaternion(_cq.setFromUnitVectors(h.n, n)); h.round = true; } else if (feet || dir.dot(was) > CRAWL_CARRY.agree * wl * dir.length()) h.round = false; h.n.copy(n); }
+    if (W.mv.wall) { const wl = was.length(); if (!feet && h.n.dot(n) < CRAWL_CARRY.corner && was.dot(n) < -CRAWL_CARRY.least * wl) { was.applyQuaternion(_cq.setFromUnitVectors(h.n, n)); h.round = true; } else if (feet || dir.dot(was) > CRAWL_CARRY.agree * wl * dir.length()) h.round = false; h.n.copy(n); }
     if (h.round || off < FACE_ON || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
   }
   // a look near straight into or out of the surface says little about a way along it, and a small turn of it there can say the opposite way: with the same keys held the hands
@@ -519,9 +522,9 @@ function applyCommand(s, c, dt, p) {
     else if (W.gravity && s.contact.n.y < GRAV.footing && !(s.wantGrab && W.tick >= s.stunT)) s.crawl = null; // under gravity the move keys hold nobody to a trunk or a bough: climbing is Grab's, and letting Grab go lets go
     else {
       // under gravity the move keys walk on anything that can be stood on, and climb, slower, on anything steeper
-      const pace = !W.gravity ? PILOT_CRAWL : s.contact.n.y >= GRAV.footing ? (s.guard || twoHands(s) ? GRAV.fight : WALK_IN[W.map] || GRAV.walk) : CLIMB_IN[W.map] || GRAV.climb, sp = (s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (freeHanded(s) && !walking(s) ? SWING.crawlFree : 1)) * (s.prone ? PRONE.walk : s.crouched ? CROUCH.walk : 1); // (a walk is the legs' alone: hands freed of the swords climb and crawl faster, they do not run faster, so the walk is GRAV.walk either way)
+      const pace = walking(s) ? (s.guard || twoHands(s) ? GRAV.fight : W.mv.walk) : W.mv.climb, sp = (s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (freeHanded(s) && !walking(s) ? SWING.crawlFree : 1)) * (s.prone ? PRONE.walk : s.crouched ? CROUCH.walk : 1); // (a walk is the legs' alone: hands freed of the swords climb and crawl faster, they do not run faster, so the walk is the room's either way)
       // hands can't catch a body going faster than they crawl: it lands first, and they take over once the fold's slide is down to their speed. The fold's moment to kick through runs on under them
-      if (s.crawl || s.vel.lengthSq() <= sp * sp) { if (!walking(s) || W.wallMoves && s.crawlHeld) crawlCarry(s, c, dir); else s.crawlHeld = null; s.crawlT = s.crawl ? s.crawlT + dt : 0; if (W.hands === 'd') { const n = Math.floor(s.crawlT / (CRAWL.hop + CRAWL.rest)); if (s.hopN !== n) { s.hopN = n; s.hopD = gripDist(s, dir); } } _v.copy(dir).multiplyScalar(W.gravity || !W.hands ? sp : sp * handsShare(s, s.crawlT)); // (weightless, the hands rule's way)
+      if (s.crawl || s.vel.lengthSq() <= sp * sp) { if (!walking(s) || W.mv.wall && s.crawlHeld) crawlCarry(s, c, dir); else s.crawlHeld = null; s.crawlT = s.crawl ? s.crawlT + dt : 0; if (W.hands === 'd') { const n = Math.floor(s.crawlT / (CRAWL.hop + CRAWL.rest)); if (s.hopN !== n) { s.hopN = n; s.hopD = gripDist(s, dir); } } _v.copy(dir).multiplyScalar(W.gravity || !W.hands ? sp : sp * handsShare(s, s.crawlT)); // (weightless, the hands rule's way)
         // (dir is as long as the stick is tilted: half a stick, half the pace. A walk has no edge to carry round, and its velocity lags the keys, so it is not the way it was going)
         if (!walking(s)) s.crawl = (s.crawl || V3()).copy(_v); else { if (!s.crawl) { const n = s.contact.n; s.crawl = V3().copy(s.vel).addScaledVector(n, -s.vel.dot(n)); } toward(s.crawl, _v, GRAV.walkAcc * dt); } // a walk goes from the velocity it had toward the one asked for at walkAcc
         s.grab = false; }
@@ -682,7 +685,7 @@ export function finishTraining(w) { bind(w); finish(0, 'training', w.pilots[0] &
 
 /* ================= the tick ================= */
 export function step(w, dt = STEP) {
-  bind(w);
+  bind(w); if (w.mvDown !== w.gravity > 0) giveMoves(w);
   w.time += dt; w.tick++;
   if (w.training) for (const s of w.soldiers) if (s.orb && s.full && w.time - s.hitT > TUNE.orbDark) { s.fr = { head: false, torso: false, arms: false, legs: false }; s.full = s.disabled = false; s.outT = null; emit('orbdark', { id: s.id }); }
   for (const s of w.soldiers) if (s.slashCd > 0) s.slashCd -= dt;
@@ -742,7 +745,7 @@ export function stateHash(w) {
     // the swing: folded in only while a blade is in the air, so a hash recorded before the swing still holds
     if (s.guard) { mix(s.guardG[0]); mix(s.guardG[1]); } if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
     const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
-  if (w.reelRope) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); } // (the rope that reels: its length and its reel, only in a world made with it)
+  if (w.reelRope || w.moves) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); } // (the rope that winds: its length and its reel, only in a world that asked for its moves by name)
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
@@ -766,7 +769,7 @@ export function stateHash(w) {
   if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
   if (w.crouch) for (const s of w.soldiers) { if (parried(w, s)) mix(s.riposteT); const a = s.arc; if (a) { mix((a.p ? 1 : 0) + (a.nt ? 2 : 0) + (a.wet ? 4 : 0)); mix(a.left ?? 1); if (a.beat) for (const id of a.beat) mix(id + 1); } } // (what a swing carries to its next tick, and a parry the stab after it is quick from)
   if (w.crouch) for (const s of w.soldiers) mix(s.crouched ? 1 : 0); // (the crouch draft: only in a world that has it on)
-  if (w.wallMoves) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: only in a world made with them)
+  if (w.wallMoves || w.moves) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: the same)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
