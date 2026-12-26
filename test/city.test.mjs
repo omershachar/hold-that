@@ -1,4 +1,4 @@
-// The city (src/sim/city.js): the room to swing and climb in. What it is made of, and that its own rules (ROPE_IN, CLIMB_IN) stay in it.
+// The city (src/sim/city.js): the room to swing and climb in. What it is made of, and that its own rules (moves.js, MOVES.city) stay in it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';

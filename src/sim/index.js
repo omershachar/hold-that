@@ -1,5 +1,6 @@
 // Public surface of the simulation. The client, the tests, tools/sim.mjs and the server import from here only.
 export * from './constants.js';
+export { MOVES, movesOf } from './moves.js';
 export { BATTLES, TRAINING, VERSUS, MODES, ARENA_SIDES, OUR_ARMY, RIVAL_ARMY, HORDE_ARMY, DIFF, starLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, CUBE_STARS, forestLayout, huntWoodLayout, HUNT_WOOD, FOREST, LAB, RANGE, TARGETS_ARMY, COMMAND_RANGE, DOJO_STARS, DOJO_BATTLES, GRAVITY_MODES, BOT_RESPAWN, cleanBotRespawn, battleDef, isArena } from './battles.js';
 export { createWorld, setCommand, sanitizeCommand, EDGES, setPilotConnected, addPilot, jumpIn, jumpOut, applyOps, GHOST, step, drainEvents, emptyCommand, takeoverCandidates, canTakeover, countActive, outcome, humanArmy, finishTraining, newStats, probe, pushSource, crawlDirection, stateHash, isActive } from './world.js';
 export { LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, nextWeapon, lastWeapon, carries, stow, firearmOf, grenadesOf, MIXED, isMixed, armsOf, loadoutOf, dealOf, BARE, kitOf, setKit } from './weapons.js';

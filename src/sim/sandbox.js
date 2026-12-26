@@ -43,6 +43,7 @@ import { BOT_FOREST } from './forestbot.js';
 import { WILDS } from './wilds.js';
 import { DEEPWOOD } from './deepwood.js';
 import { W, bind, emit } from './ctx.js';
+import { giveMoves } from './moves.js';
 import { makeSoldier, makeArmy, rearm, attach } from './world.js';
 import { faceBody, initOrders, botCommand } from './ai.js';
 import { addGiant, putGiant, removeGiant, letFall, boughsOf, fellable, fellTree } from './giants.js';
@@ -360,10 +361,10 @@ function apply(p, o) {
   if (op === 'box') return boxOp(p, o);
   if (op === 'dig') return digOp(p, o);
   if (op === 'fell') return fellOp(p, o);
-  if (op === 'gravity') { W.gravity = o.g; return say(p, op, { g: o.g }); }
+  if (op === 'gravity') { W.gravity = o.g; giveMoves(W); return say(p, op, { g: o.g }); }
   if (op === 'rule') {
     const [t, f] = o.key.split('.');
-    if (t === 'world') { if (f !== 'gravity') return no(p, op, 'No such number'); W.gravity = Math.min(o.value, GRAV.most); return say(p, op, { key: o.key, value: W.gravity }); }
+    if (t === 'world') { if (f !== 'gravity') return no(p, op, 'No such number'); W.gravity = Math.min(o.value, GRAV.most); giveMoves(W); return say(p, op, { key: o.key, value: W.gravity }); }
     if (t === 'bots') { const side = f === '0' ? 0 : f === '1' ? 1 : -1, lv = Math.round(o.value); if (side < 0 || lv > 2) return no(p, op, 'No such number'); for (const s of W.soldiers) if (s.army.side === side && s.pilot == null) s.ai.level = lv; return say(p, op, { key: o.key, value: lv }); }
     return writeRule(o.key, o.value) ? say(p, op, { key: o.key, value: o.value }) : no(p, op, 'No such number');
   }

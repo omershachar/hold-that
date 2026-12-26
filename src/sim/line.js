@@ -4,10 +4,10 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf, ROPE_IN } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
-import { fixedRope, ropeKick, ropePoints, ropeReel } from './gravity.js';
+import { fixedRope, ropeKick, ropePoints, reelRope } from './gravity.js';
 import { gridOf, near as nearStars } from './grid.js';
 
 const _e = V3(), _d = V3(), _t = V3(), _o = V3(), _near = [];
@@ -34,9 +34,9 @@ export function pickAnchor(s, w = W, grace = 0, side = 0) {
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
-  return best || (ROPE_IN[w.map]?.find ? wallNear(w, range, side) || (side ? wallNear(w, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
+  return best || (w.mv.rope.find ? wallNear(w, range, side) || (side ? wallNear(w, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
 }
-/* a room to swing in (ROPE_IN's find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you.
+/* a room to swing in (moves.js, rope.find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you.
    _e and _d are pickAnchor's eye and look */
 const RINGS = [0.18, 0.36, 0.62, 1], ROUND = [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], _r = V3(), _u = V3();
 function wallNear(w, range, side) {
@@ -53,7 +53,7 @@ export function fireLine(s, side) {
   const a = pickAnchor(s, W, LINE.grace, side); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
-  if (W.gravity) { if (!W.reelRope) ropeKick(s, l); /* (a rope that reels, createWorld's reelRope, catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
+  if (W.gravity) { if (!W.mv.rope.reel) ropeKick(s, l); /* (a rope that winds catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
   s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
   emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });
@@ -115,15 +115,8 @@ function pull(s, l, dt, other) {
   if (r > l.r + LINE.snap) { if (W.gravity || r > LINE.range + LINE.snap) { releaseLine(s, false, l); return; } l.r = r; }
   // a body in a block or in someone's hands takes the pull as they do, and it is theirs to answer for: you climb the line
   const b = l.body, o = b && !anchored(b) && !b.block && !b.heldBy && !b.hold ? b : null;
-  _o.copy(s.vel); if (o) _o.sub(o.vel); const vr = _o.dot(_e); _t.copy(_o).addScaledVector(_e, -vr); const vt = _t.length(), ac = vt * vt / Math.max(r, 1);
-  // the reel winds up, and stalls against the turn it is making: its power is the pull times its speed, and the pull has a limit
-  // two reels on one point wind faster. On two points they work against each other as much as with: taut against the other rope, this one has nothing to wind, and you hang between them
-  // and at an angle each winds only its share, so that together they are no faster than one
-  const c = other ? lineDir(other, s).dot(_e) : 1, twin = other && c > 0.9, fought = other && !twin && r > l.r + 0.2;
-  // (under gravity only a rope on a body adrift comes here, and it keeps its length: gravity.js has the rest)
-  const want = fought || W.gravity || ac >= LINE.maxG || _o.length() >= LINE.top ? 0 : Math.min(twin ? LINE.reel * LINE.twin : other ? LINE.reel * Math.sqrt(Math.max(0, (1 + c) / 2)) : LINE.reel, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
-  l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); l.r = Math.max(LINE.min, l.r - l.u * dt);
-  l.r = Math.max(l.r, vt * vt / (LINE.maxG * 1.25)); // come on too fast for this radius: it pays out rather than breaking you
+  _o.copy(s.vel); if (o) _o.sub(o.vel); const vr = _o.dot(_e);
+  reelRope(s, l, dt, other); // (under gravity only a rope on a body adrift comes here: gravity.js has the rest)
   if (r <= l.r) return;
   const dvr = Math.min(0, -l.u - vr); // the line only pulls: inwards, at the reel's speed, whatever was going outwards is gone
   if (o) { // on a body: only the pull, shared as any push off them is. The angular momentum about the two of them looks after itself
@@ -141,12 +134,11 @@ export function linesStep(dt) {
       const o = l.body; l.t += dt;
       // a held rope stays until you let go, your arms freeze, it is cut, or what it is on is gone. Weightless nothing else takes it: not a cut or a guard of your own, not a body you take hold of, not time.
       // Under gravity a rope still lets go when you cut, guard or hold, and after its time (GRAV.ropeLife, LINE.bodyLife): the forest's swing is built on it
-      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && !W.reelRope && ((s.absorb || s.swing) && !W.wallMoves || s.hold))) { releaseLine(s, false, l); continue; } // (a rope that reels, reelRope, is held as the weightless one is)
+      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && !W.mv.rope.reel && ((s.absorb || s.swing) && !W.mv.wall || s.hold))) { releaseLine(s, false, l); continue; } // (a rope that winds is held as the weightless one is)
       if (W.gravity && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
-      if (W.gravity && fixedRope(l)) { if (W.reelRope) ropeReel(s, l, dt, l === s.line ? s.line2 : s.line); continue; } // the tick's physics has done it: gravity.js (and a rope that reels winds here, for the next tick's)
+      if (W.gravity && fixedRope(l)) { if (W.mv.rope.reel) reelRope(s, l, dt, l === s.line ? s.line2 : s.line); continue; } // the tick's physics has done it: gravity.js (and a rope that winds does it here, for the next tick's)
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
     }
   }
 }
-const _ld = V3(); const lineDir = (l, s) => _ld.subVectors(s.pos, l.body ? l.body.pos : l.at).normalize();
 const canHold = s => !s.full && !s.fr.arms && !s.block && !s.heldBy;

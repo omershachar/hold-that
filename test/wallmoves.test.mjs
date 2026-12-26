@@ -1,4 +1,4 @@
-// The floating rooms' moves at a wall, under gravity (createWorld's wallMoves, constants.WALL): the fold with no Grab and the kick through it, a rope kept through a pivot
+// The floating rooms' moves at a wall, under gravity (createWorld's wallMoves, moves.js, wall): the fold with no Grab and the kick through it, a rope kept through a pivot
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, stateHash } from '../src/sim/index.js';
@@ -69,7 +69,7 @@ const climb = (more, y, pitch, done = () => false, ticks = N) => { const { w, s 
   for (let i = 0; i < ticks && !done(s); i++) { was.copy(s.pos); tick(w, c => { c.q = q; c.aim = aim; c.move = [0, 1]; c.grab = true; }); if (i > 5 && s.contact && s.contact.n.y < 0.7) o.far = Math.max(o.far, was.distanceTo(s.pos));
     for (const b of w.stars) o.deep = Math.max(o.deep, RB - Math.hypot(Math.max(b.min.x - s.pos.x, 0, s.pos.x - b.max.x), Math.max(b.min.y - s.pos.y, 0, s.pos.y - b.max.y), Math.max(b.min.z - s.pos.z, 0, s.pos.z - b.max.z))); o.at.push(s.pos.y); }
   return o; };
-const STEP_MOST = 7 / 60 + 0.03; // (CLIMB_IN.city for a tick, and a little for the hands' reach round an edge)
+const STEP_MOST = 7 / 60 + 0.03; // (MOVES.city.climb for a tick, and a little for the hands' reach round an edge)
 
 test('with wallMoves a soldier who climbs with the key held goes round a ledge and on up the wall above it, looking level or up, with no jump and through no box', () => {
   for (const pitch of [0, 0.5, 0.9, 1.3]) { const o = climb({}, LEDGE - 6, pitch); assert.ok(o.s.pos.y > LEDGE + 6, pitch + ': he is above the ledge: ' + o.s.pos.y);

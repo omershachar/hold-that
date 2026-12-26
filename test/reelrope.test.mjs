@@ -1,4 +1,4 @@
-// The rope that reels (createWorld's reelRope, gravity.ropeReel): under gravity, the weightless rooms' rope. The City asks for it.
+// The rope that reels (createWorld's reelRope, gravity.reelRope): under gravity, the weightless rooms' rope. The City asks for it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
