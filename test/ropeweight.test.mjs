@@ -58,8 +58,9 @@ test('a rope too long for the ground still clears it by itself, with no jerk', (
   let n = 0; for (const seed of [1, 2]) for (let h = 6; h <= 40; h += 4) for (const v of [0, 10, 20, 30]) { const { w, s } = world({ seed }), c = { aim: [0.16, 0.66, -0.734], line: 1 }; put(s, X, h, 80, [0, 0, -v]); tick(w, c); if (!s.line) continue; n++; for (let i = 0; i < 240 && !s.contact; i++) { const was = s.vel.clone(); tick(w, c); if (s.contact) break; assert.ok(height(s) > 0.5 && was.distanceTo(s.vel) < 4, [seed, h, v, i, height(s)].join()); } }
   assert.ok(n > 50, n + ' ropes');
 });
-test('with a rope in hand a hand that closes near a wall draws him to it at a body\'s pace, never in a jump', () => {
-  for (const gap of [0.5, 1, 1.4]) for (const v of [0, 2, 5]) { const { w, s } = world(); put(s, PLAY.street.x[0] + R + gap, 12, 40, [-v, 0, 0]); rope(s, [4, 12, 0], 14); for (let i = 0; i < 60; i++) { const p = s.pos.clone(), was = s.vel.length(); tick(w, { line: 1, grab: true }); assert.ok(p.distanceTo(s.pos) <= Math.max(was, s.vel.length(), GIVE.hand) / 60 + 0.05, [gap, v, i, p.distanceTo(s.pos)].join()); } assert.ok(s.contact, 'on the wall'); }
+test('with a rope in hand Grab near a wall draws him nowhere, with grip gloves or without: he goes as he does with no Grab, and never in a jump', () => {
+  const run = (gap, v, grab, more) => { const { w, s } = world(more), at = []; put(s, PLAY.street.x[0] + R + gap, 12, 40, [-v, 0, 0]); rope(s, [4, 12, 0], 14); for (let i = 0; i < 60; i++) { const p = s.pos.clone(), was = s.vel.length(); tick(w, { line: 1, grab }); assert.ok(p.distanceTo(s.pos) <= Math.max(was, s.vel.length()) / 60 + 0.05, [gap, v, i, p.distanceTo(s.pos)].join()); at.push(s.pos.toArray().join()); } return at; };
+  for (const gap of [0.5, 1, 1.4]) for (const v of [0, 2, 5]) for (const more of [{}, { gloves: true }]) assert.deepEqual(run(gap, v, true, more), run(gap, v, false, more));
 });
 test('it plays the same from the same commands', () => {
   const run = () => { const { w, m } = taut(25, 50); for (let i = 0; i < 200; i++) tick(w, { line: 1, move: [i % 60 < 20 ? 1 : 0, i % 90 < 30 ? 1 : -1] }); m.off(); return stateHash(w); }; assert.equal(run(), run());

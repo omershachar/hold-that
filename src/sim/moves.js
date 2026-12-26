@@ -46,6 +46,13 @@
 //   land         null: a landing is a fold, or the roll above. Or it is judged by the fall alone (gravity.weigh): the ground stops the fall, and what he had along the ground is his, less a price paid over a moment, whatever he does meanwhile.
 //                free: m/s of fall that cost nothing. To `hard` the price climbs to `some` of his speed, over `soon` seconds; past it, it is `most`, over `late` seconds, and he goes into the roll by himself. Tuck pressed no more than `press` seconds before the ground makes it a roll that
 //                costs `timed` at most, over the roll. Under `flat` m/s along the ground nobody rolls: he goes down into a crouch and up again. On the ground beside a wall he is on the ground: his feet win over the wall within `feet` metres of it
+//   ledge        null: an edge is a wall like any other. Or he goes up and over it by himself (ledge.js, s.ledge), with the move keys and his look both within `keys` (a cosine) of straight at it and Grab or no Grab: a top from `low` to `high` metres over his feet, from the ground or the air
+//                (in the air from just over his feet), with room for a body on it. It begins `lead` seconds before he would meet the wall, so that the wall takes nothing, and at most `early` metres from it; falling past it, as soon as the wall is within `reach` metres of his body.
+//                time: seconds up, for the lowest and the highest, longer where he falls and must be turned first; after: at most so many more on top, pushing off. fast: m/s up at most. turn, push: m/s2 at most of braking and of the climb, and of what the arms give forward.
+//                keep: the share of his speed at the wall that he has on top, for the lowest and the highest, and no less than `on` m/s; along: what he may keep along the edge at most, m/s. fall: seconds of a fall ahead that a top still under his feet is seen. over: metres in from the edge where he looks for room. again: seconds after a push out of it before the next.
+//                step: an edge under `low` is walked up, whatever way he walks (s.kerb): time, seconds of it, quicker the faster he comes; reach, how far ahead it begins at most. down: m/s at which feet follow the ground down off one
+//   grip         null: Grab holds walls. Or no bare hand holds or brakes on any surface, and Grab is for bodies, weapons and crates; in a world made with `gloves` it holds and climbs walls in the air (gloves.js, s.glove): reach, metres from his body; off, metres of clear air under his feet;
+//                time, seconds they take his speed off over, at `most` m/s2; climb, m/s; acc, m/s2 a climb gathers and turns by; pull, m/s at most toward the wall; ahead, metres before a second wall that he slows. A rope in hand is instead of it
 // A number GRAV or LINE has is read there each time (a getter, or GRAV behind the rope), so a table tuned while a battle runs, live or in a recording, is felt at once.
 import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX, mapGravity } from './constants.js';
 
@@ -57,8 +64,8 @@ const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; },
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
-const space = { walk: PILOT_CRAWL, run: null, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null, give: null }, wall: null, feet: null, roll: null, land: null };
-const forest = { get walk() { return GRAV.walk; }, run: null, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null, give: null }), wall: null, feet: null, roll: null, land: null };
+const space = { walk: PILOT_CRAWL, run: null, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null, give: null }, wall: null, feet: null, roll: null, land: null, ledge: null, grip: null };
+const forest = { get walk() { return GRAV.walk; }, run: null, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null, give: null }), wall: null, feet: null, roll: null, land: null, ledge: null, grip: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -81,7 +88,9 @@ MOVES.weight = over(MOVES.swing, {
     reel: { in: 11, idle: 0, out: -8 },
     swing: { ...MOVES.swing.rope.swing, clear: 3 },
     give: { pull: 118, two: 0.6, take: 0.1, end: 0.3, keep: 0.85, ease: 0.2, fast: 35, drag: 2.5, hand: 5 },
-  }) });
+  }),
+  ledge: { low: 0.5, high: 2.2, keys: 0.5, reach: 0.9, early: 1.3, lead: 0.12, time: [0.2, 0.5], after: 0.1, fast: 7.8, turn: 150, push: 75, keep: [0.95, 0.6], on: 3, along: 4, fall: 0.12, over: 0.6, again: 0.4, down: 9, step: { time: [0.15, 0.3], reach: 1.3 } },
+  grip: { reach: 0.8, off: 0.35, time: 0.2, most: 108, climb: 3.5, acc: 12, pull: 3, ahead: 0.4 } });
 
 // the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
 export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'forest']; return g > 0 ? row.g ?? g : g; };
