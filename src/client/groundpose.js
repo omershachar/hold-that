@@ -5,14 +5,27 @@
 //   the body's frame: X to his side, Y to his head, Z to his chest. Every place a limb is given is in it, from the middle of the body (rig.js HIP, render.js SHOULDER)
 import * as THREE from 'three';
 
+// fast: past this speed (m/s) he runs, and the way of two steps grows this much more a m/s: long bounds with both feet off the ground between them, under three steps a second at the street's speed.
+// swing: the foot's way through the air at a run, [share of the swing, ahead of the hips in reaches, height in m]: it trails out behind, the heel kicks up toward the seat, the knee drives up ahead and stays up through
+// the flight, the foot reaches out and comes back to be put down. bob: the hips rise this far in flight and sink this far at each landing (m)
 // off: at a run the foot is put down this share of its reach nearer the hips and leaves that much further behind. rise: how far the hips come up from rig.js's stance, standing and more at a run (m)
 // cycle: the way of two steps is base + per * speed, at most longest (m); reach: how far ahead of the hips a foot is put down, and how far behind it leaves. lift: how high a foot swings
 // through. track: half the feet's distance apart, standing and at a run. still: under this speed he stands. ease: how fast the pose comes and goes (1/s)
-// lean: the trunk's lean a m/s, and its most (rad: 14 degrees). tilt: how far from upright the body may be, on its feet and in the air (rad). hold: a weapon stays up this long after it was used (ms)
-export const GROUND = { base: 0.5, per: 0.38, longest: 4.6, reach: 0.42, lift: [0.06, 0.04, 0.36], track: [0.13, 0.07], still: 0.25, ease: 10, lean: 0.02, leanMost: 0.24, tilt: [0.08, 0.2], hold: 1000, shoulder: 0.47, leg: 0.8,
-  hang: [0.36, -0.08, 0.06], fore: [0.24, 0.27, 0.4], back: [0.37, 0.06, -0.16], carry: [0.4, -0.04, -0.05], cfore: [0.37, 0.1, 0.2], cback: [0.41, 0.02, -0.16], off: 0.33, rise: [0.05, 0.03], stand: 0.05, leap: [[0.28, 0.1], [-0.32, 0.05]], air: [0.5, 0.12, 0.14], close: [0.22, 0.14, 0.3], blade: [-0.14, -0.75, -0.65], elbow: [0.25, -0.45, -1],
+// lean: the trunk's lean a m/s, and its most (rad: 18 degrees). tilt: how far from upright the body may be, on its feet and in the air (rad). hold: a weapon stays up this long after it was used (ms)
+export const GROUND = { base: 0.5, per: 0.38, fast: [4, 0.44], longest: 9.2, reach: 0.51, bob: 0.05,
+  swing: [[0, -1, 0], [0.06, -1.14, 0.12], [0.2, -0.88, 0.45], [0.35, -0.39, 0.52], [0.5, 0.39, 0.42], [0.62, 0.94, 0.42], [0.85, 1.08, 0.36], [0.94, 1.37, 0.15], [1, 1, 0]], lift: [0.06, 0.04, 0.36], track: [0.13, 0.07], still: 0.25, ease: 10, lean: 0.025, leanMost: 0.31, tilt: [0.08, 0.2], hold: 1000, shoulder: 0.47, leg: 0.8,
+  hang: [0.36, -0.08, 0.06], fore: [0.2, 0.4, 0.34], back: [0.33, 0.1, -0.3], carry: [0.4, -0.04, -0.05], cfore: [0.37, 0.1, 0.2], cback: [0.41, 0.02, -0.16], off: 0.2, rise: [0.05, 0.03], stand: 0.05, leap: [[0.28, 0.1], [-0.32, 0.05]], air: [0.5, 0.12, 0.14], close: [0.22, 0.14, 0.3], blade: [-0.14, -0.75, -0.65], elbow: [0.25, -0.45, -1],
   tuck: [[-0.12, -0.5, 0.22], [0.12, -0.62, 0.02]], down: [[-0.12, -0.8, 0.1], [0.12, -0.74, 0.2]] };
-export const groundCycle = speed => Math.min(GROUND.longest, GROUND.base + GROUND.per * speed);
+export const groundCycle = speed => Math.min(GROUND.longest, GROUND.base + GROUND.per * speed + GROUND.fast[1] * Math.max(0, speed - GROUND.fast[0]));
+// how much of a run it is, 0 a walk to 1: the long swing and the hips' rise and fall come in with it
+const running = speed => Math.max(0, Math.min(1, (speed - GROUND.fast[0]) / 3));
+// the run's swing at share v of it: [ahead in reaches, height], a smooth line through GROUND.swing
+const _sw = [0, 0];
+function swingAt(v) {
+  const K = GROUND.swing; let j = 0; while (j < K.length - 2 && v > K[j + 1][0]) j++; const A = K[j], B = K[j + 1], h = B[0] - A[0], t = Math.max(0, Math.min(1, (v - A[0]) / h)), t2 = t * t, t3 = t2 * t, P = K[j - 1] || A, N = K[j + 2] || B;
+  for (let c = 1; c < 3; c++) { const m0 = (B[c] - P[c]) / (B[0] - P[0]) * h, m1 = (N[c] - A[c]) / (N[0] - A[0]) * h; _sw[c - 1] = (2 * t3 - 3 * t2 + 1) * A[c] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * B[c] + (t3 - t2) * m1; }
+  return _sw;
+}
 export const groundReach = speed => Math.min(GROUND.reach, groundCycle(speed) / 4);
 // which of the two this body is in, or null for neither: 'ground' on its feet, 'air' falling or jumping free. A rope, a roll, a wall, a kick, a hold and a body that is down are somebody else's
 export function groundMode(s, gravity) {
@@ -54,7 +67,8 @@ export const groundDown = (G, i) => G.mode === 'ground' && (G.mv < 0.5 || footAt
 // where foot i is. nb: the ground's normal in the body's frame, dist: how far under the body's middle the soles stand (both kept from the last frame he stood, for the air)
 export function groundFoot(G, i, nb, dist, out) {
   if (nb && G.mode === 'ground') { G.n.copy(nb); G.dist = dist; } const sx = i ? 1 : -1, u = footAt(G, i), st = downFor(G), a = groundReach(G.speed), run = clamp(G.speed / 8, 0, 1);
-  let x, lift = 0; if (u < st) x = a - u * groundCycle(G.speed); else { const v = (u - st) / (1 - st); x = -a + 2 * a * smooth(v ** 1.4); lift = Math.sin(Math.PI * v ** 0.75) * Math.min(GROUND.lift[2], GROUND.lift[0] + GROUND.lift[1] * G.speed); }
+  let x, lift = 0; if (u < st) x = a - u * groundCycle(G.speed); else { const v = (u - st) / (1 - st); x = -a + 2 * a * smooth(v ** 1.4); lift = Math.sin(Math.PI * v ** 0.75) * Math.min(GROUND.lift[2], GROUND.lift[0] + GROUND.lift[1] * G.speed);
+    const rf = running(G.speed); if (rf > 0) { const S = swingAt(v); x += (a * S[0] - x) * rf; lift = Math.max(0, lift + (S[1] - lift) * rf); } }
   const m = G.mv, w = GROUND.track[0] + (GROUND.track[1] - GROUND.track[0]) * run * m + 0.05 * G.crouch; _t.set(1, 0, 0).addScaledVector(G.n, -G.n.x).normalize();
   out.copy(G.n).multiplyScalar(lift * m - G.dist).addScaledVector(_t, sx * w).addScaledVector(G.dir, (x - a * GROUND.off * run) * m).addScaledVector(_a.set(0, 0, 1).addScaledVector(G.n, -G.n.z), sx * -0.05 * (1 - m) + 0.1 * G.crouch);
   if (G.air > 0.001) { const T = GROUND.tuck[i], D = GROUND.down[i], r = G.rise * 0.5 + 0.5; _a.set(D[0] + (T[0] - D[0]) * r, D[1] + (T[1] - D[1]) * r, D[2] + (T[2] - D[2]) * r); const leap = clamp(G.speed / 10, 0, 1) * (1 - 0.7 * Math.abs(G.rise)), E = GROUND.leap[i]; _a.z += E[0] * leap; _a.y += E[1] * leap; out.lerp(_a, G.air); }
@@ -76,7 +90,7 @@ export function groundBlade(G, i, out) { const B = GROUND.blade; return out.set(
 export const groundLow = G => G.k * G.low;
 // the legs, written over what rig.js posed: r is its legs (feet, poles, vel, stride), nb and dist as groundFoot takes them
 export function groundLegs(G, r, nb, dist) {
-  if (nb && G.mode === 'ground') { const up = Math.min(r.sink, GROUND.rise[0] + GROUND.rise[1] * clamp(G.speed / 8, 0, 1) * G.mv) * G.k; r.sink -= up; dist += up; } // (he stands and runs tall: the hips a little higher than the floating room's stance)
+  if (nb && G.mode === 'ground') { const bob = -Math.cos(4 * Math.PI * (G.phase - downFor(G) / 2)) * GROUND.bob * running(G.speed) * G.mv, up = Math.min(r.sink, GROUND.rise[0] + GROUND.rise[1] * clamp(G.speed / 8, 0, 1) * G.mv + bob) * G.k; r.sink -= up; dist += up; } // (he stands and runs tall: the hips a little higher than the floating room's stance, up in each flight of a run and down at each landing)
   for (let i = 0; i < 2; i++) { r.feet[i].lerp(groundFoot(G, i, nb, dist, _d), G.k); r.vel[i].multiplyScalar(1 - G.k); r.poles[i].lerp(groundKnee(G, i, _u), G.k); }
   r.stride = r.stride * (1 - G.k) + groundSwing(G, 0) * G.mv * (1 - G.air) * G.k;
 }
