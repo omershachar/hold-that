@@ -69,11 +69,11 @@ function planKick(s, aim, n) {
 function landKick(s, P) {
   const { n, o } = P, v = KICK.speed[n]; _a.fromArray(P.aim); s.kickT = W.time + KICK.cd[n]; let speed = 0;
   if (o) {
-    if (s.hold) releaseBody(s); if (o.heldBy) releaseBody(o.heldBy); if (o.hold === s) releaseBody(o); o.grab = false; o.crawl = null; o.absorb = null; o.swing = null;
+    if (s.hold) releaseBody(s); if (o.heldBy) releaseBody(o.heldBy); if (o.hold === s) releaseBody(o); o.grab = false; o.crawl = null; o.absorb = null; o.run = null; o.swing = null;
     const firm = anchored(s) || (s.contact && s.contact.n.dot(_a) > 0.3), m = firm ? o.mass : s.mass * o.mass / (s.mass + o.mass); _J.copy(_a).multiplyScalar(v * m); speed = v * m / o.mass;
-    applyImpulse(o, _J, _r.fromArray(P.at)); if (!firm) { s.grab = false; s.crawl = null; s.swing = null; s.absorb = null; applyImpulse(s, _J.negate(), null); }
+    applyImpulse(o, _J, _r.fromArray(P.at)); if (!firm) { s.grab = false; s.crawl = null; s.swing = null; s.absorb = null; s.run = null; applyImpulse(s, _J.negate(), null); }
     if (!o.full && !o.orb) { o.staggerT = Math.max(o.staggerT ?? 0, W.time + KICK.stagger[n]); emit('stagger', { id: o.id, by: s.id, t: KICK.stagger[n] }); } noteBump(o);
-  } else if (P.wall && !anchored(s)) { const back = -s.vel.dot(_a); speed = KICK.bounce[n]; if (back < speed) s.vel.addScaledVector(_a, back - speed); s.crawl = null; s.absorb = null; s.swing = null; }
+  } else if (P.wall && !anchored(s)) { const back = -s.vel.dot(_a); speed = KICK.bounce[n]; if (back < speed) s.vel.addScaledVector(_a, back - speed); s.crawl = null; s.absorb = null; s.run = null; s.swing = null; }
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps && (o || P.wall)) ps.stats.kicks++;
   emit('kick', { id: s.id, feet: n + 1, off: o ? o.id : -1, wall: !!P.wall, speed, dir: P.aim.slice() }); return { hit: o };
 }

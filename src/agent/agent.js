@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import {
   armsOf, hasCrates, crateAt, atCrate, handsFree,
-  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
+  emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, wallKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
   ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordOf,
 } from '../sim/index.js';
 
@@ -88,7 +88,7 @@ export function trajectory(w, pilotId, view, power) {
   if (power != null) {
     const src = pushSource(w, pilotId); if (!src || src.kick) return null; // (a kick at a body in front of you moves them, not you)
     // on the way through there is no time to coil: both are the kick, the same kick the push will be
-    vel = pushExit(s, aim, PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : power), src.n, src.other || null, V3());
+    vel = pushExit(s, aim, !src.other && wallKick(s) ? PUSH_MAX : PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (isKick(s) ? KICK_POWER : power), src.n, src.other || null, V3());
   } else { if (s.vel.length() < 0.3 || (!s.swing && s.contact && s.vel.dot(s.contact.n) < 0.3)) return null; vel = s.vel.clone(); } // drifting, just leaving a surface, or swinging: letting go flies off along this
   const speed = vel.length(), dir = vel.divideScalar(speed);
   const t = Math.max(0, sweepEnv(s.pos, dir, R)), at = s.pos.clone().addScaledVector(dir, t);

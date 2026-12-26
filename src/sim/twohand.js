@@ -1,5 +1,5 @@
 // Which hands are on the sword. In a room without gravity a sword takes one hand and a rope takes one, so with the sword out there is one rope at a time:
-// the left hand's leaves the sword where it is; the right hand's passes the sword to the left (swordSide). The command's `both` (the page sends it while Grab is held with the sword out) puts both hands on it (twoHands), flying or with your feet on something, for the heavy strike (HEAVY in constants.js, blade.startArc) and a wider guard (GUARD.two);
+// the left hand's leaves the sword where it is; the right hand's passes the sword to the left (swordSide), and for a left-hander the other way round (mainHand). The command's `both` (the page sends it while Grab is held with the sword out) puts both hands on it (twoHands), flying or with your feet on something, for the heavy strike (HEAVY in constants.js, blade.startArc) and a wider guard (GUARD.two);
 // a rope then takes its hand off again. In a room with gravity two ropes and a sword go together as they did: they are what keeps you up there; both hands close on the sword there with no rope out, and not while one holds you to a trunk or a wall.
 import { W } from './ctx.js';
 import { ropeOn } from './line.js';
@@ -7,8 +7,10 @@ import { GRAV } from './constants.js';
 
 // the sword is out and in a hand
 export const swordOut = s => s.hand === 'blade' && !!s.blade && !s.stowed && !s.zombie && !s.carry;
-// the hand it is in, in world `w`: 1 the right, -1 the left, while the right one holds a rope
-export const swordSide = (w, s) => !w.gravity && ropeOn(s, 1) ? -1 : 1;
+// his own hand, the one the sword is drawn in and cuts from: 1 the right, -1 the left (s.lefty, the command's `left`). A left-hander is a right-hander seen in a mirror: whatever the rules put to one side of a body is times this. The ropes stay where the keys say, left and right
+export const mainHand = s => s.lefty ? -1 : 1;
+// the hand it is in, in world `w`: 1 the right, -1 the left. His own, or the other while his own holds a rope
+export const swordSide = (w, s) => { const h = mainHand(s); return !w.gravity && ropeOn(s, h) ? -h : h; };
 export const twoHands = s => s.twoT >= 0;
 // both hands are free: nothing in them, and arms that move. The one meaning of it, however he came to it: the weapon put on its clip (stowed), thrown, taken off him, or lost with frozen arms that have thawed since.
 // The rules, the page, a mirror and an agent all ask this; `stowed` only says that a weapon is on the clip to be taken back out

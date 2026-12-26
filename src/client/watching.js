@@ -2,7 +2,7 @@
 import { countActive, sweepEnv, isActive, V3, clamp, fmtTime } from '../sim/index.js';
 import { SET } from './settings.js';
 import { springTo, bankOf, BANK } from './motion.js';
-import { actionOf, held } from './keys.js';
+import { KEY, actionOf, held, input, keyName } from './keys.js'; import { FIXED } from './words.js';
 import { Audio, Music } from './audio.js';
 import { camera } from './render.js';
 import { esc } from './util.js';
@@ -19,7 +19,8 @@ const watchable = s => !s.dormant && !s.orb && isActive(s);
 const watchOrder = () => world.soldiers.filter(watchable).sort((a, b) => (a.pilot == null) - (b.pilot == null) || a.id - b.id); // people first
 export function follow(s) { V.id = s ? s.id : -1; V.yaw = V.pitch = V.side = V.sideTo = 0; V.outT = 0; V.free = false; syncFree(); }
 export function cycleFollow(d) { const l = watchOrder(); if (!l.length) return; const i = l.indexOf(world.soldiers[V.id]), was = V.free; follow(was && i >= 0 ? l[i] : l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length]); Audio.click(); } // from the free camera, back to whoever you were on
-function syncFree() { $('watchFree').textContent = V.free ? 'Follow' : 'Free camera'; $('watchKeys').textContent = V.free ? 'WASD fly · drag look · V follow · Tab players · Esc menu' : '← → next · drag orbit · V free · Tab players · Esc menu'; if (isTouch) $('touch').hidden = !(V.free && state.watching && state.mode === 'play'); }
+const flyKeys = () => { const n = ['forward', 'left', 'back', 'right'].map(id => keyName(KEY[id])); return n.join(n.every(s => s.length === 1) ? '' : ' '); }; // WASD, or what he has
+function syncFree() { $('watchFree').textContent = V.free ? 'Follow' : 'Free camera'; $('watchKeys').textContent = input.noMouse ? `${V.free ? 'Move keys fly' : `${keyName(KEY.left)} ${keyName(KEY.right)} next`} · ${FIXED.look} ${V.free ? 'look' : 'orbit'} · V ${V.free ? 'follow' : 'free'} · Tab players · Esc menu` : V.free ? `${flyKeys()} fly · drag look · V follow · Tab players · Esc menu` : '← → next · drag orbit · V free · Tab players · Esc menu'; if (isTouch) $('touch').hidden = !(V.free && state.watching && state.mode === 'play'); }
 export function toggleFree() { if (!V.free) cameraForward(V.dir); const free = !V.free; V.free = free; V.yaw = V.pitch = 0; syncFree(); Audio.click(); }
 export function toggleWatchList() { const l = $('watchlist'); l.hidden = !l.hidden; if (!l.hidden) renderWatchList(); Audio.click(); }
 export function beginWatch() {

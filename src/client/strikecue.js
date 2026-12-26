@@ -6,7 +6,7 @@
 // In reach: a foe whose body, where its flight against yours carries it while the blade is out (after the wind-up, ARC.wind, at the sweep's start, middle and end), is within the knife's length (BLADE.knife, shoulder to point) of the grip and in front;
 // a nape's box within the blade's length now, or within what the closing speed covers until the sweep is at its fastest (the wind-up and then about half the sweep).
 // In front: within half the swing's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { swordOf, GIANT, STEP, ARC, EYE, TUNE, BLADE, hitR, napeNeed, bind, arcAngle, arcTicks, lookTicks } from '../sim/index.js';
+import { swordOf, GIANT, STEP, ARC, EYE, TUNE, BLADE, hitR, napeNeed, bind, mainHand, arcAngle, arcTicks, lookTicks } from '../sim/index.js';
 
 // cue.on: a swing now could decide; kind 'foe' or 'nape' (null: nothing in reach); close: m/s as above; bite: for a foe the two suits' speed against each other, for a nape the blade's speed; need: what it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
@@ -36,10 +36,10 @@ export function strikeCue(w, s) {
   const st = ARC, // the one swing, everyone's
     len = swordOf(w), tip = sweepSpeed(st, len), lead = ((ARC.wind || 0) + sweepTicks(st)) * STEP, front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const ax = s.aim.x, ay = s.aim.y, az = s.aim.z, gu = EYE - ARC.drop;
-  // the grip as blade.js poseAt puts it, the pivot of the swing: the sword shoulder, ARC.drop under the eye and ARC.side to the right of the look (aim x up) (no exported helper for a suit not swinging)
+  // the grip as blade.js poseAt puts it, the pivot of the swing: the sword shoulder, ARC.drop under the eye and ARC.side to the right of the look (aim x up), to the left for a left-hander (no exported helper for a suit not swinging)
   let rx0 = ay * s.up.z - az * s.up.y, ry0 = az * s.up.x - ax * s.up.z, rz0 = ax * s.up.y - ay * s.up.x, rl = Math.hypot(rx0, ry0, rz0);
   if (rl < 1e-3) { rx0 = s.fwd.y * s.up.z - s.fwd.z * s.up.y; ry0 = s.fwd.z * s.up.x - s.fwd.x * s.up.z; rz0 = s.fwd.x * s.up.y - s.fwd.y * s.up.x; rl = Math.hypot(rx0, ry0, rz0) || 1; }
-  const gx = s.pos.x + s.up.x * gu + rx0 / rl * ARC.side, gy = s.pos.y + s.up.y * gu + ry0 / rl * ARC.side, gz = s.pos.z + s.up.z * gu + rz0 / rl * ARC.side;
+  const side = ARC.side * mainHand(s), gx = s.pos.x + s.up.x * gu + rx0 / rl * side, gy = s.pos.y + s.up.y * gu + ry0 / rl * side, gz = s.pos.z + s.up.z * gu + rz0 / rl * side;
   let best = null, bd = Infinity, bc = 0, braw = 0;
   for (const o of w.soldiers) {
     if (o === s || o.dormant || o.full || o.orb || o.army.side === s.army.side) continue;

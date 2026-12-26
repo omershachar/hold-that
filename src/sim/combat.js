@@ -1,6 +1,6 @@
 // Flash guns: hit zones, per-part freezing, shots for pilots and the AI.
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, CROUCH, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, BRACE, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, CROUCH, PRONE, TUNE, TUCK, SHOT, MG, MASS, GATE_Z, GUARD, GRAV, M24, STAR, BRACE, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { braceK } from './brace.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
@@ -12,14 +12,18 @@ import { mineAlong, setOff } from './mine.js';
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
 // how big a body is to what is aimed at it: smaller for a moment in an air roll (GRAV.rollR), and R everywhere else
-export const hitR = (w, s) => (w.tick < s.smallT || s.crouched ? GRAV.rollR : R) * (s.scale || 1); // (the world is a parameter: it reads no other.) A soldier's optional `scale` also sizes its hit shape: bigger is easier to hit, smaller harder
+export const hitR = (w, s) => (s.prone ? PRONE.r : w.tick < s.smallT || s.crouched ? GRAV.rollR : R) * (s.scale || 1); // (the world is a parameter: it reads no other.) A soldier's optional `scale` also sizes its hit shape: bigger is easier to hit, smaller harder
 export const isActive = s => !s.full && !s.disabled; // can still fight; also what the win check counts
 
 // the way a suit is turned as it is drawn: where it faces with its tumble on top (render.js), but for a pilot held, whose own look turns with the pair, and one let go until he is upright (ownTurn, physics.js). What you see is what you hit: by the way he faced alone,
 // a shot at a tumbling man's head froze his legs. (A spin that never ended made flyers hard to freeze by this; it ends now, SPIN.settle)
 export const drawnQ = (s, out) => { out.copy(s.q); if (s.tq && !s.ownTurn && !(s.heldBy && s.pilot != null)) out.multiply(s.tq); return out; };
+// a man lying flat: his head is the way he looks, his legs behind, and what is between is his body (an arm is never the part: they are under him)
+const _pz = V3(), _pa = V3();
+const proneZone = (s, p) => { _pz.subVectors(p, hitAt(s)); _pz.addScaledVector(s.up, -_pz.dot(s.up)); _pa.copy(s.aim).addScaledVector(s.up, -s.aim.dot(s.up)).normalize(); const f = _pz.dot(_pa); return f > 0.12 ? 'head' : f < -0.12 ? 'legs' : 'torso'; };
 // which body part does a world hit point correspond to
 export function zoneOf(s, hitPoint) {
+  if (s.prone) return proneZone(s, hitPoint);
   _l.subVectors(hitPoint, s.pos); drawnQ(s, _q).invert(); _l.applyQuaternion(_q); if (s.scale) _l.multiplyScalar(1 / s.scale); // local: X right, Y head, Z chest (a soldier's `scale` stretches the figure, so the point is read at the figure's own size)
   // knees drawn up in front of the chest: theirs is what lands within TUCK.cone of the line they are held along, below the head. Beside them an arm is open, and from the side or behind they cover nothing
   if (s.tucked && _l.y < 0.55 && _l.z * Math.sqrt(1 - TUCK.lift * TUCK.lift) + _l.y * TUCK.lift > TUCK.cone * _l.length()) return 'legs';
@@ -31,6 +35,7 @@ const partAt = l => l.y > 0.55 ? 'head' : l.y < -0.15 ? 'legs' : Math.abs(l.x) >
 const _zo = V3(), _zd = V3();
 export function zoneAlong(s, at, d) {
   if (s.tucked && zoneOf(s, at) === 'legs') return 'legs';
+  if (s.prone) return proneZone(s, at);
   drawnQ(s, _q).invert(); _zo.subVectors(at, s.pos).applyQuaternion(_q); if (s.scale) _zo.multiplyScalar(1 / s.scale); _zd.copy(d).applyQuaternion(_q);
   const F = FIGURE, k = F.wide / F.deep, oz = _zo.z * k, dz = _zd.z * k, a = _zd.x * _zd.x + dz * dz, b = _zo.x * _zd.x + oz * dz, c = _zo.x * _zo.x + oz * oz - F.wide * F.wide;
   // the column's sides (a circle once z is stretched), then its ends: how far along the shot it is inside both
@@ -73,10 +78,12 @@ export const guardHolds = (o, sweep) => o.twoT >= 0 && guardCrosses(o, sweep);
 
 // where a ray from `origin` along unit d meets a soldier's hit sphere, or -1: where it goes in, and from inside it (a muzzle at arm's length, the one held in your grip), where it passes
 // nearest his middle, as a cut lands, not where it would come out of his far side
-const _so = V3();
-function shotAt(origin, d, s) { if (s.shape) return capsuleAt(origin, d, s); const r = hitR(W, s); _so.subVectors(s.pos, origin); if (_so.lengthSq() < r * r) return Math.max(1e-3, _so.dot(d)); return raySphere(origin, d, s.pos, r); }
+const _so = V3(), _pc = V3();
+// where a shot's ball is: on the body's centre, but a man lying flat is a small ball PRONE.drop under it, on the floor
+const hitAt = s => s.prone ? _pc.copy(s.pos).addScaledVector(s.up, -PRONE.drop) : s.pos;
+function shotAt(origin, d, s) { if (s.shape) return capsuleAt(origin, d, s); const r = hitR(W, s), c = hitAt(s); _so.subVectors(c, origin); if (_so.lengthSq() < r * r) return Math.max(1e-3, _so.dot(d)); return raySphere(origin, d, c, r); }
 // where a ray meets a soldier: his ball, or his capsule when he has one (sim/extras.js `shape`). The re-tests of a beam and a thrown blade's flight ask this
-export const rayHits = (origin, d, s) => s.shape ? capsuleAt(origin, d, s) : raySphere(origin, d, s.pos, hitR(W, s));
+export const rayHits = (origin, d, s) => s.shape ? capsuleAt(origin, d, s) : raySphere(origin, d, hitAt(s), hitR(W, s));
 // the capsule is a segment a-b and a radius in his own frame at the figure's size, sized with him as the ball is (hitR / R: his scale, and smaller in an air roll). The ray is put into that frame,
 // where it is tested against the segment's side and its two ends; distances come back out at his size. From inside it, as from inside the ball, it lands where the shot passes the segment's middle nearest
 const _ca = V3(), _cb = V3(), _co = V3(), _cd = V3(), _cp = V3();
@@ -100,7 +107,7 @@ export function castShot(shooter, origin, d, through = null) {
   return { hit, t };
 }
 
-export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched body's eye is lower)
+export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.prone ? EYE - PRONE.eye : s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched body's eye is lower, a prone one's is on the floor)
 
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 
@@ -184,7 +191,7 @@ export function freezePart(s, part, shooter) {
   if (s.shieldT > W.time) { emit('absorb', { id: s.id, part, at: s.pos.toArray(), spawn: true }); return false; } // just thawed back in: a moment of grace
   // a brute's chest plate takes the first hit that would have locked the suit, and cracks
   if ((part === 'head' || part === 'torso') && s.armor > 0) { s.armor--; emit('crack', { id: s.id, part, by: shooter ? shooter.id : -1, at: s.pos.toArray() }); return false; }
-  s.fr[part] = true; s.hitT = W.time; W.lastFreezeT = W.time;
+  s.fr[part] = true; s.hitT = W.time; W.lastFreezeT = W.time; if (W.prone && part === 'legs') s.legsTuck = !!s.tucked; // (the prone experiment reads it: legs frozen while tucked stay tucked)
   if (part === 'head' || part === 'torso') {
     s.full = true; s.fr.head = s.fr.torso = s.fr.arms = s.fr.legs = true; s.grab = false; s.crawl = null; s.tucked = false; if (!s.heldBy && !s.hold) capSpin(s);
     if (shooter && shooter !== s) { shooter.kills++; const ps = pilotStats(shooter); if (ps) ps.kills++; }

@@ -7,6 +7,17 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.80.0', date: '2026-12-27', items: [
+    'The Playground, under Training: a street, a long wall, an alley, ledges and roofs, and a body with weight to run them with.',
+    'There you sprint with Shift, run along walls and kick off them, climb over edges, and roll out of a hard landing.',
+    'Ropes there go where you aim. With a wall in front of you, a rope takes you running up it and over its edge.',
+    'Fewer keys in a fight, all under one hand. Z opens the orders and X frees your hands. The rest are under More keys in Settings, and a key you had changed stays yours.',
+    'Left-handed, in Settings, Keys: gun and sword in your left hand. With the mouse in your left hand too, every key moves under your right.',
+    'Play without a mouse: WASD to move and the arrows to look, with aim help. Settings, Keys.',
+    'Every menu can be walked with the arrows, Enter and Esc.',
+    'All weapons carries the handgun, on 5, and a mixed battle deals it.',
+    'A rope is a real cord: thrown from your hand, tight under your weight, and it falls when you let go.',
+  ] },
   { v: '0.79.0', date: '2026-12-25', items: [
     'Feet down turns your view gently: it eases in and out, with about half the push it had. Your own look is as quick as before.',
     'The Board stays in order: every column is one tidy list, and a note lands in the empty slot you see.',

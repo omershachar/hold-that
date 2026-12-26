@@ -11,6 +11,7 @@
 import { createWorld, step, setCommand, stateHash } from './world.js';
 import { sandboxReset } from './sandbox.js';
 import { SBX } from './constants.js';
+import { PLAY } from './playground.js';
 
 const FAR = [300, 300, 300]; // out of the fight: a watched scene's own seat is held here
 const park = (id = 0) => ({ op: 'set', id, at: FAR, frozen: true });
@@ -38,6 +39,8 @@ export const SCENES = [
   { id: 'duel-swing-big', title: 'The same duel in the big room', group: 'dojo', world: duelIn(undefined, { arms: 'blades' }), tick: 60, ops: { 60: [endless] }, setup: 'Where the two start: the clearest spot near the middle, found by the page.' },
   { id: 'forest', title: 'The forest: just fly', group: 'forest', world: duelIn('forest'), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'clear', keep: [] }, endless] } },
   { id: 'city', title: 'The city: just swing', group: 'city', world: duelIn('city'), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [22, -78.93, 26], face: [0, 0, -1] }, { op: 'clear', keep: [] }, endless] } },
+  { id: 'city2', title: 'The city: just swing', group: 'city', world: duelIn('city', { crouch: true, freeHands: true, roll: true, reelRope: true, wallMoves: true }), tick: 60, ops: { 60: [{ op: 'set', id: 0, at: [22, -78.93, 26], face: [0, 0, -1] }, { op: 'clear', keep: [] }, endless] } }, // (the city as it is played now: scene 'city' stays as recordings of it need it)
+  { id: 'playground', title: 'The Playground: a place for every move', group: 'city', world: duelIn('playground', { arms: 'all', handgun: true, seed: 11, diff: 1, crouch: true, freeHands: true, roll: true, lines: 'endless', moves: 'weight' }), tick: 60, ops: { 60: [{ op: 'clear', keep: [0] }, endless, { op: 'set', id: 0, at: PLAY.stops[0].at, vel: [0, 0, 0], face: PLAY.stops[0].face }] } },
   { id: 'forest-duel', title: 'The forest: you against one bot', group: 'forest', world: duelIn('forest'), tick: 60,
     ops: { 60: [{ op: 'set', id: 0, at: [2, -43.93, 2] }, { op: 'set', id: 1, at: [2, -43.93, -18], face: [0, 0, 1] }, endless] } },
   { id: 'forest-watch', title: 'The forest: watch four bots against four', group: 'forest', world: { battle: 'tdm', map: 'forest', seats: [0], sandbox: true }, tick: 60,
@@ -81,7 +84,7 @@ export const SCENES = [
   { id: 'battle-opening', title: 'A battle opens', group: 'battles', world: staged, tick: 186, ops: {}, setup: 'The camera follows soldier 2.' },
   { id: 'battle-blades', title: 'Bots fighting with blades', group: 'battles', world: staged, tick: 1060, ops: {}, setup: 'The camera circles soldier 1.' },
   { id: 'battle-gun', title: 'A bot is shot in a real battle', group: 'battles', world: staged, tick: 3640, ops: {}, setup: 'The camera follows soldier 1.' },
-].map(s => ({ log: [], setup: null, ...s, world: { crouch: true, freeHands: true, handgun: true, ...s.world } })); // (today's sword, as every battle the game makes)
+].map(s => ({ log: [], setup: null, ...s, world: { crouch: true, freeHands: true, handgun: true, roll: true, ...s.world } })); // (today's sword, as every battle the game makes)
 export const SCENE = Object.fromEntries(SCENES.map(s => [s.id, s]));
 
 /* ---- a scene played: restart, undo and a recording are each a replay of (scene, log) ---- */

@@ -185,6 +185,11 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   const nextAt = await B(() => ({ mode: __holdthat.state.mode, at: document.activeElement.id }));
   await tap(BTN.B); await frames(page); const nextLeft = { mode: await mode(), at: await focus() };
   check('pad: after the training the end screen\'s Modes button opens Modes with Start lit, and B goes back from it to the title, with Play lit', nextUp.shown && nextUp.text === 'Modes' && nextAt.mode === 'modes' && nextAt.at === 'modesStart' && nextLeft.mode === 'title' && nextLeft.at === 'startBtn', { nextUp, nextAt, nextLeft });
+  // from the end of a battle in a room B is Menu, and the Credits' links and a text box are no stops of a pad's
+  await B(() => { const b = __holdthat; b.startBattle('duel'); b.skipIntro(); b.endBattle('time'); b.showEnd(); }); await until(() => __holdthat.state.mode === 'end', 30000); await wait(800);
+  await B(() => { __holdthat.state.online = true; window.__hit = []; window.__stop = e => { const t = e.target.closest('button'); if (t) window.__hit.push(t.id); e.stopImmediatePropagation(); }; addEventListener('click', __stop, true); }); await tap(BTN.B); const onMenu = await B(() => { removeEventListener('click', __stop, true); __holdthat.state.online = false; return window.__hit; });
+  await toTitle(); await B(() => document.getElementById('creditsBtn').click()); await frames(page, 2); const stops = []; for (let i = 0; i < 6; i++) { await tap(BTN.UP); stops.push(await B(() => document.activeElement.tagName)); } await tap(BTN.B); const tells = await B(() => { const t = document.getElementById('tellBtn'); if (t.hidden) return null; t.click(); return true; }); await frames(page, 2); if (tells) { await tap(BTN.DOWN); stops.push(await B(() => document.activeElement.tagName)); await tap(BTN.B); }
+  check('pad: B at the end of a battle in a room is Menu, and a pad stops at no link of the Credits and at no text box', onMenu.join() === 'menuBtn' && stops.every(t => t === 'BUTTON'), { onMenu, stops, tells }); await toTitle();
 
   /* ---------- look ---------- */
   await enter(0); await B(() => { __holdthat.SET.padLook = 1; __holdthat.SET.sens = 1; __holdthat.SET.invert = 0; });
@@ -368,10 +373,10 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   await axis(LX, 0.6); await axis(LX, 0); await fly(4); await frames(page, 3);
   const padHint = await B(() => document.getElementById('hint').textContent);
   check('pad: after a key the hint names the keyboard, and after the stick moves it names the pad again', /Shift/.test(keysHint) && /QE/.test(keysHint) && /\bLB\b/.test(padHint) && /\bRB\b/.test(padHint) && !/Space|Shift|QE/.test(padHint), { keysHint, padHint });
-  await page.keyboard.press('KeyH'); await frames(page);
+  await page.keyboard.press('Escape'); await page.keyboard.press('KeyK'); await page.click('#pauseHelp'); await page.keyboard.press('KeyK'); await frames(page);
   const keysHelp = await B(() => document.getElementById('help').textContent);
-  check('pad: quick help opened by a key names the keyboard', /Space/.test(keysHelp) && /RMB/.test(keysHelp), keysHelp.slice(0, 200));
-  await page.keyboard.press('KeyH'); await frames(page);
+  check('pad: the key card, a key pressed last, names the keyboard', /Space/.test(keysHelp) && /RMB/.test(keysHelp), keysHelp.slice(0, 200));
+  await page.keyboard.press('Escape'); await frames(page); await page.keyboard.press('Escape'); await frames(page);
 
   // the pad is the last device again before the next check
   await tap(BTN.X); await tap(BTN.X); await toTitle();
@@ -453,7 +458,7 @@ async function padChecks({ browser, url, check, watch = () => { }, shotsDir = pr
   { await enter(0); await B(() => __holdthat.step(60)); await tap(BTN.START); await wait(100); const hash = () => B(() => __holdthat.stateHash()), act = c => B(c => document.querySelector(`#keyboard [data-code=${c}]`).getAttribute('aria-label'), c), who = () => B(() => { const b = __holdthat, s = b.player; return { mode: b.state.mode, pilots: b.world.pilots.length, at: s && s.pos.toArray(), hand: s && s.hand, tuck: !!b.P.tucked, still: !!b.world.still }; });
     const h0 = await hash(); await B(() => __holdthat.openSettings('pause')); await page.click('#setDev [data-dev=key]'); await page.keyboard.press('KeyR'); const said = await B(() => document.getElementById('keySay').textContent);
     await page.click('#keyboard [data-code=KeyR]'); await page.click('#keyboard [data-code=KeyG]'); const swap = [await act('KeyR'), await act('KeyG')]; await page.click('#keyboard [data-code=F9]'); await page.click('#keymap [data-act=reload]'); const free = [await act('F9'), await act('KeyG')]; await page.click('#keysReset');
-    check('drawn keys: a key pressed says what it does, one clicked goes where the next click is, and a free one takes what is chosen', /Reload/.test(said) && /Grenade/.test(swap[0]) && /Reload/.test(swap[1]) && /Reload/.test(free[0]) && free[1] === 'G', { said, swap, free });
+    check('drawn keys: a key pressed says what it does, one clicked goes where the next click is, and a free one takes what is chosen', /Reload/.test(said) && /Grenade/.test(swap[0]) && /Reload/.test(swap[1]) && /Reload/.test(free[0]) && !/Reload|Grenade/.test(free[1]), { said, swap, free });
     // one key, two commands: Tuck onto the knife's key, and a press does both; Back onto Forward's, and Forward moves
     await page.click('#keyboard [data-code=KeyC]'); await page.click('#keyboard [data-code=Digit2]'); const both = await act('Digit2'), note = await B(() => document.getElementById('keyNote').hidden); await page.click('#keyboard [data-code=KeyS]'); await page.click('#keyboard [data-code=KeyW]'); const apart = [await act('KeyW'), await act('KeyS'), await B(() => document.getElementById('keySay').textContent)]; await shot('shared');
     await page.click('#tryLive'); await frames(page, 2); const t0 = await B(() => !!__holdthat.P.tucked); await page.keyboard.press('Digit2'); await B(() => __holdthat.step(20)); const go = await B(() => ({ tuck: !!__holdthat.P.tucked, hand: __holdthat.player.hand })); await page.keyboard.press('KeyC'); await page.keyboard.press('Digit2'); await page.click('#liveDone').catch(() => page.keyboard.press('Escape')); await B(() => { if (__holdthat.state.mode !== 'settings') __holdthat.openSettings('pause'); }); await page.click('#keysReset');

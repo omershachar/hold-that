@@ -25,7 +25,7 @@ const _h = { near: [0], far: [0], n: 0 }, HIGH = n => { if (_h.n !== n) { const 
 export function armAt(out, s, lean, rise = 1, narrow = 1) { const k = s < 0 ? 1 + s : 1, t = Math.max(0, s); out.x = along(ARM, 0, t) * lean * (narrow + (1 - narrow) * 0.6 * (1 - rise)) * k; out.y = (narrow < 1 ? along(HIGH(narrow), 0, t) : along(ARM, 1, t)) * (0.12 + 0.88 * rise) * k; out.z = along(ARM, 2, t) * k; return out; }
 // from the view's frame to the room: ax holds its right (r), up (u) and back (b), unit vectors
 export function place(out, eye, ax, o) { out.x = eye.x + ax.r.x * o.x + ax.u.x * o.y + ax.b.x * o.z; out.y = eye.y + ax.r.y * o.x + ax.u.y * o.y + ax.b.y * o.z; out.z = eye.z + ax.r.z * o.x + ax.u.z * o.y + ax.b.z * o.z; return out; }
-const _o = { x: 0, y: 0, z: 0 }, PLACES = [[1, 1], [-1, 1], [1, 0], [-1, 0]]; // (the shoulder, and over it or level with it, the one liked best first)
+const _o = { x: 0, y: 0, z: 0 }, PLACES = [[1, 1], [-1, 1], [1, 0], [-1, 0]], LEFT_PLACES = [[-1, 1], [1, 1], [-1, 0], [1, 0]]; // (the shoulder, and over it or level with it, the one liked best first)
 // how far out the arm can go: 0 to 1, and below 0 where not even its near end is clear: from there it runs in to the eye itself (-1). gap(p): metres from p to the nearest surface (negative or 0 inside one)
 export function reach(eye, ax, lean, rise, gap, narrow = 1, most = 1) {
   let s = -1; for (let i = 0; i < 120; i++) { const d = gap(place(_p, eye, ax, armAt(_o, s, lean, rise, narrow))) - ARM.room; if (d < 0) return Math.max(-1, s - 0.02); if (s >= most) return most; s = Math.min(most, s < 0 ? Math.min(0, s + Math.max(0.02, d / 0.7)) : s + Math.max(0.01, d / LEN)); }
@@ -44,11 +44,11 @@ function turned(ax, yaw, pitch) { // the look's frame turned a little: yaw about
 }
 /* one frame of the arm. eye, ax: your eye and the look's frame; vel: how fast you fly; want: third person is asked for and nothing takes the view (a scope, a machine gun). Leaves T.s (how far out), T.lean, T.tight and T.k: 0 your own
    eyes, 1 on the arm. Where the arm itself ends is never nearer a surface than reach() allows; everything softer than that is only on the way there */
-export function stepThird(T, dt, eye, ax, vel, gap, want, narrow = 1) {
-  const at = (side, up) => reach(eye, ax, side, up, gap, narrow), here = at(T.side, T.up);
-  // short of room here: the other shoulder, or down level with this one (a ceiling), whichever has clearly more. Home, to over the right one, where your sword is, once it has had its room for a moment
-  let to = null, home = false; if (here < ARM.swap) { let best = here + ARM.gain; for (const p of PLACES) { if (p[0] === T.side && p[1] === T.up) continue; const r = at(p[0], p[1]); if (r > best) { best = r; to = p; } } }
-  else if (PLACES[0][0] !== T.side || PLACES[0][1] !== T.up) { if (at(1, 1) > 0.95) { to = PLACES[0]; home = true; } }
+export function stepThird(T, dt, eye, ax, vel, gap, want, narrow = 1, hand = 1) { // (hand: his own, 1 the right, -1 a left-hander's)
+  const places = hand < 0 ? LEFT_PLACES : PLACES, first = places[0], at = (side, up) => reach(eye, ax, side, up, gap, narrow), here = at(T.side, T.up);
+  // short of room here: the other shoulder, or down level with this one (a ceiling), whichever has clearly more. Home, to over the one on his own hand's side, where your sword is, once it has had its room for a moment
+  let to = null, home = false; if (here < ARM.swap) { let best = here + ARM.gain; for (const p of places) { if (p[0] === T.side && p[1] === T.up) continue; const r = at(p[0], p[1]); if (r > best) { best = r; to = p; } } }
+  else if (first[0] !== T.side || first[1] !== T.up) { if (at(first[0], first[1]) > 0.95) { to = first; home = true; } }
   const fresh = T.fresh; T.fresh = false; if (!to) T.waitS = 0; else { T.waitS += dt; if (!fresh && T.waitS < (home ? ARM.home : 0.12)) to = null; } if (to) { T.side = to[0]; T.up = to[1]; T.waitS = 0; }
   T.lean = fresh ? T.side : damp(T.lean, T.side, PACE.lean, dt); T.rise = fresh ? T.up : damp(T.rise, T.up, PACE.lean, dt);
   const hard = reach(eye, ax, T.lean, T.rise, gap, narrow), room = hard;

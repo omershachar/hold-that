@@ -18,8 +18,9 @@ export const DEFAULT_MAP = 'sphere';
 // 'lab' is a small white room with gravity and nothing in it, for trying swords: a floor, four walls and a ceiling, one duel, and one giant unless told none (battles.LAB)
 // 'cube' is the sandbox's room: the Steel Cube made 28 m wall to wall, drawn as the Steel Cube is, with six handholds and nothing else (battles.CUBE_STARS)
 // 'city' is 320 m of streets and towers with gravity, to swing through and climb (city.js): a duel's room, and the City under Training
-export const DEV_MAPS = { dojo: 'The Dojo', cube: 'The Cube', forest: 'The Forest', wilds: 'The Wilds', deepwood: 'The Deepwood', lab: 'The Lab', city: 'The City' };
-export const BOX_MAPS = ['steel', 'dojo', 'cube', 'forest', 'wilds', 'deepwood', 'lab', 'city']; // the rooms with flat walls and box stars; the rest are glass balls
+// 'playground' is a loop with a place for every move, with gravity or without (playground.js): a duel's room
+export const DEV_MAPS = { dojo: 'The Dojo', cube: 'The Cube', forest: 'The Forest', wilds: 'The Wilds', deepwood: 'The Deepwood', lab: 'The Lab', city: 'The City', playground: 'The Playground' };
+export const BOX_MAPS = ['steel', 'dojo', 'cube', 'forest', 'wilds', 'deepwood', 'lab', 'city', 'playground']; // the rooms with flat walls and box stars; the rest are glass balls
 // a duel in one of these rooms starts with each suit floating in the open instead of on its gate's wall: [metres from the centre, on the line between the gates; metres between two suits of a side]
 export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // gravity: metres a second squared, downward along -Y, on every free body of a world (world.gravity). None anywhere but the forest, and a world with none is the game as it was.
@@ -47,20 +48,20 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // In the air, with a move key down: rollBurst m/s that way, the body rollR m round to anything aimed at it for rollSmall ticks, and no other for rollCd seconds after its rollTicks.
 // The dash: in the air with the roll still waiting (rollCd), the same press is the same burst for dashGas seconds of the tank (none if it has less), and nothing else: no smaller body, no new wait but rollLock
 // On footing: rollBurst m/s along the ground for rollGround metres, then standing, and the same wait
+// The landing roll (a world made with `roll`, as the game's own are; gravity.landRoll): Tuck held as a live body meets any surface at rollFrom m/s or more into it, and under the speed that takes the legs (hurtLegs),
+// turns the whole arrival along the surface, the way it was going (slower along it than rollLook m/s: the way he looks): rollKeep of it, no more than rollTop m/s but never less than he had along it. For rollLand ticks
+// he rolls: no hands, no legs, no steering. Then he is on his feet, walking from the speed he has
 // Arriving: nearer the anchor than `near` (m) a rope no longer pulls, it only holds. With Grab held a rope is a way in to land: within landFrom (m) of the anchor it brakes the speed toward the anchor
 // down to landSpeed (m/s, under the first impact) at up to `pull`, and further out it does not wind you up faster than that brake can take off again.
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
-// fight: the most a walk goes with the guard up or both hands on the sword, m/s. WALK_IN: a room with a walk of its own: the lab is 60 m across, and at the forest's 12.5 two swordsmen meet before either can lift a guard
-// CLIMB_IN: the same for hands on a wall: the city is climbed, 100 m at a time
-export const WALK_IN = { lab: 6 }, CLIMB_IN = { city: 7 };
+// fight: the most a walk goes with the guard up or both hands on the sword, m/s
+// (what a room has of its own, a walk, a climb, a rope, a wall: moves.js)
 export const GRAV = { fight: 4, g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   air: 17, jump: 11, rope: 60,
   kick: 12, pull: 60, power: 2000, pullMost: 70, soft: 55, hard: 75, breakG: 600, refire: 0.2, miss: 0.3, gas: 11.5, refill: 7.5, perch: 22.5, perchOn: ['trunk', 'bough', 'roof', 'tower', 'wall'],
   hurt: 25, hurtLegs: 36.5, hurtFull: 50, stagger: 30, jumpUp: 0.72,
-  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5,
+  rollBefore: 12, rollAfter: 8, rollKeep: 0.85, rollMost: 56.25, rollLock: 36, rollTicks: 18, rollBurst: 6, rollR: 0.7, rollSmall: 12, rollCd: 2, rollGround: 4, dashGas: 0.5, rollFrom: 3.5, rollLand: 36, rollTop: 22, rollLook: 1.5,
   reelHard: 1.35, reelDead: 0.5, near: 5, landFrom: 15, landSpeed: 9, giantCut: 5.5 };
-// ROPE_IN: a room with a rope of its own, GRAV with some numbers changed. The city's streets are 14 m wide and a rope there is to swing on, all day: a pull a third as hard, slower at the top, off a tank that does not empty (burn), no wall hurts you (safe), and a rope sent into open air finds a wall near the crosshair (find)
-export const ROPE_IN = { city: Object.assign(Object.create(GRAV), { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: true }) };
 // a giant (giants.js), in metres, as the middle size is built; the others are the same figure scaled to their height. height: the top of its head. legs, torso, head: each a box [across the shoulders, tall, front to back],
 // standing one on the other with the head's top at `height`: between the torso and the head is the neck, with nothing in it but the weak spot. weak: that box, at the back of the neck (behind where the head looks),
 // its middle weakUp over the ground, as wide as the neck and as tall as the gap with a little of the torso's top and the head's bottom, so a blade that passes the back of the neck meets it. napeFrom: metres behind the middle of the body (along its look, scaled with the giant) the hand must be for a blade to cut the weak spot: a long sword swung from in front passes through the head and does not reach it. clear: no giant stands nearer a start than this.
@@ -132,7 +133,7 @@ export const IMPACT_TIERS = ['none', 'stagger', 'legs', 'full'];
 // the forest is 160 x 90 x 160 m: six rows of six trunks 21 m apart with a clear strip 23 m deep at each end, and 90 m tall so the tallest trunk (80 m) has 10 m of sky over it and a rope from the ground (GRAV.rope, 60 m) reaches most of the way up
 // the lab is 60 x 30 x 60 m: a 15 m giant stands in it with 15 m over its head, and a 12 m sword swung from its nape (12.5 m up) clears the ceiling and the walls. No gates: its walls are whole
 // the wilds are 1000 x 160 x 1000 m: the room's floor is under the ground's blocks everywhere, and its walls are the edge of the map (wilds.js)
-const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, hull: { h: 90, r: 99 }, dojo: { h: 14, r: 15.4 }, cube: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false }, city: { h: 160, r: 176, hx: 160, hy: 80, gravity: 1, gates: false } };
+const ROOM_SIZE = { steel: { h: 60, r: 66 }, sphere: { h: 60, r: 66 }, deep: { h: 110, r: 121 }, hull: { h: 90, r: 99 }, dojo: { h: 14, r: 15.4 }, cube: { h: 14, r: 15.4 }, forest: { h: 80, r: 88, hx: 80, hy: 45, gravity: 1 }, wilds: { h: 500, r: 550, hx: 500, hy: 80, gravity: 1, gates: false }, deepwood: { h: 1000, r: 1100, hx: 1000, hy: 110, gravity: 1, gates: false }, lab: { h: 30, r: 33, hx: 30, hy: 15, gravity: 1, gates: false }, city: { h: 160, r: 176, hx: 160, hy: 80, gravity: 1, gates: false }, playground: { h: 128, r: 141, hx: 128, hy: 70, gravity: 1, gates: false } };
 // the arenas (arenas/, one file a room made by tools/arena-from-glb.mjs): box rooms with a box list of their own, offered wherever a room is picked, after the four the game began with. Registering one is this loop: no new code anywhere else
 for (const a of Object.values(ARENAS)) { MAPS[a.id] = a.name; if (!a.round) BOX_MAPS.push(a.id); ROOM_SIZE[a.id] = { h: a.h, r: a.r ?? a.h * 1.1, hx: a.hx ?? a.h, hy: a.hy ?? a.h }; } // (a box room, or `round: true`: a glass ball of radius r with the octahedra the Sphere has)
 export { ARENAS };
@@ -151,8 +152,13 @@ export const BODY_R = 0.55;               // soldier radius against another sold
 export const PUSH_MIN = 7, PUSH_MAX = 15; // a tapped push vs a fully charged one (m/s)
 export const CHARGE_TIME = 0.5;           // seconds of holding to reach a full push
 export const PILOT_CRAWL = 4.6;           // a soldier's hands, hand over hand
-// with no weight, hand over hand takes a moment to get going: from this share of the pace to all of it in `up` seconds; and the hand that pulls cannot shoot: `dry` seconds between two tells of that (a player's note, 2026-12-18)
-export const CRAWL = { from: 0.2, up: 0.7, dry: 0.6 };
+// with no weight, the hands rule, in four ways to choose from (a player's note, 2026-12-18; a world asks for one by its letter, `createWorld({ hands })`). dry: seconds between two tells that the hands are busy
+// a: a slow start, from `from` of the pace to all of it in `up` seconds, and no shot while the hands pull
+// b: reaches of `dist` m, each a glide of `reach` s that eases in and out, a `beat` s still between them: a shot only in the beat
+// c: a weapon in one hand crawls at `oneHand` of the pace and shoots; both hands free (stow) crawl at SWING.crawlFree and must take it out to shoot
+// d: grip points about every `grip` m: a move swings to the next in `hop` s and holds there `rest` s; no stopping between two, a shot only at one
+export const CRAWL = { from: 0.2, up: 0.7, dry: 0.6, dist: 1, reach: 0.35, beat: 0.15, oneHand: 0.5, grip: 1.5, hop: 0.4, rest: 0.2 };
+export const HANDS = ['a', 'b', 'c', 'd'];
 export const REACH = 1.5;                 // holding grab, a hand catches a surface this far past the body
 // suit trim: small cold-gas jets for correcting a flight. A fixed delta-v per flight, refilled by touching anything
 export const TRIM = { acc: 6, budget: 5 };
@@ -246,6 +252,9 @@ export const owed = cd => (cd > 1e-6 - FIRE_RATE.carry ? cd : 0);
 export const gunWait = (w, s, kind) => (w.fireRate ? owed(s.fireCd) : 0) + gunGap(w, kind);
 // The crouch (a world made with `crouch`, as the game's own and its servers' are; an old recording's is not): a player's Tuck while NOT in free flight (a floor, a wall, a trunk, a star under the body) lowers the body: the eye comes down `eye` m, the hit ball is the roll's small one (GRAV.rollR), and a walk or crawl takes `walk` of its pace.
 export const CROUCH = { eye: 0.4, walk: 0.5 };
+// Lying flat (the prone experiment, a world made with `prone: true`): Tuck held on a floor with gravity. hold: seconds the key is held to go down; r and drop: the hit ball is this small and this far below the body's centre;
+// eye: how far the eye goes down (m); walk: the low crawl's share of the walk's pace; notice: the share of a bot's sight he is seen from
+export const PRONE = { hold: 0.5, r: 0.35, drop: 0.7, eye: 1.32, walk: 0.12, notice: 0.4 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
 export const STEP = 1 / 60;               // fixed simulation tick
@@ -264,10 +273,9 @@ export const BLADE = { deep: 0.22, out: 1.4, hilt: 0.88, bounce: 0.35, pickup: 2
 export const bladeOf = w => w && w.blade > 0 ? w.blade : BLADE.len;
 export const swordOf = w => BLADE.knife - BLADE.len + bladeOf(w);
 // how far a whip reaches in world `w`: WHIP.reach, past the knife's own length
-// a full push in world `w` as a share of PUSH_MAX (GRAV.jump's under gravity), the rope's reach and the trim's m/s2: a room with gravity has its own, every other room the tables' as they were
-export const pushOf = w => w && w.gravity > 0 ? GRAV.jump / PUSH_MAX : 1;
+// the rope's reach in world `w`, and the trim's m/s2 (the push's share: moves.js): a room with gravity has its own, every other room the tables' as they were
 export const ropeRangeOf = w => w && w.gravity > 0 ? GRAV.rope : LINE.range;
-export const trimAccOf = w => w && w.gravity > 0 ? GRAV.air : TRIM.acc;
+export const trimAccOf = w => w && w.gravity > 0 ? w.mv && w.mv.air ? w.mv.air.acc : GRAV.air : TRIM.acc;
 export const whipOf = () => WHIP.reach;
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses
@@ -309,7 +317,11 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // any place an op names is held to. mover: a target's path, [least, most] half width (m) and speed (m/s). lying: what may be laid on the floor as a weapon to pick up. rule: the most a table's number may be set to
 // speed: the most m/s a set op's vel may give. hands: what a set op may put in a suit's hand. keep: the most ids a clear op may keep.
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon, and a giant past half its own body (a suit: its radius, R)
-export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol'], keep: 16, clear: { weapon: 0.3, giant: 2 } };
+// box: a box op's ball, at most r m; a laid box's sides, [least, most] m; the most boxes one op takes out; the most a world may be given in all; what a laid box may be.
+// dig: a pit's columns (m a side, as the big rooms' ground), its radius and depth [least, most] (m), the most steps down, the least a column is left standing (m) and the most pits a world may have (more are refused).
+// fell: how near (m) a fell op's point must be to the trunk it tears down
+export const SBX = { most: 8, far: 1000, mover: { half: [1, 40], speed: [0.5, 12] }, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol'], keep: 16, clear: { weapon: 0.3, giant: 2 },
+  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, parts: ['rock', 'log', 'wall', 'bridge'] }, dig: { cell: 4, r: [2, 16], depth: [1, 40], steps: 8, keep: 1, pits: 300 }, fell: 6 };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)

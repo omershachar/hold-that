@@ -17,14 +17,14 @@ export const BATTLES = [
     enemies: [{ name: 'Condor Army', color: 0xc8431f, accuracy: 0.6, reaction: 0.8, preset: 'gate', doctrine: 'line' }],
     stars: 'balanced', seed: 11,
     text: 'Condor Army comes through its gate the moment you come through yours. They fight the way the manual says: in a line, upright, with the far wall as their floor. Their torsos are wide open.',
-    tip: 'Tuck with C and come at them feet first: your legs take the hits. Order a squad to hold a star (X) and they will shoot from cover.',
+    tip: 'Tuck with C and come at them feet first: your legs take the hits. Order a squad to hold a star (Z 2) and they will shoot from cover.',
   },
   {
     name: 'They Were Here First', eyebrow: 'Drill 2 of 3 · the enemy was let in early', intro: 'Hornet Army owns the stars',
     enemies: [{ name: 'Hornet Army', color: 0xd9a21b, accuracy: 0.52, reaction: 1.0, preset: 'setup', doctrine: 'cover' }],
     stars: 'forward', seed: 23,
     text: 'The teachers opened Hornet\'s gate ten minutes before yours. They own every star in the middle of the room and are already waiting behind them, feet toward you. A straight attack dies in the open.',
-    tip: 'Their commander chases what it sees. Send one squad loud around a flank (B), and when their guards leave the gate, rush it with another (V). Four corners, then one through.',
+    tip: 'Their commander chases what it sees. Send one squad loud around a flank (Z 4), and when their guards leave the gate, rush it with another (Z 3). Four corners, then one through.',
   },
   {
     name: 'Two Armies', eyebrow: 'Drill 3 of 3 · eighty against forty', intro: 'Lynx and Raptor, both at once',

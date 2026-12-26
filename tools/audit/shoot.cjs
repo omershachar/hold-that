@@ -107,7 +107,7 @@ async function walk(vp) {
   await step('help', async () => {
     await click('#helpBtn'); await shotScroll('help', 'help'); await click('#helpClose');
     await B(() => __holdthat.startBattle(0)); await until(page, () => __holdthat.state.mode === 'intro'); await intoPlay(); await B(() => __holdthat.step(30));
-    if (!touch) { await page.keyboard.press('KeyH'); await shot('help-battle'); await page.keyboard.press('KeyH'); }
+    if (!touch) { await B(() => __holdthat.openHelp('play')); await shot('help-battle'); await B(() => __holdthat.closeHelp()); }
     await B(() => __holdthat.togglePause(true)); await click('#pauseHelp'); await shot('help-pause'); await click('#helpClose'); await toTitle();
   });
   await step('settings', async () => {
@@ -182,7 +182,7 @@ async function walk(vp) {
     await B(() => __holdthat.step(30)); await shot('hud-drill-start');
     await B(() => __holdthat.step(600)); await shot('hud-drill-later');
     if (touch) { await page.tap('#tOrders').catch(() => { }); await frames(); if (!await B(() => document.body.classList.contains('orders-open'))) console.log('orders panel did not open by tap'); await shot('hud-orders-open'); await page.tap('#tOrders').catch(() => { }); }
-    else { await page.keyboard.press('Backquote'); await shot('hud-map-hidden'); await page.keyboard.press('Backquote'); } // (the tactical map's key: it was Tab, the last weapon's now)
+    else { await page.keyboard.press('KeyZ'); await shot('hud-orders-list'); await page.keyboard.press('Digit4'); }
     await B(() => { const b = __holdthat, s = b.player; s.fr = { head: true, torso: true, arms: true, legs: true }; s.full = true; s.disabled = true; s.outT = b.world.time; b.step(90); }); await shot('hud-frozen');
     await B(() => __holdthat.togglePause(true)); await shot('pause');
     await click('#pauseSettings'); await shot('pause-settings'); await click('#settingsClose');

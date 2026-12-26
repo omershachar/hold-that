@@ -1,9 +1,7 @@
 /* the test room (tryroom.js): in its own build only */
-#tryList,#tryAsk{position:fixed;inset:0;z-index:60;background:var(--bg,#070a10);color:var(--text,#e8eef6);overflow:auto;display:flex;justify-content:center;font:16px/1.4 var(--body,system-ui,sans-serif)}
-#tryAsk{background:rgba(4,7,12,.72);align-items:center}
-#tryList[hidden],#tryAsk[hidden],#tryRemote[hidden]{display:none}
+#tryList{position:fixed;inset:0;z-index:60;background:var(--bg,#070a10);color:var(--text,#e8eef6);overflow:auto;display:flex;justify-content:center;font:16px/1.4 var(--body,system-ui,sans-serif)}
+#tryList[hidden],#tryRemote[hidden],#tryKeys[hidden],#trySaid[hidden],#tryWhy[hidden]{display:none}
 .try-in{width:min(720px,100%);padding:28px 20px;box-sizing:border-box}
-#tryAsk .try-in{width:min(520px,94vw);background:#0d131d;border:1px solid #32435a;padding:20px}
 .try-in h1{font:700 34px/1.1 var(--display,inherit);margin:0 0 6px}.try-in h2{font:700 24px/1.1 var(--display,inherit);margin:0 0 14px}
 .try-note{color:#a9b8ca;margin:0 0 18px;font-size:15px}.try-warn{background:#4a2410;border-left:4px solid #ff9a4a;padding:10px 12px;margin:0 0 16px}
 #tryList ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -12,10 +10,7 @@
 #tryList li b{font-size:18px}#tryList li span{grid-column:1;color:#a9b8ca;font-size:14px}#tryList li i{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;color:#7fc8ff}
 #tryList li i[data-v="good"]{color:#7fe0a0}#tryList li i[data-v="bad"]{color:#ff9a7a}
 .try-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px;color:#8fa0b5;font-size:14px}
-.try-foot button,.try-chips button{min-height:40px;padding:6px 14px;background:#18222f;border:1px solid #3a4d66;color:#e8eef6;font:inherit;cursor:pointer}
-.try-foot button.main{background:#7fc8ff;color:#06101a;border-color:#7fc8ff;font-weight:700}
-.try-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.try-chips button[aria-pressed="true"]{background:#7fc8ff;color:#06101a;border-color:#7fc8ff}
-#tryAsk input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;margin-bottom:12px;background:#070b12;border:1px solid #3a4d66;color:inherit;font:inherit}
+.try-foot button{min-height:40px;padding:6px 14px;background:#18222f;border:1px solid #3a4d66;color:#e8eef6;font:inherit;cursor:pointer}
 #tryList h2{font:700 18px/1.2 var(--display,inherit);margin:22px 0 8px;color:#7fc8ff}.try-foot span b{color:#e8eef6}
 /* the remote: a body with an eye at its end, a screen, three keys. Held low, its lower part is under the edge of the picture; .up raises it */
 #tryRemote{--w:min(292px,calc(100vw - 24px));position:fixed;z-index:58;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px));width:var(--w);box-sizing:border-box;padding:16px 14px 14px;color:#e8eef6;font:14px/1.3 var(--body,system-ui,sans-serif);
@@ -37,3 +32,13 @@
 #tryRemote .rc-foot{display:flex;gap:8px;margin-top:8px}#tryRemote .rc-foot button{flex:1;display:flex;gap:6px;justify-content:center;align-items:center;min-height:32px}
 @media (max-height:640px){#tryRemote.up{bottom:8px;padding:12px 10px 8px}#tryRemote.up p{display:none}#tryRemote.up .rc-list{columns:2;column-gap:6px}#tryRemote.up{--w:min(400px,calc(100vw - 16px))}#tryRemote.up h3{margin-top:2px}}
 @media (max-width:760px),(pointer:coarse){#tryRemote:not(.up){top:calc(4px + env(safe-area-inset-top,0px));bottom:auto;left:50%;right:auto;width:auto;min-width:230px;transform:translateX(-50%);padding:6px;border-radius:14px}#tryRemote:not(.up) p,#tryRemote:not(.up) kbd,#tryRemote:not(.up) .rc-foot,#tryRemote:not(.up) .rc-eye{display:none}#tryRemote:not(.up) .rc-keys{margin-top:6px}#tryRemote:not(.up) .rc-keys button{min-height:34px}}
+
+/* over the fight, and never in its way: the keys, small in the top left corner; what became of a verdict; the line its words are typed on */
+#tryKeys{position:fixed;z-index:58;left:16px;top:14px;display:flex;gap:14px;padding:4px 10px;pointer-events:none;background:rgba(7,11,18,.62);color:#d5deea;font:13px/1.5 var(--body,system-ui,sans-serif)}
+#tryKeys kbd{font:600 12px var(--mono,monospace);color:#fff;margin-right:6px}
+#trySaid{position:fixed;z-index:59;left:50%;top:calc(118px + env(safe-area-inset-top,0px));transform:translateX(-50%);max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px 18px;pointer-events:none;text-align:center;background:rgba(7,11,18,.88);border-bottom:3px solid #7fe0a0;color:#fff;font:18px/1.35 var(--body,system-ui,sans-serif)}
+#trySaid b{display:block}#trySaid span{display:block;font-size:14px;color:#c3cfdd}#trySaid[data-wrong="true"]{border-color:#ff9a4a}
+#tryWhy{position:fixed;z-index:59;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(460px,calc(100vw - 32px))}
+#tryWhy input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;background:rgba(7,11,18,.92);border:1px solid #7fc8ff;color:#fff;font:16px var(--body,system-ui,sans-serif)}#tryWhy input::placeholder{color:#a9b8ca}
+/* raised on a phone, the remote is never taller than the glass: its screen scrolls, what was wrong first */
+#tryRemote.up .rc-screen{max-height:calc(100dvh - 190px);box-sizing:border-box;overflow-y:auto;touch-action:pan-y}

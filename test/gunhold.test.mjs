@@ -35,3 +35,7 @@ test('the sole lands on the other suit at every distance a kick reaches', () => 
   for (let d = 1.05; d <= 1.65; d += 0.05) { const o = kickReach(d, false, {}); assert.ok(Math.abs(o.go + o.leg + KICK_POSE.sole + KICK_POSE.chest - d) < 0.02, `${d}: ${JSON.stringify(o)}`); }
 });
 test('aiming in third person keeps the view over the shoulder, and only a scope goes on to the eye', () => { const a = zoomed(1, 0); assert.ok(a.s > 0.3 && a.k === 1); assert.equal(zoomed(1, 1).k, 0); });
+test('from the sword the handgun waits on the hip until the hand is free, and from a rifle no hand goes from the pack to the hip', () => {
+  let { S, out } = swap(); swapStep(S, 'blade', 0, out); swapStep(S, 'pistol', 100, out); swapStep(S, 'pistol', 300, out); assert.equal(out.kind, null); swapStep(S, 'pistol', 500, out); assert.equal(out.kind, 'pistol'); swapStep(S, 'pistol', 900, out); assert.deepEqual([out.w, out.on], [0, 1]);
+  for (const [a, b] of [['gun', 'pistol'], ['pistol', 'm24']]) { ({ S, out } = swap()); swapStep(S, a, 0, out); for (let t = 100, was = 1; t < 1200; t += 5) { swapStep(S, b, t, out); assert.equal(out.reach, 1); assert.ok(Math.abs(out.on - was) < 0.25, 'the hands let go and take hold, never at once'); was = out.on; if (out.kind === a && out.on < 0.99) assert.equal(out.w, 1, 'it is let go only in its place'); } assert.equal(out.kind, b); assert.equal(out.on, 1); }
+});

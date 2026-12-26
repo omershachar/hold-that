@@ -47,17 +47,17 @@ function buildGun() {
   const near = ownGun(); head.add(near.group);
   // the gunner's own hands, seen only by him: a handle on each side of the receiver, a glove on it and a forearm back from it to under the eye, so the gun is something he holds
   // and not a picture in front of him. They carry a little light of their own: on the dark side of the ship they would be black on black
-  const glove = new THREE.MeshStandardMaterial({ color: 0x5b646b, vertexColors: true, roughness: 0.82, metalness: 0.1, emissive: 0x161b20 }), sleeve = new THREE.MeshStandardMaterial({ color: 0xaab7c3, roughness: 0.7, metalness: 0.2, emissive: 0x20262c }), hands = new THREE.Group(), left = new THREE.Group();
+  const glove = new THREE.MeshStandardMaterial({ color: 0x5b646b, vertexColors: true, roughness: 0.82, metalness: 0.1, emissive: 0x161b20 }), sleeve = new THREE.MeshStandardMaterial({ color: 0xaab7c3, roughness: 0.7, metalness: 0.2, emissive: 0x20262c }), hands = new THREE.Group(), left = new THREE.Group(), right = new THREE.Group();
   // (each handle stands upright, the thumb over its top, and the forearm starts at the wrist)
   const handGeo = handGeometry(HAND_FILE), back = new THREE.Vector3(), wrist = new THREE.Vector3(), K = 1.15;
   for (const sx of [-1, 1]) { const at = new THREE.Vector3(sx * 0.31, 0.02, -0.6), h = makeHand(handGeo, glove, sx < 0); h.scale.multiplyScalar(K); h.pose(POSES.grip);
     h.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -sx, 0), new THREE.Vector3(sx, 0, 0), new THREE.Vector3(0, 0, 1)));
     h.position.copy(GRIP).multiplyScalar(-K).applyQuaternion(h.quaternion).add(at); wrist.set(0, 0, WRIST * K).applyQuaternion(h.quaternion).add(h.position);
     back.set(sx * 0.2, -0.3, 0.62).normalize(); const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.042, 0.62, 18), sleeve); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), back); arm.position.copy(wrist).addScaledVector(back, 0.3);
-    hands.add(box(0.036, 0.2, 0.036, dark, at.x, at.y, at.z), box(0.06, 0.03, 0.12, dark, at.x, at.y + 0.11, at.z - 0.04)); (sx < 0 ? left : hands).add(h, arm); }
-  hands.add(left);
+    hands.add(box(0.036, 0.2, 0.036, dark, at.x, at.y, at.z), box(0.06, 0.03, 0.12, dark, at.x, at.y + 0.11, at.z - 0.04)); (sx < 0 ? left : right).add(h, arm); }
+  hands.add(left, right);
   hands.visible = false; head.add(hands);
-  return { root, base, yoke, head, far, near: near.group, hands, left, barrelMat, mats: [...near.mats, steel, dark, barrelMat, crateMat, lampMat, glove, sleeve] };
+  return { root, base, yoke, head, far, near: near.group, hands, left, right, barrelMat, mats: [...near.mats, steel, dark, barrelMat, crateMat, lampMat, glove, sleeve] };
 }
 
 let built = [], builtFor = null;
@@ -68,7 +68,7 @@ const FP_DROP = 0.4;
 const KICK = 0.035; let kick = 0, kickAt = 0;
 export function mgKick() { kick = 1; kickAt = performance.now(); }
 /* each frame: a gun for every one the world has (none on any map but the Hull). `own`: the soldier whose eyes the camera is, or null (watching, a free camera):
-   (leftAway: his left hand is off the gun, up with the watch)
+   (leftAway: his left hand, a left-hander's right, is off the gun, up with the watch)
    his gun's head hangs under the camera and turns with it, so what he sees over is exactly where he looks; everyone else's turns at its place to its gunner's aim */
 export function renderGuns(scene, world, camera, own, leftAway = false) {
   const guns = world && world.guns ? world.guns : [];
@@ -79,7 +79,7 @@ export function renderGuns(scene, world, camera, own, leftAway = false) {
     if (s) _d.copy(mine ? camera.getWorldDirection(_z) : s.aim).normalize(); else _d.set(0, 0, -1).applyQuaternion(b.yoke.quaternion);
     _h.copy(_d).addScaledVector(g.up, -_d.dot(g.up)); if (_h.lengthSq() < 1e-6) _h.set(0, 0, -1).applyQuaternion(b.yoke.quaternion); _h.normalize();
     b.yoke.quaternion.setFromRotationMatrix(_m.lookAt(_z.set(0, 0, 0), _h, g.up));
-    b.hands.visible = b.near.visible = mine; b.far.visible = !mine; b.left.visible = !leftAway;
+    b.hands.visible = b.near.visible = mine; b.far.visible = !mine; b.left.visible = !leftAway || !!own && own.lefty; b.right.visible = !leftAway || !(own && own.lefty);
     if (mine) { const k = kick * Math.max(0, 1 - (performance.now() - kickAt) / 110); b.head.quaternion.copy(camera.quaternion); b.head.position.copy(camera.position).addScaledVector(_u.set(0, 1, 0).applyQuaternion(camera.quaternion), -FP_DROP).addScaledVector(_z.set(0, 0, 1).applyQuaternion(camera.quaternion), k * KICK).sub(g.pos); b.yoke.visible = false; }
     else { b.head.quaternion.setFromRotationMatrix(_m.lookAt(_z.set(0, 0, 0), s ? _d : _h, g.up)); b.head.position.copy(g.up).multiplyScalar(MG.muzzle); b.yoke.visible = true; }
     b.barrelMat.emissive.copy(HOT).multiplyScalar(g.heat * g.heat);

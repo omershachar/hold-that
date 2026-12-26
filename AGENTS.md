@@ -148,6 +148,7 @@ Settings has a switch ("Play moments", on); a browser that sends Do Not Track or
 - Dense code: long lines, several statements a line, module-level scratch vectors (`_v`, `_q`) reused instead of allocating in the tick. Match the file you are in.
 - Comments say why, in plain sentences. Test names are full sentences describing the behaviour.
 - Commit subjects are plain sentences about what changed for the player or the contributor. `main` takes only a pull request whose checks passed (the ruleset "Checks before main" on GitHub), so a branch never carries `[skip ci]`: its checks would never come. `mise run ship` puts it on the squash of a bump that is no release; a tagged release commit must not carry it.
+- Two branches, here and on GitHub, and no others: `main` (what is released) and `features` (main plus everything not released yet; pushed freely). The checkout the live game runs from stays on `main`; `features` is a worktree beside it (`../hold-that-features`), and the test room runs from there. Work starts on `features`. A piece goes to main alone: its commits on a short branch cut from main, a pull request, the branch deleted with the merge, then main merged into `features`. `features` as a whole never goes to main: it holds things held on purpose (the file server in front, #141) and things the owner has not judged yet.
 
 ## Agents
 

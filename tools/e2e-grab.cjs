@@ -17,7 +17,7 @@ async function experimentCheck(page, check) {
   // the rows' ids are read off the watch's own menu, to know how many arrows: the keys do the walking
   const walk = async id => { const n = await B(id => { const m = __holdthat.wrist.menu, i = m ? m.items.findIndex(x => x.id === id) : -1; return i < 0 ? null : i - m.sel; }, id); if (n == null) return false; for (let i = 0; i < Math.abs(n); i++) await page.keyboard.press(n > 0 ? 'ArrowDown' : 'ArrowUp'); await page.keyboard.press('Enter'); return true; };
   // (the watch stays up on the app last used, into the next battle: its key then puts it down, and again raises it on its apps)
-  const click = async () => { await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); await page.keyboard.press('F4'); };
+  const click = async () => { await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); await page.keyboard.press('KeyB'); };
   const turn = async () => { const was = await B(() => __holdthat.wrist.menu ? __holdthat.wrist.menu.app || 'apps' : null); if (was === 'exp') return walk('exp-capstalk'); if (was) await click(); await click();
     const up = await page.waitForFunction(() => !!__holdthat.wrist.menu, null, { polling: 50, timeout: 5000 }).then(() => true, () => false); return up && await walk('exp') && await walk('exp-capstalk'); };
   const tuck = async () => { await page.keyboard.down('KeyC'); await step(10); const r = await B(() => { const b = __holdthat, s = b.player; return { contact: !!s.contact, crouched: !!s.crouched }; }); await page.waitForTimeout(320); await page.keyboard.up('KeyC'); await step(2); r.after = await B(() => !!__holdthat.player.crouched); return r; }, on = () => B(() => !!(__holdthat.SET.exp && __holdthat.SET.exp.capstalk));
@@ -28,7 +28,7 @@ async function experimentCheck(page, check) {
   check('kick: with the watch on, the wheel\'s press is still the kick and leaves the watch alone', wk.act === 'kick' && !wk.menu && wk.face === 'rest', wk); 
   // the page's own dial is drawn over everything, the gun too: only the raised watch has it. And the gun at your eye would go through the raised arm
   const seen = async () => { for (let i = 0; i < 12; i++) { await step(3); await frames(page, 2); } return B(() => ({ dial: !document.getElementById('wristdial').hidden, sights: __holdthat.P.aimK || 0 })); };
-  await page.mouse.down({ button: 'right' }); const aiming = await seen(); await page.keyboard.press('F4'); const raised = await seen(); await page.keyboard.press('F4'); await page.mouse.up({ button: 'right' });
+  await page.mouse.down({ button: 'right' }); const aiming = await seen(); await page.keyboard.press('KeyB'); const raised = await seen(); await page.keyboard.press('KeyB'); await page.mouse.up({ button: 'right' });
   check('the watch: at rest its dial is on the arm, behind the gun; raised, it is on the glass and the sights come down', !aiming.dial && raised.dial && raised.sights < 0.05 && (aiming.sights > 0.5 || await B(() => __holdthat.player.hand !== 'gun')), { aiming, raised }); await B(() => { __holdthat.SET.watchOn = 0; });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
 }
@@ -55,9 +55,9 @@ async function grabChecks({ browser, url, check, watch }) {
     const off = await meet(0, false), held = await meet(0, true), on = await meet(1, false); await B(() => { __holdthat.SET.autoCatch = 0; }); check('auto grab: off, a star sends you off again unless Shift is held; on, it stops you by itself', !off.grab && off.v > 0.3 && held.grab && held.v < 0.01 && on.grab && on.v < 0.01, { off, held, on }); }
 
   /* ---------- Hands ---------- */
-  await enter(); const h0 = await me(); await page.keyboard.press('KeyY'); await step(1); const h1 = await me(); await frames(page, 3); const hud = await B(() => document.getElementById('bladeV').textContent);
+  await enter(); const h0 = await me(); await page.keyboard.press('KeyX'); await step(1); const h1 = await me(); await frames(page, 3); const hud = await B(() => document.getElementById('bladeV').textContent);
   await B(() => { __holdthat.P.dragLook = true; }); await page.mouse.move(400, 225); const ropes = () => B(() => { const s = __holdthat.player; return [!!s.line, !!s.line2]; }); await page.mouse.down(); await step(2); const h2 = await me(), r2 = await ropes(); await page.mouse.up(); await step(2); const r3 = await ropes(); await page.mouse.down({ button: 'right' }); await step(2); const r4 = await ropes(); await page.mouse.up({ button: 'right' }); await step(2);
-  await page.keyboard.press('KeyY'); await step(1); const h5 = await me(); await step(30); await page.mouse.down(); await page.mouse.up(); await step(2); const h3 = await me(); await page.keyboard.press('KeyY'); await step(1); const h4 = await me();
+  await page.keyboard.press('KeyX'); await step(1); const h5 = await me(); await step(30); await page.mouse.down(); await page.mouse.up(); await step(2); const h3 = await me(); await page.keyboard.press('KeyX'); await step(1); const h4 = await me();
   check('hands: a real key clips the weapon with both hands free and the panel saying Hands free, each mouse button held is a rope of its own with no shot and no weapon drawn, the key takes the weapon back out, and then a click fires', h0.hand && h1.stowed && h1.hand === null && hud === 'Hands free' && h2.stowed && h2.shots === 0 && r2.some(Boolean) && !r3.some(Boolean) && r4.some(Boolean) && !h5.stowed && h5.hand === h0.hand && h3.shots === 1 && h4.stowed, { r2, r3, r4, h0: h0.hand, h1: h1.hand, stowed: h1.stowed, hud, h2: { hand: h2.hand, stowed: h2.stowed, shots: h2.shots }, h3: h3.shots, h4: h4.stowed, h5: { hand: h5.hand, stowed: h5.stowed } });
 
   /* ---------- the same hands when the weapons are gone: the sword thrown, and frozen arms that thawed ---------- */
@@ -88,11 +88,11 @@ async function grabChecks({ browser, url, check, watch }) {
   /* ---------- the tutorial, its grab steps by real keys ---------- */
   await B(() => { const b = __holdthat; b.startBattle('train'); b.skipIntro(); b.setManual(true); }); await page.waitForFunction(() => __holdthat.state.mode === 'play', null, { polling: 50, timeout: 30000 });
   const words = await B(() => { const a = __holdthat.tutorial.steps, f = t => a.find(s => s.t === t).s; return { c: f('Catch a star'), s: f('Swing round a star'), h: f('Both hands free') }; });
-  check('words: the steps say it: holding Shift stops you at a star, holding it flying past swings you round, and Hands is its key and helps you catch', /hold <kbd>Shift<\/kbd> to stop/.test(words.c) && /<kbd>Shift<\/kbd> flying past a star to swing round/.test(words.s) && /catch better/.test(words.h) && /<kbd>Y<\/kbd>/.test(words.h), words);
+  check('words: the steps say it: holding Shift stops you at a star, holding it flying past swings you round, and Hands is its key and helps you catch', /hold <kbd>Shift<\/kbd> to stop/.test(words.c) && /<kbd>Shift<\/kbd> flying past a star to swing round/.test(words.s) && /catch better/.test(words.h) && /<kbd>X<\/kbd>/.test(words.h), words);
   const stepIs = () => B(() => { const b = __holdthat; return b.tutorial.steps[b.tutorial.step].t; }), toStep = t => B(t => { const b = __holdthat; while (b.tutorial.steps[b.tutorial.step].t !== t) b.tutorialNext(); }, t);
   await toStep('Swing round a star'); await B(() => { const b = __holdthat, st = b.world.stars.slice().sort((x, y) => x.c.length() - y.c.length())[0]; window.__st = st; b.step(30); });
   await place(2, 0, 8, 0, 0, -12); await page.keyboard.down('ShiftLeft'); await step(70); await page.keyboard.up('ShiftLeft'); await step(30); const t1 = await stepIs();
-  await toStep('Both hands free'); await step(40); const t2 = await stepIs(); await page.keyboard.press('KeyY'); await step(30); const t3 = await stepIs();
+  await toStep('Both hands free'); await step(40); const t2 = await stepIs(); await page.keyboard.press('KeyX'); await step(30); const t3 = await stepIs();
   check('tutorial: the swing step takes a real swing, and the Hands step waits for the key and takes it', t1 !== 'Swing round a star' && t2 === 'Both hands free' && t3 !== t2, { t1, t2, t3 });
 
   /* ---------- what is in the hand: the weapons by their numbers, the arms a mixed fight deals, the machine gun ---------- */
@@ -136,7 +136,7 @@ async function grabChecks({ browser, url, check, watch }) {
   const { A, G, pa, pb } = await openDuel({ browser, url, watch, viewport: { width: 800, height: 450 }, label: 'grab checks' });
   await wait(600); const id = await pa.evaluate(() => __holdthat.player.id);
   // the key waits for this page's next frame to become a command, and the answer for the frame after the snapshot: two pages drawn in software manage a frame a second or less, so four seconds was not enough on a runner
-  await pa.keyboard.press('KeyY'); const [mine, theirs] = await Promise.all([pa.waitForFunction(() => __holdthat.player.stowed && __holdthat.player.hand === null, null, { polling: 30, timeout: STOW_MS }).then(() => true, () => false), pb.waitForFunction(id => { const s = __holdthat.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: STOW_MS }).then(() => true, () => false)]);
+  await pa.keyboard.press('KeyX'); const [mine, theirs] = await Promise.all([pa.waitForFunction(() => __holdthat.player.stowed && __holdthat.player.hand === null, null, { polling: 30, timeout: STOW_MS }).then(() => true, () => false), pb.waitForFunction(id => { const s = __holdthat.world.soldiers[id]; return s.stowed && s.hand === null; }, id, { polling: 30, timeout: STOW_MS }).then(() => true, () => false)]);
   check('online: the key stows through the server, and the other browser sees two free hands', mine && theirs, { mine, theirs });
   await A.c.close(); await G.c.close();
 }

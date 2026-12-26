@@ -7,7 +7,7 @@ if (!url || !out || url.startsWith('--')) { console.error('usage: node tools/mov
 if (['8790', '5174'].includes(new URL(url).port)) { console.error('refused: that is the live game'); process.exit(2); }
 const FPS = 30, W = 640, H = 480, suit = arg('--suit', 'base'), only = arg('--only', '').split(',').filter(Boolean), jobs = +arg('--jobs', 3);
 // a take: [name, what it shows, weapon, where (air, star: standing over a big star; foe: an enemy within reach), seconds, presses]. A press: [second, what, for how long]
-const L = 'left', R = 'right', M = 'middle', K = { push: 'Space', grab: 'ShiftLeft', use: 'KeyF', tuck: 'KeyC', w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', ropeL: 'KeyQ', ropeR: 'KeyE', reload: 'KeyR', nade: 'KeyG', thro: 'KeyT', stow: 'KeyY', last: 'Tab', 1: 'Digit1', 2: 'Digit2', 3: 'Digit3', 4: 'Digit4', 5: 'Digit5' };
+const L = 'left', R = 'right', M = 'middle', K = { push: 'Space', grab: 'ShiftLeft', use: 'KeyF', tuck: 'KeyC', w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', ropeL: 'KeyQ', ropeR: 'KeyE', reload: 'KeyR', nade: 'KeyG', thro: 'KeyR', stow: 'KeyX', last: 'Tab', 1: 'Digit1', 2: 'Digit2', 3: 'Digit3', 4: 'Digit4', 5: 'Digit5' };
 const GUNS = [['gun', 'Gun'], ['m24', 'Rifle']], ALLW = [['gun', 'Gun'], ['blade', 'Sword'], ['m24', 'Rifle'], ['grenade', 'Grenade'], ['pistol', 'Handgun'], ['hands', 'Free hands']];
 const TAKES = [
   ...ALLW.flatMap(([w, n]) => [

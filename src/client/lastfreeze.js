@@ -4,7 +4,7 @@ import { store } from './settings.js';
 import { makeRig, rigStep, reelLens } from './reel.js';
 import { LASTKILL, makeRecord, recordBegin, ownConfig, recordTick, recordEvents, recordEnd, recordClose, replayPlan, quickPlan, QUICK, replayShot, replayStart, replayStep, replaySeek, setAside, clipType, clipName, clipSize, clipBits } from './lastkill.js';
 import { makeStudio } from './studio.js';
-import { actionOf } from './keys.js';
+import { actionsOn } from './keys.js';
 import { WORDS, say, gravityOn } from './words.js';
 import { dlog } from './diag.js';
 import { Audio } from './audio.js';
@@ -50,6 +50,8 @@ function lkWords() {
 }
 /* the quick replay (its key, in the middle of a battle of your own): your last strike, or the last one on you, and the fight goes on from where it stood: the battle's own world is not stepped
    while the replay's is on the screen. A room online cannot wait for you, so there it says so */
+// is there one to see? (the pause menu's button)
+export const lkHas = () => { const s = mySoldier(); return !state.online && !state.watching && !state.training && !GH.on && !!s && !!quickPlan(LK.rec, s.id); };
 export function lkQuick() {
   if (LK.play || state.mode !== 'play' || state.paused || state.watching || state.training || GH.on) return;
   const s = mySoldier(), plan = !state.online && s ? quickPlan(LK.rec, s.id) : null; if (!plan) { flashStatus(state.online ? WORDS.replay.online : WORDS.replay.none); Audio.tick(0.3); return; }
@@ -110,7 +112,7 @@ function lkSeek(t) { if (!LK.play || !LK.studio) return; lkHold(true); replaySee
 function lkHeldKey(e) { // true: the bar's
   if (STUDIO.typing) { if (e.code === 'Escape') { e.preventDefault(); focusGame(); } e.stopPropagation(); return; }
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.code]; e.stopPropagation(); if (step) { e.preventDefault(); lkSeek(Math.round(LK.play.t) + step * (e.shiftKey ? 10 : 1)); return; }
-  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); lkHold(); } else if ((e.code === 'Escape' || actionOf(e.code) === 'replay') && !e.repeat) { e.preventDefault(); lkDone(); }
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); lkHold(); } else if ((e.code === 'Escape' || actionsOn(e.code).includes('replay')) && !e.repeat) { e.preventDefault(); lkDone(); }
 }
 export function lkFrame(gap) {
   if (LK.studio) STUDIO.draw(LK.play, LK.held); if (LK.held) { setArcAlpha(world.age || 0); return; }
@@ -140,7 +142,7 @@ function lkSkip(e) {
   if (LK.quick && (e.type === 'click' || e.code === 'Space') && !e.repeat && !(e.target.closest && e.target.closest('[data-over]'))) { e.preventDefault(); e.stopPropagation(); lkHold(true); return; }
   if (e.type === 'keydown' && (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(Shift|Control|Alt|Meta|F\d+)/.test(e.code))) return;
   if (e.target.closest && e.target.closest('[data-over]')) return; // (the test room's own buttons, over the game)
-  if (LK.quick && e.type === 'keydown' && actionOf(e.code) !== 'replay' && e.code !== 'Escape') { lkDone(); return; } // (back to the fight, and the key does what it does there)
+  if (LK.quick && e.type === 'keydown' && !actionsOn(e.code).includes('replay') && e.code !== 'Escape') { lkDone(); return; } // (back to the fight, and the key does what it does there)
   e.preventDefault(); e.stopPropagation(); if (performance.now() - LK.t0 > 350) lkDone();
 }
 // a press on the end screen, a key or the room's word: the battle's own world is back before anything reads it (Play again reads its settings, Back to the room its room)
