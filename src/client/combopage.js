@@ -2,7 +2,7 @@
 import { ORDERS, ACTS, EXTRA, GROUPS_MAX, cleanKeys, withGroups } from './touchkeys.js';
 import { GROUP_ICONS, iconSvg, stepIcon } from './touchicons.js';
 import { READY, freeSlot, bindTo, delayOf, holdOf, MINE } from './combos.js';
-const GALLERY = [['moves', ['tPush', 'tGrab', 'xWall', 'tTuck', 'tKick', 'tLineL', 'tLineR', 'tUse']], ['arms', ['tFire', 'tBlade', 'tThrow', 'xScope', 'tNade', 'tReload', 'xGun', 'xKnife', 'xRifle', 'xNades', 'xLast', 'tStow']], ['orders', ORDERS]];
+const GALLERY = [['moves', ['tPush', 'tGrab', 'xWall', 'xView', 'tTuck', 'tKick', 'tLineL', 'tLineR', 'tUse']], ['arms', ['tFire', 'tBlade', 'tThrow', 'xScope', 'tNade', 'tReload', 'xGun', 'xKnife', 'xRifle', 'xNades', 'xLast', 'tStow']], ['orders', ORDERS]];
 /* get, set: the stored layout, combos in it. words(): the page's words; names(id): a move's; keyName, padName: a key's and a controller's button's; taken(dev, code): what that button did till now, or ''.
    touch: a phone; roomy(): whether this layout has buttons to stand among; placed(k), place(k): whether it has a button on the screen, and to it; canTry(), tryIt(): into a battle; code(), take(text): the whole setup as text, out and in; take gives back the way to undo it, or null for no setup */
 export function makeComboPage({ box, get, set, words, names, keyName, padName, taken, touch, roomy, placed, place, canTry, tryIt, code, take, click }) {

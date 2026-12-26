@@ -36,6 +36,8 @@ export const READY = [
   { n: 'duck', i: 'tNade', c: [{ id: 'tNade' }, { id: 'tTuck' }] },
   // on the wall (wallwalk.js), where there is gravity. key: the keys it comes with, when nothing else of the player's has them
   { n: 'wall', i: 'tGrab', c: [{ id: 'xWall', h: MINE }], key: ['ShiftLeft', 'KeyC'] },
+  // the wall as the floor (wallview.js): only on a wall
+  { n: 'view', i: 'tScope', c: [{ id: 'xView', h: MINE }], key: ['ShiftLeft', 'KeyV'] },
 ];
 /* a setup as a code, to carry to another device or give to a friend: the keys, the controller, the phone's buttons and the combos. Read back, every part goes through its own cleaner (the caller's, for keys and pad), so a code can hold nothing else */
 const MARK = 'HT1.';

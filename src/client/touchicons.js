@@ -24,6 +24,6 @@ export const GROUP_ICONS = ['star', 'shield', 'bolt', 'heart', 'gate', 'hold', '
 // every symbol a button can take
 export const BUTTON_ICONS = Object.keys(ICONS).filter(k => !['size', 'shape', 'colour', 'clear', 'symbol', 'undo', 'reset', 'swap', 'bar', 'bin', 'back', 'all', 'groups', 'try'].includes(k));
 // a combo's step, by the symbol it wears
-const SAME = { xKnife: 'tBlade', xNades: 'tNade', xScope: 'tScope', xWall: 'tGrab' }; export const stepIcon = c => c.o || SAME[c.id] || c.id;
+const SAME = { xKnife: 'tBlade', xNades: 'tNade', xScope: 'tScope', xWall: 'tGrab', xView: 'tScope' }; export const stepIcon = c => c.o || SAME[c.id] || c.id;
 export const iconSvg = k => ICONS[k] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : '';
 export const iconMask = k => ICONS[k] ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`)}")` : 'none';
