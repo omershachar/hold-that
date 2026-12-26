@@ -14,6 +14,7 @@ import { makeGiants, placeGiants, giantsStep, ambushGiants, fallStep } from './g
 import { wildsLayout } from './wilds.js';
 import { deepwoodLayout } from './deepwood.js';
 import { cityLayout } from './city.js';
+import { playgroundLayout } from './playground.js';
 import { huntSpots, startHunt, nearStarts } from './bigmaps.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
@@ -203,7 +204,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   const def = battleDef(battle), grav = Object.hasOwn(GRAVITY_MODES, battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map) || grav && mapGravity(map) > 0))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if (map === 'lab' && !LAB.battles.includes(battle)) map = DEFAULT_MAP; // the lab holds a duel and the range (battles.LAB)
-  if (map === 'city' && battle !== 'duel') map = DEFAULT_MAP; // the city too: it is for moving about in
+  if ((map === 'city' || map === 'playground') && battle !== 'duel') map = DEFAULT_MAP; // the city and the playground too: they are for moving about in
   if (battle === 'range') map = 'lab'; // and the range is played nowhere else
   if (grav && !(mapGravity(map) > 0)) map = 'forest'; // a mode of the giants is played where there are giants
   // a room with gravity issues blades only (GRAVITY_ARMS), unless it is told its arms
@@ -232,7 +233,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (cleanFireRate(fireRate) !== 1) w.fireRate = fireRate;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
-  const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : map === 'city' ? cityLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
+  const wl = map === 'wilds' ? wildsLayout(w.seed) : map === 'deepwood' ? deepwoodLayout(w.seed) : map === 'city' ? cityLayout(w.seed) : map === 'playground' ? playgroundLayout(w.seed) : null; if (!mapGates(map)) w.noGates = true; // (the wilds: no opening in the room's walls)
   if (wl) { w.starts = wl.starts; w.town = wl.town; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false, configurable: true }); } // the wilds: made from the seed (wilds.js); a sandbox dig lays its pits over it (sandbox.js)
   const octa = ([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; };
   if (isArenaRoom(map) && ARENAS[map].stars) { const A = ARENAS[map], n = A.stars.length; w.stars = A.stars.map(octa).concat((A.pieces || []).map(([x, y, z, sx, sy, sz], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2); return { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; })); } // (an arena of rocks: octahedra as the Sphere's stars, [x, y, z, half-diagonal], with any boxes after them)
@@ -244,7 +245,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (map === 'hull' && HULL.guns.length) w.guns = makeGuns(HULL.guns); // the machine guns (mg.js): only a map that places some has the list
   else if (w.sandbox && Array.isArray(guns)) { const l = guns.slice(0, 4).filter(g => g && [g.pos, g.up].every(a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) && Math.hypot(...g.up) > 0.1); if (l.length) w.guns = makeGuns(l); } // (a staged battle puts its own where it likes)
   const hs = wl && arena === 'hunt' ? huntSpots(w, wl) : null; const gOn = arena === 'hunt' || giants === true || giants !== false && def.giants === true; if (gOn && giants === true && def.giants !== true && (map === 'forest' || map === 'lab' || wl)) w.cfgGiants = true; if (!gOn && (map === 'forest' || map === 'lab' || wl)) { w.giants = []; if (giants === false) w.cfgGiants = false; } /* (cfgGiants: kept only when it took effect, so a recording can rebuild the world) */ else if (map === 'forest') makeGiants(w); else if (map === 'lab') { const [x, z, k, size] = arena === 'range' ? RANGE.giant : LAB.giant; placeGiants(w, [[x, -HY, z, k, size]]); } else if (wl) placeGiants(w, hs ? hs.spots : wl.giants); // (after the cover: a giant is nothing to hold)
-  if (hs) startHunt(w, hs); else if (wl && arena && map !== 'city') nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
+  if (hs) startHunt(w, hs); else if (wl && arena && map !== 'city' && map !== 'playground') nearStarts(w); // the big rooms bring the fight to the players (bigmaps.js): a hunt's giants round the hunters, a fight's two sides near each other
   if (arena) {
     // (only a world it took effect in has botRespawn, as it was set; botOut is what modes.arenaOut keeps a bot out for, BOT_RESPAWN.out when the battle does not say and the room is weightless)
     // (a duel's one foe is never kept out by default: it would be BOT_RESPAWN.out with nobody to fight)
