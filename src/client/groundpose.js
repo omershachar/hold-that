@@ -6,14 +6,14 @@
 import * as THREE from 'three';
 
 // fast: past this speed (m/s) he runs, and the way of two steps grows this much more a m/s: long bounds with both feet off the ground between them, under three steps a second at the street's speed.
-// swing: the foot's way through the air at a run, [share of the swing, ahead of the hips in reaches, height in m]: it trails out behind, the heel kicks up toward the seat, the knee drives up ahead and stays up through
-// the flight, the foot reaches out and comes back to be put down. bob: the hips rise this far in flight and sink this far at each landing (m)
+// swing: the foot's way through the air at a run, [share of the swing, ahead of the hips in reaches, height in m]: it trails out long behind, the heel folds up close under the seat as the knee comes through, the knee is high as the other foot pushes off, and
+// while that one folds the shin swings out ahead: long in front before it is put down. (The shin never hangs under a high knee while the other lies flat behind: that is kneeling in the air.) bob: the hips rise this far in flight and sink this far at each landing (m)
 // off: at a run the foot is put down this share of its reach nearer the hips and leaves that much further behind. rise: how far the hips come up from rig.js's stance, standing and more at a run (m)
 // cycle: the way of two steps is base + per * speed, at most longest (m); reach: how far ahead of the hips a foot is put down, and how far behind it leaves. lift: how high a foot swings
 // through. track: half the feet's distance apart, standing and at a run. still: under this speed he stands. ease: how fast the pose comes and goes (1/s)
 // lean: the trunk's lean a m/s, and its most (rad: 18 degrees). tilt: how far from upright the body may be, on its feet and in the air (rad). hold: a weapon stays up this long after it was used (ms)
 export const GROUND = { base: 0.5, per: 0.38, fast: [4, 0.44], longest: 9.2, reach: 0.51, bob: 0.05,
-  swing: [[0, -1, 0], [0.06, -1.14, 0.12], [0.2, -0.88, 0.45], [0.35, -0.39, 0.52], [0.5, 0.39, 0.42], [0.62, 0.94, 0.42], [0.85, 1.08, 0.36], [0.94, 1.37, 0.15], [1, 1, 0]], lift: [0.06, 0.04, 0.36], track: [0.13, 0.07], still: 0.25, ease: 10, lean: 0.025, leanMost: 0.31, tilt: [0.08, 0.2], hold: 1000, shoulder: 0.47, leg: 0.8,
+  swing: [[0, -1, 0], [0.06, -1.2, 0.1], [0.15, -1.18, 0.32], [0.22, -0.85, 0.54], [0.3, -0.33, 0.65], [0.4, 0.1, 0.62], [0.5, 0.55, 0.5], [0.6, 0.9, 0.42], [0.72, 1.35, 0.42], [0.84, 1.62, 0.36], [0.94, 1.35, 0.14], [1, 1, 0]], lift: [0.06, 0.04, 0.36], track: [0.13, 0.07], still: 0.25, ease: 10, lean: 0.025, leanMost: 0.31, tilt: [0.08, 0.2], hold: 1000, shoulder: 0.47, leg: 0.8,
   hang: [0.36, -0.08, 0.06], fore: [0.2, 0.4, 0.34], back: [0.33, 0.1, -0.3], carry: [0.4, -0.04, -0.05], cfore: [0.37, 0.1, 0.2], cback: [0.41, 0.02, -0.16], off: 0.2, rise: [0.05, 0.03], stand: 0.05, leap: [[0.28, 0.1], [-0.32, 0.05]], air: [0.5, 0.12, 0.14], close: [0.22, 0.14, 0.3], blade: [-0.14, -0.75, -0.65], elbow: [0.25, -0.45, -1],
   tuck: [[-0.12, -0.5, 0.22], [0.12, -0.62, 0.02]], down: [[-0.12, -0.8, 0.1], [0.12, -0.74, 0.2]] };
 export const groundCycle = speed => Math.min(GROUND.longest, GROUND.base + GROUND.per * speed + GROUND.fast[1] * Math.max(0, speed - GROUND.fast[0]));
