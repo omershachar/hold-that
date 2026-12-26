@@ -5,13 +5,13 @@
 // no more than GRAV.power over the speed along the rope. Two ropes add. The pull stalls where the turn is LINE.maxG, as the reel always has, and a taut rope breaks at GRAV.breakG.
 // Letting go changes nothing: you leave with the speed you have. Pulling burns the tank, and only footing fills it.
 import * as THREE from 'three';
-import { V3, GRAV, LINE, STEP, R, IMPACT_TIERS, sq } from './constants.js';
+import { V3, GRAV, LINE, STEP, R, ABSORB, IMPACT_TIERS, sq } from './constants.js';
 import { W, emit } from './ctx.js';
 import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
 import { releaseLine } from './line.js';
 import { gridOf, near } from './grid.js';
-import { dsin, dcos } from './dmath.js';
+import { dsin, dcos, dexp, dlog } from './dmath.js';
 
 const _e = V3(), _t = V3(), _acc = V3(), _w = V3(), _d = V3(), _o = V3(), _q = new THREE.Quaternion();
 // where the free part of a rope starts: the last thing it bends round, or what it is on
@@ -166,6 +166,7 @@ const tierOf = v => W.mv.rope.safe ? 0 : v >= GRAV.hurtFull ? 3 : v >= GRAV.hurt
 // from physics.bounce, as a body meets a surface of normal n at `speed` into it. True: the body is in a roll and goes on along the surface, and the surface has nothing more to say
 export function landing(s, n, speed) {
   if (s.full || s.orb) return false; const G = GRAV;
+  if (W.mv.land && n.y >= G.footing && !s.roll && weigh(s, n, speed)) return true;
   if (W.roll && s.tucked && !s.roll && speed >= G.rollFrom && tierOf(speed) <= 1 && landRoll(s, n, speed)) return true;
   // (moves.js, roll) a fast landing with speed along the ground rolls with no key, and goes on with just that speed
   if (W.roll && W.mv.roll && !s.roll && n.y >= G.footing && speed >= G.rollFrom && tierOf(speed) <= 1 && s.vel.lengthSq() - speed * speed >= W.mv.roll * W.mv.roll && landRoll(s, n, speed, true)) return true;
@@ -175,9 +176,25 @@ export function landing(s, n, speed) {
     if (W.tick - s.rollTry <= G.rollBefore) { settle(s, true); if (s.roll) return true; return false; }
     if (tier > 0) s.pushCd = Math.max(s.pushCd, (G.stagger + G.rollAfter) * STEP); // too hard for hands: nothing is caught on the way off it, until the stagger is over
   }
+  if (W.mv.land && s.roll && s.roll.kind !== 'air' && n.y >= G.footing) { s.vel.y = Math.max(0, s.vel.y); return true; } // (rolling over a low step takes none of his speed and throws him up from it no more than a step does)
   if (s.roll && s.roll.kind !== 'air') { const vn = s.vel.dot(n); if (vn < 0) s.vel.addScaledVector(n, -vn); return true; }
   return false;
 }
+/* The landing of a body with weight (moves.js, land). The ground stops the fall and nothing else: he is on his feet, or in the roll, with what he had along the ground, and the price of the fall is taken from that over the next moment (payLanding).
+   True: he has landed. A body with no legs for it, or held by somebody, lands as in any room */
+function weigh(s, n, speed) {
+  const L = W.mv.land; if (s.fr.legs || s.zombie || W.tick < s.stunT || s.heldBy || s.hold || s.block || s.inHand) return false;
+  const fall = Math.min(speed, Math.max(0, -s.vel.y)), flat = Math.sqrt(sq(s.vel.x) + sq(s.vel.z)); s.vel.y = 0; // (on an edge of something low too: the room lifts him over it, and his speed over the ground is as it was)
+  const hard = fall > L.hard, tuck = s.tucked && s.tuckAt >= 0 && (W.tick - s.tuckAt) * STEP <= L.press, rolls = !!W.roll && flat >= L.flat && (hard || tuck && fall >= GRAV.rollFrom);
+  let lose = fall <= L.free ? 0 : hard ? L.most : L.some * (fall - L.free) / (L.hard - L.free), time = hard ? L.late : L.soon; if (rolls && tuck) { lose = Math.min(lose, L.timed); time = GRAV.rollLand * STEP; }
+  s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.hit = null; s.pay = lose > 0 ? { left: Math.round(time / STEP), k: dexp(dlog(1 - lose) / Math.round(time / STEP)) } : null;
+  if (rolls) { for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); s.roll = { start: W.tick, end: W.tick + GRAV.rollLand, kind: 'land', own: true }; emit('roll', { id: s.id, kind: 'land', speed, out: flat, at: s.pos.toArray() }); return true; }
+  s.crawl = V3().copy(s.vel); if (speed > GRAV.rest) emit('bump', { id: s.id, speed, caught: true });
+  if (fall > L.free) s.absorb = { t: 0, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * speed), v0: flat, vn: speed, n: n.clone(), soft: true };
+  return true;
+}
+// a tick of the price: from his speed over the ground, and from his legs' own. A rope or a run along a wall ends it
+export function payLanding(s) { const p = s.pay; if (s.full || s.line || s.run || p.left-- <= 0) { s.pay = null; return; } s.vel.x *= p.k; s.vel.z *= p.k; if (s.crawl) s.crawl.multiplyScalar(p.k); }
 /* The landing roll (a world made with `roll`). One rule for every surface and every arrival: knees up at the contact, the body goes over its shoulder and what it arrived with goes on along the surface,
    the way it was going there, or the way he looks when he came straight down onto it. Nothing is read but the speed and the surface; a body with no legs for it, or with its hands full, lands as ever */
 // own: it came by itself, and nothing of the fall is turned along the ground. It keeps nobody's hands or legs busy: whatever he does next ends it (world.applyCommand)
@@ -204,6 +221,7 @@ function settle(s, rolled) {
 }
 // each tick, before a body moves: an impact whose moment for a late roll has passed is settled as it was, and a roll that has run its ticks ends (on the ground, standing)
 export function settleImpacts(s) {
+  if (W.mv.land) { if (!s.tucked) s.tuckAt = -1; else if (!(s.tuckAt >= 0)) s.tuckAt = W.tick; }
   if (s.hit && W.tick - s.hit.tick >= GRAV.rollAfter) settle(s, false);
   if (s.roll && W.tick >= s.roll.end) { if (s.roll.kind === 'ground' && s.contact && s.contact.n.y >= GRAV.footing && !s.full && !s.line && !s.line2) { s.vel.set(0, 0, 0); s.grab = true; }
     if (s.roll.kind === 'land' && s.roll.start != null) outOfRoll(s); else s.roll = null; }

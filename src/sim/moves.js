@@ -26,10 +26,18 @@
 //   wall.run     null: every meeting is that fold. Or a wall met in the air with no Grab held, at `from` m/s or more along it, is run along (physics.meetWall, s.run): only what went into it is lost, and he weighs `light` of himself for `time` seconds and then
 //                all of it, until he is slower than `stay`. At an inside corner the legs turn `turn` of what goes into the new wall along it. Slower along it and head-on it is the fold, softer than wall.from he slides on. A push out of a run or a fold is a kick at
 //                full strength, charged or not, on top of his speed along the wall. Hands hold a wall there only while Grab is held, and take his speed off over a moment, never at once; with a rope in hand and still fast, the rope wins over the hands
+//                With `over` it is a run that turns him (physics.hitWall): `from` and `stay` are speeds over the ground, and one with no more than `square` of that speed going into the wall (the sine: 0.82 is 55 degrees) has all of it turned along the wall in `swing` seconds,
+//                pressed to its face meanwhile, while a fall eases to nothing and a rise is kept. He loses `bleed` of his speed a second, weighs `light` of himself at the start and all of it after `time` seconds, and has run his run after `over`: no second one until he has left that wall
+//   wall.give    null: what goes into a wall is gone at once. Or the most (m/s2) that a wall takes or turns: a square hit, a wall walked into and the turn into a run are spread over as many ticks as that needs. He falls with his weight all through it
+//   wall.kick    null: the push off a wall is `push` of the legs, along the look. Or a kick, one strength however it is pressed: `out` from the wall, `up`, and `look` where he looks (never into the wall, down, or against his way along it), m/s, on top of the speed he has along the wall and up.
+//                The legs take up to `stop` m/s of a fall first: kicks from wall to wall climb, and one in the middle of a long drop only slows it
 //   feet         null: feet stay on whatever they walk on, over any edge and against any rope. Or, with no Grab held, they leave it (physics.leavesFeet): lift, m/s away from the ground at which a rope being wound in has lifted him; step, the drop (m)
 //                they still walk down: over a deeper edge he runs on into the air, unless he is slow enough for his weight to keep him on the lip
 //   roll         null: a landing rolls only with the key (gravity.landing). Or one at GRAV.rollFrom or more, with this much speed along the ground (m/s), rolls by itself and keeps what it had along it.
 //                His hands and legs are free in it: a push, a rope, Grab or a shot works at once and ends it, at the speed he has
+//   land         null: a landing is a fold, or the roll above. Or it is judged by the fall alone (gravity.weigh): the ground stops the fall, and what he had along the ground is his, less a price paid over a moment, whatever he does meanwhile.
+//                free: m/s of fall that cost nothing. To `hard` the price climbs to `some` of his speed, over `soon` seconds; past it, it is `most`, over `late` seconds, and he goes into the roll by himself. Tuck pressed no more than `press` seconds before the ground makes it a roll that
+//                costs `timed` at most, over the roll. Under `flat` m/s along the ground nobody rolls: he goes down into a crouch and up again. On the ground beside a wall he is on the ground: his feet win over the wall within `feet` metres of it
 // A number GRAV or LINE has is read there each time (a getter, or GRAV behind the rope), so a table tuned while a battle runs, live or in a recording, is felt at once.
 import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX, mapGravity } from './constants.js';
 
@@ -41,8 +49,8 @@ const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; },
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
-const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
-const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
+const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null, land: null };
+const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null, land: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -53,7 +61,11 @@ export const MOVES = {
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
 MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, draw: 0.01, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
 // a body with weight (docs/superpowers/specs/2026-12-26-body-with-weight-design.md): the same, with one gravity that nothing he does in the air is stronger than. A world asks for it by name
-MOVES.weight = over(MOVES.swing, { g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
+MOVES.weight = over(MOVES.swing, { g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 },
+  // nothing takes or turns more than a few m/s in a tick: 190 m/s2 is 3.2
+  wall: { ...RUN, give: 190, kick: { out: 5, up: 6, look: 2, stop: 8 },
+    run: { from: 4, stay: 3, square: 0.82, swing: 0.12, bleed: 0.05, light: 0.3, time: 1, over: 1.75, turn: 0.7 } },
+  land: { free: 9, hard: 17.5, some: 0.3, soon: 0.25, most: 0.5, late: 0.4, timed: 0.1, press: 0.25, flat: 3, feet: 0.12 } });
 
 // the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
 export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'forest']; return g > 0 ? row.g ?? g : g; };
