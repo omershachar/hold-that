@@ -373,7 +373,8 @@ export function applyOps(w, ops) { bind(w); const l = w.own && sanitizeSbx(ops);
 export function jumpOut(w) { bind(w); const p = w.pilots[0]; if (!p) return; if (w.still) setStill(false); if (p.ghost) p.connected = false; else if (p.connected) setPilotConnected(w, 0, false); delete p.ghost; delete p.home; p.army.lead = null; }
 
 // a crawl carried over an edge: how alike the keys (cos) and the look (cos, about 45 deg) must stay, and how little of the old direction is too little to go on
-const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3 };
+// (wallMoves) corner: how alike (cos) the surfaces of two ticks are when they are one face or its rounded edge: less, and the hands have met another face. agree: how alike the look's way and the hands' must be for the look to have its say again
+const CRAWL_CARRY = { keys: 0.9, look: 0.7, least: 0.3, corner: 0.9, agree: 0.9 }, _cq = new THREE.Quaternion();
 // a crawl turning with a look near face-on: within off (about 45 deg of straight out or in) it turns 180 deg a second, 3 deg a tick (cos, sin of that; no engine trigonometry in the rules)
 const CRAWL_TURN = { off: 0.7, jump: 0.9396926207859084, cos: 0.9986295347545738, sin: 0.05233595624294383 }; // (jump: cos 20 deg. A turn of the way up to that in a tick is steering, and goes at once)
 export function crawlDirection(qArr, aimArr, move, n, out) {
@@ -405,21 +406,25 @@ function gripDist(s, dir) {
   return Math.max(0.5 * G, Math.min(1.5 * G, Math.abs(to - u) / Math.abs(du))); }
 // hands going over an edge: the surface turns under you until it faces your look, and then "where you look" is suddenly behind you. With the same
 // input and much the same look, they carry on the way they were going, round the edge. Turn away or change keys and the look has its say again
+// (wallMoves) the same into a corner: up a wall and against the underside of a ledge, nothing is left of the old way and a look at the wall says back into it, and there he hung. The way he was going turns with the surface instead: out along the
+// underside, round its edge and up (h.round, until the look agrees or turns away). And up over a roof's edge with a look too steep to say which way is on, the walk goes on in over the roof rather than back off it
 function crawlCarry(s, c, dir) {
-  const n = s.contact.n, was = s.crawl, h = s.crawlHeld, ml = Math.hypot(c.move[0], c.move[1]);
+  const n = s.contact.n, was = s.crawl, h = s.crawlHeld, feet = walking(s), ml = Math.hypot(c.move[0], c.move[1]);
   const held = !!(was && h && h.m[0] * c.move[0] + h.m[1] * c.move[1] > CRAWL_CARRY.keys * h.ml * ml); _f.fromArray(c.aim); const off = _f.addScaledVector(n, -_f.dot(n)).length(); // (off: how far the look is from straight into or out of the surface, 0 to 1)
   const same = held && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look;
+  if (feet && !same) { s.crawlHeld = null; return; }
   if (same) {
-    if (off < FACE_ON || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
+    if (W.wallMoves) { const wl = was.length(); if (!feet && h.n.dot(n) < CRAWL_CARRY.corner && was.dot(n) < -CRAWL_CARRY.least * wl) { was.applyQuaternion(_cq.setFromUnitVectors(h.n, n)); h.round = true; } else if (feet || dir.dot(was) > CRAWL_CARRY.agree * wl * dir.length()) h.round = false; h.n.copy(n); }
+    if (h.round || off < FACE_ON || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
   }
   // a look near straight into or out of the surface says little about a way along it, and a small turn of it there can say the opposite way: with the same keys held the hands
   // turn toward what it says at CRAWL_TURN rather than jump there. A look along the surface still turns the crawl at once (a flick behind you turns it round)
-  if (held && off < CRAWL_TURN.off) {
+  if (held && !feet && off < CRAWL_TURN.off) {
     _v.copy(was).addScaledVector(n, -was.dot(n)); const wl = _v.length(), len = dir.length();
     if (wl > CRAWL_CARRY.least * was.length() && len > 1e-9) { _v.divideScalar(wl); _f.copy(dir).divideScalar(len);
       if (_v.dot(_f) < CRAWL_TURN.jump) { _wt.crossVectors(_v, _f); const side = _wt.dot(n) < 0 ? -1 : 1; _wt.crossVectors(n, _v).multiplyScalar(side * CRAWL_TURN.sin); dir.copy(_v).multiplyScalar(CRAWL_TURN.cos).add(_wt).setLength(len); } }
   }
-  const k = h || (s.crawlHeld = { a: [0, 0, 0], m: [0, 0], ml: 0 }); k.a[0] = c.aim[0]; k.a[1] = c.aim[1]; k.a[2] = c.aim[2]; k.m[0] = c.move[0]; k.m[1] = c.move[1]; k.ml = ml; // (a bot's command is one object, written over: these are copies)
+  const k = h || (s.crawlHeld = { a: [0, 0, 0], m: [0, 0], ml: 0, n: V3(), round: false }); k.n.copy(n); k.round = false; k.a[0] = c.aim[0]; k.a[1] = c.aim[1]; k.a[2] = c.aim[2]; k.m[0] = c.move[0]; k.m[1] = c.move[1]; k.ml = ml; // (a bot's command is one object, written over: these are copies)
 }
 
 // what only a person at a seat does: speak for an army, and change bodies
@@ -515,7 +520,7 @@ function applyCommand(s, c, dt, p) {
       // under gravity the move keys walk on anything that can be stood on, and climb, slower, on anything steeper
       const pace = !W.gravity ? PILOT_CRAWL : s.contact.n.y >= GRAV.footing ? (s.guard || twoHands(s) ? GRAV.fight : WALK_IN[W.map] || GRAV.walk) : CLIMB_IN[W.map] || GRAV.climb, sp = (s.fr.arms ? pace * 0.5 : (s.fr.legs ? pace * 0.8 : pace) * (freeHanded(s) && !walking(s) ? SWING.crawlFree : 1)) * (s.prone ? PRONE.walk : s.crouched ? CROUCH.walk : 1); // (a walk is the legs' alone: hands freed of the swords climb and crawl faster, they do not run faster, so the walk is GRAV.walk either way)
       // hands can't catch a body going faster than they crawl: it lands first, and they take over once the fold's slide is down to their speed. The fold's moment to kick through runs on under them
-      if (s.crawl || s.vel.lengthSq() <= sp * sp) { if (!walking(s)) crawlCarry(s, c, dir); else s.crawlHeld = null; s.crawlT = s.crawl ? s.crawlT + dt : 0; if (W.hands === 'd') { const n = Math.floor(s.crawlT / (CRAWL.hop + CRAWL.rest)); if (s.hopN !== n) { s.hopN = n; s.hopD = gripDist(s, dir); } } _v.copy(dir).multiplyScalar(W.gravity || !W.hands ? sp : sp * handsShare(s, s.crawlT)); // (weightless, the hands rule's way)
+      if (s.crawl || s.vel.lengthSq() <= sp * sp) { if (!walking(s) || W.wallMoves && s.crawlHeld) crawlCarry(s, c, dir); else s.crawlHeld = null; s.crawlT = s.crawl ? s.crawlT + dt : 0; if (W.hands === 'd') { const n = Math.floor(s.crawlT / (CRAWL.hop + CRAWL.rest)); if (s.hopN !== n) { s.hopN = n; s.hopD = gripDist(s, dir); } } _v.copy(dir).multiplyScalar(W.gravity || !W.hands ? sp : sp * handsShare(s, s.crawlT)); // (weightless, the hands rule's way)
         // (dir is as long as the stick is tilted: half a stick, half the pace. A walk has no edge to carry round, and its velocity lags the keys, so it is not the way it was going)
         if (!walking(s)) s.crawl = (s.crawl || V3()).copy(_v); else { if (!s.crawl) { const n = s.contact.n; s.crawl = V3().copy(s.vel).addScaledVector(n, -s.vel.dot(n)); } toward(s.crawl, _v, GRAV.walkAcc * dt); } // a walk goes from the velocity it had toward the one asked for at walkAcc
         s.grab = false; }
