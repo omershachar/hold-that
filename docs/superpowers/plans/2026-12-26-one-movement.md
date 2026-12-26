@@ -37,21 +37,21 @@
 - `w.mv`, set once in createWorld. `moves` is carried by `worldConfig`/`configOf`/`ownConfig` when it was given.
 - `reelRope(s, l, dt, other)`: the one winding function, called by `pull` and in place of `ropeReel`.
 
-- [ ] Take the hashes first: 600 ticks of seeded bots in sphere, steel, forest, wilds, lab, city (old, and with both options), pinned in test/moves.test.mjs from the code before the change.
-- [ ] Move the numbers; delete `ROPE_IN`, `WALK_IN`, `CLIMB_IN`, `W.reelRope`, `W.wallMoves` from the code that moves a body. Keep the order of every float operation.
-- [ ] `ropePull` (the forest's) stays, chosen by its row, until step 3.
-- [ ] Verify: the pins hold, and all of `npm test` passes with no old hash edited.
+- [x] Take the hashes first: 600 ticks of seeded bots in sphere, steel, forest, wilds, lab, city (old, and with both options), pinned in test/moves.test.mjs from the code before the change.
+- [x] Move the numbers; delete `ROPE_IN`, `WALK_IN`, `CLIMB_IN`, `W.reelRope`, `W.wallMoves` from the code that moves a body. Keep the order of every float operation.
+- [x] `ropePull` (the forest's) stays, chosen by its row, until step 3.
+- [x] Verify: the pins hold, and all of `npm test` passes with no old hash edited.
 
 ### Task 2: the Playground's room (sim-rules; beside Task 1)
 **Files:** create src/sim/playground.js, test/playground.test.mjs; modify constants.js (DEV_MAPS, BOX_MAPS), world.js (the layout line), src/client (only the lines that name 'city' to choose how a room is drawn).
 **Produces:** `playgroundLayout(seed)` in cityLayout's shape, map id `playground`, name "The Playground"; `PLAY = { size, floor, stops }`, `stops` the loop's points in order `{ id, at, face }`: street, wall, alley, ledges, roof, drop, back.
-- [ ] Street 14 m wide and 150 m long between towers of 60 to 100 m; a bare wall 60 m long; an alley 5 m wide and 30 m high; ledges every 6 m up to a roof lip; a 25 m drop on to a street; a run back.
-- [ ] Tests: the same seed gives the same boxes; no two stops inside a box; from 200 seeded points dropped anywhere in it a soldier lands whole, on footing; it makes a world with `gravity: 0` too.
+- [x] Street 14 m wide and 150 m long between towers of 60 to 100 m; a bare wall 60 m long; an alley 5 m wide and 30 m high; ledges every 6 m up to a roof lip; a 25 m drop on to a street; a run back.
+- [x] Tests: the same seed gives the same boxes; no two stops inside a box; from 200 seeded points dropped anywhere in it a soldier lands whole, on footing; it makes a world with `gravity: 0` too.
 
 ### Task 3: a moment waits for his click (client-screens; beside Task 1)
 **Files:** src/client/tryroom.js, the sandbox's stepping in main.js, one check in tools/e2e-view.cjs.
-- [ ] A test moment is drawn but its world does not step until the first click or touch that takes the pointer; that click fires nothing. Again and a change of moment by the watch, with the pointer already taken, start at once.
-- [ ] Check: tick is the same after 1 s with no click; it runs after the click; no shot or rope comes from that click.
+- [x] A test moment is drawn but its world does not step until the first click or touch that takes the pointer; that click fires nothing. Again and a change of moment by the watch, with the pointer already taken, start at once.
+- [x] Check: tick is the same after 1 s with no click; it runs after the click; no shot or rope comes from that click.
 
 ### Task 4: the swing (sim-rules; after 1)
 **Files:** moves.js (row `swing`), gravity.js, line.js, world.js (the W and S on a rope), test/swing.test.mjs.
