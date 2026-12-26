@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { AMMO, TAKE } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, HANDS, TRIM, FIRE_RATE, cleanFireRate, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GROUND_START, GRAV, HY, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, PRONE, STAB } from './constants.js';
-import { MOVES, giveMoves } from './moves.js';
+import { MOVES, giveMoves, gravityOf } from './moves.js';
+import { jumpKey, canJump, jumped, tooEarly } from './jump.js';
 import { battleDef, COMMAND_RANGE, OUR_ARMY, RIVAL_ARMY, DIFF, starLayout, sphereLayout, deepLayout, hullLayout, HULL, dojoLayout, cubeLayout, forestLayout, huntWoodLayout, LAB, RANGE, DOJO_BATTLES, GRAVITY_MODES, MINOR_STAR, WAIST_GAPS, cleanBotRespawn, BOT_RESPAWN } from './battles.js';
 import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, burstStep, issueLoadout, draw, stow, nextWeapon, lastWeapon, carries, grenadesOf, botHand, MIXED, isMixed, BARE } from './weapons.js';
 import { makeGiants, placeGiants, giantsStep, ambushGiants, fallStep } from './giants.js';
@@ -19,7 +20,7 @@ import { playgroundLayout } from './playground.js';
 import { huntSpots, startHunt, nearStarts } from './bigmaps.js';
 import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
-import { physicsStep, leavesFeet, lifted, loose, nearestSurface, isKick, wallKick, runsWalls, handsBrake, push, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
+import { physicsStep, leavesFeet, lifted, loose, nearestSurface, isKick, wallKick, runsWalls, handsBrake, push, jumpUp, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
@@ -108,7 +109,7 @@ export function sanitizeCommand(raw) {
 }
 
 // (the rarer fields of a suit, given one by one after the rest: with more than 128 in one literal the engine makes the slow kind of object at once)
-const SUIT_RARE = ['kickT', 'takeT', 'twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt'];
+const SUIT_RARE = ['kickT', 'takeT', 'twoT', 'arcEnd', 'pilotBackAt', 'byGiant', 'inHand', 'respawns', 'ownTurn', 'torn', 'scentT', 'gHitT', 'eaten', 'gGrace', 'home', 'backAt', 'hop'];
 export function makeSoldier(w, army, toon, idx) {
   const s = {
     id: w.soldiers.length, army, toon, idx, pilot: null,
@@ -214,7 +215,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   const training = battle === 'train', versus = !!def.versus, arena = def.arena || null;
   seats = Array.isArray(seats) ? seats.map(x => (x === 1 && (versus || arena) ? 1 : 0)) : Array(Math.max(0, pilots | 0)).fill(0);
   const w = bind({
-    battle, map, blade: typeof blade === 'number' && blade >= 0.2 && blade <= 1.5 ? blade : 0, round: !BOX_MAPS.includes(map), arms, lines: lines === 'endless' ? 'endless' : lines !== false, giants: null, gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : mapGravity(map), /* m/s2 down -Y: the room's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
+    battle, map, blade: typeof blade === 'number' && blade >= 0.2 && blade <= 1.5 ? blade : 0, round: !BOX_MAPS.includes(map), arms, lines: lines === 'endless' ? 'endless' : lines !== false, giants: null, gravity: typeof gravity === 'number' && gravity >= 0 && gravity <= GRAV.most ? gravity : gravityOf({ map, moves }), /* m/s2 down -Y: the room's or its row's, unless the world is given its own */ blocks: [], timeLimit: TUNE.timeLimit * (map === 'deep' ? 1.5 : 1), training, versus, arena, def, diff: DIFF[diff] || DIFF[1], diffIdx: DIFF[diff] ? diff : 1,
     time: 0, tick: 0, seed: seed ?? def.seed * 7919 + 1, events: [],
     soldiers: [], armies: [], stars: [], enemyCache: new Map(), pilots: [],
     gates: [newGate(), newGate()], lastFreezeT: 0, lastWinCheck: 0, result: null, called: null,
@@ -453,6 +454,7 @@ function applyCommand(s, c, dt, p) {
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
   /* the prone experiment: legs frozen while tucked stay tucked with no key for as long as they are frozen, and frozen down they stay down */ s.tucked = W.prone && s.fr.legs && !s.full ? s.legsTuck : !!c.tuck; s.crouched = !!(W.crouch && c.tuck && s.pilot != null && s.contact && !s.fr.legs); /* knees up with something in reach under a player is a crouch; in free flight it is the tuck, as ever. (A bot flies with its knees up nearly always, and crawls no slower for it) */ const kneesUp = s.tucked && !W.gravity; // knees drawn up are a shield, not a spring: no push of any power, kick or charge (under gravity Tuck is the roll's key: gravity.js)
   s.charge = s.fr.legs || kneesUp ? 0 : c.charge;
+  if (W.gravity && W.mv.jump) jumpKey(s, c); // (moves.js, jump: he leaves on the press)
   if (W.prone) proneRule(s, c);
   // under gravity a stagger takes the legs and the blade for its moment
   if (W.gravity) { if (W.tick < s.stunT) { c.push = null; s.kickBuf = null; c.slash = c.throw = false; if (s.zombie || s.hand === 'blade') c.fire = false; } }
@@ -502,7 +504,7 @@ function applyCommand(s, c, dt, p) {
     const pw = c.push; c.push = null; s.charge = 0;
     if (s.fr.legs) { if (!letGo(s, _v.fromArray(pw.dir))) deny(p, 'Legs frozen: Push only lets go of a surface'); } // the hands, tucked or not: frozen legs are the shield
     else if (kneesUp) { s.kickBuf = null; deny(p, 'Knees up · no push'); }
-    else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, until: W.time + KICK_BUFFER }; else deny(p, 'Nothing to push off'); }
+    else if (!firePush(p, s, pw)) { if (pw.kick) s.kickBuf = { dir: pw.dir, power: pw.power, kick: true, at: W.time, until: W.time + KICK_BUFFER }; else deny(p, 'Nothing to push off'); }
   }
   if (c.kick) { const both = c.kick === 2; c.kick = 0; if (s.fr.legs) deny(p, 'Legs frozen: no kick'); else if (!s.block) startKick(s, both); }
   // a kick pressed just before there was anything to kick lands when there is
@@ -578,6 +580,14 @@ export function rearm(s, arms) {
 }
 // a push by whatever is there to push on. Returns false if nothing is: nothing happens, and the caller decides whether to say so
 function firePush(p, s, pw) {
+  // (moves.js, jump) off footing it is a jump, on the ground or just off its edge. A kick pressed over the ground waits until he has landed, and one that has waited too long is gone
+  if (W.gravity && W.mv.jump) {
+    if (canJump(s) && !(pw.body && kickTarget(s, _v.fromArray(pw.dir)))) {
+      if (s.pushCd > 0) return !pw.kick; if (pw.at != null && tooEarly(pw.at)) return true;
+      const v = PUSH_MIN + (PUSH_MAX - PUSH_MIN) * (pw.kick ? 0 : pw.power); if (s.roll && s.roll.own) outOfRoll(s); jumpUp(s, v); jumped(s); s.whip = null; s.roll = null; if (p) { p.stats.pushes++; p.stats.maxPush = Math.max(p.stats.maxPush, s.vel.y); } return true;
+    }
+    if (!s.block && !s.heldBy && !s.swing && !wallKick(s) && !(pw.body && kickTarget(s, _v.fromArray(pw.dir))) && (s.contact ? s.contact.n.y >= GRAV.footing : !s.hold && !bodyInReach(s) && !!surfaceInReach(s.pos, _n) && _n.y >= GRAV.footing)) return false;
+  }
   // under gravity a foot that has touched footing it is still falling into has landed: the landing is taken first (gravity.landing), so a push pressed on that tick
   // cannot leave the surface before the fall counts. A landing that hurts sets the wait (pushCd) that refuses the push
   if (W.gravity && s.contact && !s.full) { const vn = s.vel.dot(s.contact.n); if (vn < -GRAV.rest) landing(s, s.contact.n, -vn); if (s.roll && s.roll.own) outOfRoll(s); }
@@ -608,9 +618,18 @@ function twistRound(s, c) {
   _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q); _u.set(0, 1, 0).applyQuaternion(_q);
   s.heldBy.holdS.twist.copy(_u).multiplyScalar(-mx).addScaledVector(_r, -my).setLength(HOLD.twist * len);
 }
+// (moves.js, air) steering in the air where he has weight: over the ground only, the way the keys would walk him. It turns him or slows him, and what he gains is never past `keep` or the speed he had
+const _up = V3(0, 1, 0);
+function airSteer(p, s, c, dt) {
+  const A = W.mv.air, dir = crawlDirection(c.q, c.aim, s.line && W.mv.rope.swing ? [c.move[0], 0] : c.move, _up, _v2); if (!dir) return;
+  const dv = A.acc * dt * s.mass / (s.mass + s.load), had = Math.hypot(s.vel.x, s.vel.z), most = Math.max(A.keep, had); let x = s.vel.x + dir.x * dv, z = s.vel.z + dir.z * dv; const l = Math.hypot(x, z); if (l > most) { x *= most / l; z *= most / l; }
+  s.vel.x = x; s.vel.z = z; s.trimming = true; if (p) p.stats.trimmed += dv * Math.min(1, Math.hypot(dir.x, dir.z));
+  s.spin.multiplyScalar(dexp(-SPIN.trimStop * dt));
+}
 // suit trim, in the air: W along the look, S against it, A and D across it. It corrects a flight rather than making
 // one: the budget is a few m/s of delta-v, and only touching something refills it
 function trimFlight(p, s, c, dt) {
+  if (W.gravity && W.mv.air) return airSteer(p, s, c, dt);
   const mx = c.move[0], my = s.line && W.mv.rope.swing ? 0 : c.move[1], len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05 || s.trim <= 0) return; // (on a rope to swing on, W and S are the reel's alone)
   _f.fromArray(c.aim); _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q);
   _v.copy(_f).multiplyScalar(my).addScaledVector(_r, mx).normalize();
@@ -777,6 +796,7 @@ export function stateHash(w) {
   if (w.wallMoves || w.moves || w.mv.rope.swing) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: the same)
   if (w.gravity && w.mv.wall && w.mv.wall.run) for (const s of w.soldiers) if (s.run) { mix(s.id + 1); mix(s.run.t); mix(s.run.n.x); mix(s.run.n.y); mix(s.run.n.z); } // (a run along a wall: only in a room that has them)
   if (w.gravity && w.mv.roll) for (const s of w.soldiers) if (s.roll && s.roll.own) { mix(-17); mix(s.id); } // (a roll that came by itself: only in a room that has them)
+  if (w.gravity && w.mv.jump) for (const s of w.soldiers) if (s.hop) { const h = s.hop; mix((h.was ? 1 : 0) + (h.used ? 2 : 0)); mix(h.at); mix(h.foot); if (h.up) { mix(h.up.y); mix(h.up.t); } } // (the jump and its key: only in a room that has it)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
