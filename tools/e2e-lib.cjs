@@ -61,8 +61,6 @@ async function openDuel({ browser, url, watch, viewport, label }) {
 // (Shift+Ctrl+C, Shift+V) are put in by the page's own installer, as the test room does: a plain build has none. From there window.__city has a line for every tick, written in the page as it is stepped
 async function cityAt(page, { at, vel = [0, 0, 0], look = [0, 0, -1] }) {
   await page.evaluate(({ at, vel, look }) => { const b = __holdthat, T = b.THREE, V = T.Vector3; b.setManual(true); b.GFX.auto = false; b.SET.hints = 0;
-    // (a tick with the keys up first: the page forgets which way it was climbing only then, and W in the next moment went off that way)
-    if (b.state.mode === 'play') b.step(1);
     b.sandbox.load({ id: 'case-check', title: 'check', group: 'city', world: { battle: 'duel', map: 'city', arms: 'all', diff: 1, reelRope: true, wallMoves: true, seats: [0], seed: 11, crouch: true, freeHands: true, roll: true, lines: 'endless', sandbox: true }, tick: 60, ops: { 60: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: look, at, vel }] }, log: [] });
     b.setManual(true); b.P.dragLook = true; b.wallWalk.combo('wall'); b.wallWalk.combo('view');
     const f = new V(...look), flat = new V(f.x, 0, f.z).normalize(), up = new V(0, 1, 0); b.P.bodyQ.setFromRotationMatrix(new T.Matrix4().makeBasis(new V().crossVectors(flat, up), up, flat.clone().negate())); b.P.pitch = Math.asin(f.normalize().y);

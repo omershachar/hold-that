@@ -136,7 +136,10 @@ async function viewChecks({ browser, url, check, watch }) {
   const hold = last(await cityRun(P, 6)); await chord('ShiftLeft', 'KeyV'); const floor = last(await cityRun(P, 60));
   await P.mouse.move(640, 360); await P.mouse.down(); await P.mouse.move(1040, 360, { steps: 4 }); await P.mouse.up(); const from = last(await cityRun(P, 12)); await K.down('KeyW'); const to = last(await cityRun(P, 30)); await K.up('KeyW');
   const way = [to.at[0] - from.at[0], to.at[1] - from.at[1]], see = [from.fwd[0], from.fwd[1]], along = (way[0] * see[0] + way[1] * see[1]) / (Math.hypot(...way) * Math.hypot(...see));
-  check('view: Shift and V on the wall makes it his floor, and W walks where he looks along it', hold.up[1] > 0.999 && floor.up[2] > 0.9 && Math.hypot(...way) > 2 && Math.abs(way[0]) > 1 && along > 0.98, { before: hold.up, floor: floor.up, way, see, along }); await c1.ctx.close();
+  check('view: Shift and V on the wall makes it his floor, and W walks where he looks along it', hold.up[1] > 0.999 && floor.up[2] > 0.9 && Math.hypot(...way) > 2 && Math.abs(way[0]) > 1 && along > 0.98, { before: hold.up, floor: floor.up, way, see, along });
+  // the next battle begins with W still down from the climb: he runs where he looks, not on along the wall he was on
+  await cityAt(P, { at: [45, -78.93, 56.3] }); await cityRun(P, 6); await chord('ShiftLeft', 'ControlLeft', 'KeyC'); await K.down('KeyW'); await cityRun(P, 40); await cityAt(P, { at: [22, -78.93, 60], look: [-0.6, 0, -0.8] }); const go = await cityRun(P, 60); await K.up('KeyW'); const g0 = go[0].at, g1 = last(go).at, ran = [g1[0] - g0[0], g1[2] - g0[2]], far = Math.hypot(...ran);
+  check('move: a battle begun again while W is held on a climb runs him where he looks', far > 4 && (ran[0] * -0.6 + ran[1] * -0.8) / far > 0.99, { ran }); await c1.ctx.close();
   const c3 = await open({ width: 1280, height: 720 }); await battle(c3.page, 'duel'); check('view: and in a battle it is off until asked for', await c3.page.evaluate(() => !__holdthat.surfaceOn() && !__holdthat.SET.surface)); await c3.ctx.close();
 }
 
