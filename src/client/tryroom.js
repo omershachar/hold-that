@@ -29,8 +29,9 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   if (!store.get('tryHands', false)) { setExp('hands', true); store.set('tryHands', true); }
   // the level view is what is being tried (2026-12-25): Feet down off once, whatever this address had kept
   if (!store.get('tryLevel', false)) { SET.surface = 0; saveSettings(); store.set('tryLevel', true); }
-  // the wall press (2026-12-26): its combo among his own once, Shift and C
+  // the wall press (2026-12-26): its combo among his own once, Shift, Ctrl and C; one kept from the day it was Shift and C moves there, once
   if (!store.get('tryWall', false)) { b.wallWalk.combo(); store.set('tryWall', true); }
+  if (!store.get('tryWall2', false)) { b.wallWalk.rekey(); store.set('tryWall2', true); }
   // and the wall as the floor: Shift and V
   if (!store.get('tryView', false)) { b.wallWalk.combo('view'); store.set('tryView', true); }
     const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));

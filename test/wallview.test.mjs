@@ -58,5 +58,5 @@ test('A body whose up is the wall stands on it and walks; one that is upright cl
 test('View is a ready-made combo on Shift and V, a step a phone and a pad can hold too, and the test room names both presses', () => {
   const r = READY.find(q => q.n === 'view'); assert.deepEqual(r.key, ['ShiftLeft', 'KeyV']); assert.deepEqual(r.c, [{ id: 'xView', h: MINE }]); assert.ok(EXTRA.includes('xView')); assert.equal(stepIcon({ id: 'xView' }), 'tScope');
   assert.equal(WORDS.set.combos.readyNames.view, 'View'); assert.equal(WORDS.set.keys.names.xView, 'View');
-  const c = CASES.find(q => q.id === 'city-climb'); assert.ok(c.look.split(/\s+/).length <= 14, c.look); assert.match(c.look, /Shift and C/); assert.match(c.look, /Shift and V/);
+  const c = CASES.find(q => q.id === 'city-climb'); assert.ok(c.look.split(/\s+/).length <= 14, c.look); assert.match(c.look, /Shift, Ctrl and C/); assert.match(c.look, /Shift and V/);
 });
