@@ -4,7 +4,7 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV, TUNE, R, ropeRangeOf } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE, R, HY, ropeRangeOf } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, sweepEnv, los, anchored, pushShare, tether } from './physics.js';
 import { fixedRope, ropeKick, ropePoints, reelRope } from './gravity.js';
@@ -25,17 +25,20 @@ export function pickAnchor(s, w = W, grace = 0, side = 0) {
   }
   if (best) return best;
   // (the stars are looked up in the grid, grid.js: those that meet the ray up to its end, then those within the range, each list in the order of the stars)
-  const g = gridOf(w);
+  const g = gridOf(w), find = w.mv.rope.find, high = () => wallNear(w, find, range, side) || (side ? wallNear(w, find, range, 0) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
   if (under <= range && under > 2) { let on = null; const u = under + 0.01, ex = _e.x + _d.x * u, ez = _e.z + _d.z * u, list = nearStars(g, Math.min(_e.x, ex) - 0.01, Math.min(_e.z, ez) - 0.01, Math.max(_e.x, ex) + 0.01, Math.max(_e.z, ez) + 0.01, _near);
-    for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]], hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } } return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
-  const find = w.mv.rope.find; if (find && find.level) { const a = wallNear(w, find, range, side) || (side ? wallNear(w, find, range, 0) : null); if (a) return a; }
+    for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]], hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } }
+    // (a look a little under the horizon, on to a street or a roof: he looks where he is going, and the rope is for the swing there)
+    if (w.mv.rope.swing && find && _d.y < 0 && _d.y >= -find.down && !(on && on.s) && Math.abs(_e.y + _d.y * under - (on ? on.max.y : -HY)) < 1e-3) { const a = high(); if (a) return a; }
+    return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
+  if (find && find.level) { const a = high(); if (a) return a; }
   let bc = LINE.cone; const list = nearStars(g, _e.x - range - 0.01, _e.z - range - 0.01, _e.x + range + 0.01, _e.z + range + 0.01, _near);
   for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]];
     _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < bc || d > range + st.s) continue;
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
-  return best || (find && !find.level ? wallNear(w, find, range, side) || (side ? wallNear(w, find, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
+  return best || (find && !find.level ? high() : null);
 }
 /* a room to swing in (moves.js, rope.find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you;
    down a street (find.ahead, find.past) one well ahead too, with open air beyond it, so that the swing goes by the wall it hangs from. _e and _d are pickAnchor's eye and look */
