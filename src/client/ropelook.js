@@ -10,7 +10,7 @@ export const ROPE = {
   gone: 1.05, thin: 0.35, whip: 5.5, curl: 2.4, drag: 0.8, carry: 0.2, fall: 2, // let go: seconds until it is gone, the last of them it thins over, the recoil and the loose curl (m/s), the air, how much of the hand's speed it keeps, and how many times heavier than the room it falls (it has a second to be seen falling in)
 };
 const N = ROPE.n;
-export const newRope = () => ({ mode: 'off', p: new Float64Array(N * 3), q: new Float64Array(N * 3), o: new Float64Array(N * 3), w: new Float64Array(N * 3), len: 0, t: 0, T: 0, acc: 0, slack: false, g: 0, h: [0, 0, 0], e: [0, 0, 0], s: [1, 0, 0], u: [0, 1, 0], pin: 0, thick: 1 });
+export const newRope = () => ({ mode: 'off', p: new Float64Array(N * 3), q: new Float64Array(N * 3), o: new Float64Array(N * 3), w: new Float64Array(N * 3), len: 0, t: 0, T: 0, acc: 0, slack: false, g: 0, h: [0, 0, 0], e: [0, 0, 0], s: [1, 0, 0], u: [0, 1, 0], pin: 0, thick: 1, c: new Float64Array(N * 4), look: 0 });
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const put = (to, a) => { to[0] = a[0]; to[1] = a[1]; to[2] = a[2]; };
 // two directions square to the way from a to b, into r.s (sideways) and r.u (the upward one)
@@ -68,12 +68,20 @@ export function letGo(r, path, vel, g = 0, rnd = Math.random) {
   const back = ROPE.whip * Math.min(1, L / 12); // (a short one has little to spring back with)
   for (let i = 0; i < N; i++) { const f = 1 - i / (N - 1), f2 = f * f, w = ROPE.curl * (0.35 + 0.65 * f) * Math.min(1, L / 8), ph = turn + side * f * 7.5, a = Math.sin(ph) * w * (i === N - 1 ? 0 : 1), b = Math.cos(ph) * w * 0.8 * (i === N - 1 ? 0 : 1), j = i * 3;
     r.q[j] = r.p[j] - (dx * back * f2 + vel[0] * ROPE.carry * f + r.s[0] * a + r.u[0] * b) * S; r.q[j + 1] = r.p[j + 1] - (dy * back * f2 + vel[1] * ROPE.carry * f + r.s[1] * a + r.u[1] * b) * S; r.q[j + 2] = r.p[j + 2] - (dz * back * f2 + vel[2] * ROPE.carry * f + r.s[2] * a + r.u[2] * b) * S; }
-  r.mode = 'free'; r.t = r.acc = 0; r.g = g * ROPE.fall; r.pin = g > 0 ? 9 : 0.12; r.thick = 1; return r;
+  r.c.fill(0); r.look = 0; r.mode = 'free'; r.t = r.acc = 0; r.g = g * ROPE.fall; r.pin = g > 0 ? 9 : 0.12; r.thick = 1; return r;
 }
-// one frame of a rope nobody holds. false once it is gone
-export function stepFree(r, dt) {
-  if (r.mode !== 'free') return false; r.t += Math.max(0, dt || 0); if (r.t >= ROPE.gone) { r.mode = 'off'; return false; }
-  r.acc = Math.min(r.acc + Math.max(0, dt || 0), ROPE.most * ROPE.step); while (r.acc >= ROPE.step) { r.acc -= ROPE.step; chain(r, false, r.t < r.pin, ROPE.drag); }
+/* what a falling rope meets. near(x, y, z, n): metres from a point to the nearest surface, less than nothing inside one, and the way out of it into n. Asking is the dear part, so a frame asks for one point in
+   LIE.every and keeps the answer as a flat piece of wall (r.c: its normal, and how far along it) until that point's next turn, a twentieth of a second later */
+export const LIE = { every: 3, far: 1.6, off: 0.025, slide: 0.93 }, _ln = [0, 0, 0]; // (far: a surface no point can come to before it is asked again; off: how high it lies; slide: what is left of its speed along the surface, a step)
+function feel(r, near) { for (let i = r.look; i < N; i += LIE.every) { const j = i * 3, c = i * 4, d = near(r.p[j], r.p[j + 1], r.p[j + 2], _ln); if (!(d < LIE.far)) { r.c[c] = r.c[c + 1] = r.c[c + 2] = 0; continue; }
+  r.c[c] = _ln[0]; r.c[c + 1] = _ln[1]; r.c[c + 2] = _ln[2]; r.c[c + 3] = _ln[0] * r.p[j] + _ln[1] * r.p[j + 1] + _ln[2] * r.p[j + 2] - d; } r.look = (r.look + 1) % LIE.every; }
+function rest(r, held) { for (let i = 0; i < (held ? N - 1 : N); i++) { const j = i * 3, c = i * 4, x = r.c[c], y = r.c[c + 1], z = r.c[c + 2]; if (!x && !y && !z) continue; const p = r.p, q = r.q, in_ = r.c[c + 3] + LIE.off - (x * p[j] + y * p[j + 1] + z * p[j + 2]); if (in_ <= 0) continue;
+  const vx = p[j] - q[j], vy = p[j + 1] - q[j + 1], vz = p[j + 2] - q[j + 2], v = vx * x + vy * y + vz * z; p[j] += x * in_; p[j + 1] += y * in_; p[j + 2] += z * in_; // (out of it, and what it had going in is gone: it lies down, or slides on along it)
+  q[j] = p[j] - (vx - x * v) * LIE.slide; q[j + 1] = p[j + 1] - (vy - y * v) * LIE.slide; q[j + 2] = p[j + 2] - (vz - z * v) * LIE.slide; } }
+// one frame of a rope nobody holds. false once it is gone. near: what is round it (none: it falls through everything)
+export function stepFree(r, dt, near = null) {
+  if (r.mode !== 'free') return false; r.t += Math.max(0, dt || 0); if (r.t >= ROPE.gone) { r.mode = 'off'; return false; } if (near) feel(r, near);
+  r.acc = Math.min(r.acc + Math.max(0, dt || 0), ROPE.most * ROPE.step); while (r.acc >= ROPE.step) { r.acc -= ROPE.step; chain(r, false, r.t < r.pin, ROPE.drag); if (near) rest(r, r.t < r.pin); }
   r.thick = Math.min(1, (ROPE.gone - r.t) / ROPE.thin); return true;
 }
 /* the tail under the fist: a short end that hangs from the hand (or trails, with no gravity), a point on a string. T: { p, q, on }. Its tip into T.p */
@@ -86,6 +94,14 @@ export function stepTail(T, dt, hand, dir, g = 0) {
   while (T.acc >= S) { T.acc -= S; const a = [ax, ay, az]; for (let k = 0; k < 3; k++) { const v = T.p[k]; T.p[k] += (v - T.q[k]) * 0.975 + a[k] * S2; T.q[k] = v; } hang(T, hand); } hang(T, hand); return T;
 }
 function hang(T, hand) { const l = dist(T.p, hand); if (l < 1e-6) { T.p[1] = hand[1] - TAIL.len; return; } const k = TAIL.len / l; for (let c = 0; c < 3; c++) T.p[c] = hand[c] + (T.p[c] - hand[c]) * k; }
+
+/* which arm a rope is on: 1 the right, -1 the left. free: the hand with nothing in it, or 0 when both are empty. Two empty hands have a rope each. With a weapon out the empty hand has the rope, whichever it was thrown as;
+   of two it has its own side's, and the other is made fast round the wrist of the weapon's arm, so the weapon stays where it was and the two never cross before his eyes */
+export const ropeArm = (l, other, free) => !free ? l.side : !other || l.side === free ? free : -free;
+export const inFist = (arm, free) => !free || arm === free;
+// a hand held up along its rope (T, in the body's frame) goes round the head, not into it: before the face, or past his own ear (side: which way that is) when the rope goes back
+export const HEAD = { y: 0.74, r: 0.27 };
+export function clearHead(T, side, back) { const x = T.x, y = T.y - HEAD.y, z = T.z, r2 = HEAD.r * HEAD.r; if (x * x + y * y + z * z >= r2) return T; if (back) T.x = side * Math.sqrt(Math.max(0, r2 - y * y - z * z)); else T.z = Math.sqrt(Math.max(0, r2 - x * x - y * y)); return T; }
 
 /* the body on a rope hangs from its hand: its up tips toward the rope (dir: from the body to where the rope goes, unit). Into out, as motion.js leanOf has it: the way the up tips, square to it, times the angle.
    A rope that goes down (he has flown over what it holds) pulls nobody upside down: there the arm follows the rope and the body lets it */
