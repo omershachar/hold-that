@@ -82,7 +82,7 @@ export function reelRope(s, l, dt, other) {
     else if (!o && !s.reel) { const most = clearOf(s, l, G); if (l.r > r) l.r = Math.max(Math.min(l.r, most), r); wind = Math.max(0, Math.min(G.most, (l.r - most) * G.rise)); } } // for the ground's sake: slack goes at once, for nobody feels it, and the rest is wound smoothly
   const v = G && !o && !s.reel ? wind : !V || o && !W.mv.rope.drift ? 0 : W.gravity && s.reel > 0 ? V.in : W.gravity && s.reel < 0 ? V.out : V.idle;
   const want = fought || !v || ac >= LINE.maxG ? 0 : wind ? v /* (the reel's power and its top speed are the keys') */ : _o.length() >= LINE.top ? 0 : Math.min(twin ? v * LINE.twin : other ? v * Math.sqrt(Math.max(0, (1 + c) / 2)) : v, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
-  l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); l.r = Math.max(least, l.r - l.u * dt); if (l.r > far) { l.r = far; l.u = 0; }
+  const quick = (W.gravity && W.mv.rope.give && !wind ? V.in / W.mv.rope.give.ease : LINE.accel) * dt; l.u += Math.max(-quick, Math.min(quick, want - l.u)); l.r = Math.max(least, l.r - l.u * dt); if (l.r > far) { l.r = far; l.u = 0; }
   if (W.gravity && !o && l.r <= least) l.u = 0; // (wound all the way in, the reel is still: here a body hangs from its rope, and a reel that went on would shake it)
   const wide = vt * vt / (LINE.maxG * 1.25); l.r = Math.max(l.r, G ? Math.min(wide, r + ac * dt * dt / 4) : wide); // come on too fast for this radius: it pays out rather than breaking you (a rope to swing on no faster than half of what he would fly out by himself: any slack, and the next tick would catch him with twice the turn)
 }
@@ -143,6 +143,22 @@ function payOut(s, l, r, e, vr, hit, two) {
   const a = (G.turn + G.more * _t.length() / sp) * STEP; _t.add(s.aim).addScaledVector(e, -s.aim.dot(e)); _t.addScaledVector(s.vel, -_t.dot(s.vel) / (sp * sp)); const across = _t.length(); if (across < 1e-6) return true;
   s.vel.multiplyScalar(dcos(a)).addScaledVector(_t, dsin(a) * sp / across); return true;
 }
+/* A rope that goes taut with some give (moves.js, rope.give). What the swing itself needs of it, the turn and his weight, it always takes; what is more than that it takes off over give.take seconds, and never with more than give.pull altogether. Until then the rope runs out with him.
+   Where he moves across it, it only turns him, and his speed goes into the swing; the straighter he moves against it the more of it is taken off along the rope, as a real one does. vr: his speed along the rope, _t the rest of it. False: the rope only has to hold him (physics.tether) */
+function takeUp(s, l, r, e, vr, hit, two) {
+  const G = W.mv.rope.give, feet = onFeet(s), most = G.pull * (two ? G.two : 1) * STEP;
+  if (s.reel <= 0 && (feet || s.run)) { if (r >= rangeOf(l) && vr > 0) { releaseLine(s, false, l); return true; } l.r = r; l.u = 0; return true; }
+  const t2 = _t.lengthSq(), need = vr + l.u, swing = Math.max(0, t2 / r - W.gravity * e.y) * STEP, over = need - swing;
+  if (hit) { l.r = r; if (vr > 0) s.vel.addScaledVector(e, -Math.min(vr, most)); return true; }
+  if (over <= G.end && need <= most) return false;
+  l.r = r; const a = Math.min(most, Math.min(need, swing) + Math.max(0, over) * STEP / G.take); if (a <= 0) return true;
+  const out = Math.min(a, Math.max(0, vr)), sp = s.vel.length(), t = Math.sqrt(t2);
+  if (out > 0 && t > 1e-6) { const sin = vr / sp, k = sin <= G.keep ? 1 : (1 - sin) / (1 - G.keep), cos = t / sp;
+    // (across his flight, toward the swing: k of it; along the rope: the rest)
+    s.vel.addScaledVector(e, -out * (k * cos + 1 - k)).addScaledVector(_t, out * k * sin / t); if (k === 1) s.vel.multiplyScalar(sp / s.vel.length());
+  } else s.vel.addScaledVector(e, -out);
+  s.vel.addScaledVector(e, out - a); return true;
+}
 export function ropeLength(s, hit, most = Infinity) {
   const two = !!s.line2;
   for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l) || !wrapRope(s, l)) continue;
@@ -153,6 +169,7 @@ export function ropeLength(s, hit, most = Infinity) {
     if (r <= l.r) continue;
     _e.divideScalar(r); const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); const g = _t.lengthSq() / l.r;
     if (g > GRAV.breakG && !W.mv.rope.reel) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g }); continue; }
+    if (W.mv.rope.give) { if (!takeUp(s, l, r, _e, vr, hit, two)) tether(s, at, l.r, l.u, two, l.u ? Infinity : most); continue; }
     if (W.mv.rope.swing && payOut(s, l, r, _e, vr, hit, two)) continue;
     if (hit) { if (vr > 0) s.vel.addScaledVector(_e, -vr); } else if (W.mv.rope.reel) { const S = W.mv.rope.swing, caught = S && vr >= S.pay.from && vr >= S.pay.near * s.vel.length(); tether(s, at, l.r, l.u, two, S && (caught || !l.u) ? most : Infinity, caught ? Infinity : undefined);
       if (caught && s.run) { const sp = s.vel.length(), n = s.run.n; s.vel.addScaledVector(n, -s.vel.dot(n)); const on = s.vel.length(); if (on > 1e-6) s.vel.multiplyScalar(sp / on); } } // (in a run the swing is along the wall: none of it goes into the wall, or off it)
