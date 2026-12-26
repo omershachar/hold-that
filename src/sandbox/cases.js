@@ -2,6 +2,7 @@
 // A case is { id, title, look: what should happen, in one plain sentence, scene }. The scene is staged by the rules' own ops (src/sim/scenes.js says how), so what was played replays
 // to the same hashes from the scene and the commands alone. `tick` is where the owner takes over: a fight starts in its middle, not at its gates.
 // A change adds or rewrites the cases that show it; a case nobody needs any more is deleted.
+import { PLAY } from '../sim/index.js';
 const S = 60;
 const every = (from, step, until, ops) => { const o = {}; for (let t = from, k = 0; t <= until; t += step, k++) o[t] = ops(k); return o; };
 const fight = (id, title, look, world, tick, ops = {}) => ({ id, title, name: title, room: 'Battles', look, scene: { id: 'case-' + id, title, world: { seats: [0], seed: 11, crouch: true, freeHands: true, roll: true, lines: 'endless', sandbox: true, ...world }, tick, ops, log: [] } });
@@ -20,10 +21,16 @@ const TEAM = 4, you = (at, more = {}) => ({ op: 'set', id: 0, at, face: [0, 0, -
 const suit = (id, name, look, o) => white(id, name, look, { room: 'The new suit', ...o });
 const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] }];
 
-const city = (id, title, look, me) => ({ ...fight(id, title, look, { battle: 'duel', map: 'city', arms: 'all', diff: 1, reelRope: true, wallMoves: true }, S, { [S]: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: [0, 0, -1], ...me }] }), room: 'City' });
+// a place to move about in: nobody in it but you, every weapon, ropes without end. The room's own row of moves.js says how a body moves there, or `moves` does by its name
+const alone = (id, title, look, room, world, me) => ({ ...fight(id, title, look, { battle: 'duel', arms: 'all', diff: 1, ...world }, S, { [S]: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, ...me }] }), room });
+const play = (id, title, look, more = {}) => alone(id, title, look, 'Playground', { map: 'playground', ...more }, { at: PLAY.stops[0].at, vel: [0, 0, 0], face: PLAY.stops[0].face });
+const city = (id, title, look, me) => alone(id, title, look, 'City', { map: 'city', moves: 'swing' }, { face: [0, 0, -1], ...me });
 export const CASES = [
+  // the Playground (2026-12-26): a loop with a place for every move, and the same place without gravity
+  play('play-ground', 'The Playground', 'A street, a long wall, an alley, ledges and a roof.'),
+  play('play-space', 'The Playground, no gravity', 'The same place with no gravity.', { gravity: 0 }),
   // the city (2026-12-25): nobody in it but you, ropes without end
-  city('city-swing', 'The city: swing', 'Hold E: the rope pulls you in by itself. Q is the other hand. Let go and fly.', { at: [22, -44, 138], vel: [0, 4, -20] }),
+  city('city-swing', 'The city: swing', 'Hold E to swing, Q is the other hand. W winds the rope in, S lets it out.', { at: [22, -44, 138], vel: [0, 4, -20] }),
   city('city-kick', 'The city: wall kick', 'Jump at a wall, look across and up, Space again as you touch it.', { at: [44, -78.93, -8], vel: [0, 0, 0], face: [1, 0, 0] }),
   city('city-climb', 'The city: climb', 'At the wall: Shift, Ctrl and C. Shift and V makes it your floor.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
   // the handgun, a proof of concept (2026-12-24): one hand, quick, wide at range, twelve rounds. The men only float there

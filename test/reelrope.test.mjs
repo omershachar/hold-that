@@ -36,7 +36,7 @@ test('a City world without reelRope replays as it did before there was one', () 
   const { w } = world({ reelRope: false }); hold(w, 180); assert.equal(w.reelRope, undefined); assert.equal(stateHash(w), PINNED);
   const o = createWorld({ battle: 'duel', map: 'dojo', seats: [0], reelRope: true }); assert.equal(o.reelRope, undefined, 'a weightless room has its own rope already');
 });
-test('the Training City and the test room\'s City ask for reelRope, and the old scene stays as recordings of it need it', () => {
+test('the Training City asks for reelRope, the test room\'s City for the swing by its name, and the old scene stays as recordings of it need it', () => {
   const by = id => SCENES.find(x => x.id === id); assert.equal(by('city2').world.reelRope, true); assert.equal(by('city').world.reelRope, undefined);
-  for (const c of CASES.filter(c => c.room === 'City')) assert.equal(c.scene.world.reelRope, true, c.id);
+  for (const c of CASES.filter(c => c.room === 'City')) { assert.equal(c.scene.world.moves, 'swing', c.id); assert.ok(!c.scene.world.reelRope && !c.scene.world.wallMoves, c.id); }
 });
