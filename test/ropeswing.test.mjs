@@ -1,7 +1,7 @@
 // The rope to swing on (src/sim/moves.js, the row 'swing'): it keeps its length and gravity swings him, W winds it in and S lets it out, and ropes chain down a street. (test/swing.test.mjs is the blade's swing)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, bind, stateHash, LINE, R } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, bind, stateHash, LINE, MOVES, R } from '../src/sim/index.js';
 import { pickAnchor, ropeOn } from '../src/sim/line.js';
 import { configOf } from '../src/sandbox/record.js';
 import { PLAY } from '../src/sim/playground.js';
@@ -37,6 +37,13 @@ test('a rope caught standing on the street pulls nobody, even as he walks off, u
   { const { w, s } = caught(), x = s.pos.x; for (let i = 0; i < 35; i++) tick(w, { aim: AHEAD, line: 1, move: [-1, 0] }); assert.ok(x - s.pos.x > 2.5 && Math.abs(height(s)) < 0.05, 'walked ' + (x - s.pos.x)); }
   { const { w, s } = caught(); for (let i = 0; i < 60; i++) tick(w, { aim: AHEAD, line: 1, move: [0, 1] }); assert.ok(height(s) > 3, 'W lifts him: ' + height(s)); }
   { const { w, s } = caught(); let low = 99; for (let i = 0; i < 90; i++) { tick(w, { aim: AHEAD, line: 1, push: i ? null : { dir: UP, power: 1 } }); if (i > 40) low = Math.min(low, height(s)); } assert.ok(low > 1.9, 'after the jump he hangs clear: ' + low); }
+});
+test('a rope wound in from the street lifts him as soon as it pulls him up, standing or running, and no tick moves him farther than his speed does', () => {
+  for (const seed of [1, 7, 99]) for (const side of [1, -1]) for (const run of [0, 45]) { const { w, s } = world({ seed }), say = JSON.stringify([seed, side, run]); put(s, X, 0, PLAY.stops[0].at[2]); for (let i = 0; i < 20; i++) tick(w, { aim: AHEAD }); for (let i = 0; i < run; i++) tick(w, { aim: AHEAD, move: [0, 1] }); if (!run) tick(w, { aim: AHEAD, line: side });
+    let up = 0, off = false; for (let i = 0; i < 110; i++) { const p = s.pos.clone(); tick(w, { aim: AHEAD, line: side, move: [0, 1] }); const far = p.distanceTo(s.pos), most = s.vel.length() / 60 + 0.02; assert.ok(far <= most, `${say} tick ${i}: ${far} m, not ${most}`); if (s.vel.y > MOVES.swing.feet.lift) up++; if (height(s) > 0.35 && !s.contact) off = true; assert.ok(off || up < 15, say + ' held down'); } assert.ok(off && height(s) > 5, say + ' ' + height(s)); }
+});
+test('with Grab held his hands keep him on the street against the rope, and let go he is lifted from there with no jump', () => {
+  const { w, s } = world(); put(s, X, 0, PLAY.stops[0].at[2]); for (let i = 0; i < 20; i++) tick(w, { aim: AHEAD }); tick(w, { aim: AHEAD, line: 1 }); for (let i = 0; i < 120; i++) { const p = s.pos.clone(), grab = i < 60; tick(w, { aim: AHEAD, line: 1, move: [0, 1], grab }); assert.ok(p.distanceTo(s.pos) <= s.vel.length() / 60 + 0.02, 'tick ' + i); if (grab) assert.ok(height(s) < 0.05, 'held'); } assert.ok(height(s) > 3);
 });
 test('a rope on a body adrift winds by the same keys, keeps its length with none, and stays until he lets go', () => {
   const { w, s, o } = world(); for (const b of [s, o]) put(b, -20, 118, b === s ? 60 : 42); o.grab = false; const aim = () => o.pos.clone().sub(s.pos).normalize().toArray(), go = (n, my) => { const r = s.line ? s.line.r : 0; for (let i = 0; i < n; i++) tick(w, { aim: aim(), line: 1, move: [0, my] }); assert.equal(s.line && s.line.body, o); return s.line.r - r; };

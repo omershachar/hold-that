@@ -77,3 +77,19 @@ test('with W and Grab held and only the look sent he goes up the wall, out under
 test('the same with the wall as his floor, where the look is his own forward', () => {
   for (const yaw of [0, 15, -15]) { const { s } = climb(yaw, 0, true); assert.ok(height(s) > ROOF - 0.1 && s.pos.x > PLAY.climb.x[0] + 3, yaw + ': ' + s.pos.toArray()); }
 });
+
+// W held from the middle of the ledge house's roof to its edge and on: his level speed on the last tick on the roof and the least of it after, over n ticks
+const LIP = PLAY.climb.z + PLAY.lip[0], over = (dir, more = {}, n = 20, z = -114) => { const { w, s } = world(), d = unit(dir), yaw = Math.atan2(-d[0], -d[2]) / 2, c = { aim: d, q: [0, Math.sin(yaw), 0, Math.cos(yaw)], move: [0, 1], ...more }; put(s, 6, PLAY.climb.top, z); let i = 0, on = 0, least = Infinity, round = false; for (; i < 300 && s.pos.z <= LIP; i++) { on = along(s); tick(w, c); }
+  for (let k = 0; k < n; k++) { least = Math.min(least, along(s)); tick(w, c); if (s.crawl && s.contact && s.contact.n.y < 0.5) round = true; } return { s, on, least, round }; };
+test('running off a roof with W held he flies on with his level speed, straight or at a slant, and only his weight bends him down', () => {
+  for (const d of [[0, 0, 1], [1, 0, 1], [-1, 0, 2]]) { const { s, on, least, round } = over(d), say = JSON.stringify([d, on, least]); assert.ok(on > 12.4 && least >= 0.95 * on && !round, say); const fell = PLAY.climb.top - height(s); assert.ok(!s.contact && !s.crawl && fell > 0.3 && fell < G * (21 / 60) ** 2 / 2 + 0.1, say + ' fell ' + fell); }
+});
+test('running off a roof with Grab held his hands go round the lip as ever', () => {
+  const { s, on, round } = over([0, 0, 1], { grab: true }, 60); assert.ok(on > 12.4 && round && s.crawl && s.pos.z < LIP + R + 0.1, s.pos.toArray().join());
+});
+test('a jump pressed just past the edge still leaves from the roof', () => {
+  const { w, s } = world(), c = { aim: [0, 0, 1], q: [0, 1, 0, 0], move: [0, 1] }; put(s, 6, PLAY.climb.top, -110); for (let i = 0; i < 300 && s.pos.z <= LIP + 0.3; i++) tick(w, c); tick(w, { ...c, push: { dir: unit([0, 0.8, 0.6]), power: 1 } }); assert.ok(s.vel.y > 5, 'up ' + s.vel.y);
+});
+test('over the low steps of the open ground he stays on his feet: no step is a flight', () => {
+  for (const seed of [1, 2, 3, 7]) { const { w, s } = world({ seed }), low = w.stars.filter(b => !b.s && b.max.y < F + 1 && b.max.y > F + 0.1); assert.ok(low.length > 5); for (const b of low.slice(0, 6)) { put(s, b.c.x, 0, b.min.z - 3); s.roll = null; for (let i = 0; i < 90; i++) { tick(w, { aim: [0, 0, 1], q: [0, 1, 0, 0], move: [0, 1] }); if (s.pos.z > b.min.z - 1.5 && s.pos.z < b.max.z + 1.5 && Math.abs(s.pos.x - b.c.x) < 0.1) assert.ok(s.contact && (s.crawl || s.roll || s.grab || s.absorb), JSON.stringify([seed, b.c.toArray(), s.pos.toArray()])); } } }
+});

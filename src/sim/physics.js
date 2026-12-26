@@ -7,7 +7,7 @@ import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
-import { landing, settleImpacts, ropePull, ropeLength, refillRate } from './gravity.js';
+import { landing, settleImpacts, ropePull, ropeLength, refillRate, anchorOf, fixedRope } from './gravity.js';
 
 const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
@@ -218,6 +218,14 @@ function runStep(s, d, dt) {
   // already against the wall as he gets the air for it (a jump beside it) or his speed over the ground: that is a meeting too. A fall down it is not
   if (on && d < R + 0.02 && c.n.y > -GRAV.footing && sq(s.vel.x) + sq(s.vel.z) >= G.from * G.from && Math.abs(s.vel.dot(c.n)) <= LEAVE && offWall(s, c.n)) startRun(s, c.n, 0);
 }
+/* (moves.js, feet) has a body on its feet, with no Grab held, left the ground? A rope being wound in lifts him: his speed away from the ground n is more than feet.lift. Or he runs over an edge with nothing under his middle for feet.step:
+   he turns round it only while his weight can bend him that much, u * u / R for his speed u over the edge; faster, he flies on as he was going. Read from where he is and how he moves alone, so the command after (world.js) finds the same */
+export function leavesFeet(s, n) {
+  const G = W.gravity > 0 ? W.mv.feet : null; if (!G || s.wantGrab || s.full || n.y < GRAV.footing) return false;
+  if (s.line && s.reel > 0 && s.vel.dot(n) > G.lift) return true;
+  const u = s.vel.x * n.x + s.vel.z * n.z, h2 = n.x * n.x + n.z * n.z; // (u is that speed times the tilt of n)
+  return u > 0 && h2 > 1e-6 && u * u > W.gravity * R * h2 && rayEnv(s.pos, _down) > R + G.step;
+}
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
@@ -410,6 +418,7 @@ export function physicsStep(dt) {
     let res = nearestSurface(s.pos, tmpN, R);
     // a crawl pressed into a second surface, a concave corner (a gate tunnel's far wall and its ceiling): the hands go onto that surface, and the next command finds the way along it
     if (s.crawl && s.contact && !s.full && res.d < R + 0.35) { const cl = s.crawl.length(); if (cl > 1e-6) { _crp.copy(s.pos).addScaledVector(s.crawl, CORNER_PROBE / cl); const r2 = nearestSurface(_crp, _crn, R); if (r2.d < R + 0.35 && _crn.dot(s.crawl) < -0.5 * cl && _crn.dot(tmpN) < 0.5) { tmpN.copy(_crn); res = r2; } } }
+    if ((s.grab || s.crawl) && s.contact && (leavesFeet(s, s.contact.n) || leavesFeet(s, tmpN))) { s.crawl = null; s.grab = false; }
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
@@ -425,7 +434,8 @@ export function physicsStep(dt) {
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt))); }
+    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt)));
+      if (W.gravity && W.mv.feet && s.line && s.contact.n.y >= GRAV.footing) for (const l of [s.line, s.line2]) if (l && fixedRope(l)) l.r = Math.max(l.r, s.pos.distanceTo(anchorOf(l))); } // (what holds him to the ground holds the rope too: wound in against it, it would owe him the length and snatch him that far as it won)
   }
   // body against body: an impulse along the line of centres, weighted by mass (a body holding a surface is
   // anchored and takes it all), plus friction at the contact point, which is what sets a frozen suit tumbling.
