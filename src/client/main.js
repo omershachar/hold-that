@@ -29,8 +29,7 @@ import { marked } from './signfx.js';
 import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { recordTick, recordEvents } from './lastkill.js';
 import { SCOPE, SIGHTS, canScope, canAim, bladePress, tapSwaps, scopeEase, scopeFov, scopeLook, boltLeft, holdFires } from './scope.js';
-import { MARK, markSize, markShown, aimMoved, keepAim, handMarks, pushLegs } from './aimmark.js'; import { wallKick } from '../sim/physics.js';
-import { strikeCue } from './strikecue.js';
+import { MARK, markSize, markShown, aimMoved, keepAim, handMarks, pushLegs, wallKick } from './aimmark.js';import { strikeCue } from './strikecue.js';
 import { makeHandCue, handTick, handEvent } from './handcue.js';
 import { drawHandCue } from './handhud.js';
 import { speedFeel } from './forest.js';
@@ -98,7 +97,7 @@ import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { jumpIn, jumpOut, GHOST } from '../sim/index.js';
-import { rollNow, rollEye, rollTuck, pressCounts } from './rollpose.js';
+import { rollNow, rollLeft, rollEye, rollTuck, pressCounts } from './rollpose.js';
 import { keyboardHtml, padHtml, icon as actIcon, FIXED_KEYS, capName } from './keydraw.js'; import { pickModel, copyBattle, standIn, standOut, tend } from './livetry.js'; import { worldOptions, worldConfig } from '../net/config.js';
 import { makeFrameLog, startsAtOnce, makeRec, logCommand, logHash, recording } from './trylog.js';
 import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
@@ -805,7 +804,7 @@ function pushUp() {
 // server will move us, so the push answers the key instead of a round trip later
 function predictPush(dir, power) {
   const s = mySoldier(), src = pushSource(world, myPilot); if (!src || s.block || src.kick) return; // (a kick at a body moves him, not you: the server's snapshot shows it)
-  ownMove(s, net ? net.seq + 1 : null, performance.now() / 1000, pushExit(s, dir, pushLegs(!src.other && wallKick(s), power, PUSH_MIN, PUSH_MAX), src.n, src.other || null, V3())); s.contact = null; s.grab = false; // (and the snapshots from before the server heard it do not pull you back: ownMove)
+  ownMove(s, net ? net.seq + 1 : null, performance.now() / 1000, pushExit(s, dir, pushLegs(!src.other && wallKick(world, s), power, PUSH_MIN, PUSH_MAX), src.n, src.other || null, V3())); s.contact = null; s.grab = false; // (and the snapshots from before the server heard it do not pull you back: ownMove)
 }
 function playerFire() { if (state.mode === 'play' && !state.paused && me() && isActive(mySoldier())) P.pendingFire = true; }
 // the blade button. With the gun out it draws the blade and cuts, on the press. With the blade out it is the guard for as long as it is held: the trigger cuts, and lowers the guard for that cut; the throw has its own key and its own button on a phone (and, with the Roll and Set down keys on, Set down with the guard held).
@@ -2103,7 +2102,7 @@ function updateAim(dt = 0) {
   if (s.swing && !P.charge && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'swing'; } // what letting go does: off along the tangent
   else if (src && !src.kick && (s.contact || P.charge) && !s.fr.legs && !kneesUp(s)) { // (frozen legs or knees up: a push goes nowhere, so none is drawn)
     // a surface, or (while coiling) another soldier within reach: they share the push
-    pushExit(s, _aim, pushLegs(!src.other && wallKick(s), kicksNow(s) ? KICK_POWER : lvl, PUSH_MIN, PUSH_MAX), src.n, src.other || null, _pv);
+    pushExit(s, _aim, pushLegs(!src.other && wallKick(world, s), kicksNow(s) ? KICK_POWER : lvl, PUSH_MIN, PUSH_MAX), src.n, src.other || null, _pv);
     mode = P.charge ? 'push' : 'aim';
   } else if (!s.contact && s.vel.length() > 0.3) { _pv.copy(s.vel); mode = 'drift'; }
   if (!mode) { showPreview(null); eta.hidden = true; return; }
@@ -2416,7 +2415,7 @@ function updateCamera(dt) {
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && SET.motion && (world.gravity || s.contact)) camera.position.addScaledVector(world.gravity ? Y_AXIS : s.contact.n, -P.dip); // (where there is gravity the knees bend down, whatever he touches: a wall and a floor that take turns as the surface must not throw the eye between them)
   // the landing roll in your own eyes: nothing turns. The eye goes down toward the ground and comes back (less what a crouch already took), and the hands come in
-  { const rp = rollNow(world, s); P.rollK = rp >= 0 ? rollTuck(rp) : 0; if (rp >= 0) camera.position.addScaledVector(world.gravity ? Y_AXIS : up, -Math.max(0, rollEye(rp) - CROUCH.eye * P.crouchK)); }
+  { const rp = rollNow(world, s), rl = rollLeft(world, s); P.rollK = rp >= 0 ? rollTuck(rp) * rl : 0; if (rp >= 0) camera.position.addScaledVector(world.gravity ? Y_AXIS : up, -Math.max(0, rollEye(rp) * rl - CROUCH.eye * P.crouchK)); }
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
   gripView(s, dt);
   if (s.inHand && world.giants && SET.motion) { const g = world.giants[s.inHand.giant]; if (g) { _v2.set(g.pos.x, g.pos.y + 13.9 * g.sc, g.pos.z); _m4.lookAt(camera.position, _v2, Y_AXIS); _q2.setFromRotationMatrix(_m4); camera.quaternion.slerp(_q2, 0.85); } } // in a giant's fist: you are made to look at it

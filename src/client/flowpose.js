@@ -11,13 +11,13 @@ import { groundHand } from './groundpose.js';
 // kick. time: how long it has the body (s). drive: until here the leg that pushes is straight to the wall. open: from here to the next he opens along his flight. tilt: how far over the body goes along it
 // swing. slack: a rope looser than this carries nobody (m). most: how far from upright a rope turns him (rad). trail, fore: the legs behind him going down and before him coming up (rad), at `fast` m/s. split: one leg ahead of the other (rad). leg: how long the legs are held, trailing and coming up. late: how the legs follow (1/s)
 export const FLOW = {
-  run: { gap: 0.46, own: 0.78, sink: 0.25, sole: 0.1, below: 0.68, reach: 0.34, cycle: [1.1, 0.3, 5], off: [0.12, 0.2], high: [0.12, 0.05], lean: 0.34, along: 0.2, bend: 0.12, hand: [0.5, 0.3, 0.1] },
+  run: { gap: 0.46, own: 0.78, sink: 0.25, sole: 0.1, below: 0.68, reach: 0.34, cycle: [1.1, 0.3, 5], off: [0.12, 0.2], high: [0.12, 0.05], lean: 0.34, along: 0.2, bend: 0.12, hand: [0.5, 0.3, 0.1, 0.2] },
   kick: { time: 0.5, drive: 0.12, open: 0.26, tilt: 0.75 },
   swing: { slack: 0.7, most: 1.3, trail: -0.75, fore: 0.95, fast: 9, split: 0.2, leg: [0.8, 0.68], late: 7, bend: 0.16 },
   ease: 8, in: 14, fade: 13, blow: 30, turn: 12,
 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), frac = x => x - Math.floor(x), to = (dt, r) => 1 - Math.exp(-dt * r);
-const _a = V(), _b = V(), _c = V(), _x = V(), _y = V(), _z = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), UP = V(0, 1, 0);
+const _h = V(), _a = V(), _b = V(), _c = V(), _x = V(), _y = V(), _z = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), UP = V(0, 1, 0);
 export const newFlow = () => ({ mode: null, k: 0, t: 0, in: 0, q: new THREE.Quaternion(), n: V(1, 0, 0), along: V(0, 0, -1), up: V(0, 1, 0), wall: -1e9, kickAt: 0, at: 0, phase: 0, speed: 0, last: V(), has: false, near: 0, leg: 0, dir: V(0, 0, 1), rope: V(0, 1, 0), swing: 0, bend: 0, gap: 1,
   feet: [V(), V()], shown: [V(), V()], off: [V(), V()], put: [V(), V()], left: 0, held: false, poles: [V(0, 0, 1), V(0, 0, 1)], toe: [V(0, 0, 1), V(0, 0, 1)], sole: [V(0, 1, 0), V(0, 1, 0)], flat: [0, 0],
   gait: { phase: 0, speed: 0, mv: 1, air: 0, rise: 0, crouch: 0 } });
@@ -82,12 +82,14 @@ export function flowLegs(F, r, qi, hip, gap, dt, low = 0) {
     r.feet[i].copy(T).add(F.off[i]); F.shown[i].copy(r.feet[i]); F.put[i].set(0, 0, 0); r.vel[i].set(0, 0, 0); r.stepWas[i].set(0, 0, 0); if (F.fresh && !F.held) r.poles[i].normalize(); r.poles[i].lerp(P, to(dt, 18)); }
   F.held = !!M; F.left = Math.max(F.off[0].length(), F.off[1].length()); F.fresh = false; r.stride = M ? 0 : r.stride;
 }
+// rig.js ends its own kick from one frame to the next: the feet go over to what comes after it from where they were (was: the two feet before this frame)
+export function flowOver(F, was) { F.fresh = true; F.left = 1; for (let i = 0; i < 2; i++) F.shown[i].copy(was[i]); return F; }
 // what the last frame's fading put on the feet is taken off before rig.js poses them again: its springs are its own
 export function flowTake(F, r) { for (let i = 0; i < 2; i++) { r.feet[i].sub(F.put[i]); F.put[i].set(0, 0, 0); } }
 // where hand i goes when it holds nothing, in the chest's frame (qi: that frame's inverse; gap: the hips' distance from the wall). false: this move leaves it as it is. held: something is in it, and it is carried
 export function flowHand(F, i, qi, gap, held, out) {
   const sx = i ? 1 : -1, M = F.mode; if (!M) return false;
-  if (M === 'run') { const H = FLOW.run.hand; if (i === F.near && !held) { out.copy(F.n).multiplyScalar(H[2] - gap).addScaledVector(F.up, H[0]).addScaledVector(F.along, H[1] + 0.07 * Math.sin(F.phase * 2 * Math.PI)).applyQuaternion(qi); return true; } groundHand(F.gait, i, held, out); if (!held) { out.x += sx * 0.1; out.y += 0.08; } return true; } // the near hand brushes the wall, the other swings against the legs
+  if (M === 'run') { const H = FLOW.run.hand; if (i === F.near && !held) { out.copy(F.n).multiplyScalar(H[2] - gap).addScaledVector(F.up, H[0]).addScaledVector(F.along, H[1] + 0.07 * Math.sin(F.phase * 2 * Math.PI)).applyQuaternion(qi); return true; } groundHand(F.gait, i, held, out); if (!held) { out.x += sx * 0.1; out.y += 0.08; } else if (i === F.near) { _h.copy(F.n).applyQuaternion(qi); const off = out.dot(_h) + gap; if (off < H[3]) out.addScaledVector(_h, H[3] - off); } return true; } // the near hand brushes the wall, the other swings against the legs
   if (held) return false;
   if (M === 'kick') { const u = sm(F.t / 0.1), o = sm((F.t - FLOW.kick.drive) / 0.2); out.set(sx * (0.4 + 0.16 * o), 0.3 + 0.42 * u - 0.36 * o, 0.3 * u - 0.38 * o); return true; } // up with the drive, then out and back as he opens
   out.set(sx * (0.62 - 0.06 * Math.abs(F.swing)), 0.36 + 0.1 * F.swing, -0.26 * F.swing + 0.06); return true; // out to the side, against the legs
