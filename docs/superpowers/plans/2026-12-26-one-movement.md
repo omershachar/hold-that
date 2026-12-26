@@ -54,30 +54,30 @@
 - [x] Check: tick is the same after 1 s with no click; it runs after the click; no shot or rope comes from that click.
 
 ### Task 4: the swing (sim-rules; after 1)
-**Files:** moves.js (row `swing`), gravity.js, line.js, world.js (the W and S on a rope), test/swing.test.mjs.
+**Files:** moves.js (row `swing`), gravity.js, line.js, world.js (the W and S on a rope), test/ropeswing.test.mjs.
 **Row:** reel `{ in: 14, idle: 0, out: -8 }`, push 1, no wall hurts.
-- [ ] A rope with no key keeps its length to 0.1 m for 3 s and gravity swings him: speed at the bottom within 5% of sqrt(2 g h) from rest.
-- [ ] W shortens it, S lengthens it, up to the rope's range. W and S on a taut rope are the reel's alone: no jets.
-- [ ] It shortens by itself only so far that the lowest point of the swing clears the ground under him by 2 m. Standing, a rope pulls nobody.
-- [ ] A rope on a drifting body winds the same way.
-- [ ] Chain: with a scripted player who looks down the street and changes hands at each upswing, four ropes carry him 120 m down the street, never under 10 m/s after the first, touching no ground.
-- [ ] The rope a hand finds in open air is high and ahead, on that hand's side, and is chosen so the swing goes down the street and not into the wall it hangs from.
+- [x] A rope with no key keeps its length to 0.1 m for 3 s and gravity swings him: speed at the bottom within 5% of sqrt(2 g h) from rest.
+- [x] W shortens it, S lengthens it, up to the rope's range. W and S on a taut rope are the reel's alone: no jets.
+- [x] It shortens by itself only so far that the lowest point of the swing clears the ground under him by 2 m. Standing, a rope pulls nobody.
+- [x] A rope on a drifting body winds the same way.
+- [x] Chain: with a scripted player who looks down the street and changes hands at each upswing, four ropes carry him 120 m down the street, never under 10 m/s after the first, touching no ground.
+- [x] The rope a hand finds in open air is high and ahead, on that hand's side, and is chosen so the swing goes down the street and not into the wall it hangs from.
 
 ### Task 5: walls, landings, climbing, kicks (sim-rules; after 4)
 **Files:** physics.js, gravity.js, world.js, moves.js, client/surfaceview.js (climbWay), test/wallrun.test.mjs.
-- [ ] Meeting a wall in the air without Grab with 6 m/s or more along it: he runs. The speed along it is kept, only what went into it is lost, a quarter of gravity for 1.5 s, then all of it. The wall ends: he flies on. Runs go on the soldier as `s.run = { n, t }`.
-- [ ] A push in a run or a fold is the kick: space's full strength, along his look, his speed along the wall kept.
-- [ ] A rope that swings him into a wall makes a run, not a stop: the rope stays in his hand.
-- [ ] A fast landing (GRAV.rollFrom) with speed along the ground rolls by itself and keeps it; with no speed along, he lands on his feet.
-- [ ] Hands hold a wall only while Grab is held; let go, and he falls or runs.
-- [ ] The edge rule lives in the sim once: crawlCarry does the ledge, the page sends only the look, climbWay is deleted.
-- [ ] Alley: a scripted player kicks from wall to wall up 30 m.
+- [x] Meeting a wall in the air without Grab with 6 m/s or more along it: he runs. The speed along it is kept, only what went into it is lost, a quarter of gravity for 1.5 s, then all of it. The wall ends: he flies on. Runs go on the soldier as `s.run = { n, t }`.
+- [x] A push in a run or a fold is the kick: space's full strength, along his look, his speed along the wall kept.
+- [x] A rope that swings him into a wall makes a run, not a stop: the rope stays in his hand.
+- [x] A fast landing (GRAV.rollFrom) with speed along the ground rolls by itself and keeps it; with no speed along, he lands on his feet.
+- [x] Hands hold a wall only while Grab is held; let go, and he falls or runs.
+- [x] The edge rule lives in the sim once where walls are run along: crawlCarry does the ledge and the page sends only the look. climbWay stays in the page for the giants' rooms until step 3: the sim's rule moved their hashes.
+- [x] Alley: a scripted player kicks from wall to wall up 30 m.
 
 ### Task 6: how it looks, and the two moments (client-screens; after 5)
 **Files:** src/sandbox/cases.js, scenes.js, the pose files, words only where a name is needed.
-- [ ] Moments `play-ground` (first in the list) and `play-space` (gravity 0): map playground, all weapons, ropes without end, nobody else. The three City moments use the row `swing`.
-- [ ] A wall run shows feet stepping on the wall; a swing shows the arm up the rope and the legs trailing. The view does not turn.
-- [ ] `node tools/try.mjs check --only <each full id>` passes.
+- [x] Moments `play-ground` (first in the list) and `play-space` (gravity 0): map playground, all weapons, ropes without end, nobody else. The three City moments use the row `swing`.
+- [x] A wall run shows feet stepping on the wall; a swing shows the arm up the rope and the legs trailing. The view does not turn.
+- [x] `node tools/try.mjs check --only <each full id>` passes.
 
 ### Task 7: films, then his link (filming, then the orchestrator)
 - [ ] A film of each move in the Playground (swing chain, W and S, wall run, alley kicks, climb and lip, drop and roll) and of the loop without gravity, through his eyes and from the side.
