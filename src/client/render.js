@@ -17,6 +17,7 @@ import { SET } from './settings.js';
 import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
 import { buildCityRoom } from './cityroom.js';
+import { cityRoom } from './citylook.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
 import { HANG as SWUNG, clearHead, hangLean, inFist, letGo, newRope, newTail, ropeArm, startRope, stepFree, stepRope, stepTail, handBends, ROPE } from './ropelook.js'; import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, ROLLBODY, rollNow, rollTuck, rollLow, rollWay, rollQuat, rollBody, newRoll } from './rollpose.js';
 import { groundMode, atWall, groundBusy, newGround, stepGround, groundTrunk, groundLean, groundHand, groundElbow, groundBlade, groundLow } from './groundpose.js'; const _down = new THREE.Vector3(0, -1, 0), _gpQ = new THREE.Quaternion(), _gpU = new THREE.Quaternion(), _rbQ = new THREE.Quaternion(), ROLLGUN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3().fromArray(ROLLBODY.gun.to).normalize());
@@ -697,17 +698,17 @@ function wildsShades(list, ground) {
   let n = 0; for (const s of list) { if (s.dormant || n >= FOREST_SHADES) continue; const p = s.rpos || s.pos, gy = ground ? ground(p.x, p.z) : -HY, k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); wildsShade.setMatrixAt(n++, _shadeM); }
   wildsShade.count = n; wildsShade.instanceMatrix.needsUpdate = true;
 }
-// the City (src/sim/city.js), drawn by cityroom.js: built again when a battle brings other boxes
+// the City (src/sim/city.js) and the Playground (playground.js), drawn by cityroom.js: built again when a battle brings other boxes
 const CITY_FLOOR = new THREE.Color(0x8a8172), cityFog = new THREE.Fog(FOREST_HAZE, 130, 760); let cityOn = false, cityNow = null, cityKey = '', cityShade = null;
 function setCity(stars) {
-  const key = stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
-  cityKey = key; cityNow = buildCityRoom(stars, FOREST_SUN, FOREST_HAZE, FOREST_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group);
+  const key = roomMap + stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
+  cityKey = key; cityNow = buildCityRoom(roomMap, stars, FOREST_SUN, FOREST_HAZE, FOREST_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group);
 }
 let opMap = false, roomMap = ''; // a weightless room a player can pick: its soldiers wear the operator's kit (opLook)
 export function setRoom(map, beads = null) {
   opMap = opRoom(map); roomMap = map;
-  const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
-  const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && rm !== 'city' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky || rm === 'city' ? 'forest' : rm]; setRoomSize(map); cityOn = map === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn || cityOn; // (the deepwood is drawn as the wilds are)
+  const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : cityRoom(map) ? 'city' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
+  const blocky = rm === 'wilds' || rm === 'deepwood', on = rm !== 'steel' && rm !== 'dojo' && rm !== 'forest' && rm !== 'lab' && rm !== 'city' && !blocky, k = ROOM_LOOK[rm === 'hull' ? 'hull' : on ? 'sphere' : blocky || rm === 'city' ? 'forest' : rm]; setRoomSize(map); cityOn = rm === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; forestOn = map === 'forest'; wildsOn = blocky; labOn = map === 'lab'; const grav = forestOn || wildsOn || labOn || cityOn; // (the deepwood is drawn as the wilds are)
   if (forestOn && !forestRoom) forestRoom = buildForest(); if (forestRoom) forestRoom.visible = forestOn; scene.fog = forestOn ? forestFog : wildsOn ? wildsFog : cityOn ? cityFog : null;
   if (wildsOn && !wildsRoom) wildsRoom = buildWildsRoom(); if (wildsRoom) wildsRoom.visible = wildsOn; if (labOn && !labRoom) labRoom = buildLab(); if (labRoom) labRoom.visible = labOn;
   if (!wildsOn && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); } // (the wilds move it with their fog: wildsTick)

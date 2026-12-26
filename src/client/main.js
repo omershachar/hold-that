@@ -21,7 +21,7 @@ import { SET, store, saveSettings, resetSettings, resetSome, on, setExp } from '
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom, fireRateOf } from './setupscreen.js';
-import { viewFov } from './view.js';
+import { viewFov } from './view.js'; import { cityRoom } from './citylook.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, HIDE_AT } from './heldview.js';
 import { newThird, stepThird, thirdOff, place as thirdPlace, depthOf, keepOn, narrowOf, strays, railGap, railsOf, ease as thirdEase } from './thirdcam.js';
 import { SV, newSurfaceView, resetSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap, surfaceTurns, bumpShake } from './surfaceview.js'; import { NEAR } from './nearfade.js';
@@ -241,7 +241,7 @@ function startBattle(n, opts = {}) {
   setFlags(world, world.armies.slice(0, 2).map(a => a.color)); setComet(world, world.armies.slice(0, 2).map(a => a.color));
   placeCrates(scene, world, [0, 1].map(k => k === side ? ourArmy().color : foes[0] ? foes[0].color : 0xc8431f)); // (each side's crate in its own colour, as its gate)
   // endless: the Command Range, which no gate ends, so the HUD has no gate rule (style.css)
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('endless', !!world.def.endless); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('city', world.map === 'city'); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood' || world.map === 'city'); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('endless', !!world.def.endless); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('city', !!cityRoom(world.map)); document.body.classList.toggle('pale', world.map === 'dojo' || world.map === 'forest' || world.map === 'wilds' || world.map === 'deepwood' || !!cityRoom(world.map)); // the dojo is white: style.css gives the loose words of the HUD a backing there
   $('armyName').textContent = ourArmy().name;
   // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
   const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
@@ -266,7 +266,7 @@ function startBattle(n, opts = {}) {
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
   if (state.practice) practiceStart(); else if (state.training) tutorialStart(); else if (world.arena) setObjective(...arenaObjective()); else if (world.def.endless) setObjective(def.intro, def.tip); else if (state.firstBattle) setObjective(WORDS.first.objective({ colour: colourWord(foes[0].color) }), WORDS.first.objectiveLine); else setObjective('Freeze them or take the gate', 'Touch its four corners, then go through.');
-  if (world.map !== 'cube' && world.map !== 'city') log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${foes.map(e => e.name).join(' and ')} in the room`, 'enemy'); // (the hunt's other side is the giants, no army)
+  if (world.map !== 'cube' && !cityRoom(world.map)) log(world.arena === 'hunt' ? WORDS.hunt.inRoom({ name: def.name, n: (world.giants || []).length }) : `${foes.map(e => e.name).join(' and ')} in the room`, 'enemy'); // (the hunt's other side is the giants, no army)
   $('mapK').textContent = world.arena === 'hunt' ? WORDS.hunt.map : mapGates(world.map) ? WORDS.downs.mapGates : WORDS.downs.map; // the tactical map's line: no gate is up where there is none
 }
 // the small line over an army battle's name, on its card and its end screen: Armies for your own, Co-op and its number in a shared room; Versus keeps the rules' word
@@ -2020,7 +2020,7 @@ function updateCompass() {
   if (CMP.on) CMP.turn = (CMP.turn + turned(CMP.was, CMP.look, CMP.right)) % (TICK * 60); CMP.on = true; CMP.was.copy(CMP.look);
   if (!CMP.ticks) { CMP.ticks = document.createElement('i'); CMP.ticks.className = 'ticks'; compassEl.append(CMP.ticks); } const px = W / 2 / SPAN, step = TICK * px;
   sty(CMP.ticks, 'backgroundSize', `${step.toFixed(2)}px 100%`); sty(CMP.ticks, 'backgroundPositionX', `${(((W / 2 - CMP.turn * px) % step + step) % step - step / 2).toFixed(1)}px`);
-  const items = world.flags || world.sv || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate', 1], ['Own gate', OWN_GATE, 'own', 1]]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate
+  const items = world.flags || world.sv || world.noGates || (world.arena && gravOn()) ? [] : [['Enemy gate', ENEMY_GATE, 'gate', 1], ['Own gate', OWN_GATE, 'own', 1]]; // flags and the fort replace the gates as landmarks; a fight in a room with gravity takes no gate, and some rooms have none
   if (world.ball) { const C = WORDS.hud.comet; items.length = 0; items.push([C.ball, world.ball.carrier ? world.ball.carrier.pos : world.ball.pos, 'gate', 1]); if (world.fly.state === 'live') items.push([C.firefly, world.fly.pos, 'enemy', 1]); }
   if (world.flags) { const mine = world.flags[mySide()]; items.push(['Their flag', world.flags[1 - mySide()].pos, 'gate', 1], [mine.state === 'home' ? 'Our flag' : 'Our flag (gone)', mine.pos, mine.state === 'home' ? 'own' : 'enemy', 1]); }
   if (world.sv && mySide() === 0) items.push(['Fort', world.stars[0].c, 'own', 1]);
@@ -2054,7 +2054,7 @@ function updateMap() {
   if (($('mapbox').hidden || !mapShown) && !mapOnWatch() && !watchInView()) return; const s = mySoldier(); if (!s) return;
   const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
   viewAxes();
-  const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || (world.arena && grav);
+  const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || world.noGates || (world.arena && grav);
   drawMap(mapG, mapC.width, { world, me: GH.on ? ghostOnMap(s) : s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
     fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
     gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] }, MAPF.cache);
