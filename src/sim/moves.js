@@ -19,6 +19,10 @@
 //                Wound against something that holds him back it stays as long as it is, and a hand's pivot it has carried him out of opens (physics.physicsStep). draw: metres more than his speed makes that a hand closing on a surface may draw him in a tick meanwhile
 //                pay: where it runs out behind him no catch stops him. With more than `near` of his speed along the rope and `from` m/s of it, the catch turns all his speed along the swing at once. With `share` of it or more along the rope, straight away from the
 //                anchor (`two`, with a rope in each hand, which has no one swing to turn into), it runs out after him and turns him at `turn` rad/s and `more` for the share he has along the swing, down to `near`; at the end of its range it lets him go (gravity.payOut)
+//   rope.give    null: a rope that goes taut turns him in that one tick. Or it takes up as a rope with a little give and strong damping does (gravity.takeUp): `pull`, the most it may turn or slow him, m/s2 (with a rope in each hand `two` of that from each).
+//                take: seconds it takes the speed along it off over, as far as pull lets it. Meanwhile it runs out with him, and keeps the length it has then: it never springs back. end: m/s along it, past what the swing itself needs, under which it only holds.
+//                keep: up to this share of his speed along the rope he is turned on to the swing with all his speed; over it less and less is kept, and straight against the rope all of it is taken off. In a wall run with no W it only runs out, and at the end of its range lets go.
+//                ease: seconds the reel takes to reach the speed of W or S, and to stop. fast, drag: with a rope in hand, the share a second it takes off what he has over `fast` m/s. hand: m/s at which a hand on a surface may draw him to it with a rope in the other, when he moves slower than that
 //   rope.safe    no wall hurts anybody
 //   rope.burn    the share of its time a pull takes from the tank
 //   wall         null: a wall is as the room's gravity has it. Or a wall met in the air is a floating room's: from, the least speed into it (m/s) that folds a body on it with no Grab held; off, the clear air under his feet (m)
@@ -41,8 +45,8 @@ const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; },
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
-const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
-const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
+const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null, give: null }, wall: null, feet: null, roll: null };
+const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null, give: null }), wall: null, feet: null, roll: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -53,7 +57,13 @@ export const MOVES = {
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
 MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, draw: 0.01, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
 // a body with weight (docs/superpowers/specs/2026-12-26-body-with-weight-design.md): the same, with one gravity that nothing he does in the air is stronger than. A world asks for it by name
-MOVES.weight = over(MOVES.swing, { g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
+MOVES.weight = over(MOVES.swing, {
+  rope: over(MOVES.swing.rope, {
+    reel: { in: 11, idle: 0, out: -8 },
+    swing: { ...MOVES.swing.rope.swing, clear: 3 },
+    give: { pull: 118, two: 0.6, take: 0.1, end: 0.3, keep: 0.85, ease: 0.2, fast: 35, drag: 2.5, hand: 5 },
+  }),
+  g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
 
 // the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
 export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'forest']; return g > 0 ? row.g ?? g : g; };

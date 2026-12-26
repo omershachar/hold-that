@@ -391,9 +391,11 @@ export function tether(s, at, r, reel, held = false, most = Infinity, back = TET
    for the whole tick's move from where it began (_from) to be no longer than his speed makes it. What the rope lifted him off the surface in this very tick is taken back whole */
 const _from = V3(), _way = V3();
 function drawIn(s, n, gap, dt) {
-  const most = s.vel.length() * dt + W.mv.rope.swing.draw; _way.subVectors(s.pos, _from); const b = _way.dot(n), c = _way.lengthSq() - most * most, q = b * b - c; return q <= 0 ? Math.max(0, Math.min(gap, b)) : Math.max(0, Math.min(gap, b + Math.sqrt(q)));
+  const most = (W.mv.rope.give ? Math.max(s.vel.length(), W.mv.rope.give.hand) : s.vel.length()) * dt + W.mv.rope.swing.draw; _way.subVectors(s.pos, _from); const b = _way.dot(n), c = _way.lengthSq() - most * most, q = b * b - c; return q <= 0 ? Math.max(0, Math.min(gap, b)) : Math.max(0, Math.min(gap, b + Math.sqrt(q)));
 }
 const capSpeed = s => { const v2 = s.vel.lengthSq(); if (v2 > GRAV.hard * GRAV.hard) s.vel.multiplyScalar(GRAV.hard / Math.sqrt(v2)); };
+// (moves.js, rope.give) with a rope in hand, a soft hold on what he has over give.fast
+const ropeDrag = (s, dt) => { const G = W.mv.rope.give; if (!G) return; const v = s.vel.length(); if (v > G.fast) s.vel.multiplyScalar(1 - (v - G.fast) * G.drag * dt / v); };
 export function physicsStep(dt) {
   const list = W.soldiers, n = list.length; tickDt = dt;
   blockStep(dt);
@@ -417,7 +419,7 @@ export function physicsStep(dt) {
     let e = W.gravity ? s.vel.lengthSq() / 2 + W.gravity * s.pos.y : Infinity;
     if (W.gravity && !s.block && !s.absorb && !((s.grab || s.crawl) && s.contact && !s.full)) { const G = s.run && runsWalls(); s.vel.y -= (G && s.run.t < G.time ? W.gravity * G.light : W.gravity) * dt; if (s.vel.y < -GRAV.terminal) s.vel.y = -GRAV.terminal; }
     // under gravity the rope comes before the room: its pull with gravity, its length after the move, and once more after the collision, where it may no longer move a body the room has just put back
-    if (W.gravity) { const v2 = s.vel.lengthSq(); if (s.line) ropePull(s, dt); else s.pulling = 0; capSpeed(s); e += (s.vel.lengthSq() - v2) / 2; }
+    if (W.gravity) { const v2 = s.vel.lengthSq(); if (s.line) { ropePull(s, dt); ropeDrag(s, dt); } else s.pulling = 0; capSpeed(s); e += (s.vel.lengthSq() - v2) / 2; }
     s.pos.addScaledVector(s.vel, dt);
     if (s.swing) swingStep(s);
     if (W.gravity && s.line) ropeLength(s, false, e);
@@ -444,7 +446,7 @@ export function physicsStep(dt) {
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt), W.gravity && W.mv.rope.swing && s.line && s.reel > 0 ? drawIn(s, tmpN, res.d - want, dt) : Infinity)); }
+    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt), W.gravity && W.mv.rope.swing && s.line && (s.reel > 0 || W.mv.rope.give) ? drawIn(s, tmpN, res.d - want, dt) : Infinity)); }
     // (moves.js, rope.swing) what holds him back, hands or the surface itself, holds the rope too: wound in against it, it would owe him the length and snatch him that far as it won
     if (W.gravity && W.mv.rope.swing && s.line && s.contact) for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { const r = s.pos.distanceTo(anchorOf(l)); if (r > l.r + W.mv.rope.swing.draw) l.r = r; }
   }
