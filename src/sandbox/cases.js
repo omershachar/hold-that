@@ -24,7 +24,7 @@ const city = (id, title, look, me) => ({ ...fight(id, title, look, { battle: 'du
 export const CASES = [
   // the city (2026-12-25): nobody in it but you, ropes without end
   city('city-swing', 'The city: swing', 'Hold E, then Q, then E: a rope from each hand down the street. A rope sent into open air finds a wall by itself.', { at: [22, -44, 138], vel: [0, 4, -20] }),
-  city('city-climb', 'The city: climb', 'At the wall press Shift and C. W climbs. Again drops.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
+  city('city-climb', 'The city: climb', 'At the wall: Shift and C. Shift and V makes it your floor.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
   // the handgun, a proof of concept (2026-12-24): one hand, quick, wide at range, twelve rounds. The men only float there
   white('handgun', 'Handgun', 'A burst of three a click. Hold Shift: your other hand steadies it. Hold the right button: its sight. Tap R: a new clip.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [{ op: 'kit', arms: 'sidearm', mags: 2 }, you([0, 0, 9], { hand: 'pistol', vel: [0, 0, 0] })], men: float }),
   white('handgun-bots', 'Handgun on the others', 'Three men with handguns who only float there: look at how they hold it, out in front in both hands.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [you([0, 0, 5], { hand: 'blade', vel: [0, 0, 0] })], men: () => [{ at: [0, 0, 1], face: [0, 0, 1] }, { at: [-2, 0, 0], face: [1, 0, 0] }, { at: [2, 0.5, 0], face: [0, 0, -1] }] }),

@@ -14,7 +14,7 @@ export const CLIMB = { hip: 0.27, stance: 0.52, gap: 0.3, per: 0.28, longest: 2.
   breath: 0.014, top: 1.1, over: 0.12, most: 0.62 };
 export const climbCycle = speed => Math.min(CLIMB.longest, CLIMB.stance + CLIMB.gap + CLIMB.per * speed);
 // is this body climbing? Held to a wall (not a floor, not a ceiling) where there is gravity
-export const climbs = (s, gravity) => !!gravity && !!s.contact && (!!s.crawl || !!s.grab) && !s.hold && !s.heldBy && !s.zombie && !s.full && !s.prone && Math.abs(s.contact.n.y) < 0.6;
+export const climbs = (s, gravity) => !!gravity && !!s.contact && (!!s.crawl || !!s.grab) && !s.hold && !s.heldBy && !s.zombie && !s.full && !s.prone && Math.abs(s.contact.n.y) < 0.6 && !(s.up && s.up.dot(s.contact.n) >= 0.8); // (his up is the wall's: he stands on it and walks, wallview.js)
 const V = () => new THREE.Vector3(), ease = t => t * t * (3 - 2 * t), frac = x => x - Math.floor(x);
 export const newClimb = () => ({ k: 0, on: false, has: false, phase: 0, speed: 0, moving: false, last: V(), n: V(), x: V(1, 0, 0), y: V(0, 1, 0), z: V(0, 0, -1), q: new THREE.Quaternion(), dir: [0, 1], edge: null, t: 0,
   pair: [{ on: true, a: [0, 0.1], from: [0, 0], u: 1, lift: 0 }, { on: true, a: [0, -0.1], from: [0, 0], u: 1, lift: 0 }] });

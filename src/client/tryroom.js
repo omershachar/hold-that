@@ -31,6 +31,8 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say }) {
   if (!store.get('tryLevel', false)) { SET.surface = 0; saveSettings(); store.set('tryLevel', true); }
   // the wall press (2026-12-26): its combo among his own once, Shift and C
   if (!store.get('tryWall', false)) { b.wallWalk.combo(); store.set('tryWall', true); }
+  // and the wall as the floor: Shift and V
+  if (!store.get('tryView', false)) { b.wallWalk.combo('view'); store.set('tryView', true); }
     const gl = b.renderer.getContext(), chip = gpuName(gl); frames.timer = gpuTimer(gl, ms => frames.gpu(ms));
   const S = { state: { build: '', note: '', verdicts: {} }, at: null, shot: null, open: false, order: 0, sending: false, wrong: new Set() };
   const mk = (id, cls = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.hidden = true; e.dataset.over = '1'; document.body.appendChild(e); return e; };
