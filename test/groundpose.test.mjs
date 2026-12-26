@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GROUND, newGround, stepGround, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow } from '../src/client/groundpose.js';
+import { GROUND, newGround, stepGround, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow, groundLegs } from '../src/client/groundpose.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), DT = 1 / 60, DIST = 0.8, V = () => new THREE.Vector3();
 // run straight ahead at a speed for some seconds; each frame the callback gets the state, the body's place and the clock (ms)
@@ -32,9 +32,23 @@ test('the rear foot leaves the ground behind the hips and the front knee comes u
   assert.ok(back < -0.35, 'the rear foot goes ' + -back + ' m behind the hips'); assert.ok(high > 0.25, 'a foot swings through ' + high + ' m up');
 });
 
-test('the trunk leans forward more the faster he goes, 10 to 15 degrees at a run, and stands all but upright', () => {
+test('at the street\'s speed he takes under three long steps a second with both feet off the ground between them, and a walk always has a foot down', () => {
+  const count = speed => { let steps = 0, flight = 0, n = 0; const was = [true, true]; run(speed, 5, (G, pos, now) => { if (now < 1000) return; n++; const d = [groundDown(G, 0), groundDown(G, 1)]; for (let i = 0; i < 2; i++) { if (d[i] && !was[i]) steps++; was[i] = d[i]; } if (!d[0] && !d[1]) flight++; }); return { rate: steps / 4, flight: flight / n }; };
+  const sprint = count(12.5); assert.ok(sprint.rate >= 2.5 && sprint.rate <= 3.1, sprint.rate + ' steps a second'); assert.ok(sprint.flight > 0.6, 'in flight ' + sprint.flight + ' of the time');
+  for (const speed of [2, 3, 4]) { const walk = count(speed); assert.ok(walk.flight < 0.02, 'a walk at ' + speed + ' m/s flies ' + walk.flight); assert.ok(walk.rate > 2.5 && walk.rate < 4.2, walk.rate + ' steps a second at ' + speed + ' m/s'); }
+});
+
+test('at a run the heel kicks up behind the hips, the foot reaches out ahead of where it lands, and the hips rise in flight and sink at the landing', () => {
+  let heel = 0, ahead = 0, land = 0; const was = [true, true];
+  run(12.5, 3, (G, pos, now) => { if (now < 1000) return; for (let i = 0; i < 2; i++) { const p = foot(G, i), d = groundDown(G, i); if (p.z < -0.3) heel = Math.max(heel, p.y + DIST); ahead = Math.max(ahead, p.z); if (d && !was[i]) land = p.z; was[i] = d; } });
+  assert.ok(heel > 0.4, 'the heel comes ' + heel + ' m up behind him'); assert.ok(land > 0.15 && ahead > land + 0.15, 'the foot reaches ' + ahead + ' m and lands at ' + land);
+  const sinks = []; run(12.5, 2, G => { const r = { sink: 0.15, feet: [V(), V()], vel: [V(), V()], poles: [V(), V()], stride: 0 }; groundLegs(G, r, UP, DIST); sinks.push([groundDown(G, 0) || groundDown(G, 1), r.sink]); });
+  const mean = on => { const a = sinks.slice(60).filter(x => x[0] === on).map(x => x[1]); return a.reduce((x, y) => x + y) / a.length; }; assert.ok(mean(true) > mean(false) + 0.02, 'the hips are ' + mean(true) + ' m down on a foot and ' + mean(false) + ' in flight');
+});
+
+test('the trunk leans forward more the faster he goes, 15 to 20 degrees at a run, and stands all but upright', () => {
   const lean = speed => groundLean(run(speed, 3)) * 180 / Math.PI, stand = lean(0), walk = lean(3), jog = lean(6), sprint = lean(12.5);
-  assert.ok(stand >= 0 && stand < 4 && stand < walk && walk < jog && jog < sprint, [stand, walk, jog, sprint].join(' < ')); assert.ok(sprint >= 10 && sprint <= 15, 'at a run he leans ' + sprint + ' degrees'); assert.ok(walk < 8);
+  assert.ok(stand >= 0 && stand < 4 && stand < walk && walk < jog && jog < sprint, [stand, walk, jog, sprint].join(' < ')); assert.ok(sprint >= 15 && sprint <= 20, 'at a run he leans ' + sprint + ' degrees'); assert.ok(walk < 8);
 });
 
 test('while he runs without attacking the sword hand is below the shoulder and the blade does not point forward', () => {
