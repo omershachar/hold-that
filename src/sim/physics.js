@@ -336,8 +336,10 @@ function hitBox(s, p, st) {
 /* holding grab near a surface: the hand closes on the nearest point. Slow enough, the arm just stops you. Coming in steeply you land, and the hands brake the fold. Otherwise that point is a pivot,
    and you go round it at arm's length with the angular momentum you came with: the same rule as a line, without the reel. How far you get depends on where you grabbed: a corner leaves a long way round,
    a flat wall turns you into itself. Let go and you fly off on the tangent. Hold on too long and you slam into it. Too fast for the hand and it comes off, and you go on spinning */
+// (moves.js, run) the ground is his legs': no hand reaches for it or stops him on it
+const legsOwn = n => W.gravity > 0 && !!W.mv.run && n.y >= GRAV.footing;
 function reachFor(s, n, d) {
-  if (W.time < s.swingT) return;
+  if (W.time < s.swingT || legsOwn(n)) return;
   const sp = s.vel.length();
   if (handsBrake(s, n, d, sp)) return;
   if (sp <= SWING.min) { if (!s.grab) { s.grab = true; stopSpin(s); } return; }
@@ -433,7 +435,7 @@ export function physicsStep(dt) {
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
     // holding grab, a hand reaches further than the body: a flight that just misses a star can still catch it
-    const reaching = s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH;
+    const reaching = s.wantGrab && !s.full && !s.fr.arms && s.pushCd <= 0 && res.d < R + REACH && !legsOwn(tmpN);
     if (res.d < R + 0.35 || reaching || s.swing || (holding && res.d < R + 1.2)) {
       if (s.contact) { s.contact.n.copy(tmpN); s.contact.kind = res.kind; s.contact.star = res.star; } else s.contact = { n: tmpN.clone(), kind: res.kind, star: res.star };
       s.contactT += dt;
