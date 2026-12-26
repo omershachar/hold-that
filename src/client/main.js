@@ -98,6 +98,7 @@ import { PANELS, applyLayout, makeEditor, cleanLayout, PRESET_IDS, PRESETS, SIZE
 import { roundsView } from './roundsview.js';
 import { changeAt, changePlan } from '../sim/index.js';
 import { jumpIn, jumpOut, GHOST } from '../sim/index.js';
+import { rollNow, rollEye, rollTuck, pressCounts } from './rollpose.js';
 import { keyboardHtml, padHtml, icon as actIcon, FIXED_KEYS, capName } from './keydraw.js'; import { pickModel, copyBattle, standIn, standOut, tend } from './livetry.js'; import { worldOptions, worldConfig } from '../net/config.js';
 import { makeFrameLog, makeRec, logCommand, logHash, recording } from './trylog.js';
 import { initModes, MSEL, modePlan, openModes } from './modesscreen.js';
@@ -700,7 +701,8 @@ function buildCommand() {
     const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; if (WL.S.on) { if (!s || !isActive(s)) Object.assign(WL.S, newWall()); else { wallStep(WL.S, { steep: wallHeld(s), hand: wallHeld(s) && !!s.grab, dt: STEP }); if (WL.S.on) c.grab = true; } } c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
     behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
-    c.tuck = P.tucked; c.charge = chargeLevel();
+    // (where Tuck is the roll a tap counts as held for a little over a quarter of a second, ROLLPOSE.press: let go just before the ground, it is still a roll)
+    c.tuck = P.tucked || (!!world.gravity && !!world.roll && pressCounts(performance.now(), P.rollAt)); c.charge = chargeLevel();
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
     // (a click is one shot of a weapon in the hand; on the machine gun, and with the flash gun at a fire rate above Normal, the button held down keeps it firing, as a thumb on Fire and a pad's trigger do)
     c.fire = P.pendingFire || touchFiring || pad.fire || comboOn.has('tFire') || (mouseFire && (!!gunOf(world, s) || holdFires(world, s))); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
@@ -832,7 +834,7 @@ function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && is
 const TUCK_HOLD = 250;
 function tuckUp() { if (world && (world.gravity || (P.tuckT && performance.now() - P.tuckT >= TUCK_HOLD))) P.tucked = false; P.tuckT = 0; }
 // (twice quickly, on any device: the way back to a level view. The two presses undo each other, so your knees stay as they were)
-function toggleTuck(v) { if (v !== false && doubleTap(UP.tap, performance.now())) goLevel(); if (v === undefined && world && world.gravity) v = true; P.tuckT = performance.now(); const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
+function toggleTuck(v) { if (v !== false && doubleTap(UP.tap, performance.now())) goLevel(); if (v === undefined && world && world.gravity) v = true; P.tuckT = performance.now(); if (v && world && world.gravity) P.rollAt = P.tuckT; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;
@@ -1035,6 +1037,8 @@ function handleEvents() {
       case 'slam': { const s = world.soldiers[e.id]; sfx(Audio.slam, s.pos, s === mine ? 1 : 0.7); emit(s.pos, V3(), ICE, 0.25, 0.3, 10, 2.5); if (s === mine) { FX.knock = clamp(e.speed / 14, 0.4, 1); const h = $('hitflash'); h.style.opacity = 0.5; setTimeout(() => { h.style.opacity = 0; }, 80); log('Held on too long', 'enemy'); if (isTouch) { try { navigator.vibrate && navigator.vibrate(35); } catch (err) { } } } break; }
       case 'slip': { if (world.soldiers[e.id] === mine) flashStatus(WORDS.hud.grip.slip); break; }
       // a room with gravity (the forest): a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
+      // the landing roll: drawn from here on a mirror (rollpose.js), and heard
+      case 'roll': { const s = world.soldiers[e.id]; if (e.out != null) { s.fxRoll = world.tick; if (s === mine) Audio.whoosh(0.45); else sfx(Audio.bump, s.pos, 0.4); } break; }
       case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (hurt > 0) s.fxStagger = performance.now(); /* a stumble, drawn */ if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine && hurt > 0) { coachHurt(COACH); } if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
@@ -2378,6 +2382,8 @@ function updateCamera(dt) {
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && SET.motion && (world.gravity || s.contact)) camera.position.addScaledVector(world.gravity ? Y_AXIS : s.contact.n, -P.dip); // (where there is gravity the knees bend down, whatever he touches: a wall and a floor that take turns as the surface must not throw the eye between them)
+  // the landing roll in your own eyes: nothing turns. The eye goes down toward the ground and comes back (less what a crouch already took), and the hands come in
+  { const rp = rollNow(world, s); P.rollK = rp >= 0 ? rollTuck(rp) : 0; if (rp >= 0) camera.position.addScaledVector(world.gravity ? Y_AXIS : up, -Math.max(0, rollEye(rp) - CROUCH.eye * P.crouchK)); }
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
   gripView(s, dt);
   if (s.inHand && world.giants && SET.motion) { const g = world.giants[s.inHand.giant]; if (g) { _v2.set(g.pos.x, g.pos.y + 13.9 * g.sc, g.pos.z); _m4.lookAt(camera.position, _v2, Y_AXIS); _q2.setFromRotationMatrix(_m4); camera.quaternion.slerp(_q2, 0.85); } } // in a giant's fist: you are made to look at it
@@ -2443,7 +2449,7 @@ function viewWeight(s, dt) {
   const walking = mo && gravOn() && !!s.contact && !!s.crawl && s.vel.length() > 0.3; if (walking) CAM.phase = strideStep(CAM.phase, s.vel.length(), dt); springTo(CAM.bob, walking ? 1 : 0, 8, dt); bob(CAM.phase, CAM.bob.x, _bob);
   const hit = mo ? kick((now - FX.vmKickT) / 1000, 0.22) : 0, pull = mo ? kick((now - FX.vmPullT) / 1000, 0.3) : 0;
   const w = (1 - 0.85 * (P.aimK || 0)) * (1 - 0.7 * braceK(world, s)); // (the sights at your eye hardly sway, and the weapon in both hands sways less)
-  swayViewModel((CAM.sway.x + _bob.x) * w, (CAM.sway.y + _bob.y - pull * 0.015) * w, hit * 0.05 + pull * 0.045, (CAM.sway.y * 1.6 + hit * 0.12) * w, -CAM.sway.x * 1.4 * w, CAM.sway.x * 1.2 * w);
+  swayViewModel((CAM.sway.x + _bob.x) * w, (CAM.sway.y + _bob.y - pull * 0.015) * w - 0.05 * (P.rollK || 0), hit * 0.05 + pull * 0.045 + 0.07 * (P.rollK || 0), (CAM.sway.y * 1.6 + hit * 0.12) * w, -CAM.sway.x * 1.4 * w, CAM.sway.x * 1.2 * w);
 }
 /* gore (the Gore setting, on unless turned off; off, the sprays are dust and bodies stay whole): blood for every bite, cut and blow of a giant's, and in first person,
    held in a fist: the view reddens and shakes, and the last bite cuts to black. The rules say what happens (giantEat, giantDrop, s.torn); this only shows it */

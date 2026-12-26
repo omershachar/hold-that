@@ -18,7 +18,7 @@ import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
 import { buildCityRoom } from './cityroom.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js';
+import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js'; import { ROLLPOSE, rollNow, rollTuck, rollLow, rollWay, rollQuat } from './rollpose.js';
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, glideOf, GLIDE, stumble, collapse, COLLAPSE, swingTwist, kick, spring, cutLean, pushLean, LANDFOLD, GAIT, TURN, BALLED, turnLag, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
@@ -1871,7 +1871,7 @@ const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
 const _hq = new THREE.Quaternion(), _hqw = new THREE.Quaternion(), _pushQ = new THREE.Quaternion(), _dqa = new THREE.Quaternion(), _lk = [0, 0], _fl = { pitch: 0, roll: 0 }, _hdg = V3(), NECK = V3(0, 0.62, 0);
 const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lt = V3(), _la2 = V3(), _qUp = new THREE.Quaternion(), _qHip = new THREE.Quaternion(), _st = { pitch: 0, sway: 0, k: 0 }, _hk = V3(), X_AXIS = V3(1, 0, 0), Z_AX = V3(0, 0, 1);
-let drawFrame = 0; const _kdir = V3(), _kickQ = new THREE.Quaternion(), _kickP = V3(), _clQ = new THREE.Quaternion();
+let drawFrame = 0; const _kdir = V3(), _kickQ = new THREE.Quaternion(), _kickP = V3(), _clQ = new THREE.Quaternion(), _rollQ = new THREE.Quaternion(), _rollP = V3();
 // what a gun's hold is off by this frame, for the film tool to measure (tools/moves-film.cjs): metres from each closed hand to the place it holds, and the two ends of the gun in the room
 function gapsOf(A, G, k, q) { const g = A.gap; g.w = G.w; g.fw = G.fw; g.hand = gripAt(FJ, 1, _fg).distanceTo(G.p); g.fore = gripAt(FJ, 0, _fg).distanceTo(_gm.copy(GUN[k].fore).applyQuaternion(G.q).add(G.p)); g.butt.copy(GUN[k].butt).applyQuaternion(A.gripQ).add(A.grip); g.muzzle.copy(GUN[k].muzzle).applyQuaternion(A.gripQ).add(A.grip); }
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
@@ -1990,7 +1990,11 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     // the climb (climbpose.js): on a wall where there is gravity the drawn body turns to face the wall, comes in to it, and goes up hand over hand. Your own eyes keep their own frame
     let CL = null; { const on = !limp && !KP && pk < 0.01 && climbs(s, world.gravity); if (on || A.climb) { const C = A.climb || (A.climb = newClimb()); C.own = own; CL = stepClimb(C, s.rpos || s.pos, on ? s.contact.n : null, dt, C.edge); if (on) C.edge = climbEdge(C, s.pos, (s.legs && s.legs.d) || R); else if (!CL) A.climb = null; } }
     if (CL && !own) q = _clQ.copy(q).slerp(CL.q, CL.k);
-    const ball = s.tucked && !limp && !s.full && !s.fr.legs && !s.block, onLegs = s.contact && s.contact.n.dot(s.up) > -0.3; springTo(A.curl, ball ? onLegs ? BALLED.crouch : BALLED.ball : 0, BALLED.omega, dt, BALLED.zeta);
+    // the landing roll (rollpose.js): tucked, once round over a shoulder the way he was going when it began, low on the ground, and up again. Your own eyes do not turn: main.js only dips them
+    const RP = limp || s.full || s.fr.legs ? -1 : rollNow(world, s); s.fxRollK = 0;
+    if (RP >= 0) { if (!A.rollOn) { A.rollN = (A.rollN || V3()).copy(world.gravity ? Y_AXIS : s.contact ? s.contact.n : s.up); A.rollOn = rollWay(s.vel, s.fwd, A.rollN, A.rollWay || (A.rollWay = V3())); }
+      if (A.rollOn) { s.fxRollK = rollTuck(RP); if (!own) { q = _rollQ.copy(rollQuat(RP, A.rollN, A.rollWay, _tq)).multiply(q); pos = _rollP.copy(pos).addScaledVector(A.rollN, -rollLow(RP)); } else pos = _rollP.copy(pos).addScaledVector(A.rollN, -ROLLPOSE.dip * s.fxRollK); } } else A.rollOn = false; // (your own body goes down with your eye, or the eye would be inside it)
+    const ball = (s.tucked || s.fxRollK > 0) && !limp && !s.full && !s.fr.legs && !s.block, onLegs = s.contact && s.contact.n.dot(s.up) > -0.3; springTo(A.curl, ball ? onLegs && !s.fxRollK ? BALLED.crouch : BALLED.ball * (s.fxRollK ? 0.5 + 0.5 * s.fxRollK : 1) : 0, BALLED.omega, dt, BALLED.zeta);
     // the legs come round after the chest does, and a stride turns the hips and the shoulders against each other
     if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const held = s.fr.legs || s.full || limp || s.block; turnLag(A.lag, held ? 0 : 2 * Math.atan(_dqa.y / (Math.abs(_dqa.w) < 1e-3 ? 1e-3 : _dqa.w)), !!onLegs, !!s.crawl, dt); }
     const stride = !limp && s.legs && s.crawl ? s.legs.stride * GAIT.twist : 0;
