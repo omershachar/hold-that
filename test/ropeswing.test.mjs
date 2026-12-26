@@ -45,6 +45,17 @@ test('a rope wound in from the street lifts him as soon as it pulls him up, stan
 test('with Grab held his hands keep him on the street against the rope, and let go he is lifted from there with no jump', () => {
   const { w, s } = world(); put(s, X, 0, PLAY.stops[0].at[2]); for (let i = 0; i < 20; i++) tick(w, { aim: AHEAD }); tick(w, { aim: AHEAD, line: 1 }); for (let i = 0; i < 120; i++) { const p = s.pos.clone(), grab = i < 60; tick(w, { aim: AHEAD, line: 1, move: [0, 1], grab }); assert.ok(p.distanceTo(s.pos) <= s.vel.length() / 60 + 0.02, 'tick ' + i); if (grab) assert.ok(height(s) < 0.05, 'held'); } assert.ok(height(s) > 3);
 });
+test('with Grab and W held on a rope, all the way or let go or pressed as it winds, no tick moves him farther than his speed does, from the street or a wall', () => {
+  const plans = { held: () => true, 'let go': i => i < 40, pressed: i => i >= 25, 'pressed late': i => i >= 45, 'on and off': i => i % 20 < 10, 'fast on and off': i => i % 7 < 4 }, off = [];
+  for (const from of ['stand', 'run', 'climb', 'fly']) for (const seed of [1, 7]) for (const side of [1, -1]) for (const look of [AHEAD, [0, 0.6, -0.8], [0.609, 0.508, -0.609], [-0.609, 0.508, -0.609]]) for (const [plan, grab] of Object.entries(plans)) { const { w, s } = world({ seed }), yaw = Math.atan2(-look[0], -look[2]) / 2, c = { aim: look, q: [0, Math.sin(yaw), 0, Math.cos(yaw)] }, wall = PLAY.street.x[0] + R + 0.02;
+    if (from === 'climb') { put(s, wall, 10, 60); for (let i = 0; i < 25; i++) tick(w, { ...c, grab: true }); assert.ok(s.grab, 'on the wall'); } else if (from === 'fly') put(s, wall, 10, 60, [-1, 2, -13]); else { put(s, X, 0, PLAY.stops[0].at[2]); for (let i = 0; i < 20; i++) tick(w, c); if (from === 'run') for (let i = 0; i < 45; i++) tick(w, { ...c, move: [0, 1] }); }
+    // (the speed he moved at: what he had, what he has after, or his hands' pace, for a tick that meets a surface ends slower than it went)
+    for (let i = 0; i < 110; i++) { const p = s.pos.clone(), v = s.vel.length(); tick(w, { ...c, line: side, move: [0, 1], grab: grab(i) }); const far = p.distanceTo(s.pos) - Math.max(v, s.vel.length(), s.crawl ? s.crawl.length() : 0) / 60; if (far > 0.02) off.push([from, seed, side, look, plan, i, far].join(' ')); } }
+  assert.deepEqual(off, []);
+});
+test('running with Grab and W held on a rope, the rope wins and carries him up off the street for good', () => {
+  for (const side of [1, -1]) { const { w, s } = world(); put(s, X, 0, PLAY.stops[0].at[2]); for (let i = 0; i < 45; i++) tick(w, { aim: AHEAD, move: [0, 1] }); let up = 0; for (let i = 0; i < 90; i++) { tick(w, { aim: AHEAD, line: side, move: [0, 1], grab: true }); if (height(s) > 3) up = i; if (up) assert.ok(height(s) > 2, 'back down, tick ' + i); } assert.ok(up && s.line, side + ': ' + height(s)); }
+});
 test('a rope on a body adrift winds by the same keys, keeps its length with none, and stays until he lets go', () => {
   const { w, s, o } = world(); for (const b of [s, o]) put(b, -20, 118, b === s ? 60 : 42); o.grab = false; const aim = () => o.pos.clone().sub(s.pos).normalize().toArray(), go = (n, my) => { const r = s.line ? s.line.r : 0; for (let i = 0; i < n; i++) tick(w, { aim: aim(), line: 1, move: [0, my] }); assert.equal(s.line && s.line.body, o); return s.line.r - r; };
   go(1, 0); assert.ok(Math.abs(go(40, 0)) < 0.1); assert.ok(go(30, 1) < -3); go(25, 0); assert.ok(go(40, -1) > 2); assert.ok(s.line.t > LINE.bodyLife);

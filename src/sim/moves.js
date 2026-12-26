@@ -10,6 +10,7 @@
 //                past: the metres of open air the look must have beyond the hold, or the swing ends at a wall; one with less loses `shut`. long: what a hold loses for each metre it is farther than a swing from it clears the ground (rope.swing)
 //   rope.swing   null: a rope is as short as it has been, and lets a body go after its time. Or it keeps its length, slack or taut, until he lets go, W and S are the reel's alone, and on his feet it pulls nobody but with W. With neither key it takes in only what brings
 //                the lowest point of the swing `clear` metres over what is under him, `rise` of what is left a second, at `most` m/s. Slack under `slack` metres it takes up.
+//                Wound against something that holds him back it stays as long as it is, and a hand's pivot it has carried him out of opens (physics.physicsStep). draw: metres more than his speed makes that a hand closing on a surface may draw him in a tick meanwhile
 //                pay: where it runs out behind him no catch stops him. With more than `near` of his speed along the rope and `from` m/s of it, the catch turns all his speed along the swing at once. With `share` of it or more along the rope, straight away from the
 //                anchor (`two`, with a rope in each hand, which has no one swing to turn into), it runs out after him and turns him at `turn` rad/s and `more` for the share he has along the swing, down to `near`; at the end of its range it lets him go (gravity.payOut)
 //   rope.safe    no wall hurts anybody
@@ -44,7 +45,7 @@ export const MOVES = {
   city: over(forest, { climb: 7, rope: over(forest.rope, { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: NEAR }) }),
 };
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
-MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
+MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, draw: 0.01, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
 
 // the row of a world. moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
 export function movesOf({ map, gravity, moves, reelRope, wallMoves }) {
