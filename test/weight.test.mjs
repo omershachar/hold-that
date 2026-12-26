@@ -34,7 +34,7 @@ test('holding the jump on through the landing does not jump again, and letting i
 // off the roof's edge at a run, and the press `late` ticks after the ground was under him
 const edge = late => { const { w, s } = world(), y = PLAY.climb.top; put(s, PLAY.stops.find(p => p.id === 'drop').at[0], y, PLAY.climb.z - 6); for (let i = 0; i < 20; i++) tick(w, { aim: [0, 0, 1] }); let off = 0, up = -99; for (let i = 0; i < 150 && off < late + 3; i++) { if (!s.crawl && s.pos.z > PLAY.climb.z) off++; tick(w, { aim: [0, 0, 1], move: [0, 1], push: off === late ? { dir: [0, 0, 1], power: 0.6, kick: true } : null }); if (off >= late) up = Math.max(up, s.vel.y); } return up; };
 test('a press just after he ran off an edge still jumps, and a later one does not', () => {
-  for (const late of [2, 5, 8]) assert.ok(edge(late) > 5, late + ' ticks: ' + edge(late)); assert.ok(edge(13) < 0, '13 ticks: ' + edge(13));
+  for (const late of [2, 5, 8]) assert.ok(edge(late) > 5, late + ' ticks: ' + edge(late)); assert.ok(edge(24) < 0, '24 ticks: ' + edge(24)); // (sooner than that the wall under the edge is still in reach of a foot, and he kicks off that)
 });
 test('a press just before he lands jumps as he lands, a metre up from the ground, and an earlier one is gone', () => {
   const drop = early => { const { w, s } = world(); put(s, X, 3, 90); let pressed = false, low = 9, top = 0, down = false; const T = Math.round(Math.sqrt(2 * 3 / w.gravity) * 60); for (let i = 0; i < T + 60; i++) { tick(w, { push: i === T - early ? { dir: [0, -0.9, -0.436], power: 0.6, kick: true } : null }); low = Math.min(low, height(s)); if (low < 0.1) down = true; if (down) top = Math.max(top, height(s)); } return top; };
@@ -50,9 +50,9 @@ test('one gravity: a free fall and the free end of a swing measure the same, and
   put(s, -20, 108, 60); tick(w, { aim: UP, line: 1 }); assert.ok(s.line); let y = s.pos.y, low = Infinity, fast = 0; for (let i = 0; i < 150; i++) { tick(w, { aim: UP, line: 1 }); if (s.pos.y < low) { low = s.pos.y; fast = s.vel.length(); } } const g = fast * fast / 2 / (y - low); assert.ok(y - low > 5 && Math.abs(g / w.gravity - 1) < 0.05, 'on the rope: ' + g);
   tick(w, { aim: UP }); assert.ok(!s.line); const u = s.vel.y; tick(w); assert.ok(Math.abs((u - s.vel.y) * 60 - w.gravity) < 1e-6, 'after it');
 });
-test('a wall kick is as hard as it was, and is no jump', () => {
+test('a wall kick is the row\'s own, however it is pressed, and is no jump', () => {
   const kick = moves => { const { w, s } = world({ moves, gravity: 14 }); put(s, PLAY.street.x[0] + R + 0.5, 10, -70, [-8, 0, 0]); for (let i = 0; i < 20 && !s.absorb; i++) tick(w); assert.ok(s.absorb, 'folded on the wall'); tick(w, { aim: [0.8, 0.6, 0], push: { dir: [0.8, 0.6, 0], power: 0.6, kick: true } }); return s.vel.toArray(); };
-  assert.deepEqual(kick('weight'), kick('swing'));
+  const K = MOVES.weight.wall.kick, [x, y] = kick('weight'); assert.ok(Math.abs(x - K.out - K.look * 0.8) < 0.1 && Math.abs(y + 14 / 60 - K.up - K.look * 0.6) < 0.1, x + ' out, ' + y + ' up'); assert.ok(kick('swing')[0] > 10, 'the row under it has its own');
 });
 test('the row is asked for by name, follows gravity, and leaves a room without gravity as it is, bit for bit', () => {
   const g = more => createWorld({ battle: 'duel', seats: [0], seed: 3, moves: 'weight', ...more }).gravity; assert.equal(g({ map: 'forest' }), 20); assert.equal(g({ map: 'forest', moves: 'swing' }), GRAV.g); assert.equal(g({ map: 'sphere' }), 0); assert.equal(g({ map: 'playground', gravity: 0 }), 0);
