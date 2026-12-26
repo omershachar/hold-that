@@ -9,6 +9,8 @@ import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
 import { landing, settleImpacts, ropePull, ropeLength, payLanding, refillRate, anchorOf, fixedRope } from './gravity.js';
+import { edgeMove } from './ledge.js';
+import { gloveMove } from './gloves.js';
 
 const half = a => a === 0 ? HX : a === 1 ? HY : H; // a box room's half size along an axis: the same on all three everywhere but the forest
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
@@ -281,7 +283,7 @@ export function leavesFeet(s, n) {
 }
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
-    const speed = Math.abs(vn);
+    const speed = Math.abs(vn); if (s.ledge || s.glove) { if (n.y < GRAV.footing && heavy()) give(s, n); else s.vel.addScaledVector(n, -vn); return; } // (moves.js, ledge and grip: his hands have him)
     if (heavy() && n.y < GRAV.footing && !s.full && !s.orb) { if (s.roll || afoot(s)) { give(s, n); return; } if (canRun(s)) { if (s.swing) endSwing(s); hitWall(s, n, speed); return; } }
     if (W.gravity && landing(s, n, speed)) return; // the impact is read here; a body in a roll goes on along the surface
     // under gravity a body with no hands for it that meets footing slowly stays down: the ground takes what was going into it, a share of its weight from the slide, and its tumble
@@ -345,7 +347,7 @@ function collideStars(s, hit) {
   for (let j = 0; j < list.length; j++) { const k = list[j]; hit(s, p, stars[k]);
     if (p.x - R - PAD < ax || p.z - R - PAD < az || p.x + R + PAD > bx || p.z + R + PAD > bz) { for (let q = k + 1; q < stars.length; q++) hit(s, p, stars[q]); return; } }
 }
-function collide(s) {
+export function collide(s) {
   if (W.round) return collideSphere(s);
   const p = s.pos;
   const inOpening = Math.abs(p.x) < gateHalf() - R * 0.5 && Math.abs(p.y) < gateHalf() - R * 0.5;
@@ -461,6 +463,7 @@ export function physicsStep(dt) {
     if (W.gravity) settleImpacts(s);
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; }
+    if ((s.ledge || s.kerb || s.glove) && (edgeMove(s, dt) || gloveMove(s, dt))) { if (s.pushCd > 0) s.pushCd -= dt; if (s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt); continue; } // (moves.js, ledge and grip)
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
     if (s.absorb && loose(s)) s.absorb = null; // (Grab let go inside the fold: he goes on with the slide he still has)
     if (s.run) turnRun(s, dt);
@@ -489,8 +492,10 @@ export function physicsStep(dt) {
     // a crawl pressed into a second surface, a concave corner (a gate tunnel's far wall and its ceiling): the hands go onto that surface, and the next command finds the way along it
     if (s.crawl && s.contact && !s.full && res.d < R + 0.35) { const cl = s.crawl.length(); if (cl > 1e-6) { _crp.copy(s.pos).addScaledVector(s.crawl, CORNER_PROBE / cl); const r2 = nearestSurface(_crp, _crn, R); if (r2.d < R + 0.35 && _crn.dot(s.crawl) < -0.5 * cl && _crn.dot(tmpN) < 0.5) { tmpN.copy(_crn); res = r2; } } }
     // (moves.js, land.feet) with the ground under him and a wall beside him it is the ground he is on, whichever is nearer by a hair: looked for from a step off the wall
-    if (heavy() && !s.full && !s.run && tmpN.y < GRAV.footing && res.d < R + 0.35 && s.vel.y < 1 && wallWay(tmpN)) { _crp.copy(s.pos).addScaledVector(_wlN, 2 * W.mv.land.feet); const r2 = nearestSurface(_crp, _crn, R); if (_crn.y >= GRAV.footing && r2.d < R + W.mv.land.feet) { tmpN.copy(_crn); res = r2; } }
+    if (heavy() && !s.full && !s.run && tmpN.y < GRAV.footing && res.d < R + 0.35 && s.vel.y < 1 && wallWay(tmpN)) { _crp.copy(s.pos).addScaledVector(_wlN, 2 * W.mv.land.feet); const r2 = nearestSurface(_crp, _crn, R); if (_crn.y >= GRAV.footing && r2.d < R + W.mv.land.feet) { tmpN.copy(_crn); res = _crn.y > 0.999 ? r2 : { ...r2, d: Math.min(r2.d, R + 0.02) }; } } // (on a narrow ledge's edge that step off is no measure of how far he is over it)
     if ((s.grab || s.crawl) && s.contact && (leavesFeet(s, s.contact.n) || leavesFeet(s, tmpN))) { s.crawl = null; s.grab = false; }
+    // (moves.js, ledge: down) feet that walk over a box's edge go on level and come down with the ground, and do not turn round the edge with it
+    const lean = tmpN.y; if (s.crawl && s.contact && W.gravity && W.mv.ledge && lean >= GRAV.footing && res.star && !res.star.s) tmpN.set(0, 1, 0);
     // a hand that is holding or crawling keeps hold over an edge: it wraps round a star's corner or onto a gate rim
     // instead of letting go and drifting off into the room at crawl speed
     const holding = (s.grab || s.crawl) && s.contact && !s.full;
@@ -508,7 +513,7 @@ export function physicsStep(dt) {
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
     // (a long reach pulls you in over a moment instead of snapping)
-    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(res.d - want, s.crawl ? Infinity : Math.max(0.35, 9 * dt), W.gravity && W.mv.rope.swing && s.line && (s.reel > 0 || W.mv.rope.give) ? drawIn(s, tmpN, res.d - want, dt) : Infinity)); }
+    if ((s.grab || s.crawl) && s.contact) { const want = R + 0.02; if (res.d > want) s.pos.addScaledVector(tmpN, -Math.min(tmpN.y === lean ? res.d - want : res.d * lean - Math.sqrt(Math.max(0, want * want - res.d * res.d * (1 - lean * lean))), s.crawl ? W.gravity && W.mv.ledge ? W.mv.ledge.down * dt : Infinity : Math.max(0.35, 9 * dt), W.gravity && W.mv.rope.swing && s.line && (s.reel > 0 || W.mv.rope.give) ? drawIn(s, tmpN, res.d - want, dt) : Infinity)); }
     // (moves.js, rope.swing) what holds him back, hands or the surface itself, holds the rope too: wound in against it, it would owe him the length and snatch him that far as it won
     if (W.gravity && W.mv.rope.swing && s.line && s.contact) for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { const r = s.pos.distanceTo(anchorOf(l)); if (r > l.r + W.mv.rope.swing.draw) l.r = r; }
   }

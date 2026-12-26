@@ -9,7 +9,7 @@ const _down = V3(0, -1, 0), CLOSE = 0.05, EPS = 1e-9;
 const onFoot = s => !!s.contact && (s.contact.n.y >= GRAV.footing && !!(s.grab || s.crawl || s.absorb || s.roll) || s.vel.y > -GRAV.rest && rayEnv(s.pos, _down) <= R + CLOSE);
 const hopOf = s => s.hop || (s.hop = { at: -99, foot: -99, was: false, used: false, up: null }); // at: when the key went down. foot: when he last stood. was: the key, a tick ago. used: this press has jumped. up: the jump being held
 // is a push now a jump? Off his feet, or just after them (coyote), and not where a wall or somebody has him
-export const canJump = s => !s.full && !s.fr.legs && !s.block && !s.heldBy && !s.swing && !wallKick(s) && (onFoot(s) || W.time - hopOf(s).foot <= W.mv.jump.coyote + EPS && !(s.contact && (s.grab || s.crawl)));
+export const canJump = s => !s.full && !s.fr.legs && !s.block && !s.heldBy && !s.swing && !wallKick(s) && (onFoot(s) || !!s.ledge || W.time - hopOf(s).foot <= W.mv.jump.coyote + EPS && !(s.contact && (s.grab || s.crawl)));
 // is a press at `at` too old to wait for the ground any longer?
 export const tooEarly = at => W.time - at > W.mv.jump.buffer + EPS;
 // he has left: what holding the key may still give is counted from here
