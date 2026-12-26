@@ -749,8 +749,9 @@ function buildCommand() {
   const climbs = s && s.contact && holds(s) && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push);
   if (climbs && surfaceOn()) { const k = surfaceWay(UP.S, P.bodyQ, s.contact.n, _v); c.move = [c.move[0] * k, c.move[1]]; _v.toArray(c.aim); }
   else if (TP.on && s && s.contact && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) lookForward(_v).toArray(c.aim);
-  // (and with a level view, round a ledge the way they were going: climbWay)
-  if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, VW.on ? viewAhead(P.bodyQ, _climbF) : lookForward(_climbF), P.bodyQ, _climbW, VW.on)) _climbW.toArray(c.aim);
+  // (and with a level view, round a ledge the way they were going: climbWay. Where walls are run along, moves.js wall.run, the rules do that themselves and the page sends only the look: with the wall as his floor, the body's own forward)
+  if (world && world.gravity && world.mv.wall && world.mv.wall.run) { if (VW.on && climbs) viewAhead(P.bodyQ, _climbF).toArray(c.aim); }
+  else if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, VW.on ? viewAhead(P.bodyQ, _climbF) : lookForward(_climbF), P.bodyQ, _climbW, VW.on)) _climbW.toArray(c.aim);
   else if (VW.on && climbs && wallHeld(s) && viewWay(P.bodyQ, s.contact.n, _v)) _v.toArray(c.aim); // (the wall is his floor: W is where he looks along it, as on the street)
   if (wallGoes(WL.S) && s && !s.hold && wallNear(s)) { c.move[0] = 0; c.move[1] = 1; c.aim[0] = WL.to.x; c.aim[1] = 0; c.aim[2] = WL.to.z; } // (the wall press: a lean into the wall he is against, or the step to it, puts a hand on it; then every key is his)
   heldAhead = c.move[1]; heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)

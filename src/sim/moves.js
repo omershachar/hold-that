@@ -9,15 +9,18 @@
 //                down: how far under the horizon (the sine) a look on to a street or a roof still goes for these holds first, and only with none for the point it is on. A steeper look, or one at a wall or a body, is a rope to that very point
 //                past: the metres of open air the look must have beyond the hold, or the swing ends at a wall; one with less loses `shut`. long: what a hold loses for each metre it is farther than a swing from it clears the ground (rope.swing)
 //   rope.swing   null: a rope is as short as it has been, and lets a body go after its time. Or it keeps its length, slack or taut, until he lets go, W and S are the reel's alone, and on his feet it pulls nobody but with W. With neither key it takes in only what brings
-//                the lowest point of the swing `clear` metres over what is under him, `rise` of what is left a second, at `most` m/s
+//                the lowest point of the swing `clear` metres over what is under him, `rise` of what is left a second, at `most` m/s. Slack under `slack` metres it takes up.
+//                pay: where it runs out behind him no catch stops him. With more than `near` of his speed along the rope and `from` m/s of it, the catch turns all his speed along the swing at once. With `share` of it or more along the rope, straight away from the
+//                anchor (`two`, with a rope in each hand, which has no one swing to turn into), it runs out after him and turns him at `turn` rad/s and `more` for the share he has along the swing, down to `near`; at the end of its range it lets him go (gravity.payOut)
 //   rope.safe    no wall hurts anybody
 //   rope.burn    the share of its time a pull takes from the tank
 //   wall         null: a wall is as the room's gravity has it. Or a wall met in the air is a floating room's: from, the least speed into it (m/s) that folds a body on it with no Grab held; off, the clear air under his feet (m)
-//                for it to count as met in the air (under that he is on the ground beside it, and it is the wall it always was); push, the legs' share off it. Hands go round an edge there, and a rope is kept through a pivot
+//                for it to count as met in the air (under that he is on the ground beside it, and it is the wall it always was); push, the legs' share off it. Hands go round an edge there with W and Grab held and only the look sent (world.crawlCarry), and a rope is kept through a pivot
 //   wall.run     null: every meeting is that fold. Or a wall met in the air with no Grab held, at `from` m/s or more along it, is run along (physics.meetWall, s.run): only what went into it is lost, and he weighs `light` of himself for `time` seconds and then
 //                all of it, until he is slower than `stay`. At an inside corner the legs turn `turn` of what goes into the new wall along it. Slower along it and head-on it is the fold, softer than wall.from he slides on. A push out of a run or a fold is a kick at
 //                full strength, charged or not, on top of his speed along the wall. Hands hold a wall there only while Grab is held, and take his speed off over a moment, never at once; with a rope in hand and still fast, the rope wins over the hands
-//   roll         null: a landing rolls only with the key (gravity.landing). Or one at GRAV.rollFrom or more, with this much speed along the ground (m/s), rolls by itself and keeps what it had along it
+//   roll         null: a landing rolls only with the key (gravity.landing). Or one at GRAV.rollFrom or more, with this much speed along the ground (m/s), rolls by itself and keeps what it had along it.
+//                His hands and legs are free in it: a push, a rope, Grab or a shot works at once and ends it, at the speed he has
 // A number GRAV or LINE has is read there each time (a getter, or GRAV behind the rope), so a table tuned while a battle runs, live or in a recording, is felt at once.
 import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX } from './constants.js';
 
@@ -39,7 +42,7 @@ export const MOVES = {
   city: over(forest, { climb: 7, rope: over(forest.rope, { kick: 3, pull: 18, power: 900, pullMost: 25.2, soft: 24, hard: 38, burn: 0, safe: true, find: NEAR }) }),
 };
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
-MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24 } }), wall: RUN, roll: 3 });
+MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, roll: 3 });
 
 // the row of a world. moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
 export function movesOf({ map, gravity, moves, reelRope, wallMoves }) {
