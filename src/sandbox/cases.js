@@ -23,7 +23,8 @@ const float = () => [{ at: [0, 0, -3] }, { at: [-4, 2, -8] }, { at: [4, -2, -8] 
 const city = (id, title, look, me) => ({ ...fight(id, title, look, { battle: 'duel', map: 'city', arms: 'all', diff: 1, reelRope: true, wallMoves: true }, S, { [S]: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: [0, 0, -1], ...me }] }), room: 'City' });
 export const CASES = [
   // the city (2026-12-25): nobody in it but you, ropes without end
-  city('city-swing', 'The city: swing', 'Hold E, then Q, then E: a rope from each hand down the street. A rope sent into open air finds a wall by itself.', { at: [22, -44, 138], vel: [0, 4, -20] }),
+  city('city-swing', 'The city: swing', 'Hold E: the rope pulls you in by itself. Q is the other hand. Let go and fly.', { at: [22, -44, 138], vel: [0, 4, -20] }),
+  city('city-kick', 'The city: wall kick', 'Jump at a wall, look across and up, Space again as you touch it.', { at: [44, -78.93, -8], vel: [0, 0, 0], face: [1, 0, 0] }),
   city('city-climb', 'The city: climb', 'At the wall: Shift, Ctrl and C. Shift and V makes it your floor.', { at: [45, -78.93, 66], vel: [0, 0, 0] }),
   // the handgun, a proof of concept (2026-12-24): one hand, quick, wide at range, twelve rounds. The men only float there
   white('handgun', 'Handgun', 'A burst of three a click. Hold Shift: your other hand steadies it. Hold the right button: its sight. Tap R: a new clip.', { room: 'Handgun', arms: 'sidearm', secs: 8, first: [{ op: 'kit', arms: 'sidearm', mags: 2 }, you([0, 0, 9], { hand: 'pistol', vel: [0, 0, 0] })], men: float }),
