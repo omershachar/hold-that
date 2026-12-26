@@ -4,9 +4,9 @@
 //
 // Let go of a fast line with a blade on you and the next second is the whip: the cut goes through whatever would have stopped it, and being shot no longer stops it.
 // Everything has its price: you are on a straight line anyone can read, with no jets to change it, and it is over at the first landing, kick or cut.
-import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf } from './constants.js';
+import { V3, EYE, LINE, WHIP, GRAV, TUNE, R, ropeRangeOf } from './constants.js';
 import { W, emit } from './ctx.js';
-import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
+import { rayAABB, rayEnv, sweepEnv, los, anchored, pushShare, tether } from './physics.js';
 import { fixedRope, ropeKick, ropePoints, reelRope } from './gravity.js';
 import { gridOf, near as nearStars } from './grid.js';
 
@@ -28,20 +28,21 @@ export function pickAnchor(s, w = W, grace = 0, side = 0) {
   const g = gridOf(w);
   if (under <= range && under > 2) { let on = null; const u = under + 0.01, ex = _e.x + _d.x * u, ez = _e.z + _d.z * u, list = nearStars(g, Math.min(_e.x, ex) - 0.01, Math.min(_e.z, ez) - 0.01, Math.max(_e.x, ex) + 0.01, Math.max(_e.z, ez) + 0.01, _near);
     for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]], hit = rayAABB(_e, _d, st); if (hit >= 0 && Math.abs(hit - under) < 0.01) { on = st; break; } } return { at: _e.clone().addScaledVector(_d, under), body: null, star: on, dist: under }; }
+  const find = w.mv.rope.find; if (find && find.level) { const a = wallNear(w, find, range, side) || (side ? wallNear(w, find, range, 0) : null); if (a) return a; }
   let bc = LINE.cone; const list = nearStars(g, _e.x - range - 0.01, _e.z - range - 0.01, _e.x + range + 0.01, _e.z + range + 0.01, _near);
   for (let j = 0; j < list.length; j++) { const st = w.stars[list[j]];
     _t.subVectors(st.c, _e); const d = _t.length(), c = _t.dot(_d) / d; if (c < bc || d > range + st.s) continue;
     _t.divideScalar(d); const hit = rayAABB(_e, _t, st); if (hit < 2 || hit > range || rayEnv(_e, _t) < hit - 0.5) continue;
     bc = c; best = { at: _e.clone().addScaledVector(_t, hit), body: null, star: st, dist: hit };
   }
-  return best || (w.mv.rope.find ? wallNear(w, range, side) || (side ? wallNear(w, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
+  return best || (find && !find.level ? wallNear(w, find, range, side) || (side ? wallNear(w, find, range, 0) : null) : null); // (nothing on that hand's side: the other side's, or the crosshair would promise a rope that misses)
 }
-/* a room to swing in (moves.js, rope.find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you.
-   _e and _d are pickAnchor's eye and look */
-const RINGS = [0.18, 0.36, 0.62, 1], ROUND = [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], _r = V3(), _u = V3();
-function wallNear(w, range, side) {
-  _r.set(-_d.z, 0, _d.x); if (_r.lengthSq() < 1e-4) return null; _r.normalize(); _u.crossVectors(_r, _d);
-  let best = null, most = 0; for (const k of RINGS) for (const [x, y] of ROUND) { if (x * side < 0) continue; _t.copy(_d).addScaledVector(_r, x * k).addScaledVector(_u, y * k).normalize(); const d = rayEnv(_e, _t), up = Math.min(30, _t.y * d) - k * 12; if (d > range || d < 6 || up <= most) continue; most = up; best = { at: _e.clone().addScaledVector(_t, d), body: null, star: null, dist: d }; }
+/* a room to swing in (moves.js, rope.find): with open air under the crosshair, down a street or over the roofs, the rope finds a wall for itself, on the side of the hand that sends it (side): of the holds in rings round the look, the highest, less the farther it is from the look, for a rope from high up is what lifts you;
+   down a street (find.ahead, find.past) one well ahead too, with open air beyond it, so that the swing goes by the wall it hangs from. _e and _d are pickAnchor's eye and look */
+const _r = V3(), _u = V3(), _f = V3(), _l = V3(), _dn = V3(0, -1, 0);
+function wallNear(w, find, range, side) {
+  _r.set(-_d.z, 0, _d.x); if (_r.lengthSq() < 1e-4) return null; _r.normalize(); _l.copy(_d); if (find.level && _l.y < 0) { _l.y = 0; _l.normalize(); } _u.crossVectors(_r, _l); _f.set(_r.z, 0, -_r.x); const open = find.past ? rayEnv(_e, _f) : Infinity, low = find.long && w.mv.rope.swing ? sweepEnv(_e, _dn, R) - w.mv.rope.swing.clear : Infinity;
+  let best = null, most = 0; for (const k of find.rings) for (const [x, y] of find.round) { if (x * side < 0) continue; _t.copy(_l).addScaledVector(_r, x * k).addScaledVector(_u, y * k).normalize(); const d = rayEnv(_e, _t), on = _t.dot(_f) * d, high = Math.min(find.up, _t.y * d), up = high - k * find.off + on * find.ahead - (open - on < find.past ? find.shut : 0) - Math.max(0, d - _t.y * d - low) * find.long; if (d > range || d < 6 || up <= most) continue; most = up; best = { at: _e.clone().addScaledVector(_t, d), body: null, star: null, dist: d }; }
   return best;
 }
 // frozen legs do not stop a rope, in any room: the hands fire it, and only frozen arms (or the whole suit) leave you without one
@@ -135,7 +136,7 @@ export function linesStep(dt) {
       // a held rope stays until you let go, your arms freeze, it is cut, or what it is on is gone. Weightless nothing else takes it: not a cut or a guard of your own, not a body you take hold of, not time.
       // Under gravity a rope still lets go when you cut, guard or hold, and after its time (GRAV.ropeLife, LINE.bodyLife): the forest's swing is built on it
       if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && !W.mv.rope.reel && ((s.absorb || s.swing) && !W.mv.wall || s.hold))) { releaseLine(s, false, l); continue; } // (a rope that winds is held as the weightless one is)
-      if (W.gravity && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
+      if (W.gravity && !W.mv.rope.swing && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
       if (W.gravity && fixedRope(l)) { if (W.mv.rope.reel) reelRope(s, l, dt, l === s.line ? s.line2 : s.line); continue; } // the tick's physics has done it: gravity.js (and a rope that winds does it here, for the next tick's)
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
     }

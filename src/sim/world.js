@@ -606,7 +606,7 @@ function twistRound(s, c) {
 // suit trim, in the air: W along the look, S against it, A and D across it. It corrects a flight rather than making
 // one: the budget is a few m/s of delta-v, and only touching something refills it
 function trimFlight(p, s, c, dt) {
-  const [mx, my] = c.move, len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05 || s.trim <= 0) return;
+  const mx = c.move[0], my = s.line && W.mv.rope.swing ? 0 : c.move[1], len = Math.min(1, Math.hypot(mx, my)); if (len < 0.05 || s.trim <= 0) return; // (on a rope to swing on, W and S are the reel's alone)
   _f.fromArray(c.aim); _q.fromArray(c.q); _r.set(1, 0, 0).applyQuaternion(_q);
   _v.copy(_f).multiplyScalar(my).addScaledVector(_r, mx).normalize();
   const dv = Math.min(s.trim, trimAccOf(W) * len * dt * s.mass / (s.mass + s.load));
@@ -745,7 +745,7 @@ export function stateHash(w) {
     // the swing: folded in only while a blade is in the air, so a hash recorded before the swing still holds
     if (s.guard) { mix(s.guardG[0]); mix(s.guardG[1]); } if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
     const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
-  if (w.reelRope || w.moves) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); } // (the rope that winds: its length and its reel, only in a world that asked for its moves by name)
+  if (w.reelRope || w.moves || w.mv.rope.swing) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); } // (the rope that winds: its length and its reel, only in a world that asked for its moves by name, or whose row has a rope to swing on)
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)
   for (const b of w.blocks) { mix(b.L.x); mix(b.L.y); mix(b.L.z); }
@@ -769,7 +769,7 @@ export function stateHash(w) {
   if (w.minesOn) for (const s of w.soldiers) mix(s.mines);
   if (w.crouch) for (const s of w.soldiers) { if (parried(w, s)) mix(s.riposteT); const a = s.arc; if (a) { mix((a.p ? 1 : 0) + (a.nt ? 2 : 0) + (a.wet ? 4 : 0)); mix(a.left ?? 1); if (a.beat) for (const id of a.beat) mix(id + 1); } } // (what a swing carries to its next tick, and a parry the stab after it is quick from)
   if (w.crouch) for (const s of w.soldiers) mix(s.crouched ? 1 : 0); // (the crouch draft: only in a world that has it on)
-  if (w.wallMoves || w.moves) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: the same)
+  if (w.wallMoves || w.moves || w.mv.rope.swing) for (const s of w.soldiers) mix((s.absorb ? 1 : 0) + (s.swing ? 2 : 0)); // (the moves at a wall: the same)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
