@@ -21,11 +21,11 @@ test('a push with no press before it, an agent\'s, is a jump by its power, and n
   for (const [power, h] of [[0, 1], [0.5, 1.2], [1, 1.4]]) { const { w, s } = standing(); let top = 0; for (let i = 0; i < 60; i++) { tick(w, { push: i ? null : { dir: UP, power } }); top = Math.max(top, height(s)); } assert.ok(Math.abs(top - h) < 0.03, power + ': ' + top); }
 });
 test('where he looks changes nothing of a jump, standing or running', () => {
-  for (const v of [false, true]) for (const y of [-0.99, -0.5, 0.5, 0.99]) { const a = standing({}, v), had = flat(a.s), k = Math.sqrt(1 - y * y), r = press(a, 20, { aim: [0, y, -k] }); assert.ok(Math.abs(r.top - J.most) < 0.03 && had > (v ? 10 : -1), y + ': ' + r.top); }
+  for (const v of [false, true]) for (const y of [-0.99, -0.5, 0.5, 0.99]) { const a = standing({}, v), had = flat(a.s), k = Math.sqrt(1 - y * y), r = press(a, 20, { aim: [0, y, -k] }); assert.ok(Math.abs(r.top - J.most) < 0.03 && had > (v ? 6.9 : -1), y + ': ' + r.top); }
   const { w, s } = standing(); tick(w, { push: { dir: [0, -0.9, -0.436], power: 1 } }); assert.ok(flat(s) < 1e-9, 'no speed along the ground from the legs');
 });
 test('a jump keeps the speed he had along the ground, whole', () => {
-  const { w, s } = standing({}, true), had = s.vel.clone(); assert.ok(flat(s) > 10); tick(w, { aim: [1, 0, 0], charge: 0.1, grab: true }); assert.ok(Math.abs(s.vel.x - had.x) < 1e-9 && Math.abs(s.vel.z - had.z) < 1e-9 && s.vel.y > 5, s.vel.toArray().join());
+  const { w, s } = standing({}, true), had = s.vel.clone(); assert.ok(flat(s) > 6.9); tick(w, { aim: [1, 0, 0], charge: 0.1, grab: true }); assert.ok(Math.abs(s.vel.x - had.x) < 1e-9 && Math.abs(s.vel.z - had.z) < 1e-9 && s.vel.y > 5, s.vel.toArray().join());
   for (let i = 0; i < 25; i++) tick(w); assert.ok(!s.contact && Math.abs(s.vel.z - had.z) < 1e-9);
 });
 test('holding the jump on through the landing does not jump again, and letting it go in the air does nothing', () => {

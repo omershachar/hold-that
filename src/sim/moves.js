@@ -1,6 +1,10 @@
 // How a body moves, a row a kind of room: every number that differs from room to room is here, and the functions that move a body (physics.js, gravity.js, line.js, world.js) read W.mv, never a map's name.
 //
 //   walk, climb  m/s on footing, and hand over hand
+//   run          null: a walk gathers GRAV.walkAcc and loses GRAV.walkStop, at any speed and any way. Or legs with weight (run.js), and `walk` is then the run, the pace with no other key. sprint: m/s with the command's `sprint` held and the move keys within
+//                `ahead` (the cosine) of the look over the ground; back: m/s at most with them more than `behind` (a sine) backward. curve: [speed, m/s2], what the legs give at the speed he has, straight between the points. ease: m/s2 at which speed over the pace he asks for
+//                runs off. stop: m/s2 with no key, or with the keys more than `about` (a cosine) against the way he goes, before he builds up again. turn: m/s2 across the way he goes, so the faster he is the wider he turns; shed: m/s2 it costs him over the run's pace,
+//                until the way he goes is within `slack` (a cosine) of the one he asks for. On footing Grab takes no hold of the ground, and of nothing at all in a sprint
 //   g            null: the room's own gravity. Or m/s2, one number for a jump, a fall, a swing and after a wall: what a room that has gravity has, unless the world is given its own (gravityOf)
 //   jump         null: a push off footing is any push (physics.pushExit). Or a person's jump (jump.js), straight up and as high as the legs make it, whatever the look; his speed along the ground is kept whole and not added to.
 //                He leaves on the press. tap: metres up for a press let go at once. Held, from `from` to `to` seconds after he left, the legs give `lift` m/s2 more, until his speed is enough for `most` metres and never past it.
@@ -41,8 +45,8 @@ const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; },
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
-const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
-const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
+const space = { walk: PILOT_CRAWL, run: null, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
+const forest = { get walk() { return GRAV.walk; }, run: null, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -53,7 +57,10 @@ export const MOVES = {
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
 MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, draw: 0.01, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
 // a body with weight (docs/superpowers/specs/2026-12-26-body-with-weight-design.md): the same, with one gravity that nothing he does in the air is stronger than. A world asks for it by name
-MOVES.weight = over(MOVES.swing, { g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
+MOVES.weight = over(MOVES.swing, {
+  walk: 7,
+  run: { sprint: 11, back: 5.5, ahead: 0.64, behind: 0.3, curve: [[0, 24], [6, 14], [8, 4], [11, 1.4]], ease: 6, stop: 25, about: 0.5, turn: 36, shed: 6, slack: 0.94 },
+  g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
 
 // the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
 export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'forest']; return g > 0 ? row.g ?? g : g; };
