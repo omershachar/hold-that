@@ -35,7 +35,7 @@ export function ropeKick(s, l) {
 }
 // the pull of every rope in hand, for this tick, before the move. s.pulling: how many pulled
 export function ropePull(s, dt) {
-  const G = ropeOf(), burn = G.burn ?? 1; s.pulling = 0; if (s.gas <= 0 || held(s) || dt <= 0) return;
+  const G = ropeOf(), burn = G.burn ?? 1; s.pulling = 0; if (W.reelRope || s.gas <= 0 || held(s) || dt <= 0) return; // (a rope that reels has no pull of this kind, no tank and no brake: ropeReel)
   let n = 0; _acc.set(0, 0, 0);
   // coming in to land: Grab held on a rope. Within GRAV.landFrom of the anchor, or of whatever the flight is about to meet, the suit takes its speed down to one a hand can catch (landSpeed) at up to the pull,
   // and further out the rope does not wind it past what that brake could take off again. Without Grab it arrives as fast as it is going, and the impact decides
@@ -57,6 +57,17 @@ export function ropePull(s, dt) {
   let a = _acc.length(); if (a > hard * G.pullMost) { _acc.multiplyScalar(hard * G.pullMost / a); a = hard * G.pullMost; }
   if (_acc.dot(s.vel) > 0) { const sp = s.vel.length(); if (sp > G.soft) _acc.multiplyScalar(Math.max(0, (G.hard - sp) / (G.hard - G.soft))); } // a pull that would add speed fades out toward the top
   s.vel.addScaledVector(_acc, dt); s.gas = Math.max(0, s.gas - burn * n * hard * dt); s.pulling = n;
+}
+/* The rope that reels (createWorld's reelRope): under gravity, the weightless rooms' rope (line.js pull), number for number. The reel takes it in by itself at LINE.reel, reached at LINE.accel, and stalls where the turn
+   is LINE.maxG or the speed LINE.top; two ropes on one point wind LINE.twin times as fast, and on two points each winds its share until the other holds you. It only sets the length and the reel's speed (l.r, l.u):
+   ropeLength holds the body to it after the next move, keeping the angular momentum about the anchor (physics.tether), so the speed rises as the rope shortens and gravity is the only thing that turns it. Round a corner it is the free part that winds */
+export function ropeReel(s, l, dt, other) {
+  _e.subVectors(s.pos, anchorOf(l)); const r = _e.length(); if (r < 1e-6) return; _e.divideScalar(r);
+  const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); const vt = _t.length(), ac = vt * vt / Math.max(r, 1);
+  const c = other ? _d.subVectors(s.pos, anchorOf(other)).normalize().dot(_e) : 1, twin = other && c > 0.9, fought = other && !twin && r > l.r + 0.2;
+  const want = fought || ac >= LINE.maxG || s.vel.length() >= LINE.top ? 0 : Math.min(twin ? LINE.reel * LINE.twin : other ? LINE.reel * Math.sqrt(Math.max(0, (1 + c) / 2)) : LINE.reel, LINE.power * (twin ? 2 : 1) / Math.max(ac, 1));
+  l.u += Math.max(-LINE.accel * dt, Math.min(LINE.accel * dt, want - l.u)); const least = l.wraps && l.wraps.length ? WRAP.least : LINE.min; l.r = Math.max(least, l.r - l.u * dt); if (l.r <= least) l.u = 0; // (wound all the way in, the reel is still: here a body hangs from its rope, and a reel that went on would shake it)
+  l.r = Math.max(l.r, vt * vt / (LINE.maxG * 1.25)); // come on too fast for this radius: it pays out rather than breaking you
 }
 /* A rope meets a trunk by bending round it: a stack of points on box edges (l.wraps, the nearest to the owner last), each where the rope is the shortest it can be. The rope's length is
    one length, so a bend takes its straight run (span) out of the free part (l.r), and undoing the bend gives it back. Only + - * / and square roots and the signs of them, so it replays. */
@@ -109,12 +120,12 @@ export function ropeLength(s, hit, most = Infinity) {
   const two = !!s.line2;
   for (const l of [s.line, s.line2]) { if (!l || !fixedRope(l) || !wrapRope(s, l)) continue;
     const at = anchorOf(l); _e.subVectors(s.pos, at); const r = _e.length(); if (r < 1e-6) continue;
-    if (r > l.r + LINE.snap) { releaseLine(s, false, l); continue; } // what it was on jumped, or you did
+    if (r > l.r + LINE.snap) { if (W.reelRope && r <= GRAV.rope + LINE.snap) l.r = r; /* (a rope that reels pays out, as the weightless one does) */ else { releaseLine(s, false, l); continue; } } // what it was on jumped, or you did
     if (r < l.r - SLACK) { l.r = Math.min(l.r, Math.max(LINE.min, r)); continue; }
     if (r <= l.r) continue;
     _e.divideScalar(r); const vr = s.vel.dot(_e); _t.copy(s.vel).addScaledVector(_e, -vr); const g = _t.lengthSq() / l.r;
-    if (g > GRAV.breakG) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g }); continue; }
-    if (hit) { if (vr > 0) s.vel.addScaledVector(_e, -vr); } else tether(s, at, l.r, 0, two, most);
+    if (g > GRAV.breakG && !W.reelRope) { const side = l.side; releaseLine(s, false, l); emit('ropebreak', { id: s.id, side, g }); continue; }
+    if (hit) { if (vr > 0) s.vel.addScaledVector(_e, -vr); } else if (W.reelRope) tether(s, at, l.r, l.u, two); else tether(s, at, l.r, 0, two, most); // (a rope that reels: the angular momentum about the anchor is kept, as in a weightless room)
   }
 }
 

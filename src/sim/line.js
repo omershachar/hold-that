@@ -7,7 +7,7 @@
 import { V3, EYE, LINE, WHIP, GRAV, TUNE, ropeRangeOf, ROPE_IN } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayAABB, rayEnv, los, anchored, pushShare, tether } from './physics.js';
-import { fixedRope, ropeKick, ropePoints } from './gravity.js';
+import { fixedRope, ropeKick, ropePoints, ropeReel } from './gravity.js';
 import { gridOf, near as nearStars } from './grid.js';
 
 const _e = V3(), _d = V3(), _t = V3(), _o = V3(), _near = [];
@@ -53,7 +53,7 @@ export function fireLine(s, side) {
   const a = pickAnchor(s, W, LINE.grace, side); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
-  if (W.gravity) ropeKick(s, l); else if (!endlessLines(W)) s.lines--;
+  if (W.gravity) { if (!W.reelRope) ropeKick(s, l); /* (a rope that reels, createWorld's reelRope, catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
   s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
   emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });
@@ -141,9 +141,9 @@ export function linesStep(dt) {
       const o = l.body; l.t += dt;
       // a held rope stays until you let go, your arms freeze, it is cut, or what it is on is gone. Weightless nothing else takes it: not a cut or a guard of your own, not a body you take hold of, not time.
       // Under gravity a rope still lets go when you cut, guard or hold, and after its time (GRAV.ropeLife, LINE.bodyLife): the forest's swing is built on it
-      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && (s.absorb || s.swing || s.hold))) { releaseLine(s, false, l); continue; }
+      if (s.dormant || !canHold(s) || (o && o.dormant) || (W.gravity && !W.reelRope && (s.absorb || s.swing || s.hold))) { releaseLine(s, false, l); continue; } // (a rope that reels, reelRope, is held as the weightless one is)
       if (W.gravity && l.t > (o ? LINE.bodyLife : GRAV.ropeLife)) { releaseLine(s, true, l); continue; }
-      if (W.gravity && fixedRope(l)) continue; // the tick's physics has done it: gravity.js
+      if (W.gravity && fixedRope(l)) { if (W.reelRope) ropeReel(s, l, dt, l === s.line ? s.line2 : s.line); continue; } // the tick's physics has done it: gravity.js (and a rope that reels winds here, for the next tick's)
       pull(s, l, dt, l === s.line ? s.line2 : s.line);
     }
   }
