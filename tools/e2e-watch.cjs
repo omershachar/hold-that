@@ -113,7 +113,7 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: a real Tab shows the players and the score, and again hides them', listUp && /Hostess/.test(listText) && /Guesty/.test(listText) && / \d+ – \d+ /.test(listText) && listDown, { listUp, listText, listDown });
   await eye.keyboard.press('Escape'); await until(eye, () => __holdthat.state.mode === 'pause');
   { const btns = await buttonsOn(eye, 'pause'), heads = await eye.evaluate(() => [...document.querySelectorAll('#pause .eyebrow, #pause h2')].filter(e => !e.hidden).map(e => e.textContent));
-    check('watch: Esc\'s menu is Resume, Settings, Help and Leave, nothing of the battle\'s own, under a heading that says Watching, not Paused', JSON.stringify(btns) === JSON.stringify(['Resume', 'Settings', 'Help', 'Leave room']) && JSON.stringify(heads) === JSON.stringify(['Watching']), { btns, heads }); }
+    check('watch: Esc\'s menu is Resume, Settings, Help, Sound and Leave, nothing of the battle\'s own, under a heading that says Watching, not Paused', JSON.stringify(btns) === JSON.stringify(['Resume', 'Settings', 'Help', 'Sound: on', 'Leave room']) && JSON.stringify(heads) === JSON.stringify(['Watching']), { btns, heads }); }
   await eye.keyboard.press('Escape'); const escBack = await until(eye, () => __holdthat.state.mode === 'play' && document.getElementById('pause').hidden);
   await eye.click('#watchMenu'); await until(eye, () => __holdthat.state.mode === 'pause'); await eye.mouse.click(6, 6); const outside = await until(eye, () => __holdthat.state.mode === 'play');
   check('watch: Esc goes back to the battle, and the bar\'s Menu opens the menu and a click outside closes it', escBack && outside, { escBack, outside });

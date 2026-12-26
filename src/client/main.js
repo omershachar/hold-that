@@ -45,7 +45,7 @@ import { NEWS } from './news.js';
 import { drawGet, getButton } from './getpanel.js';
 import { creditLists } from './credits.js';
 import { lookFor, isLook, contextAct, GESTURE, fingerKind, isDouble, swipeDir, makeTeach, teachTick, learned, thumbSizes, floatStick, makeLookFinger, lookTake, lookMove, lookLift, AIM_FROM } from './touchlook.js';
-import { initBoard, boardHere } from './board.js';
+import { initBoard, boardHere, NOTE_LINK } from './board.js';
 import { makeCoach, coachBattle, coachLearn, coachOffer, coachHurt, coachTrack, coachNow, ropeRush, ropeToTrunk, hangingOnTrunk } from './coach.js';
 import { ropesOf } from './hullplan.js';
 import { mountable, gunOf, gunState, gunMark, weaponStrip } from './mgview.js';
@@ -3081,7 +3081,9 @@ $('newsAll').addEventListener('click', () => { Audio.click(); openNews(true); })
 $('getClose').addEventListener('click', () => { Audio.click(); closeGet(); }); $('getLink').addEventListener('click', () => Audio.click());
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
-const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on && location.hash === '#board') { let n = 0; const t = setInterval(() => { if (state.mode === 'title') { clearInterval(t); $('boardBtn').click(); } else if (++n > 600) clearInterval(t); }, 150); } }); // (a link that ends in #board opens it at once)
+const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on) { boardLink(); addEventListener('hashchange', boardLink); } });
+// a link that ends in #board opens it at once, and one that ends in #board/<a note's id> opens that note (the note's Copy link)
+let boardWait = 0; function boardLink() { const m = NOTE_LINK.exec(location.hash); if (!m) return; clearInterval(boardWait); let n = 0; boardWait = setInterval(() => { const up = state.mode === 'board'; if (!up && state.mode !== 'title') { if (++n > 600) clearInterval(boardWait); return; } clearInterval(boardWait); if (!up) $('boardBtn').click(); if (m[1]) board.goTo(m[1]); }, 150); }
 $('boardBtn').addEventListener('click', () => { Audio.init(); Audio.click(); state.mode = 'board'; showOnly('board'); board.open(); }); $('boardBack').addEventListener('click', () => { Audio.click(); board.back(); });
 function resumeGame(soft) { if (state.mode !== 'pause') return; softLockUntil = soft ? performance.now() + 1500 : 0; togglePause(false); lockMouse(); }
 $('resumeBtn').addEventListener('click', () => resumeGame(false));

@@ -22,9 +22,9 @@ const { chromium } = require('playwright'), { ARGS, flownPlayers, wait } = requi
   const open = async () => { await b.click('.bd-note'); await b.waitForSelector('#boardForm', { state: 'visible' }); };
   await open(); await shot('after-editor-existing');
   const form = await b.evaluate(() => ({ keep: [...document.querySelectorAll('#boardForm button')].some(x => /keep/i.test(x.textContent)), submit: !!document.querySelector('#boardForm [type=submit]'), cancel: !!document.getElementById('boardCancel'),
-    away: (a => ({ label: a.getAttribute('aria-label'), text: a.textContent.trim(), svg: !!a.querySelector('svg') }))(document.getElementById('boardAway')) }));
+    shut: (a => ({ label: a.getAttribute('aria-label'), text: a.textContent.trim(), svg: !!a.querySelector('svg') }))(document.getElementById('boardClose')), away: document.getElementById('boardAway').textContent.trim() }));
   check('editor: no Keep button', !form.keep && !form.submit && !form.cancel, form);
-  check('editor: Put away is a drawn cross with a name', form.away.svg && form.away.text === '' && form.away.label === 'Put away', form.away);
+  check('editor: the cross is Close, and Put away says so in words', form.shut.svg && form.shut.text === '' && form.shut.label === 'Close' && form.away === 'Put away', form);
   const pair = await b.evaluate(() => { const q = s => { const e = document.querySelector(s), c = getComputedStyle(e), r = e.getBoundingClientRect(); return { font: c.fontFamily, size: c.fontSize, weight: c.fontWeight, h: Math.round(r.height), icon: !!e.querySelector('svg') }; }; return { say: q('#boardSayRec .bd-mic'), answer: q('#boardSayBtn') }; });
   check('editor: Say it and Answer are one pair (font, size, weight, height, each with a picture)', pair.say.font === pair.answer.font && pair.say.size === pair.answer.size && pair.say.weight === pair.answer.weight && pair.say.h === pair.answer.h && pair.say.icon && pair.answer.icon, pair);
   posts = 0; await b.mouse.click(5, 5); await wait(400);
@@ -35,8 +35,15 @@ const { chromium } = require('playwright'), { ARGS, flownPlayers, wait } = requi
   check('Escape closes it and keeps the changed text', (await texts()).includes('third'), await texts());
   await open(); const t = await b.locator('#boardText').boundingBox(); await b.mouse.move(t.x + 20, t.y + 10); await b.mouse.down(); await b.mouse.move(t.x + 60, t.y + 10); await b.mouse.move(5, 5, { steps: 6 }); await b.mouse.up(); await wait(300);
   check('a drag from inside the form to outside does not close it', await formOpen());
-  await b.fill('#boardText', 'fourth'); await b.click('#boardAway'); await wait(500);
-  check('the cross puts the note away', !(await formOpen()) && !(await texts()).length, await texts());
+  await b.fill('#boardText', 'fourth'); await b.click('#boardClose'); await b.waitForFunction(() => document.getElementById('boardForm').hidden); await wait(500);
+  check('the cross closes it, and the note stays with what was written', (await texts()).join() === 'fourth', await texts());
+  // the note's own link: copied, opened in a page of its own at that note; one to a note that is gone says so
+  await open(); await b.evaluate(() => { window.__copied = ''; const c = navigator.clipboard; if (c) c.writeText = async t => { window.__copied = t; }; }); await b.click('#boardLink'); await wait(200); const link = await b.evaluate(() => window.__copied), id = await b.evaluate(() => document.querySelector('.bd-note').dataset.id);
+  const at = async href => { const p = await b.context().newPage(); await p.goto(href); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'board' && (!document.getElementById('boardForm').hidden || document.getElementById('boardNote').textContent), null, { polling: 250, timeout: 120000 }); const r = await p.evaluate(() => ({ form: !document.getElementById('boardForm').hidden, text: document.getElementById('boardText').value, note: document.getElementById('boardNote').textContent, focus: document.activeElement.id })); await p.close(); return r; };
+  const there = await at(link), gone = await at(link.replace(id, 'abcd1234'));
+  check('Copy link gives a link that opens the Board at that note, and one to a note that is gone says so', link.endsWith('#board/' + id) && there.form && there.text === 'fourth' && there.focus === 'boardClose' && !gone.form && !!gone.note, { link, there, gone });
+  await b.click('#boardAway'); await wait(500);
+  check('Put away puts the note away', !(await formOpen()) && !(await texts()).length, await texts());
   const chip = await b.evaluate(() => { const u = document.querySelector('#boardNote .bd-undo'); return u ? { label: u.getAttribute('aria-label'), text: u.textContent.trim(), svg: !!u.querySelector('svg') } : null; }); await shot('after-undo-chip');
   check('one undo arrow (no sentence) shows after it', !!chip && chip.svg && chip.text === '', chip);
   await b.click('#boardNote .bd-undo'); await wait(600);

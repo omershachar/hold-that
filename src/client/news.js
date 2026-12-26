@@ -16,6 +16,7 @@ export const NEWS = [
     'Play without a mouse: WASD to move and the arrows to look, with aim help. Settings, Keys.',
     'Every menu can be walked with the arrows, Enter and Esc.',
     'All weapons carries the handgun, on 5, and a mixed battle deals it.',
+    'The Board: every note has a link that opens it. The cross on a note now closes it; Put away is a button of its own.',
     'A rope is a real cord: thrown from your hand, tight under your weight, and it falls when you let go.',
   ] },
   { v: '0.79.0', date: '2026-12-25', items: [
