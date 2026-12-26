@@ -38,6 +38,7 @@ import { SUITS, bodyParts, bodyMaterial, bodyFrame, ICE_MARK, kindBit } from './
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { opRoom, soldierLook, CITY_BODY, camoOf, LIGHT, BALACLAVA, GLOVE as OP_GLOVE, PAD, GLASS, strobeAt, jointFrame, helmetShape, glassesShape, vestShape, padShape, bandShape, KIT_LIGHTS, KNEE, ELBOW, BAND, BACK_Z } from './kitlook.js';
 import { camoMap, corduraMap, weaveNormal } from './kitpaint.js';
+import { RING, ringScale } from './aimmark.js';
 
 // fog is mixed in before tone mapping, in linear light, in every built-in material: three mixes it after, in the screen's colours, so a picture drawn straight to the
 // canvas (Low, and every room with no bloom: render()) would be hazed less than the same picture through the composer, which tones only at its end
@@ -2783,8 +2784,8 @@ const previewGeo = new THREE.BufferGeometry(); previewGeo.setAttribute('position
 const previewMat = new THREE.LineDashedMaterial({ color: new THREE.Color(0.75, 1.3, 1.5), dashSize: 0.8, gapSize: 0.5, transparent: true, opacity: 0.8, depthWrite: false });
 const previewLine = new THREE.Line(previewGeo, previewMat); previewLine.frustumCulled = false; previewLine.visible = false; scene.add(previewLine);
 const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.3, 1.5), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40), ringMat); ring.visible = false; scene.add(ring);
-const ringIn = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), ringMat); ring.add(ringIn);
+const ring = new THREE.Mesh(new THREE.RingGeometry(RING.hole, RING.r, 40), ringMat); ring.visible = false; scene.add(ring);
+const ringIn = new THREE.Mesh(new THREE.CircleGeometry(RING.dot, 16), ringMat); ring.add(ringIn);
 // from, to: world points; normal: landing surface normal; strength 0..1 dims it (drifting) or brightens it (charging)
 export function showPreview(from, to, normal, strength, warn) {
   if (!from) { previewLine.visible = ring.visible = false; return; }
@@ -2795,7 +2796,7 @@ export function showPreview(from, to, normal, strength, warn) {
   previewMat.opacity = 0.25 + 0.6 * strength; ringMat.opacity = 0.35 + 0.6 * strength;
   previewLine.visible = strength > 0.6; ring.visible = true;
   ring.position.copy(to).addScaledVector(normal, 0.06); ring.quaternion.setFromUnitVectors(_zf, normal);
-  ring.scale.setScalar(1 + 0.15 * Math.sin(performance.now() / 120) * strength);
+  ring.scale.setScalar(ringScale(camera.position.distanceTo(ring.position)) * (1 + RING.pulse * Math.sin(performance.now() / 120) * strength)); // (small on a wall at arm's length: aimmark.js)
 }
 
 // a window with no width or height (minimised, a collapsed frame) keeps the last size: its aspect would be Infinity or NaN
