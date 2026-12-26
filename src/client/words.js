@@ -481,7 +481,7 @@ export const WORDS = {
       hold: all(() => `${kbdMove()} climb · ${kbd('push')} jump off`),
       lean: all(() => `${kbd('grab')} hold on`),
       // the wall press (wallwalk.js), shown only with a wall within reach. keys: what begins the player's own combo; hold: the way that lasts only while it is held
-      wall: a => `${a.keys} · ${a.hold ? 'hold for the wall' : 'on the wall'}`, wallOn: a => a.hold ? 'Let go to drop' : `${a.keys} · off the wall`,
+      wall: a => `${a.keys} · on the wall`, wallOn: a => `${a.keys} · off the wall`,
       // legs hurt: no jump and no roll, a slower walk; the ropes still work
       hurtGround: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },
       hurtAir: { key: () => `Legs hurt · ${kbd('lineL') + kbd('lineR')} rope`, pad: () => `Legs hurt · ${kbd('lineR')} rope`, touch: () => `Legs hurt · ${kbd('lineL')} rope` },

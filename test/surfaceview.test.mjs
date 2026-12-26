@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
 import { createWorld, step, setCommand, emptyCommand, bind, STEP } from '../src/sim/index.js';
-import { newSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap, SV } from '../src/client/surfaceview.js';
+import { newSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap, SV, surfaceTurns, bumpShake } from '../src/client/surfaceview.js';
+import { speedFeel } from '../src/client/forest.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), X = V(1, 0, 0), Y = V(0, 1, 0), DEG = 180 / Math.PI;
 const cam = (q, p) => q.clone().multiply(new Quaternion().setFromAxisAngle(X, p)), dir = (q, p, v) => v.clone().applyQuaternion(cam(q, p));
@@ -88,4 +89,15 @@ test('with a level view W is where you look again once you look somewhere else, 
   const C = newClimbWay(), q = facing(V(0, 0, -1)), out = V(), wall = V(0, 0, 1), under = V(0, -1, 0), ahead = V(0, 0, -1);
   assert.equal(climbWay(C, wall, ahead, q, out), false); assert.ok(out.y > 0.99, 'up the wall you face'); assert.equal(climbWay(C, under, ahead, q, out), true); assert.ok(out.z > 0.99, 'out under the ledge'); assert.equal(climbWay(C, wall, ahead, q, out), false); assert.ok(out.y > 0.99, 'and up over it');
   climbWay(C, under, ahead, q, out); assert.equal(climbWay(C, under, V(1, 0, -0.2).normalize(), q, out), false); assert.ok(out.x > 0.9); climbWay(C, wall, ahead, q, out); climbWay(C, null, ahead, q, out); assert.equal(climbWay(C, under, ahead, q, out), false);
+});
+test('where there is gravity Feet down turns nothing, and in the floating room it turns the view as before', () => {
+  assert.equal(surfaceTurns(1, true), false); assert.equal(surfaceTurns(0, true), false); assert.equal(surfaceTurns(1, false), true); assert.equal(surfaceTurns(0, false), false); assert.equal(surfaceTurns(null, false), false);
+  assert.equal(bumpShake(12.5, true), 0, 'walking into a wall shakes no view'); assert.ok(bumpShake(12.5, false) > 0.5); assert.equal(bumpShake(3, false), 0.25);
+});
+test('under gravity, with Feet down on and the mouse still, a climb from the street to the roof leaves the view its up, its pitch, its yaw and its field of view', () => {
+  const on = surfaceTurns(1, true), o = fly({ world: { map: 'city' }, on, look: [0, 0, -1], secs: 14, keys: (t, s, w) => t < 1 || s.pos.y > w.top ? hold : W, set: (w, s) => { const b = w.stars.find(x => x.part === 'tower' && x.h.x > 8 && x.h.y > 14 && x.min.y > -80 + 20), l = w.stars.filter(x => x.part === 'roof' && Math.abs(x.c.x - b.c.x) < 0.1 && Math.abs(x.c.z - b.c.z) < 0.1); s.pos.set(b.c.x, b.min.y + 3, b.max.z + 1.1); s.vel.set(0, 0, -1); s.contact = null; w.tower = b; w.top = Math.max(...l.map(x => x.max.y)) + 1.04; } });
+  const f0 = o.frames[0], view = f => cam(f.q, f.p); let turned = 0, tilt = 0, pitch = 0, fov = 0, on2 = 0;
+  for (let i = 1; i < o.frames.length; i++) { const f = o.frames[i]; turned = Math.max(turned, view(f0).angleTo(view(f)) * DEG); tilt = Math.max(tilt, Y.clone().applyQuaternion(f.q).angleTo(Y) * DEG); pitch = Math.max(pitch, Math.abs(f.p - f0.p) * DEG); fov = Math.max(fov, speedFeel(f.at.distanceTo(o.frames[i - 1].at) / STEP, true).fov); if (f.n && f.n.y < 0.7) on2++; }
+  assert.ok(on2 > 120, 'he was on the wall for ' + on2 + ' ticks'); assert.ok(o.s.pos.y > o.w.top - 0.5, 'and reached the roof: ' + o.s.pos.y);
+  assert.ok(turned < 1e-4, 'the view turned ' + turned); assert.ok(tilt < 1e-4, 'its up left the world\'s up by ' + tilt); assert.equal(pitch, 0); assert.equal(fov, 0, 'the field of view opened by ' + fov);
 });

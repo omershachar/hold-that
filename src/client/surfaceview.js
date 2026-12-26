@@ -115,3 +115,7 @@ export function climbWay(C, n, look, q, out) {
 
 // two quick presses of one control, and nothing else asked of it: true on the second
 export function doubleTap(T, now, gap = SV.tap) { const two = now - T.at < gap; T.at = two ? -1e9 : now; return two; }
+// Where there is gravity the view is the player's own and nobody else's: its up is the world's up, and Feet down turns nothing there (the owner, 2026-12-26: a wall that turned the view made him dizzy).
+export const surfaceTurns = (setting, gravity) => !!setting && !gravity;
+// the shake a bump gives the view, by its speed: none where there is gravity, where walking into a wall and every landing is a bump
+export const bumpShake = (speed, gravity) => gravity ? 0 : Math.min(0.6, speed / 12);
