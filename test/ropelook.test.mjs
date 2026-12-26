@@ -1,0 +1,51 @@
+// The rope as it is drawn (src/client/ropelook.js): straight when taut, hanging when slack, its ends where they belong, gone in its time
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ROPE, TAIL, newRope, startRope, stepRope, letGo, stepFree, newTail, stepTail, hangLean } from '../src/client/ropelook.js';
+
+const DT = 1 / 60, N = ROPE.n, at = (r, i) => [r.p[i * 3], r.p[i * 3 + 1], r.p[i * 3 + 2]], sound = r => r.p.every(Number.isFinite);
+const off = (r, a, b) => { const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d); let most = 0; for (let i = 0; i < N; i++) { const v = at(r, i).map((x, k) => x - a[k]), u = v.reduce((s, x, k) => s + x * d[k] / l, 0); most = Math.max(most, Math.hypot(...v.map((x, k) => x - d[k] / l * u))); } return most; };
+
+test('a taut rope is straight within a few centimetres once it has settled, also with the hand flying at 25 m/s', () => {
+  const r = startRope(newRope(), [0, 0, 0], [0, 30, -20]); let h; for (let i = 0; i < 60; i++) { h = [0, 0, -25 * DT * i]; stepRope(r, DT, h, [0, 30, -20], 0, 14); }
+  assert.ok(off(r, h, [0, 30, -20]) < 0.03, String(off(r, h, [0, 30, -20])));
+});
+test('a thrown rope reaches what it caught in a fifth of a second at most, with a wave behind its end, and shivers as it goes tight', () => {
+  const r = startRope(newRope(), [0, 0, 0], [0, 0, -40]); let wave = 0; for (let t = DT; t < r.T; t += DT) { stepRope(r, DT, [0, 0, 0], [0, 0, -40]); wave = Math.max(wave, off(r, [0, 0, 0], [0, 0, -40])); if (t < r.T / 2) assert.ok(at(r, N - 1)[2] > -39); assert.deepEqual(at(r, 0), [0, 0, 0]); }
+  assert.ok(r.T >= ROPE.flyMin && r.T <= ROPE.flyMax); assert.ok(wave > 0.3, String(wave));
+  stepRope(r, DT, [0, 0, 0], [0, 0, -40]); assert.deepEqual(at(r, N - 1), [0, 0, -40]); assert.ok(off(r, [0, 0, 0], [0, 0, -40]) > 0.05);
+});
+test('a slack rope hangs below its ends under gravity', () => {
+  const r = startRope(newRope(), [0, 0, 0], [20, 0, 0], false); for (let i = 0; i < 180; i++) stepRope(r, DT, [0, 0, 0], [20, 0, 0], 3, 14);
+  const low = Math.min(...Array.from({ length: N }, (_, i) => at(r, i)[1])); assert.ok(low < -2 && low > -8, String(low));
+});
+test('a slack rope with no gravity floats in a curve and does not sag', () => {
+  const r = startRope(newRope(), [0, 0, 0], [20, 0, 0], false); for (let i = 0; i < 180; i++) stepRope(r, DT, [0, 0, 0], [20, 0, 0], 3, 0);
+  const o = off(r, [0, 0, 0], [20, 0, 0]), low = Math.min(...Array.from({ length: N }, (_, i) => at(r, i)[1])); assert.ok(o > 0.3, 'it curves: ' + o); assert.ok(low > -1.5, 'it does not hang: ' + low);
+});
+test('both ends are exactly where they belong on every frame, taut or slack, and through a bend', () => {
+  const r = startRope(newRope(), [0, 0, 0], [5, 20, 0]); for (let i = 0; i < 200; i++) { const h = [Math.sin(i / 9) * 6, -i / 40, i / 11], e = i < 100 ? [5, 20, 0] : [2, 9, 3]; stepRope(r, DT, h, e, i % 60 > 30 ? 2 : 0, 14); if (i > 20) { assert.deepEqual(at(r, 0), h); assert.deepEqual(at(r, N - 1), e); } }
+});
+test('let go, a rope falls under gravity from where it caught, springs back, and is gone in its time', () => {
+  const r = startRope(newRope(), [0, 0, 0], [0, 20, -20], false); letGo(r, [[0, 0, 0], [0, 20, -20]], [0, 0, -10], 14, () => 0.3); let n = 0; while (stepFree(r, DT)) { n++; assert.ok(sound(r)); if (n === 40) { assert.ok(at(r, 0)[1] < -1, 'the end has dropped'); assert.deepEqual(at(r, N - 1), [0, 20, -20]); } assert.ok(n < 200); }
+  assert.ok(Math.abs(n * DT - ROPE.gone) < 0.05); assert.equal(stepFree(r, DT), false); assert.equal(r.mode, 'off');
+});
+test('let go with no gravity, a rope drifts and does not fall', () => {
+  const r = startRope(newRope(), [0, 0, 0], [0, 0, -20], false); letGo(r, [[0, 0, 0], [0, 0, -20]], [0, 0, 0], 0, () => 0.3); for (let i = 0; i < 50; i++) stepFree(r, DT);
+  const mean = Array.from({ length: N }, (_, i) => at(r, i)[1]).reduce((a, b) => a + b) / N; assert.ok(Math.abs(mean) < 1.5, String(mean)); assert.ok(off(r, [0, 0, 0], [0, 0, -20]) > 0.3);
+});
+test('a rope let go round a corner starts from every bend it had', () => {
+  const r = startRope(newRope(), [0, 0, 0], [10, 0, 0], false); letGo(r, [[0, 0, 0], [10, 0, 0], [10, 10, 0]], [0, 0, 0], 14, () => 0.3); assert.ok(Math.abs(r.len - 20) < 1e-9); assert.deepEqual(at(r, N - 1), [10, 10, 0]); assert.ok(Array.from({ length: N }, (_, i) => at(r, i)).every(p => p[0] > 9.99 || p[1] < 0.01));
+});
+test('a rope of no length, a frame of half a second and one of none give no broken number', () => {
+  for (const g of [0, 14]) for (const e of [[0, 0, 0], [0, 12, 0]]) for (const thrown of [true, false]) { const r = startRope(newRope(), [0, 0, 0], e, thrown); for (const dt of [0, 0.5, DT, 0.5, 0]) for (const spare of [0, 4]) { stepRope(r, dt, [0, 0, 0], e, spare, g); assert.ok(sound(r)); } letGo(r, [[0, 0, 0], e], [30, 0, 0], g); for (const dt of [0, 0.5, DT]) { stepFree(r, dt); assert.ok(sound(r)); } }
+});
+test('the tail hangs a hand\'s length under the fist, and with no gravity goes on along the rope', () => {
+  const S = newTail(); for (let i = 0; i < 30; i++) { stepTail(S, DT, [0, 0, 0], [0.6, 0.8, 0], 14); assert.ok(S.p[1] < 0, 'it never stands up out of the fist, from its first frame'); }
+  const T = newTail(); for (let i = 0; i < 120; i++) stepTail(T, DT, [i * 0.01, 0, 0], [0.6, 0.8, 0], 14); assert.ok(Math.abs(Math.hypot(T.p[0] - 1.19, T.p[1], T.p[2]) - TAIL.len) < 1e-6); assert.ok(T.p[1] < -0.9 * TAIL.len);
+  const F = newTail(); for (let i = 0; i < 240; i++) stepTail(F, DT, [0, 0, 0], [0, 0, -1], 0); assert.ok(F.p[2] > 0.95 * TAIL.len);
+});
+test('a body on a rope hangs along it, and one that has flown over its anchor is not turned upside down', () => {
+  const up = { x: 0, y: 1, z: 0 }, o = { x: 0, y: 0, z: 0 }; hangLean(o, { x: 0, y: Math.SQRT1_2, z: -Math.SQRT1_2 }, up, 14); assert.ok(o.z < -0.6 && Math.abs(o.x) < 1e-9 && Math.abs(o.y) < 1e-9);
+  hangLean(o, { x: 0, y: -0.9, z: -Math.sqrt(0.19) }, up, 14); assert.ok(Math.hypot(o.x, o.y, o.z) < 1e-9); hangLean(o, { x: 0, y: 1, z: 0 }, up, 14); assert.ok(Math.hypot(o.x, o.y, o.z) < 1e-9);
+});
