@@ -39,7 +39,7 @@ export function ropePull(s, dt) {
   let n = 0; _acc.set(0, 0, 0);
   // coming in to land: Grab held on a rope. Within GRAV.landFrom of the anchor, or of whatever the flight is about to meet, the suit takes its speed down to one a hand can catch (landSpeed) at up to the pull,
   // and further out the rope does not wind it past what that brake could take off again. Without Grab it arrives as fast as it is going, and the impact decides
-  if (s.wantGrab) { const sp = s.vel.length(); let zone = false, fixed = false;
+  if (s.wantGrab && !(W.wallMoves && s.swing)) { const sp = s.vel.length(); let zone = false, fixed = false; // (wallMoves: a hand going round a corner is no landing, and brakes nothing)
     for (const l of [s.line, s.line2]) if (l && fixedRope(l)) { fixed = true; if (anchorOf(l).distanceToSquared(s.pos) < G.landFrom * G.landFrom) zone = true; }
     if (fixed) {
       if (!zone && sp > G.landSpeed) zone = sweepEnv(s.pos, _d.copy(s.vel).divideScalar(sp), R) < G.landFrom;

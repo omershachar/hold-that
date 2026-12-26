@@ -55,6 +55,9 @@ export const DUEL_START = { dojo: [6, 2.8], cube: [6, 2.8] };
 // giantCut: the speed (m/s) a blade must have against a giant's weak spot to drop it.
 // fight: the most a walk goes with the guard up or both hands on the sword, m/s. WALK_IN: a room with a walk of its own: the lab is 60 m across, and at the forest's 12.5 two swordsmen meet before either can lift a guard
 // CLIMB_IN: the same for hands on a wall: the city is climbed, 100 m at a time
+// WALL: the floating rooms' moves at a wall, in a room with gravity (a world made with wallMoves; physics.offWall). from: the least speed into a wall (m/s) that folds a body on it with no Grab held;
+// off: the clear air under his feet (m) for a wall to count as met in the air: under it he is on the ground beside it, and it is the wall it always was
+export const WALL = { from: 3, off: 0.6 };
 export const WALK_IN = { lab: 6 }, CLIMB_IN = { city: 7 };
 export const GRAV = { fight: 4, g: 14, most: 50, terminal: 60, footing: 0.7, walk: 12.5, walkAcc: 25, walkStop: 40, climb: 2, rest: 1.5, friction: 0.8, roll: 6, ropeLife: Infinity,
   air: 17, jump: 11, rope: 60,

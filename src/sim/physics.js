@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
+import { H, HX, HY, GRAV, WALL, pushOf, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
@@ -192,6 +192,9 @@ function startAbsorb(s, n, speed) {
   s.vel.addScaledVector(n, -s.vel.dot(n));
   const v0 = s.vel.length(); s.absorb = { t: 0, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * (speed + v0)), v0, vn: speed, n: n.clone() }; s.grab = false; s.crawl = null;
 }
+// a world made with wallMoves: is this a wall, met in the air (WALL.off of clear air under his feet)? Then it is a floating room's wall: he folds on it and kicks off it as he would there
+const _down = V3(0, -1, 0);
+const offWall = (s, n) => !!W.wallMoves && W.gravity > 0 && n.y < GRAV.footing && sweepEnv(s.pos, _down, R * 0.5) > R * 0.5 + WALL.off;
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
@@ -205,6 +208,8 @@ function bounce(s, n) {
     // swung into it: gently you fold on, hard and it takes everything the swing had
     if (s.swing) { endSwing(s); if (speed > SWING.land) { slam(s, n, speed); return; } }
     // under gravity nothing steep holds you by itself: only a hand that was closing on it (Grab), and only on a soft arrival. An impact that staggers or worse holds nobody, then or while the stagger lasts
+    // (wallMoves) arriving at a wall in the air he folds on it, Grab or no Grab, as in a floating room: the push that kicks through is the wall kick. Slower than WALL.from, or with the ground under him, the wall is as it was
+    if (W.wallMoves && !s.wantGrab && speed >= WALL.from && !s.full && !s.orb && !s.fr.legs && !(s.hit && s.hit.tier > 0) && W.tick >= s.stunT && offWall(s, n)) { emit('bump', { id: s.id, speed, caught: true }); stopSpin(s); startAbsorb(s, n, speed); return; }
     const sticks = !W.gravity || n.y >= GRAV.footing || (s.wantGrab && !(s.hit && s.hit.tier > 0) && W.tick >= s.stunT);
     if (sticks && catches(s, speed)) {
       if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true });
@@ -353,7 +358,7 @@ export function physicsStep(dt) {
     if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
     if (s.absorb && loose(s)) s.absorb = null; // (Grab let go inside the fold: he goes on with the slide he still has)
-    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; s.vel.set(0, 0, 0); s.grab = true; } else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
+    if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; if (!(W.wallMoves && W.gravity && !s.wantGrab && a.n.y < GRAV.footing)) { s.vel.set(0, 0, 0); s.grab = true; } } /* (wallMoves: a fold on a wall with no Grab held ends in the air, and he falls away) */ else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
     // crawling: hand over hand along the surface being touched, glued to it
     if (s.crawl && s.contact && !s.full) {
       const cn = s.contact.n; _v.copy(s.crawl).addScaledVector(cn, -s.crawl.dot(cn)); s.vel.copy(_v); s.grab = false;
@@ -595,7 +600,8 @@ export function legsExit(v, d, legs, out) {
 const _lp = V3(), _lv = V3(), _ld = V3(), _lx = V3();
 // the velocity a push right now would leave you with, along dir with these legs (m/s): off the surface of normal n, or off the body other. The sim and every preview of it ask this
 export function pushExit(s, dir, legs, n, other, out) {
-  legs *= s.mass / (s.mass + s.load) * pushOf(W); // the same legs drive whatever you carry: a flag in hand slows the push. Under gravity every push is GRAV.jump / PUSH_MAX of itself (pushOf)
+  legs *= s.mass / (s.mass + s.load) * (!other && offWall(s, n) ? 1 : pushOf(W)); // (wallMoves: off a wall met in the air, a floating room's push, whole)
+  // the same legs drive whatever you carry: a flag in hand slows the push. Under gravity every push is GRAV.jump / PUSH_MAX of itself (pushOf)
   pushDir(n, dir, _ld);
   const jump = !other && W.gravity && n.y >= GRAV.footing; // under gravity a push off footing is a jump: at least GRAV.jumpUp of it goes up, and the rest where you look
   if (jump && _ld.y < GRAV.jumpUp) { const h = Math.hypot(_ld.x, _ld.z); if (h < 1e-9) _ld.set(0, 1, 0); else { const k = Math.sqrt(1 - GRAV.jumpUp * GRAV.jumpUp) / h; _ld.set(_ld.x * k, GRAV.jumpUp, _ld.z * k); } }
