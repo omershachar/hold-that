@@ -12,7 +12,8 @@ import * as THREE from 'three';
 // cycle: the way of two steps is base + per * speed, at most longest (m); reach: how far ahead of the hips a foot is put down, and how far behind it leaves. lift: how high a foot swings
 // through. track: half the feet's distance apart, standing and at a run. still: under this speed he stands. ease: how fast the pose comes and goes (1/s)
 // lean: the trunk's lean a m/s, and its most (rad: 18 degrees). tilt: how far from upright the body may be, on its feet and in the air (rad). hold: a weapon stays up this long after it was used (ms)
-export const GROUND = { base: 0.5, per: 0.38, fast: [4, 0.44], longest: 9.2, reach: 0.51, bob: 0.05,
+// under: how far under the body's middle the street may be for him to be on his feet against a wall (m; he stands at 1.07)
+export const GROUND = { under: 1.15, base: 0.5, per: 0.38, fast: [4, 0.44], longest: 9.2, reach: 0.51, bob: 0.05,
   swing: [[0, -1, 0], [0.06, -1.2, 0.1], [0.15, -1.18, 0.32], [0.22, -0.85, 0.54], [0.3, -0.33, 0.65], [0.4, 0.1, 0.62], [0.5, 0.55, 0.5], [0.6, 0.9, 0.42], [0.72, 1.35, 0.42], [0.84, 1.62, 0.36], [0.94, 1.35, 0.14], [1, 1, 0]], lift: [0.06, 0.04, 0.36], track: [0.13, 0.07], still: 0.25, ease: 10, lean: 0.025, leanMost: 0.31, tilt: [0.08, 0.2], hold: 1000, shoulder: 0.47, leg: 0.8,
   hang: [0.36, -0.08, 0.06], fore: [0.2, 0.4, 0.34], back: [0.33, 0.1, -0.3], carry: [0.4, -0.04, -0.05], cfore: [0.37, 0.1, 0.2], cback: [0.41, 0.02, -0.16], off: 0.2, rise: [0.05, 0.03], stand: 0.05, leap: [[0.28, 0.1], [-0.32, 0.05]], air: [0.5, 0.12, 0.14], close: [0.22, 0.14, 0.3], blade: [-0.14, -0.75, -0.65], elbow: [0.25, -0.45, -1],
   tuck: [[-0.12, -0.5, 0.22], [0.12, -0.62, 0.02]], down: [[-0.12, -0.8, 0.1], [0.12, -0.74, 0.2]] };
@@ -27,10 +28,12 @@ function swingAt(v) {
   return _sw;
 }
 export const groundReach = speed => Math.min(GROUND.reach, groundCycle(speed) / 4);
+// pushing against a wall on his feet: the rules say the wall is what he touches, and his keys go nowhere, but the street is under his soles. below(): how far it is straight down from the body's middle. Then he stands, and the wall is only in his way
+export const atWall = (s, gravity, below) => !!gravity && !!s.contact && s.contact.n.y < 0.6 && !!s.crawl && !s.grab && !s.hold && !s.heldBy && s.vel.lengthSq() < 0.25 && below() < GROUND.under;
 // which of the two this body is in, or null for neither: 'ground' on its feet, 'air' falling or jumping free. A rope, a roll, a wall, a kick, a hold and a body that is down are somebody else's
-export function groundMode(s, gravity) {
+export function groundMode(s, gravity, stands = false) {
   if (!gravity || s.zombie || s.full || s.fr.legs || s.hold || s.heldBy || s.block || s.orb || s.prone || s.roll || s.swing || s.kp) return null;
-  if (s.contact) return s.contact.n.dot(s.up) > 0.6 ? 'ground' : null;
+  if (s.contact) return s.contact.n.dot(s.up) > 0.6 || stands && s.up.y > 0.6 ? 'ground' : null;
   return s.line || s.line2 || s.tucked || s.wantGrab ? null : 'air';
 }
 // is he using what is in his hands right now? A swing, a guard, a throw, a shot, an eye at the sights, a blow taken on the blade, both hands on the sword

@@ -1,6 +1,6 @@
 // On the wall (src/client/wallwalk.js): the press that puts a player on a wall in a room with gravity. One way of it.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { WALL, newWall, wallAble, wallDown, wallStep, wallGoes } from '../src/client/wallwalk.js';
+import { WALL, wallLean, newWall, wallAble, wallDown, wallStep, wallGoes } from '../src/client/wallwalk.js';
 import { READY, makeRunner, begunBy, wallMoved, MINE } from '../src/client/combos.js'; import { cleanKeys } from '../src/client/touchkeys.js';
 
 const near = { x: 0, y: 0, z: -1 }, dt = 1 / 60, hold = S => { for (let i = 0; i < 3; i++) wallStep(S, { steep: true, dt }); };
@@ -13,7 +13,7 @@ test('a press puts you on the wall at once and the same press takes you off, wit
   const S = newWall(); assert.equal(wallDown(S, { near }), 'on'); assert.equal(S.on, true);
   hold(S); assert.equal(wallAble(S, { gravity: true, near: null }), true); assert.equal(wallDown(S, { near: null }), 'off'); assert.equal(S.on, false);
 });
-test('the press leans him into the wall for three ticks at most, and not for one tick once a hand is on it', () => {
+test('against a wall the press leans him into it for three ticks at most, and not for one tick once a hand is on it', () => {
   const S = newWall(); wallDown(S, { near }); let n = 0; for (let i = 0; i < 10; i++) { wallStep(S, { steep: false, dt }); if (wallGoes(S)) n++; } assert.equal(n, WALL.lean); assert.ok(WALL.lean <= 3);
   const T = newWall(); wallDown(T, { near }); wallStep(T, { steep: false, dt }); assert.equal(wallGoes(T), true); wallStep(T, { steep: true, hand: false, dt }); assert.equal(wallGoes(T), true, 'a crawl on it is not a hand on it yet');
   wallStep(T, { steep: true, hand: true, dt }); assert.equal(wallGoes(T), false); wallStep(T, { steep: false, dt }); assert.equal(wallGoes(T), false, 'and it never leans again');
@@ -43,4 +43,12 @@ test('the wall is a ready-made combo begun by Shift, Ctrl and C, on at the press
   const run = makeRunner({ able: id => id !== 'xWall' || wallAble(S, { gravity: true, near: wall }), canOrder: () => true, order() { }, down: () => said.push(wallDown(S, { near: wall })), up: () => said.push('up') });
   run.start(G[0]); assert.deepEqual(said, []); assert.equal(run.busy, false); // (no wall: the press is not made at all)
   wall = near; run.start(G[0]); assert.deepEqual(said, ['on']); run.tick(2); assert.equal(S.on, true); run.release(0); run.tick(0.1); assert.equal(S.on, true, 'letting the keys go leaves him on the wall');
+});
+test('from a step away the press walks him in for as long as the way there takes and no longer, and a key of his own away from the wall ends it', () => {
+  const walk = gap => { const S = newWall(); wallDown(S, { near, gap }); let x = 0, v = 0, n = 0, on = false; for (let i = 0; i < 60 && S.on && !on; i++) { wallStep(S, { steep: false, dt }); if (wallGoes(S)) { n++; v += WALL.acc * dt; } x += v * dt; on = x >= gap; } assert.ok(on, 'he gets there from ' + gap); wallStep(S, { steep: true, dt }); assert.equal(wallGoes(S), false); return n; };
+  for (const gap of [0.05, 0.25, 0.45, WALL.reach]) { const n = walk(gap); assert.ok(n <= wallLean(gap) && wallLean(gap) * dt < 0.36, gap + ' m: ' + n + ' ticks of ' + wallLean(gap)); }
+  assert.ok(WALL.reach >= 0.7 && wallLean(0.1) === WALL.lean && wallLean(0.25) < wallLean(0.7));
+  const S = newWall(); wallDown(S, { near, gap: 0.6 }); wallStep(S, { steep: false, dt }); assert.equal(wallGoes(S), true); assert.equal(wallStep(S, { steep: false, away: true, dt }), true); assert.equal(S.on, false); assert.equal(wallGoes(S), false);
+  const E = newWall(); wallDown(E, { near, gap: 0.7 }); wallStep(E, { steep: false, dt }); let more = 0; for (let i = 0; i < 9; i++) { wallStep(E, { steep: true, hand: false, dt }); if (wallGoes(E)) more++; } assert.ok(more <= 3, 'at the wall sooner than thought, he is not walked up it: ' + more);
+  const H = newWall(); wallDown(H, { near }); hold(H); assert.equal(wallStep(H, { steep: true, away: true, dt }), false, 'on the wall his keys climb, whichever way'); assert.equal(H.on, true);
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { solveArm, LEG } from '../src/client/rig.js';
 import { HIPJ } from '../src/client/figure.js';
-import { GROUND, newGround, stepGround, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow, groundLegs } from '../src/client/groundpose.js';
+import { GROUND, newGround, stepGround, atWall, groundMode, groundTrunk, groundLean, groundFoot, groundHand, groundBlade, groundDown, groundLow, groundLegs } from '../src/client/groundpose.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), DT = 1 / 60, DIST = 0.8, V = () => new THREE.Vector3();
 // run straight ahead at a speed for some seconds; each frame the callback gets the state, the body's place and the clock (ms)
@@ -87,4 +87,11 @@ test('nothing of it is in a room without gravity, on a wall, on a rope or in a r
   assert.equal(groundMode(s, 0), null); assert.equal(groundMode(s, 14), 'ground'); assert.equal(groundMode({ ...s, contact: null }, 14), 'air');
   assert.equal(groundMode({ ...s, contact: { n: new THREE.Vector3(1, 0, 0) } }, 14), null); assert.equal(groundMode({ ...s, contact: null, line: {} }, 14), null); assert.equal(groundMode({ ...s, roll: {} }, 14), null);
   const G = newGround(); assert.equal(groundTrunk(G, Q, UP, new THREE.Quaternion()), Q);
+});
+
+test('pushing against a wall on his feet he stands; on the wall, off the street or climbing he does not', () => {
+  const s = { fr: {}, up: UP, vel: V(), crawl: {}, grab: false, contact: { n: new THREE.Vector3(0, 0, 1) } }, near = () => 1.05, far = () => 1.3;
+  assert.equal(atWall(s, 14, near), true); assert.equal(groundMode(s, 14, true), 'ground'); assert.equal(atWall(s, 0, near), false); assert.equal(atWall(s, 14, far), false);
+  assert.equal(atWall({ ...s, grab: true }, 14, near), false); assert.equal(atWall({ ...s, vel: new THREE.Vector3(0, 7, 0) }, 14, near), false); assert.equal(atWall({ ...s, crawl: null }, 14, near), false);
+  assert.equal(groundMode({ ...s, up: new THREE.Vector3(1, 0, 0) }, 14, true), null, 'and only upright');
 });
