@@ -24,7 +24,7 @@ import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fi
 import { viewFov } from './view.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, HIDE_AT } from './heldview.js';
 import { newThird, stepThird, thirdOff, place as thirdPlace, depthOf, keepOn, narrowOf, strays, railGap, railsOf, ease as thirdEase } from './thirdcam.js';
-import { SV, newSurfaceView, resetSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap } from './surfaceview.js'; import { NEAR } from './nearfade.js';
+import { SV, newSurfaceView, resetSurfaceView, stepSurfaceView, levelView, surfaceWay, newClimbWay, climbWay, doubleTap, surfaceTurns, bumpShake } from './surfaceview.js'; import { NEAR } from './nearfade.js';
 import { marked } from './signfx.js';
 import { makeTally, tally, summarize, standing, remember, insights, tiles as debriefTiles } from './debrief.js';
 import { recordTick, recordEvents } from './lastkill.js';
@@ -90,7 +90,7 @@ import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from '
 import { drawMap, nextRange, RANGES } from './tacmap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
 import { pick as pickOf, parts as partsOf } from './keyshare.js';
-import { makeRunner, begunBy, setupCode, readSetup, READY, freeSlot } from './combos.js'; import { newWall, wayOf, wallAble, wallDown, wallUp, wallStep, wallGoes, wallTurns } from './wallwalk.js'; import { makeComboPage } from './combopage.js';
+import { makeRunner, begunBy, setupCode, readSetup, READY, freeSlot } from './combos.js'; import { WALL, newWall, wallAble, wallDown, wallStep, wallGoes } from './wallwalk.js'; import { makeComboPage } from './combopage.js';
 import { withGroups, isAway, sideOf, applyKeys, makeKeysEditor, ALWAYS, SHAPES as KEY_SHAPES, COLOURS as KEY_COLOURS, FACES as KEY_FACES, SOLID, SLOTS as KEY_SLOTS, PRESETS as KEY_PRESETS, lookOf, slotOf, cleanKeys, ownLayouts, layoutPick, cleanMine, presetOf, smallPic, keysNow } from './touchkeys.js';
 import { iconSvg, iconMask, BUTTON_ICONS } from './touchicons.js';
 import { makeMore } from './touchgroups.js';
@@ -631,7 +631,7 @@ function look(dx, dy, scale = SET.sens, turn = undefined) {
 }
 /* your up is the surface you are on (surfaceview.js), a setting, off in every room unless turned on: a view that turns by itself made people sick, however gently it turned (Natural Selection's makers built the same and left it out). The way back to a level view, Tuck twice, works either way.
    UP.shotT: the last shot or cut asked for, which the view holds still for */
-const UP = { S: newSurfaceView(), C: newClimbWay(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => !!SET.surface || wallTurns(WL.S, wallWay()) || performance.now() < WL.backT; // (the wall press's way b turns the view for as long as it is on, and gives it a moment after to come back level)
+const UP = { S: newSurfaceView(), C: newClimbWay(), tap: { at: -1e9 }, shotT: -1e9 }, surfaceOn = () => surfaceTurns(SET.surface, !!(world && world.gravity)); // (never where there is gravity: there the view's up is the world's up, and only his own look turns it)
 function goLevel() { if (state.mode !== 'play' || state.paused || state.watching) return; levelView(UP.S); P.levels++; Audio.tick(0.5); }
 // what holds you: a hand or a crawl on it, or footing where there is gravity. A surface only brushed past is nobody's floor
 const holds = s => !!s.contact && (s.grab || !!s.crawl || (!!world.gravity && s.contact.n.y >= GRAV.footing));
@@ -671,19 +671,18 @@ function answerLine(s, word) {
     aimForward(s.aim); bind(world); const a = canLine(s) ? pickAnchor(s, world, 0, side) : null; if (a) { if (net) ownMove(s, net.seq + 1, t); pressLine(s, side, a, t); Audio.lineFire(1, side * 0.3); } }
 }
 const _climbF = V3(), _climbW = V3(); // (scratch for climbWay)
-/* on the wall (wallwalk.js): the combo's press xWall, in a room with gravity. The page holds Grab for him while it is on, and walks him the last step to the wall; the rules see Grab and the move keys and nothing else.
-   The way of it (a, b, c, d) is kept by address: the test room's menu changes it, and a is what a player who adds the combo gets */
-const WL = { S: newWall(), near: null, nearT: -1, to: V3(), d: V3(), backT: -1 }, wallWay = () => wayOf(store.get('wallWay', 'a'));
+/* on the wall (wallwalk.js): the combo's press xWall, in a room with gravity. The page holds Grab for him while it is on; the rules see Grab and his own move keys and nothing else, and the view is never turned for it */
+const WL = { S: newWall(), near: null, nearT: -1, to: V3(), d: V3() };
 // the unit way to the nearest wall a hand reaches from where he stands, or null: eight ways round him and the way he looks, level
-function wallNear(s) { if (!s || !world || !world.gravity) return null; if (WL.nearT === world.tick) return WL.near; WL.nearT = world.tick; bind(world); let best = SIM_C.R + SIM_C.REACH, hit = false;
+function wallNear(s) { if (!s || !world || !world.gravity) return null; if (WL.nearT === world.tick) return WL.near; WL.nearT = world.tick; bind(world); let best = SIM_C.R + (s.contact ? WALL.reach : SIM_C.REACH), hit = false;
   for (let i = 0; i <= 8; i++) { if (i === 8) { lookForward(WL.d); WL.d.y = 0; if (WL.d.lengthSq() < 1e-4) continue; WL.d.normalize(); } else WL.d.set(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)); const t = SIM_C.rayEnv(s.pos, WL.d); if (t < best) { best = t; WL.to.copy(WL.d); hit = true; } }
   return WL.near = hit ? WL.to : null; }
-const wallAbleNow = () => wallAble(WL.S, { way: wallWay(), gravity: !!(world && world.gravity), near: wallNear(mySoldier()) }), wallEnd = () => { if (wallWay() === 'b') WL.backT = performance.now() + 2500; };
-const wallPress = () => { const way = wallWay(), r = wallDown(WL.S, { way, gravity: !!world.gravity, near: wallNear(mySoldier()) }); if (r) Audio.tick(0.5); if (r === 'off') wallEnd(); }, wallLetGo = () => { if (wallUp(WL.S, { way: wallWay() })) wallEnd(); };
+const wallAbleNow = () => wallAble(WL.S, { gravity: !!(world && world.gravity), near: wallNear(mySoldier()) });
+const wallPress = () => { if (wallDown(WL.S, { gravity: !!world.gravity, near: wallNear(mySoldier()) })) Audio.tick(0.5); };
 // what begins the player's wall combo on the device in his hands, as words for the hint; none when he has no such combo
 const wallKeys = () => { const g = SET.touchKeys && SET.touchKeys.groups ? cleanKeys(SET.touchKeys).groups.find(q => q.c.some(c => c.id === 'xWall')) : null; if (!g) return ''; const f = form(); return f === 'key' ? (g.key ? g.key.map(keyName).join(' + ') : '') : f === 'touch' ? g.n : g.pad ? g.n : ''; };
 const wallHeld = s => !!s.contact && s.contact.n.y < GRAV.footing && (s.grab || !!s.crawl);
-function wallCue(s) { const way = wallWay(); if (way === 'd' || !world.gravity) return ''; const keys = wallKeys(); if (!keys) return ''; const a = { keys, hold: way === 'c' }; return WL.S.on ? say(WORDS.grav.hints.wallOn, a) : !(wallHeld(s) && s.wantGrab) && wallNear(s) ? say(WORDS.grav.hints.wall, a) : ''; }
+function wallCue(s) { if (!world.gravity) return ''; const keys = wallKeys(); if (!keys) return ''; const a = { keys }; return WL.S.on ? say(WORDS.grav.hints.wallOn, a) : !(wallHeld(s) && s.wantGrab) && wallNear(s) ? say(WORDS.grav.hints.wall, a) : ''; }
 // the combo for it, put among the player's own when he has none (the test room does, once): Shift and C when nothing of his has them
 function wallCombo() { const G = cleanKeys(SET.touchKeys).groups, r = READY.find(q => q.n === 'wall'), k = freeSlot(G); if (k < 0 || G.some(g => g.c.some(c => c.id === 'xWall'))) return false; takeTouch(withGroups(SET.touchKeys, l => { l.push({ k, n: WORDS.set.combos.readyNames.wall, i: r.i, all: 1, c: r.c, ...(l.some(g => g.key && g.key.join() === r.key.join()) ? {} : { key: r.key }) }); })); return true; }
 const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
@@ -698,7 +697,7 @@ function buildCommand() {
     if (held(keys, 'forward')) my += 1; if (held(keys, 'back')) my -= 1; if (held(keys, 'right')) mx += 1; if (held(keys, 'left')) mx -= 1;
     my += -stickDir.y - pad.ly; mx += stickDir.x + pad.lx;
     c.move = [clamp(mx, -1, 1), clamp(my, -1, 1)];
-    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; if (WL.S.on) { if (!s || !isActive(s)) Object.assign(WL.S, newWall()); else { if (wallStep(WL.S, { steep: wallHeld(s), dt: STEP })) wallEnd(); if (WL.S.on) c.grab = true; } } c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
+    const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && s && s.contact); P.pendingGrab = false; if (WL.S.on) { if (!s || !isActive(s)) Object.assign(WL.S, newWall()); else { wallStep(WL.S, { steep: wallHeld(s), hand: wallHeld(s) && !!s.grab, dt: STEP }); if (WL.S.on) c.grab = true; } } c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
     behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
     c.tuck = P.tucked; c.charge = chargeLevel();
@@ -731,8 +730,7 @@ function buildCommand() {
   if (climbs && surfaceOn()) { const k = surfaceWay(UP.S, P.bodyQ, s.contact.n, _v); c.move = [c.move[0] * k, c.move[1]]; _v.toArray(c.aim); }
   else if (TP.on && s && s.contact && heldMoving(c) && !s.hold && !s.arc && !s.windup && !(c.fire || c.slash || c.throw || c.line || c.kick || c.guard || c.push)) lookForward(_v).toArray(c.aim);
   // (and with a level view, round a ledge the way they were going: climbWay)
-  if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, lookForward(_climbF), P.bodyQ, _climbW)) _climbW.toArray(c.aim);
-  if (wallGoes(WL.S) && s && !s.hold) { c.move[0] = 0; c.move[1] = 1; c.aim[0] = WL.S.to[0]; c.aim[1] = WL.S.to[1]; c.aim[2] = WL.S.to[2]; } // (the wall press: the step to the wall it found is walked for him)
+  if (!surfaceOn() && climbWay(UP.C, climbs && world.gravity ? s.contact.n : null, lookForward(_climbF), P.bodyQ, _climbW)) _climbW.toArray(c.aim);  if (wallGoes(WL.S) && s && !s.hold && wallNear(s)) { c.move[0] = 0; c.move[1] = 1; c.aim[0] = WL.to.x; c.aim[1] = 0; c.aim[2] = WL.to.z; } // (the wall press: a lean into the wall he is against, three ticks at most, puts a hand on it; then every key is his)
   heldAhead = c.move[1]; heldMove = Math.hypot(c.move[0], c.move[1]); // (the holder's view turns with the pair while the move keys climb him round: heldView)
   return c;
 }
@@ -1049,7 +1047,7 @@ function handleEvents() {
       case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip), 'gold'); } break; }
       case 'kick': { const s = world.soldiers[e.id], hit = e.off >= 0, own = s === mine; s.fxK = { t: performance.now(), feet: e.feet, dir: e.dir, pre: false }; if (hit || e.wall) sfx(Audio.thud, s.pos, own || world.soldiers[e.off] === mine ? 0.8 + 0.4 * e.feet : 0.6); else if (own) Audio.whoosh(0.35); if (own && (hit || e.wall)) { FX.fovKick = 0.4 + 0.3 * e.feet; FX.shake = Math.max(FX.shake, 0.2 * e.feet); } break; } // the legs' blow (windup.js)
       case 'push': { const s = world.soldiers[e.id]; if (e.off != null && world.soldiers[e.off]) { const d = _v.subVectors(world.soldiers[e.off].pos, s.pos).normalize(); s.fxK = { t: performance.now(), feet: e.speed >= 10 ? 2 : 1, dir: [d.x, d.y, d.z], pre: true }; } if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); sfx(Audio.thud, s.pos, s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5); if (s === mine) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; }
-      case 'bump': { const s = world.soldiers[e.id]; sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, Math.min(0.6, e.speed / 12)); break; }
+      case 'bump': { const s = world.soldiers[e.id]; sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, bumpShake(e.speed, !!world.gravity)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
       case 'log': if (live && (e.side == null || e.side === mySide()) && (e.pilot == null || e.pilot === myPilot)) log(e.text, e.cls); break;
@@ -1631,7 +1629,7 @@ const comboFor = (dev, code, isHeld) => SET.touchKeys && SET.touchKeys.groups &&
 // the first of two buttons, held: what letting it go would have done (a push, a throw, the next squad) is not done
 const spareHeld = act => { if (act === 'push') P.charge = null; else if (act === 'blade') { P.bladeHold = null; P.aimAt = null; if (P.scope === 'hold') P.scope = false; } };
 // More, and the player's combos: a panel that shows nothing until it is opened
-HOLD.xScope = HOLD.tScope; HOLD.xWall = { down: () => wallPress(), up: () => wallLetGo() };
+HOLD.xScope = HOLD.tScope; HOLD.xWall = { down: () => wallPress(), up: () => { } };
 const MORE = makeMore({ box: $('tkPanel'), canvas, get: () => SET.touchKeys, words: () => WORDS.set.keys, down: (id, e) => HOLD[id].down(e), up: (id, e) => { const u = HOLD[id].up; if (u) u(e); },
   canOrder: () => !!me() && !world.arena, order: comboOrder, run: g => { haptic(6); CB.start(g); }, release: (k, taken) => { if (taken) CB.stop(k); else CB.release(k); }, onOpen: () => document.body.classList.remove('orders-open') });
 holdBtn('tAll', () => MORE.toggle('tAll')); for (const id of KEY_SLOTS) holdBtn(id, () => { const g = cleanKeys(SET.touchKeys).groups.find(q => q.k === slotOf(id)); if (g && g.all) { MORE.close(); haptic(6); CB.start(g); } else MORE.toggle(id); }, e => { if (e.type === 'touchcancel') CB.stop(slotOf(id)); else CB.release(slotOf(id)); }); touchResets.push(() => { MORE.close(); CB.stop(); });
@@ -2379,7 +2377,7 @@ function updateCamera(dt) {
   camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK - (PRONE.eye - CROUCH.eye) * (P.proneK || 0));
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
-  P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && s.contact && SET.motion) camera.position.addScaledVector(s.contact.n, -P.dip);
+  P.dip += ((s.absorb ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && SET.motion && (world.gravity || s.contact)) camera.position.addScaledVector(world.gravity ? Y_AXIS : s.contact.n, -P.dip); // (where there is gravity the knees bend down, whatever he touches: a wall and a floor that take turns as the surface must not throw the eye between them)
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch));
   gripView(s, dt);
   if (s.inHand && world.giants && SET.motion) { const g = world.giants[s.inHand.giant]; if (g) { _v2.set(g.pos.x, g.pos.y + 13.9 * g.sc, g.pos.z); _m4.lookAt(camera.position, _v2, Y_AXIS); _q2.setFromRotationMatrix(_m4); camera.quaternion.slerp(_q2, 0.85); } } // in a giant's fist: you are made to look at it
@@ -2990,7 +2988,7 @@ document.addEventListener('click', e => { const b = e.target.closest('.pick'); i
 function syncSettingsUI() {
   renderHudPick(); applyHud(); keysOn();
   $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sTouchSens').value = SET.touchSens; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
-  for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (key === 'surface' ? +surfaceOn() : SET[key])));
+  for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (key === 'surface' ? +!!SET.surface : SET[key])));
   $('teaserBtn').hidden = !teaserShown(SET);
   $('qualityNote').textContent = WORDS.set.qualityTip({ name: QUALITY[GFX.level].name, scale: (QUALITY[GFX.level].scale * GFX.res).toFixed(2), auto: GFX.auto }); for (const b of $('sMute').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (Audio.muted ? 1 : 0)));
 }
@@ -3418,7 +3416,7 @@ window.__holdthat = {
   get world() { return LK.behind ? LK.real : world; }, get ownEyes() { return ownEyes(); }, get player() { const p = this.pilot; return p ? p.soldier : null; }, get pilot() { const w = LK.behind ? LK.real : world; return w && w.pilots[seatWas ?? (LK.behind ? LK.pilot : myPilot)]; }, // seatWas: yours still, while you watch your own battle (spectate)
   input, get fps() { return fps; },
   startBattle, endBattle, showEnd, skipIntro, look, togglePause, computeScore, tutorialNext, openSettings, closeSettings, showTab, toTitle,
-  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, board, playerFire, toggleTuck, goLevel, UP, surfaceOn, wallWalk: { get way() { return wallWay(); }, setWay: v => { store.set('wallWay', wayOf(v)); if (WL.S.on) wallEnd(); Object.assign(WL.S, newWall()); return wallWay(); }, get on() { return WL.S.on; }, get had() { return WL.S.had; }, get able() { return wallAbleNow(); }, get keys() { return wallKeys(); }, combo: wallCombo }, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,
+  pickAnchor, canLine, stowHands, pushDown, pushUp, swapWeapon, throwNade, useAction, drawSlot, drawLast, openHelp, closeHelp, openNews, closeNews, board, playerFire, toggleTuck, goLevel, UP, surfaceOn, wallWalk: { get on() { return WL.S.on; }, get had() { return WL.S.had; }, get able() { return wallAbleNow(); }, get keys() { return wallKeys(); }, combo: wallCombo }, orderFromPlayer, keys, bladeSlash, bladeThrow, openModes, get modesPick() { return { ...MSEL }; }, MODES,
   anim: ANIM,
   get swings() { return SWINGS; }, // what your own blade has done: swings, chains, bites, strong, glances, clashes, won
   get ribbons() { return ribbons; }, // how many ropes the last frame drew
