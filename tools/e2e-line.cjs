@@ -2,7 +2,7 @@
 // The ropes and the whip by real input: real key presses and a real mouse through the page, and online a real room on a real server, seen from a second browser. The debug hook only places bodies,
 // steps the sim and reads back the effect; nothing here calls a line in or bumps a stat. The pad's are in tools/e2e-pad.cjs and the touches in tools/e2e-touch.cjs. No GPU or real device has run this.
 //   node tools/e2e-line.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { wait, frames, openDuel } = require('./e2e-lib.cjs');
+const { wait, frames, openDuel, cityAt, cityRun } = require('./e2e-lib.cjs');
 
 const ready = page => page.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 });
 // how the view is held: its up and its forward, off the camera itself
@@ -130,6 +130,11 @@ async function lineChecks({ browser, url, check, watch }) {
   // the key card's rows (words.js KEYCARD): the long words of the old Help (the whip, a cut, a catch) are Training's now, and the card says only what each key does
   const ROPES = /ropes, a hand each/, ROLL = /roll the view/, SETDOWN = /turn upright/, LEVEL = /twice: level your view/, BLADE = /hold to guard|throw the blade/;
   check('words: the key card has a row for the two ropes with a key for each hand, Grab with its brake and swing, and Hands, and Tuck twice for a level view, and no roll and no Turn upright; guns only keeps the ropes and drops the blade; ropes off has no rope row', ROPES.test(help) && ropeCaps === 2 && /grab · brake · swing/.test(help) && /hands free/.test(help) && BLADE.test(help) && !ROLL.test(help) && !SETDOWN.test(help) && LEVEL.test(help) && ROPES.test(gunsHelp) && !BLADE.test(gunsHelp) && !ROPES.test(offHelp) && /grab · brake · swing/.test(offHelp), { help: help.slice(0, 200), ropeCaps, gunsHelp: gunsHelp.slice(0, 200), offHelp: offHelp.slice(0, 200) });
+  
+  /* ---------- the City's rope ---------- */
+  // from rest in the air: a rope that only holds him keeps its length, the one that reels has most of it in within a second and a half, with no other key (the City's older rope had a third of it in)
+  await cityAt(page, { at: [22, -44, 138], look: [0, 0.55, -1] }); await cityRun(page, 6); await page.keyboard.down('KeyE'); const reel = (await cityRun(page, 90)).filter(l => l.rope).map(l => l.rope); await page.keyboard.up('KeyE'); const let0 = await cityRun(page, 6);
+  check('rope: holding E at a tower in the City takes the rope in by itself, with no other key, and letting go ends it', reel.length > 60 && reel[reel.length - 1] < reel[0] * 0.4 && reel.every((r, i) => !i || r < reel[i - 1] + 0.05) && let0.length > 0 && let0.slice(1).every(l => !l.rope), { ticks: reel.length, from: reel[0], to: reel[reel.length - 1], after: let0.map(l => l.rope) });
   await ctx.close();
 
   /* ---------- a keymap saved before the line existed ---------- */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The view on odd screens, end to end: real viewport changes mid-battle on an emulated phone and on a desktop, real touches on Push; the debug hook only starts battles, steps the sim and reads back. No real phone has run this.
+// The view on odd screens and in the City (its walls, its landings and its wall kick too), end to end: real viewport changes mid-battle on an emulated phone and on a desktop, real touches on Push; the debug hook only starts battles, steps the sim and reads back. No real phone has run this.
 //   node tools/e2e-view.cjs <url>        CHROME=<binary> uses another Chromium. tools/e2e.cjs runs it too
-const { wait, frames } = require('./e2e-lib.cjs'), { pathToFileURL } = require('node:url'), path = require('node:path');
+const { wait, frames, cityAt, cityRun } = require('./e2e-lib.cjs'), { pathToFileURL } = require('node:url'), path = require('node:path');
 
 const tanHalf = deg => Math.tan(deg * Math.PI / 360), near = (a, b, d = 0.02) => Math.abs(a - b) < d;
 const UPRIGHT = { width: 390, height: 844 }, SIDEWAYS = { width: 844, height: 390 };
@@ -112,13 +112,31 @@ async function viewChecks({ browser, url, check, watch }) {
   /* ---------- the City, and your up (surfaceview.js) ---------- */
   const c1 = await open({ width: 1280, height: 720 }), P = c1.page; if (await P.evaluate(() => document.getElementById('trainSub').hidden)) await P.click('#trainMenu'); await P.click('#cityBtn');
   const inCity = await P.waitForFunction(() => __holdthat.state.mode === 'play' && __holdthat.world.map === 'city', null, { timeout: 60000 }).then(() => true, () => false); await P.waitForFunction(() => __holdthat.world.tick > 70, null, { timeout: 60000 });
-  await P.evaluate(() => { const b = __holdthat, t = b.world.stars.find(s => s.part === 'tower' && s.h.y > 14 && s.h.x > 8 && s.min.y < -79), s = b.player; b.setManual(true); s.pos.set(t.c.x, t.min.y + 6, t.max.z + 1.2); s.vel.set(0, 0, -2); s.contact = null; b.P.bodyQ.identity(); b.P.pitch = 0; });
+  const place = () => P.evaluate(() => { const b = __holdthat, t = b.world.stars.find(s => s.part === 'tower' && s.h.y > 14 && s.h.x > 8 && s.min.y < -79), s = b.player; b.setManual(true); s.pos.set(t.c.x, t.min.y + 6, t.max.z + 1.2); s.vel.set(0, 0, -2); s.contact = null; b.P.bodyQ.identity(); b.P.pitch = 0; }); await place();
   const upNow = () => P.evaluate(() => { const b = __holdthat, u = new b.THREE.Vector3(0, 1, 0).applyQuaternion(b.P.bodyQ), n = b.player.contact && b.player.contact.n; return { up: u.toArray().map(x => +x.toFixed(3)), n: n && n.toArray(), y: b.player.pos.y, levels: b.P.levels }; });
   const run = async n => { for (let i = 0; i < n; i++) { await P.evaluate(() => __holdthat.step(6)); await frames(P, 2); } };
   await P.keyboard.down('ShiftLeft'); await run(25); await run(10); const held0 = await upNow(); await P.keyboard.down('KeyW'); await run(10); await P.keyboard.up('KeyW'); const climbed = await upNow(); await P.keyboard.up('ShiftLeft');
   check('view: City in the menu opens the city; on a tower your view stays level, and forward climbs it', inCity && held0.up[1] > 0.999 && climbed.up[1] > 0.999 && climbed.y > held0.y + 3, { inCity, held: held0, climbed });
-  await P.evaluate(() => __holdthat.togglePause(true)); await P.click('#pauseSettings'); await P.click('#setTab-screen'); const on0 = await P.evaluate(() => __holdthat.surfaceOn()); await P.click('.srow:has(#sSurface)'); const on1 = await P.evaluate(() => ({ on: __holdthat.surfaceOn(), set: __holdthat.SET.surface }));
-  check('view: Feet down is off in the city as it comes, and its switch in Settings, Display turns it on', !on0 && on1.on && on1.set === 1, { on0, on1 }); await c1.ctx.close();
+  // nothing but his own look turns the view where there is gravity: the owner gets dizzy when it turns by itself, so Feet down has no say there, on or off
+  await P.evaluate(() => __holdthat.togglePause(true)); await P.click('#pauseSettings'); await P.click('#setTab-screen'); await P.click('.srow:has(#sSurface)'); await P.keyboard.press('Escape'); await frames(P); const set = await P.evaluate(() => ({ surface: __holdthat.SET.surface, kept: JSON.parse(localStorage.getItem('hold-that.settings')).surface })); await P.evaluate(() => __holdthat.state.mode === 'pause' && __holdthat.togglePause(false)); await P.waitForFunction(() => __holdthat.state.mode === 'play', null, { timeout: 20000 });
+  await place(); await P.keyboard.down('ShiftLeft'); await run(15); const heldOn = await upNow(); await P.keyboard.down('KeyW'); await run(10); await P.keyboard.up('KeyW'); const climbedOn = await upNow(); await P.keyboard.up('ShiftLeft');
+  check('view: with Feet down switched on in Settings, Display, a held wall in the City still never turns your view', set.surface === 1 && set.kept === 1 && !!heldOn.n && heldOn.up[1] > 0.999 && climbedOn.up[1] > 0.999 && climbedOn.y > heldOn.y + 3, { set, held: heldOn, climbed: climbedOn });
+
+  /* ---------- the City's moves, by their keys ---------- */
+  const K = P.keyboard, last = l => l[l.length - 1], turned = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])), chord = async (...keys) => { for (const k of keys) await K.down(k); const l = await cityRun(P, 18); for (const k of keys.reverse()) await K.up(k); return l; };
+  // the same running jump twice, C held at the second one's landing
+  const jump = async c => { await cityAt(P, { at: [22, -78.93, 60] }); await K.down('KeyW'); await cityRun(P, 84); await K.press('Space'); const l = await cityRun(P, 12); if (c) await K.down('KeyC'); l.push(...await cityRun(P, 48)); await K.up('KeyC'); await K.up('KeyW'); return { air: Math.max(...l.filter(x => !x.floor).map(x => x.flat)), rolled: l.some(x => x.roll), end: last(l).flat }; };
+  const plain = await jump(false), rolled = await jump(true);
+  check('move: C at the landing of a running jump in the City rolls him and keeps his speed, and without C he lands with no roll', !plain.rolled && rolled.rolled && plain.air > 15 && rolled.air > 15 && rolled.end > rolled.air * 0.85 && rolled.end > plain.end + 4, { plain, rolled });
+  await cityAt(P, { at: [45, -70.93, -8], vel: [9, 2, 0], look: [-1, 1, 0] }); let met = null; for (let i = 0; i < 40 && !(met && met.fold); i++) met = last(await cityRun(P, 1)); await K.down('Space'); await cityRun(P, 2); await K.up('Space'); const off = last(await cityRun(P, 12));
+  check('move: Space as he folds on a wall in the air, with no Grab, kicks him off it at speed', met.fold && met.wall && !met.grab && !off.wall && off.vel[0] < -7 && off.speed > 9, { met: met.at, off: off.at, vel: off.vel });
+  await cityAt(P, { at: [45, -78.93, 56.3] }); const foot = last(await cityRun(P, 6)), press = await chord('ShiftLeft', 'ControlLeft', 'KeyC'), on = last(await cityRun(P, 6)); await K.down('KeyW'); const up = last(await cityRun(P, 60)); await K.up('KeyW');
+  check('view: Shift, Ctrl and C at a wall in the City puts him on it with the view as it was, and W climbs', foot.floor && on.wall && on.grab && press.every(l => turned(l.fwd, foot.fwd) < 1e-3) && up.at[1] > on.at[1] + 4, { foot: foot.at, on: on.at, up: up.at, fwd: [foot.fwd, on.fwd] });
+  // the wall as his floor: up points out of it, and once he looks along it W goes along it, not up it
+  const hold = last(await cityRun(P, 6)); await chord('ShiftLeft', 'KeyV'); const floor = last(await cityRun(P, 60));
+  await P.mouse.move(640, 360); await P.mouse.down(); await P.mouse.move(1040, 360, { steps: 4 }); await P.mouse.up(); const from = last(await cityRun(P, 12)); await K.down('KeyW'); const to = last(await cityRun(P, 30)); await K.up('KeyW');
+  const way = [to.at[0] - from.at[0], to.at[1] - from.at[1]], see = [from.fwd[0], from.fwd[1]], along = (way[0] * see[0] + way[1] * see[1]) / (Math.hypot(...way) * Math.hypot(...see));
+  check('view: Shift and V on the wall makes it his floor, and W walks where he looks along it', hold.up[1] > 0.999 && floor.up[2] > 0.9 && Math.hypot(...way) > 2 && Math.abs(way[0]) > 1 && along > 0.98, { before: hold.up, floor: floor.up, way, see, along }); await c1.ctx.close();
   const c3 = await open({ width: 1280, height: 720 }); await battle(c3.page, 'duel'); check('view: and in a battle it is off until asked for', await c3.page.evaluate(() => !__holdthat.surfaceOn() && !__holdthat.SET.surface)); await c3.ctx.close();
 }
 

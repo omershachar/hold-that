@@ -57,6 +57,21 @@ async function openDuel({ browser, url, watch, viewport, label }) {
   return { A, G, pa, pb };
 }
 
+// The City with nobody in it but you and ropes without end, its clock held and your body placed: the test room's City moments (src/sandbox/cases.js) with a place, a speed and a look of the check's own. The two wall combos
+// (Shift+Ctrl+C, Shift+V) are put in by the page's own installer, as the test room does: a plain build has none. From there window.__city has a line for every tick, written in the page as it is stepped
+async function cityAt(page, { at, vel = [0, 0, 0], look = [0, 0, -1] }) {
+  await page.evaluate(({ at, vel, look }) => { const b = __holdthat, T = b.THREE, V = T.Vector3; b.setManual(true); b.GFX.auto = false; b.SET.hints = 0;
+    // (a tick with the keys up first: the page forgets which way it was climbing only then, and W in the next moment went off that way)
+    if (b.state.mode === 'play') b.step(1);
+    b.sandbox.load({ id: 'case-check', title: 'check', group: 'city', world: { battle: 'duel', map: 'city', arms: 'all', diff: 1, reelRope: true, wallMoves: true, seats: [0], seed: 11, crouch: true, freeHands: true, roll: true, lines: 'endless', sandbox: true }, tick: 60, ops: { 60: [{ op: 'clear', keep: [0] }, { op: 'endless' }, { op: 'set', id: 0, face: look, at, vel }] }, log: [] });
+    b.setManual(true); b.P.dragLook = true; b.wallWalk.combo('wall'); b.wallWalk.combo('view');
+    const f = new V(...look), flat = new V(f.x, 0, f.z).normalize(), up = new V(0, 1, 0); b.P.bodyQ.setFromRotationMatrix(new T.Matrix4().makeBasis(new V().crossVectors(flat, up), up, flat.clone().negate())); b.P.pitch = Math.asin(f.normalize().y);
+    window.__city = []; b.tap((w, k) => { const s = b.player; if (k && s) window.__city.push({ at: s.pos.toArray(), vel: s.vel.toArray(), speed: s.vel.length(), flat: Math.hypot(s.vel.x, s.vel.z), roll: !!s.roll, fold: !!s.absorb, grab: !!s.grab, wall: !!s.contact && s.contact.n.y < 0.7, floor: !!s.contact && s.contact.n.y >= 0.7, rope: s.line ? s.line.at.distanceTo(s.pos) : 0, fwd: new V(0, 0, -1).applyQuaternion(b.camera.quaternion).toArray(), up: new V(0, 1, 0).applyQuaternion(b.camera.quaternion).toArray() }); }); }, { at, vel, look });
+  await frames(page, 2); return page.evaluate(() => ({ tick: __holdthat.world.tick, at: __holdthat.player.pos.toArray() }));
+}
+// n ticks of it, six to a frame drawn, so what turns with the frames turns as in play; gives the lines of those ticks
+async function cityRun(page, n) { const from = await page.evaluate(() => window.__city.length); for (; n > 0; n -= 6) { await page.evaluate(n => __holdthat.step(n), Math.min(6, n)); await frames(page, 1); } return page.evaluate(from => window.__city.slice(from), from); }
+
 // One file's checks on a browser of their own: `node tools/e2e-<name>.cjs <url>`. settings: what every page starts
 // with (null: whatever a new player gets).
 async function standalone(name, checks, settings = null) {
@@ -77,4 +92,4 @@ async function standalone(name, checks, settings = null) {
 }
 const run = (...a) => standalone(...a).catch(e => { console.error(e); process.exit(2); });
 
-module.exports = { ARGS, GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, seedReplayOff, flownPlayers, outByGiant, openDuel, run };
+module.exports = { ARGS, GPU, SLOW, launch, wait, frames, seedSettings, seedReelOff, seedReplayOff, flownPlayers, outByGiant, openDuel, cityAt, cityRun, run };
