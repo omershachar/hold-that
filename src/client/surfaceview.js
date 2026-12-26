@@ -100,12 +100,15 @@ export function surfaceWay(S, q, n, out) {
 
 /* the same keys with a view that stays level (Feet down off, a room with gravity): W is where you look, and up the wall you face, as the rules have it (crawlAxes). But hands that go from one surface on to the next with the keys held carry on round the
    corner: up a wall, out under its ledge, up over it. Where you look says nothing there (under the ledge it says back into the wall, and you hung there). The look has its say again once it has turned WAY.look, or says the same.
+   keep: with the wall as the floor (wallview.js) the view stays as it is past a ledge, and on the ledge's top and underside ahead says nothing: the way he was going goes on there too, until he looks elsewhere.
    C: from newClimbWay, look: a unit way, n: the surface, or null when nothing is held or no key is down. Writes the way of W along the surface; false when the rules are to be left to it */
 export const WAY = { corner: 20, look: 45, same: 0.9, face: 0.3 };
 export const newClimbWay = () => ({ on: false, carry: false, n: new Vector3(), w: new Vector3(), at: new Vector3() });
-export function climbWay(C, n, look, q, out) {
+export function climbWay(C, n, look, q, out, keep = false) {
   if (!n) { C.on = C.carry = false; return false; }
-  _c.copy(look).addScaledVector(n, -look.dot(n)); if (_c.length() < WAY.face) { _a.set(1, 0, 0).applyQuaternion(q); _c.crossVectors(_a, look); _c.addScaledVector(n, -_c.dot(n)); } // (face on, the top of the screen)
+  _c.copy(look).addScaledVector(n, -look.dot(n)); if (keep && _c.length() >= WAY.face) C.at.copy(look);
+  else if (keep && C.on && C.at.angleTo(look) < WAY.look * RAD) { between(_e, C.n, n, C.w); C.w.applyQuaternion(_e); C.w.addScaledVector(n, -C.w.dot(n)).normalize(); C.n.copy(n); C.carry = true; out.copy(C.w); return true; }
+  if (_c.length() < WAY.face) { _a.set(1, 0, 0).applyQuaternion(q); _c.crossVectors(_a, look); _c.addScaledVector(n, -_c.dot(n)); } // (face on, the top of the screen)
   const plain = _c.length() > 1e-3; if (plain) _c.normalize();
   if (C.on && C.n.angleTo(n) > WAY.corner * RAD) { between(_e, C.n, n, C.w); C.w.applyQuaternion(_e); C.carry = true; C.at.copy(look); }
   if (C.carry) { C.w.addScaledVector(n, -C.w.dot(n)); if (C.w.length() < 0.1 || C.at.angleTo(look) > WAY.look * RAD || plain && _c.dot(C.w.normalize()) > WAY.same) C.carry = false; }

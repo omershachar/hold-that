@@ -59,12 +59,13 @@ function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = fo
 // limp: a suit that is down in a room with gravity (the forest). Its legs do not stay as they were: they ease into SLUMP, knees bent
 export const SLUMP = [V3(-0.17, -0.58, -0.12), V3(0.17, -0.6, -0.06)];
 // acc: what the body feels (m/s2, world), or null. step: how high the feet are lifted to come round after a turn (m)
+// stand: how far under him the ground is when he stands pushing against a wall (atWall, groundpose.js), or 0: his legs are on the ground, not on the wall
 // climb: the climb's state (climbpose.js) while he is on a wall where there is gravity, or null: the hips come in to the wall and the feet take its places on it
-export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, prone = 0, climb = null) {
+export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, prone = 0, climb = null, stand = 0) {
   const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], vel: [V3(), V3()], set: 0, stride: 0, lunge: 0, gait: 0, went: false, step: [V3(), V3()], stepWas: [V3(), V3()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, low: 0, prone: 0, crouch: 0, sk: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
   const k = r.init ? 1 - Math.exp(-dt * 14) : 1;
   // the surface in hand's reach (the arms read this too: one query a soldier a frame)
-  r.hasN = !!s.contact; if (r.hasN) r.d = nearestSurface(s.pos, r.n, R).d;
+  r.hasN = !!s.contact; if (r.hasN) { r.d = nearestSurface(s.pos, r.n, R).d; if (stand) { r.n.set(0, 1, 0); r.d = stand; } }
   _qi.copy(q).invert(); r.handTo = null;
   // a stop against a surface: from here the torso folds on down toward legs that have already arrived
   const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back
