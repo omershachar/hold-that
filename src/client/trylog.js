@@ -44,6 +44,11 @@ export function sayFrames(r, gpuName) {
   if (!r) return 'Play a few seconds first.'; return `${Math.round(r.fps)} frames a second. ${r.late < 2 ? 'Smooth.' : `${Math.round(r.late)} in 100 frames came late.`}`;
 }
 
+/* ---- the start ---- */
+// a moment waits for the player's first press unless he is in play already. locked: the page holds the pointer. going: the moment before this one was being played.
+// free: he plays with no pointer to take (a phone, a pad, a browser that refused the mouse)
+export const startsAtOnce = ({ locked = false, going = false, free = false } = {}) => locked || (going && free);
+
 /* ---- the commands: with the scene they are the whole battle ---- */
 const same = (a, b) => Object.is(a, b) || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k])));
 const BLANK = emptyCommand();
