@@ -63,7 +63,7 @@ export function patch(world, edits, make = () => ({})) {
 }
 
 // what createWorld was given, read back off the world it made
-export const configOf = w => { const { versus, ...c } = worldConfig(w); return { ...c, seats: w.pilots.map(p => p.army.side), ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}), ...(w.mind ? { mind: w.mind } : {}), ...(w.hands ? { hands: w.hands } : {}), ...(w.freeHands ? { freeHands: true } : {}), ...(w.roll ? { roll: true } : {}) }; }; // (the config's own fields are net/config.js's; giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
+export const configOf = w => { const { versus, ...c } = worldConfig(w); return { ...c, seats: w.pilots.map(p => p.army.side), ...(w.cfgGiants === false ? { giants: false } : {}), ...(w.ambush === true ? { ambush: true } : {}), ...(w.mind ? { mind: w.mind } : {}), ...(w.hands ? { hands: w.hands } : {}), ...(w.freeHands ? { freeHands: true } : {}), ...(w.roll ? { roll: true } : {}), ...(w.reelRope ? { reelRope: true } : {}) }; }; // (the config's own fields are net/config.js's; giants: only a world made with none says so: createWorld's giants: false; ambush: only a world it took effect in)
 
 // A recorder for one world, made as the world is made and before its first tick.
 //   before(w) just before every tick and after(w) just after it (the debug hook's tap calls both);

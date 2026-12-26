@@ -2687,7 +2687,7 @@ function enterScene(scene, soon = true, seat = false) {
 function loadScene(id, seat = false) { const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc, true, seat === true); }
 /* the Sandbox (the title's button, the watch's row): the duel in the Dojo, the white room, a battle of your own with nothing else on screen */
 function enterSandbox() { Audio.init(); loadScene('duel-swing'); lockMouse(); }
-function enterCity() { Audio.init(); loadScene('city'); lockMouse(); }
+function enterCity() { Audio.init(); loadScene('city2'); lockMouse(); }
 /* the behaviour experiments (rules in sbxbehave.js): each in any battle of your own (never online, never the title's), and only while it is on in the watch's Experiments.
    They turn a key or a button into a command the rules already know, so nothing of them is in the rules, the wire or a recording but that command. Off, none of this runs */
 const ownNow = () => !!world && !state.online && !state.attract && !(state.training && !state.practice);
