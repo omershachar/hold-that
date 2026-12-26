@@ -4,7 +4,7 @@
 //   node tools/try.mjs build [--note "what changed"]              build again: an open page takes it by itself, never in the middle of a battle
 //   node tools/try.mjs report [--all]                             the verdicts since the last time it was asked, a few lines each
 //   node tools/try.mjs replay <n> [--last 10]                     verdict n's battle in plain Node: the same hashes, and what happened to the player in its last seconds
-//   node tools/try.mjs open <case>                                the open page starts that moment
+//   node tools/try.mjs open <case>                                the open page offers that moment first, by its name; going there is the player's own press
 //   node tools/try.mjs check [--only a,b] [--cpu 2]               every moment in a browser here, by itself: it starts, it runs, its verdict arrives and replays. A row each
 // Verdicts are files in clips/try/ (n.json, n.jpg). The page is src/client/tryroom.js, the moments src/sandbox/cases.js.
 import fs from 'node:fs';
@@ -39,6 +39,7 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null })
   const brief = r => ({ build: r.build, case: r.case, verdict: r.verdict }), given = list().map(n => json(path.join(dir, n + '.json'))).filter(Boolean).map(brief);
   const verdicts = id => { const v = {}; for (const r of given) if (r.build === id && r.case !== 'free' && r.verdict !== 'note') v[r.case] = r.verdict; return v; };
   const state = () => { const b = buildNow(); return { build: b.id, note: b.note, verdicts: verdicts(b.id), order, secure: secure() }; };
+  const wrongs = l => (Array.isArray(l) ? l : []).slice(0, 8).map(w => String(w).slice(0, 40));
   const answer = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); return true; };
   return function handle(req, res) {
     const url = new URL(req.url, 'http://x'); if (!url.pathname.startsWith('/try/')) return false;
@@ -52,10 +53,12 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null })
     req.on('end', () => { if (big) return; try {
       const m = JSON.parse(Buffer.concat(parts).toString('utf8'));
       if (url.pathname === '/try/open') { if (!cases.includes(m.id)) return answer(res, 400, { error: `no case "${String(m.id).slice(0, 30)}". Cases: ${cases.join(', ')}` }); order = { n: (order ? order.n : 0) + 1, id: m.id }; return answer(res, 200, { ok: true }); }
+      // why a verdict was bad, said after it was saved: added to it, by its number
+      if (url.pathname === '/try/why') { const f = path.join(dir, `${m.n}.json`), r = Number.isInteger(m.n) && m.n > 0 ? json(f) : null; if (!r || r.verdict !== 'bad') return answer(res, 400, { error: 'no such verdict' }); fs.writeFileSync(f, JSON.stringify({ ...r, wrong: Array.isArray(m.wrong) ? wrongs(m.wrong) : r.wrong, words: m.words ? [r.words, String(m.words)].filter(Boolean).join(' ').slice(0, 600) : r.words })); return answer(res, 200, { ok: true }); }
       if (url.pathname !== '/try/report') return answer(res, 404, { error: 'nothing here' });
       if (!['good', 'bad', 'note'].includes(m.verdict) || !(cases.includes(m.case) || m.case === 'free')) return answer(res, 400, { error: 'not a verdict' });
       fs.mkdirSync(dir, { recursive: true }); const n = (list().pop() || 0) + 1, pic = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(m.picture || ''); if (pic) fs.writeFileSync(path.join(dir, n + '.jpg'), Buffer.from(pic[1], 'base64'));
-      delete m.picture; fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ ...m, n, at: new Date().toISOString(), build: String(m.build || '').slice(0, 40), wrong: (Array.isArray(m.wrong) ? m.wrong : []).slice(0, 8).map(w => String(w).slice(0, 40)), words: String(m.words || '').slice(0, 600) })); given.push(brief(m)); return answer(res, 200, state());
+      delete m.picture; fs.writeFileSync(path.join(dir, n + '.json'), JSON.stringify({ ...m, n, at: new Date().toISOString(), build: String(m.build || '').slice(0, 40), wrong: wrongs(m.wrong), words: String(m.words || '').slice(0, 600) })); given.push(brief(m)); return answer(res, 200, { ...state(), n });
     } catch { if (!res.headersSent) answer(res, 400, { error: 'not a verdict' }); } });
     return true;
   };
@@ -116,7 +119,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   else if (cmd === 'report') {
     const mark = path.join(DIR, 'read.txt'), seen = argv.includes('--all') ? 0 : +(fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')) || 0, l = nums().filter(n => n > seen); if (!l.length) console.log('No new verdict.'); for (const n of l) { try { console.log(say(read(n))); } catch (e) { console.log(`#${n} cannot be read: ${e.message}`); } } if (l.length) fs.writeFileSync(mark, String(l[l.length - 1]));
   } else if (cmd === 'replay') await replay(+argv[0] || die('replay which? node tools/try.mjs replay 3'), +opt('--last', 10));
-  else if (cmd === 'open') { const f = path.join(DIR, 'server.txt'); if (!fs.existsSync(f)) die('no test room is up: mise run try'); const r = await fetch(fs.readFileSync(f, 'utf8') + '/try/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: argv[0] }) }), j = await r.json(); if (!r.ok) die(j.error); console.log(`The open page starts ${argv[0]} within five seconds`); }
+  else if (cmd === 'open') { const f = path.join(DIR, 'server.txt'); if (!fs.existsSync(f)) die('no test room is up: mise run try'); const r = await fetch(fs.readFileSync(f, 'utf8') + '/try/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: argv[0] }) }), j = await r.json(); if (!r.ok) die(j.error); console.log(`The open page offers ${argv[0]} first within five seconds; the player goes there himself`); }
   else if (cmd === 'check') {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'try-')), own = DIST + '-check', id = await build('', own), s = await serve({ port: 0, host: '127.0.0.1', dir, dist: own }); /* (a build of its own: the one being played is not touched) */ console.log(`version ${id}`);
     const p = spawn(process.execPath, [path.join(ROOT, 'tools/try-check.cjs'), `http://127.0.0.1:${s.port}/`, ...argv], { stdio: 'inherit', env: { ...process.env, TRY_DIR: dir } }); p.on('close', async code => { await s.app.close(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(code ?? 1); });

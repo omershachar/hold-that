@@ -8,7 +8,7 @@ import http from 'node:http';
 import { tryRoutes, say } from '../tools/try.mjs';
 import { playScene, replayScene, sceneOpsFit, sceneFeeder, step, setCommand, emptyCommand, stateHash, sanitizeSbx, drainEvents, isActive, SPIN } from '../src/sim/index.js';
 import { CASES, caseById } from '../src/sandbox/cases.js';
-import { makeFrameLog, startsAtOnce, frameReport, causeOf, sayFrames, makeRec, logCommand, logHash, recording, KEEP } from '../src/client/trylog.js';
+import { makeFrameLog, startsAtOnce, frameReport, causeOf, sayFrames, makeRec, logCommand, logHash, recording, savedLine, keyLine, placesFrom, KEEP } from '../src/client/trylog.js';
 
 // play a case on from where the owner takes over, with a command a tick; each(w, events) after every step
 function play(c, ticks, cmd = () => emptyCommand(), each = () => { }) {
@@ -59,6 +59,21 @@ test('the man with the sword comes within your reach every time, so a cut made a
   let best = 0, at = 0; for (let when = 70; when < 120; when += 4) { let hits = 0; play(caseById('sword'), 60 * 12 + 30, (w, i) => ({ ...emptyCommand(), slash: i % 240 === when }), (w, ev) => { for (const e of ev) if ((e.type === 'cut' || e.type === 'glance') && e.by === 0) hits++; }); if (hits > best) { best = hits; at = when; } } assert.ok(best >= 2, `${best} of 3 landed, cutting at ${at}`);
 });
 
+test('a second verdict in the same moment holds the battle from its start, the first one\'s is not touched by what is played after it, and both replay to their hashes', () => {
+  const c = caseById('play-ground'), w = playScene(c.scene), feed = sceneFeeder(c.scene), rec = makeRec(), kept = []; drainEvents(w);
+  for (let i = 0; i < 700; i++) { const p = w.pilots[0], held = p.consumed ? p.cmd : null; feed(w); setCommand(w, 0, { ...emptyCommand(), move: [0, i % 200 < 120 ? 1 : 0], jump: i % 90 === 40 }); if (!p.consumed) logCommand(rec, w.tick, 0, p.cmd, held); step(w); logHash(rec, w, stateHash); drainEvents(w);
+    if (i === 250 || i === 699) kept.push({ rec: recording(c.scene, rec, w, stateHash), log: rec.log.length }); }
+  const [a, b] = kept; assert.ok(b.rec.ticks === a.rec.ticks + 449 && b.log > a.log); assert.equal(a.rec.log.length, a.log); assert.deepEqual(b.rec.log.slice(0, a.log), a.rec.log);
+  for (const k of kept) { const r = replayScene(JSON.parse(JSON.stringify(k.rec))); assert.ok(r.ok, `left at ${r.diverged}`); }
+});
+test('the line after a verdict says it was saved or that it was not, and the keys are named by what they do', () => {
+  assert.equal(savedLine('good', true), 'Good, saved.'); assert.equal(savedLine('bad', true), 'Bad, saved.'); assert.match(savedLine('bad', false), /^Bad, not saved\./);
+  assert.deepEqual(keyLine({ good: 'F8', bad: 'F9', remote: 'F6' }), [['F8', 'good'], ['F9', 'bad'], ['F6', 'other places']]);
+});
+test('the watch offers every other place once, from the one after this, and the one an agent asks for first', () => {
+  const l = ['a', 'b', 'c', 'd']; assert.deepEqual(placesFrom(l, 'b'), ['c', 'd', 'a']); assert.deepEqual(placesFrom(l, 'd'), ['a', 'b', 'c']); assert.deepEqual(placesFrom(l), l); assert.deepEqual(placesFrom(l, 'b', 'a'), ['a', 'c', 'd']); assert.deepEqual(placesFrom(l, 'b', 'b'), ['c', 'd', 'a']);
+});
+
 // frames made by hand: gap and script ms
 const frames = (n, f) => Array.from({ length: n }, (_, i) => ({ gap: 16.7, js: 5, ticks: 1, rules: 1, suits: 1, hud: 1, effects: 1, draw: 1, ...f(i) }));
 test('the frame log keeps the last minute, gives each part its own time, and a frame the length it lasted on screen', () => {
@@ -82,9 +97,11 @@ test('the test room\'s server takes a verdict from its own page only, names the 
   try {
     assert.equal((await send({ origin: 'http://evil.example' }, good)).code, 403); assert.equal((await send({ host: 'evil.example' }, good)).code, 403); assert.equal((await send({ 'content-type': 'text/plain' }, good)).code, 404);
     assert.equal((await send({}, JSON.stringify({ verdict: 'bad', case: '../x' }))).code, 400); assert.equal((await send({}, '{')).code, 400); assert.ok(!fs.existsSync(out));
-    const r = await send({ host: 'my.box:5175', origin: 'http://my.box:5175' }, good); assert.equal(r.code, 200); assert.deepEqual(r.body.verdicts, { army: 'bad' }); assert.deepEqual(fs.readdirSync(out).sort(), ['1.jpg', '1.json']);
+    const r = await send({ host: 'my.box:5175', origin: 'http://my.box:5175' }, good); assert.equal(r.code, 200); assert.deepEqual(r.body.verdicts, { army: 'bad' }); assert.equal(r.body.n, 1); assert.deepEqual(fs.readdirSync(out).sort(), ['1.jpg', '1.json']);
     const kept = JSON.parse(fs.readFileSync(path.join(out, '1.json'), 'utf8')); assert.equal(kept.n, 1); assert.equal(typeof kept.at, 'string'); assert.ok(!kept.picture); assert.match(say(kept), /^#1 BAD army · Laggy · "slow"/);
     const note = await send({}, JSON.stringify({ verdict: 'note', case: 'army', build: 'b1', words: 'the arm', tick: 90, note: { tick: 90, hit: 120, by: 1, id: 0 } })); assert.equal(note.code, 200); assert.deepEqual(note.body.verdicts, { army: 'bad' }, 'a note on a replay is no verdict'); assert.match(say(JSON.parse(fs.readFileSync(path.join(out, '2.json'), 'utf8'))), /#2 NOTE army · "the arm"[\s\S]*-0\.50 s from the hit \(tick 90\): suit 1 on suit 0/);
+    assert.equal((await send({}, '{"n":1,"wrong":["Laggy","Too hard"]}', '/try/why')).code, 200); assert.equal((await send({}, '{"n":1,"words":"near the wall"}', '/try/why')).code, 200); for (const n of [2, 9, '"../1"']) assert.equal((await send({}, `{"n":${n},"words":"x"}`, '/try/why')).code, 400);
+    { const r = JSON.parse(fs.readFileSync(path.join(out, '1.json'), 'utf8')); assert.deepEqual([r.wrong, r.words, r.verdict], [['Laggy', 'Too hard'], 'slow near the wall', 'bad']); }
     assert.equal((await send({}, '{"id":"nothing"}', '/try/open')).code, 400); await send({}, '{"id":"army"}', '/try/open'); assert.deepEqual((await send({}, '', '/try/state', 'GET')).body.order, { n: 1, id: 'army' });
   } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 });

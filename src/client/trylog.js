@@ -44,6 +44,14 @@ export function sayFrames(r, gpuName) {
   if (!r) return 'Play a few seconds first.'; return `${Math.round(r.fps)} frames a second. ${r.late < 2 ? 'Smooth.' : `${Math.round(r.late)} in 100 frames came late.`}`;
 }
 
+/* ---- the verdict, in words ---- */
+// what the line over the fight says once a verdict was sent
+export const savedLine = (verdict, ok) => `${verdict === 'good' ? 'Good' : 'Bad'}, ${ok ? 'saved.' : 'not saved. The test room did not answer.'}`;
+// the keys on the screen, [key, what it does]
+export const keyLine = k => [[k.good, 'good'], [k.bad, 'bad'], [k.remote, 'other places']];
+// the other moments as the watch offers them: from the one after `at` round to the one before it, the one an agent asks for first
+export function placesFrom(all, at = null, asked = null) { const i = all.indexOf(at), l = i < 0 ? all.slice() : [...all.slice(i + 1), ...all.slice(0, i)]; return asked && l.includes(asked) ? [asked, ...l.filter(c => c !== asked)] : l; }
+
 /* ---- the start ---- */
 // a moment waits for the player's first press unless he is in play already. locked: the page holds the pointer. going: the moment before this one was being played.
 // free: he plays with no pointer to take (a phone, a pad, a browser that refused the mouse)
