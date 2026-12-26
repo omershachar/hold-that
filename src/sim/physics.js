@@ -365,14 +365,14 @@ function slam(s, n, speed) {
    you up as 1/r, the radial correction is put back into the tangent, and whatever was going outwards is gone. reel: the speed the far end is being wound in. held: another tether holds you too, so there is no one point for the momentum to be about.
    most: under gravity, the energy (J/kg, speed and height) the body may leave with: a rope that winds nothing does no work, so the put-back never lifts it past what the tick began with */
 const TETHER_MOST = 1.1;
-export function tether(s, at, r, reel, held = false, most = Infinity) {
+export function tether(s, at, r, reel, held = false, most = Infinity, back = TETHER_MOST) {
   _a.subVectors(s.pos, at); const len = _a.length(); if (len < 1e-6) return; _a.divideScalar(len);
   if (len > r) {
     const vr = s.vel.dot(_a); _t.copy(s.vel).addScaledVector(_a, -vr); const out = Math.min(vr, -reel), t2 = _t.lengthSq();
     s.pos.copy(at).addScaledVector(_a, r);
     // under gravity the momentum about the point is not kept (gravity turns it) but the energy is: the put-back is what the tick began with, less what lifting the body back to the length cost
     let k = most < Infinity ? (t2 > 1e-12 ? Math.sqrt(Math.max(0, 2 * (most - W.gravity * s.pos.y) - out * out) / t2) : 1) : len / r;
-    k = Math.min(k, held ? 1 : TETHER_MOST); if (Math.sqrt(t2) * k > LINE.top * 1.1) k = Math.min(k, 1); // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
+    k = Math.min(k, held ? 1 : back); if (back === TETHER_MOST && Math.sqrt(t2) * k > LINE.top * 1.1) k = Math.min(k, 1); // (only ever a tick's worth: an anchor that jumped, or a body knocked off the end, is no reason to gain speed)
     s.vel.copy(_t).multiplyScalar(k).addScaledVector(_a, out);
   }
 }
