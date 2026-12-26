@@ -18,7 +18,7 @@ import { dlog } from './diag.js';
 import { buildHullShip } from './hull.js';
 import { buildCityRoom } from './cityroom.js';
 import { buildSphereRoom, HULL_SUN, starGeometry, starMaterial, orbDarkMaps, orbLitMap, lightOf, tintAt, STAR_NEON } from './sphere.js';
-import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js';
+import { solveArm, poseLegs, HIP, LEG, swordHands, SHIELD, shielding, PRONE_LEGS } from './rig.js'; import { CLIMB, climbs, newClimb, stepClimb, climbEdge, climbLimb, climbToBody } from './climbpose.js';
 import { haloFade } from './reel.js';
 import { trunkRadius, canopyMasses, treeRand, SIDES, ROOTS, DENT } from './forest.js';
 import { springTo, springVec, leanOf, LEAN, glideOf, GLIDE, stumble, collapse, COLLAPSE, swingTwist, kick, spring, cutLean, pushLean, LANDFOLD, GAIT, TURN, BALLED, turnLag, idleFloat, HANDLAG, handDrag, LOOK, lookAngles } from './motion.js';
@@ -1681,6 +1681,11 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
   }
   else if (s.tucked && !s.contact && !s.fr.legs && !s.zombie && !s.block) { // a ball: a free hand holds the shins in
     const armed = !!s.blade && s.hand === 'blade'; if (armed || free) { if (!s.carry && (free || other)) { _tl.set(-0.15, 0.22, 0.42); gL = 0.7; } if (!other) { _tr.set(0.15, 0.22, 0.42); gR = 0.7; } } }
+  // the climb (climbpose.js): on a wall where there is gravity the hands go up it one after the other, each put down above the head and kept on its place while the body is pulled past it.
+  // A hand with a weapon in it reaches too, held off the wall. The view through his own eyes stands back from the wall, so there the arms reach out toward their places
+  { const CL = s.anim && s.anim.climb; if (CL && CL.k > 0.01 && legs.hasN && !s.hold && !s.heldBy && !s.zombie && !s.swing) { _qi.copy(qd).invert(); const G = legs.d - legs.sink, heldL = !!s.carry || (!!s.blade && s.hand === 'blade' && !other), heldR = other || s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || s.hand === 'pistol';
+    climbToBody(CL, climbLimb(CL, 'hand', 0, G, _v, heldL ? CLIMB.gunOff : 0), _qi); _tl.lerp(_v, CL.k); climbToBody(CL, climbLimb(CL, 'hand', 1, G, _v, heldR ? CLIMB.gunOff : 0), _qi); _tr.lerp(_v, CL.k);
+    if (!heldL) gL = CL.pair[0].on ? 0.85 : 0.2; if (!heldR) gR = CL.pair[1].on ? 0.85 : 0.2; r.on = true; r.into.copy(CL.z).applyQuaternion(_qi); if (CL.k > 0.9) snap = snapR = true; } }
   // the frozen-leg shield: the gun goes out between the shins
   if (shielding(s) && s.hand === 'gun' && !s.zombie && !s.hold) _tr.copy(SHIELD.gun);
   // a rope in hand: that arm reaches along the rope's line, out hard as it fires and then holding it (the ribbon leaves from this hand). A hand on a swing keeps to its blade
@@ -1866,7 +1871,7 @@ const limbFx = (pl, k, i, bad) => { if (pl) pilotInst[k].iFx.setXYZ(i, 0, bad ? 
 const _wind = [0, 0, 0, 0], _wv = V3(), _wd = V3(), _pm4 = new THREE.Matrix4(), PUFF = new THREE.Color(0.95, 1.0, 1.05), STREAK = [V3(0, 0.45, -0.05), V3(-0.2, 0.05, 0), V3(0.2, 0.05, 0)];
 const _hq = new THREE.Quaternion(), _hqw = new THREE.Quaternion(), _pushQ = new THREE.Quaternion(), _dqa = new THREE.Quaternion(), _lk = [0, 0], _fl = { pitch: 0, roll: 0 }, _hdg = V3(), NECK = V3(0, 0.62, 0);
 const _lq = new THREE.Quaternion(), _lq2 = new THREE.Quaternion(), _lt = V3(), _la2 = V3(), _qUp = new THREE.Quaternion(), _qHip = new THREE.Quaternion(), _st = { pitch: 0, sway: 0, k: 0 }, _hk = V3(), X_AXIS = V3(1, 0, 0), Z_AX = V3(0, 0, 1);
-let drawFrame = 0; const _kdir = V3(), _kickQ = new THREE.Quaternion(), _kickP = V3();
+let drawFrame = 0; const _kdir = V3(), _kickQ = new THREE.Quaternion(), _kickP = V3(), _clQ = new THREE.Quaternion();
 // what a gun's hold is off by this frame, for the film tool to measure (tools/moves-film.cjs): metres from each closed hand to the place it holds, and the two ends of the gun in the room
 function gapsOf(A, G, k, q) { const g = A.gap; g.w = G.w; g.fw = G.fw; g.hand = gripAt(FJ, 1, _fg).distanceTo(G.p); g.fore = gripAt(FJ, 0, _fg).distanceTo(_gm.copy(GUN[k].fore).applyQuaternion(G.q).add(G.p)); g.butt.copy(GUN[k].butt).applyQuaternion(A.gripQ).add(A.grip); g.muzzle.copy(GUN[k].muzzle).applyQuaternion(A.gripQ).add(A.grip); }
 // hide: the soldier the camera is inside. allySide: whose allies get markers. selected: toon index or 'all'
@@ -1982,12 +1987,15 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     springTo(A.fold, limp || s.full ? 0 : ((s.legs && s.legs.land) || 0) * LANDFOLD, 14, dt, 0.45);
     if (!limp && !s.full && !s.contact && !s.block) idleFloat(now / 1000, s.id, _fl); else _fl.pitch = _fl.roll = 0;
     // knees up: the back curls over them, all the way round in the air, a little in a crouch. (Legs of ice are a shield held out, and nothing curls)
+    // the climb (climbpose.js): on a wall where there is gravity the drawn body turns to face the wall, comes in to it, and goes up hand over hand. Your own eyes keep their own frame
+    let CL = null; { const on = !limp && !KP && pk < 0.01 && climbs(s, world.gravity); if (on || A.climb) { const C = A.climb || (A.climb = newClimb()); C.own = own; CL = stepClimb(C, s.rpos || s.pos, on ? s.contact.n : null, dt, C.edge); if (on) C.edge = climbEdge(C, s.pos, (s.legs && s.legs.d) || R); else if (!CL) A.climb = null; } }
+    if (CL && !own) q = _clQ.copy(q).slerp(CL.q, CL.k);
     const ball = s.tucked && !limp && !s.full && !s.fr.legs && !s.block, onLegs = s.contact && s.contact.n.dot(s.up) > -0.3; springTo(A.curl, ball ? onLegs ? BALLED.crouch : BALLED.ball : 0, BALLED.omega, dt, BALLED.zeta);
     // the legs come round after the chest does, and a stride turns the hips and the shoulders against each other
     if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const held = s.fr.legs || s.full || limp || s.block; turnLag(A.lag, held ? 0 : 2 * Math.atan(_dqa.y / (Math.abs(_dqa.w) < 1e-3 ? 1e-3 : _dqa.w)), !!onLegs, !!s.crawl, dt); }
     const stride = !limp && s.legs && s.crawl ? s.legs.stride * GAIT.twist : 0;
-    const gunny = !own && gunUp(s, limp); chestAim(s, A, q, now, dt, gunny);
-    A.stance += ((gunny && bd && suitOf(s).fig && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0, bend = cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
+    const gunny = !own && gunUp(s, limp) && !(CL && CL.on); chestAim(s, A, q, now, dt, gunny);
+    A.stance += ((gunny && bd && suitOf(s).fig && !(KP && KP.both) ? STANCE : 0) - A.stance) * (1 - Math.exp(-dt * 9)); const kSide = KP ? (KP.side ? -1 : 1) * (1 - KP.bothK) : 0, bend = (CL && !own ? -CLIMB.lean * CL.k : 0) + cut + A.fold.x + _fl.pitch + A.curl.x + A.gunX + (KP ? KP.ch * (0.3 + 0.45 * KP.bothK) - 0.12 * KP.ex : 0);
     let qUp = q; const tw = A.tw.x - stride + A.gunY + A.stance + (KP ? -kSide * 0.3 * KP.ex : 0); if (Math.abs(tw) > 1e-4 || _st.k > 1e-3 || Math.abs(bend) > 1e-4 || Math.abs(_fl.roll) > 1e-4) { qUp = _qUp.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, tw)).multiply(_tq.setFromAxisAngle(X_AXIS, bend)).multiply(_tq.setFromAxisAngle(Z_AX, _fl.roll)); if (_st.k > 1e-3) qUp.multiply(_tq.setFromAxisAngle(X_AXIS, _st.pitch)).multiply(_tq.setFromAxisAngle(Z_AX, _st.sway)); }
     // your own body under your own eyes: no lean, twist or fold, which would swing its shoulders up in front of them
     if (own) q = qUp = _ownQ;
@@ -1996,13 +2004,13 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
     if (brace > 0 && g > 0) pos = _la2.copy(pos).addScaledVector(s.up, -0.05 * brace);
     // the legs first: a crouch sinks everything above them toward the surface they stand on
     const hipTurn = A.lag.x + stride * 0.6 + A.stance * 0.4 + (KP && !own ? kSide * (0.5 * KP.ex - 0.2 * KP.ch) : 0), qHip = Math.abs(hipTurn) > 1e-4 ? _qHip.copy(q).multiply(_tq.setFromAxisAngle(Y_AXIS, hipTurn)) : q;
-    const legs = poseLegs(s, qHip, now, dt, limp, s.contact ? null : A.acc, A.lag.go ? TURN.lift * Math.min(1, Math.abs(A.lag.x) / 0.3) : 0, pk); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
+    const legs = poseLegs(s, qHip, now, dt, limp, s.contact ? null : A.acc, A.lag.go ? TURN.lift * Math.min(1, Math.abs(A.lag.x) / 0.3) : 0, pk, CL); if (legs.sink > 1e-3) pos = _bp.copy(pos).addScaledVector(legs.n, -legs.sink);
     // the head leads: it turns toward the nearest foe (or, with none near, along a fast flight) before the body does, and a turn of the body it is already looking into
     if (!limp && !s.full && !s.fr.head && !s.zombie) {
       if (!A.lookT) A.lookT = now + (s.id % 12) * 17; // (each suit's first look is on its own frame, and they keep their places: no frame looks for all of them at once)
       if (now >= A.lookT) { A.lookT = now + 200; A.foe = null; let best = LOOK.far * LOOK.far; for (const o of list) { if (o === s || o.army === s.army || o.dormant || o.orb || o.full) continue; const d = (o.rpos || o.pos).distanceToSquared(pos); if (d < best) { best = d; A.foe = o; } } }
       _qi.copy(qUp).invert(); if (A.foe) _hdg.subVectors(A.foe.rpos || A.foe.pos, pos).applyQuaternion(_qi).sub(NECK); else if (!s.contact && s.vel.lengthSq() > 9) _hdg.copy(s.vel).applyQuaternion(_qi); else _hdg.set(0, 0, 1);
-      if (_hdg.z < 0 && !A.foe) _hdg.set(0, 0, 1); lookAngles(_hdg, _lk);
+      if (_hdg.z < 0 && !A.foe) _hdg.set(0, 0, 1); lookAngles(_hdg, _lk); if (CL && !own) { _lk[0] *= 1 - CL.k; _lk[1] += (-CLIMB.look * (CL.moving ? CL.dir[1] : 0.5) - _lk[1]) * CL.k; } // (climbing, the head is up toward where he goes)
       if (dt > 0) { _dqa.copy(A.pq).invert().multiply(s.rq); const sg = _dqa.w < 0 ? -2 : 2; _lk[0] = clamp(_lk[0] + _dqa.y * sg / dt * LOOK.lead, -LOOK.yaw, LOOK.yaw); _lk[1] = clamp(_lk[1] + _dqa.x * sg / dt * LOOK.lead, -LOOK.pitch, LOOK.pitch); }
     } else _lk[0] = _lk[1] = 0;
     if (!s.fr.head || limp) { springTo(A.look[0], _lk[0], LOOK.omega, dt, LOOK.zeta); springTo(A.look[1], _lk[1], LOOK.omega, dt, LOOK.zeta); } A.pq.copy(s.rq);
