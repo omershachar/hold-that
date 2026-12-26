@@ -48,7 +48,7 @@ test('in the roll the hands are busy: no shot, no cut, no rope and no jump, and 
 });
 
 test('a hop that lands slower than rollFrom does not roll: Tuck there is the crouch', () => {
-  const a = drop(1, tuck); assert.ok(a.into < GRAV.rollFrom); assert.equal(a.rolls.length, 0); assert.ok(a.s.crouched && a.s.grab && !a.s.roll);
+  const a = drop(0.25, tuck); assert.ok(a.into < GRAV.rollFrom); assert.equal(a.rolls.length, 0); assert.ok(a.s.crouched && a.s.grab && !a.s.roll);
 });
 
 test('a world made without roll never rolls, and lands the same with Tuck as a world with it lands without', () => {

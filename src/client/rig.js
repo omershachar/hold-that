@@ -70,7 +70,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   r.land = land; // (the upper body folds over it: render.js)
-  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), KP = s.kp || null, planted = r.hasN && !KP && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked);
+  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), KP = s.kp || null, planted = r.hasN && !KP && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked) && !(s.fxRollK > 0.25); // (in a landing roll, render.js, the knees are up and no foot is on the ground)
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land, s.tucked ? 1 : 0) : s.charge; // (knees up with something under them is a crouch: all the way down, held)
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   // the legs fight too: behind a raised guard the sword's own foot is ahead, a cut steps into it, and a stab is a lunge, that foot out under it and the hips down; it comes back with the arm
@@ -94,7 +94,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);
   const outright = [false, false]; // legs posed exactly this frame, not eased toward
   r.poles[0].set(0, 0, 0); r.poles[1].set(0, 0, 0); r.went = false;
-  if (s.tucked && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
+  if ((s.tucked || s.fxRollK > 0.25) && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
   else if (under) {
     // on the plane under the body, in the frame of a torso that has sunk toward it
     const dist = r.d - r.sink - LEG.sole; _a.copy(_nb).multiplyScalar(-dist);
