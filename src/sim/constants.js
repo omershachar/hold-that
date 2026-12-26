@@ -275,7 +275,7 @@ export const swordOf = w => BLADE.knife - BLADE.len + bladeOf(w);
 // how far a whip reaches in world `w`: WHIP.reach, past the knife's own length
 // the rope's reach in world `w`, and the trim's m/s2 (the push's share: moves.js): a room with gravity has its own, every other room the tables' as they were
 export const ropeRangeOf = w => w && w.gravity > 0 ? GRAV.rope : LINE.range;
-export const trimAccOf = w => w && w.gravity > 0 ? GRAV.air : TRIM.acc;
+export const trimAccOf = w => w && w.gravity > 0 ? w.mv && w.mv.air ? w.mv.air.acc : GRAV.air : TRIM.acc;
 export const whipOf = () => WHIP.reach;
 // the guard: the blade held up in front. cone: how squarely you must face what comes (the cosine, about 50 deg). window: the first moment after it goes up, when a shot is sent back and a cut is parried.
 // drop: after a plain block the blade is knocked down this long, and a guard must have been down this long for its window to open. stagger: what a parried cutter loses

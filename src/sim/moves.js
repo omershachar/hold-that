@@ -1,6 +1,12 @@
 // How a body moves, a row a kind of room: every number that differs from room to room is here, and the functions that move a body (physics.js, gravity.js, line.js, world.js) read W.mv, never a map's name.
 //
 //   walk, climb  m/s on footing, and hand over hand
+//   g            null: the room's own gravity. Or m/s2, one number for a jump, a fall, a swing and after a wall: what a room that has gravity has, unless the world is given its own (gravityOf)
+//   jump         null: a push off footing is any push (physics.pushExit). Or a person's jump (jump.js), straight up and as high as the legs make it, whatever the look; his speed along the ground is kept whole and not added to.
+//                He leaves on the press. tap: metres up for a press let go at once. Held, from `from` to `to` seconds after he left, the legs give `lift` m/s2 more, until his speed is enough for `most` metres and never past it.
+//                A push that comes with no press held before it (an agent, a bot) is all of it at once, tap to most by its power. coyote: seconds after he left the ground that a press still jumps. buffer: seconds a press in the air waits for it.
+//                A push off a wall, out of a run, off a body or in a fold on a wall is not a jump
+//   air          null: the jets of a room with gravity (GRAV.air), out of their budget. Or steering in the air, over the ground only, and on a rope only A and D: acc m/s2, all flight long. It turns him or slows him, and lifts his speed over the ground to no more than `keep` m/s or what he had
 //   push         the share of a floating room's push the legs have
 //   rope.reel    null: the rope that pulls (gravity.ropePull), on GRAV's numbers, which such a rope has for its own but where the row says another. Or the speeds of the rope that winds (gravity.reelRope), m/s: in with W held, out with S, idle with neither
 //   rope.drift   a rope on a body adrift winds too (a room whose rope does not: it keeps its length)
@@ -25,7 +31,7 @@
 //   roll         null: a landing rolls only with the key (gravity.landing). Or one at GRAV.rollFrom or more, with this much speed along the ground (m/s), rolls by itself and keeps what it had along it.
 //                His hands and legs are free in it: a push, a rope, Grab or a shot works at once and ends it, at the speed he has
 // A number GRAV or LINE has is read there each time (a getter, or GRAV behind the rope), so a table tuned while a battle runs, live or in a recording, is felt at once.
-import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX } from './constants.js';
+import { GRAV, LINE, PILOT_CRAWL, PUSH_MAX, mapGravity } from './constants.js';
 
 // a row with some of its numbers changed: the rest are still the first one's
 const over = (row, o) => Object.create(row, Object.getOwnPropertyDescriptors(o));
@@ -35,8 +41,8 @@ const SELF = { get in() { return LINE.reel; }, get idle() { return LINE.reel; },
 const NEAR = { rings: [0.18, 0.36, 0.62, 1], round: [[0, 1], [0.5, 0.866], [-0.5, 0.866], [0.866, 0.5], [-0.866, 0.5], [1, 0], [-1, 0]], up: 30, off: 12, ahead: 0, level: false, past: 0, shut: 0, long: 0, down: 0 };
 const STREET = { rings: [0.4, 0.6, 0.8, 1, 1.3, 1.7], round: [[0.15, 0.989], [-0.15, 0.989], [0.25, 0.968], [-0.25, 0.968], [0.37, 0.929], [-0.37, 0.929], [0.5, 0.866], [-0.5, 0.866], [0.707, 0.707], [-0.707, 0.707]], up: 45, off: 0, ahead: 0.5, level: true, past: 12, shut: 40, long: 3, down: 0.574 };
 
-const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
-const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
+const space = { walk: PILOT_CRAWL, climb: PILOT_CRAWL, push: 1, g: null, jump: null, air: null, rope: { reel: SELF, drift: true, find: null, safe: false, swing: null }, wall: null, feet: null, roll: null };
+const forest = { get walk() { return GRAV.walk; }, get climb() { return GRAV.climb; }, get push() { return GRAV.jump / PUSH_MAX; }, g: null, jump: null, air: null, rope: over(GRAV, { reel: null, drift: false, find: null, safe: false, burn: 1, swing: null }), wall: null, feet: null, roll: null };
 export const MOVES = {
   space, forest,
   // the lab is 60 m across, and at the forest's walk two swordsmen meet before either can lift a guard
@@ -46,7 +52,11 @@ export const MOVES = {
 };
 // one movement for every room with a street (docs/superpowers/specs/2026-12-26-one-movement-design.md): a swing at a held length, and the push of a floating room. The Playground's, and any room's that asks for it by name
 MOVES.swing = MOVES.playground = over(MOVES.city, { push: 1, rope: over(MOVES.city.rope, { reel: { in: 14, idle: 0, out: -8 }, drift: true, find: STREET, swing: { clear: 2, rise: 5, most: 24, slack: 0.05, draw: 0.01, pay: { from: 5, near: 0.4, share: 0.95, two: 0.6, turn: 1, more: 6 } } }), wall: RUN, feet: { lift: 1, step: 0.4 }, roll: 3 });
+// a body with weight (docs/superpowers/specs/2026-12-26-body-with-weight-design.md): the same, with one gravity that nothing he does in the air is stronger than. A world asks for it by name
+MOVES.weight = over(MOVES.swing, { g: 20, jump: { tap: 1, most: 1.4, from: 0.1, to: 0.25, lift: 14, coyote: 0.15, buffer: 0.15 }, air: { acc: 6, keep: 7 } });
 
+// the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
+export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'forest']; return g > 0 ? row.g ?? g : g; };
 // the row of a world. moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
 export function movesOf({ map, gravity, moves, reelRope, wallMoves }) {
   const own = Object.hasOwn(MOVES, moves ?? map) ? MOVES[moves ?? map] : forest; let row = gravity > 0 ? own : space;

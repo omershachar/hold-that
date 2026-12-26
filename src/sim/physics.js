@@ -2,7 +2,7 @@
 // pushing off, body-body collisions that trade momentum (and spin a frozen suit), carrying a frozen body,
 // and the ray queries the flash gun and the AI use.
 import * as THREE from 'three';
-import { H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
+import { PUSH_MIN, PUSH_MAX, H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
@@ -654,8 +654,15 @@ export function legsExit(v, d, legs, out) {
 const _lp = V3(), _lv = V3(), _ld = V3(), _lx = V3();
 // (moves.js, wall.run) running along a wall or folded on one: a push now is the kick off it
 export const wallKick = s => !!runsWalls() && (!!s.run || !!s.absorb && s.absorb.n.y < GRAV.footing);
+// the speed up (m/s) that lifts a body h metres here, tick by tick: gravity is taken off before each tick's move
+export const riseFor = h => { const g = W.gravity, a = g * STEP / 2; return h > 0 ? a + Math.sqrt(a * a + 2 * g * h) : 0; };
+// (moves.js, jump) the jump: the legs give the way up and nothing else, by the push's power, and what he had over the ground is his still
+function jumpExit(s, legs, out) {
+  const J = W.mv.jump, p = Math.max(0, Math.min(1, (legs - PUSH_MIN) / (PUSH_MAX - PUSH_MIN))), up = riseFor(J.tap + (J.most - J.tap) * p) * s.mass / (s.mass + s.load); return out.set(s.vel.x, Math.max(s.vel.y, up), s.vel.z);
+}
 // the velocity a push right now would leave you with, along dir with these legs (m/s): off the surface of normal n, or off the body other. The sim and every preview of it ask this
 export function pushExit(s, dir, legs, n, other, out) {
+  if (!other && W.gravity && W.mv.jump && n.y >= GRAV.footing) return jumpExit(s, legs, out);
   legs *= s.mass / (s.mass + s.load) * (!other && offWall(s, n) ? W.mv.wall.push : W.mv.push); // (off a wall met in the air, a floating room's push, whole)
   // the same legs drive whatever you carry: a flag in hand slows the push. Under gravity every push is GRAV.jump / PUSH_MAX of itself (moves.js, push)
   pushDir(n, dir, _ld);
@@ -675,6 +682,11 @@ export function pushExit(s, dir, legs, n, other, out) {
 }
 // no solid footing to coil on: a push now is a kick, and goes on the press
 export const isKick = s => !s.contact || !!s.run || !!s.absorb || !!s.swing || !!s.heldBy;
+// (moves.js, jump) up off his feet, or off the edge he has just left: no surface need be in reach
+export function jumpUp(s, speed) {
+  jumpExit(s, speed, _v); s.vel.copy(_v); s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  emit('push', { id: s.id, speed: s.vel.length() }); return true;
+}
 // push off the surface currently touched. dir is world; returns false if not possible
 export function push(s, dir, speed) {
   if (!s.contact || s.full || s.fr.legs) return false;
