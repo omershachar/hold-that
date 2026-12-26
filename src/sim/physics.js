@@ -190,11 +190,34 @@ function catches(s, speed) {
 // while the body takes up the speed. Harder arrivals take longer, and Space inside the fold leaves with the slide you still have
 function startAbsorb(s, n, speed) {
   s.vel.addScaledVector(n, -s.vel.dot(n));
-  const v0 = s.vel.length(); s.absorb = { t: 0, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * (speed + v0)), v0, vn: speed, n: n.clone() }; s.grab = false; s.crawl = null;
+  const v0 = s.vel.length(); s.absorb = { t: 0, T: Math.min(ABSORB.max, ABSORB.base + ABSORB.perSpeed * (speed + v0)), v0, vn: speed, n: n.clone() }; s.grab = false; s.crawl = null; s.run = null;
 }
 // a room whose walls are a floating room's (moves.js, wall): is this a wall, met in the air (wall.off of clear air under his feet)? Then it is a floating room's wall: he folds on it and kicks off it as he would there
 const _down = V3(0, -1, 0);
 const offWall = (s, n) => !!W.mv.wall && W.gravity > 0 && n.y < GRAV.footing && sweepEnv(s.pos, _down, R * 0.5) > R * 0.5 + W.mv.wall.off;
+/* The run along a wall (moves.js, wall.run). A live body in the air that meets a wall fast along it loses only what went into it and runs on: s.run = { n: the wall's normal, t: seconds of it }. True: the wall has had its say.
+   False: it is the fold (head-on), or the hands' (Grab held, but for a rope in hand while he is fast). Softly, or too near the ground to run, he only slides on; a ceiling is slid along and never run on */
+export const runsWalls = () => W.gravity > 0 && W.mv.wall ? W.mv.wall.run : null;
+const canRun = s => !s.full && !s.orb && !s.fr.legs && !s.hold && !s.heldBy && !s.block && W.tick >= s.stunT && !(s.wantGrab && !s.line && !s.fr.arms);
+function meetWall(s, n, speed) {
+  const G = runsWalls(), F = GRAV.footing; if (!G || n.y >= F || !canRun(s)) return false; const r = s.run, up = n.y <= -F;
+  _t.copy(s.vel).addScaledVector(n, speed);
+  if (r && !up && n.dot(r.n) < F) { _a.copy(r.n).addScaledVector(n, -r.n.dot(n)).normalize(); _t.addScaledVector(_a, speed * G.turn); } // (an inside corner: on along the new wall, away from the old)
+  const along = _t.length(); if (speed >= W.mv.wall.from && along < (r ? G.stay : G.from)) { s.run = null; return false; }
+  s.vel.copy(_t); if (up) return true;
+  if (r) r.n.copy(n); else if (along >= G.from && offWall(s, n)) startRun(s, n, speed);
+  return true;
+}
+function startRun(s, n, speed) { stopSpin(s); s.run = { n: n.clone(), t: 0 }; if (speed > 1.5) emit('bump', { id: s.id, speed, caught: true }); }
+// each tick after the move: does the run go on? The wall must still be beside his middle, or it has ended or turned away and he flies on. d: how far the nearest surface is
+const LEAVE = 0.5, _rn = V3();
+function runStep(s, d, dt) {
+  const G = runsWalls(), r = s.run; if (!r && !G) return; const c = s.contact;
+  const on = G && c && c.n.y < GRAV.footing && canRun(s) && !s.grab && !s.crawl && !s.absorb && !s.swing && !s.roll;
+  if (r) { if (!on || s.vel.dot(r.n) > LEAVE || s.vel.lengthSq() < G.stay * G.stay || rayEnv(s.pos, _rn.copy(r.n).negate()) > R + 0.35) s.run = null; else r.t += dt; return; }
+  // already against the wall as he gets the air for it (a jump beside it) or his speed over the ground: that is a meeting too. A fall down it is not
+  if (on && d < R + 0.02 && c.n.y > -GRAV.footing && sq(s.vel.x) + sq(s.vel.z) >= G.from * G.from && Math.abs(s.vel.dot(c.n)) <= LEAVE && offWall(s, c.n)) startRun(s, c.n, 0);
+}
 function bounce(s, n) {
   const vn = s.vel.dot(n); if (vn < 0) {
     const speed = Math.abs(vn);
@@ -206,7 +229,8 @@ function bounce(s, n) {
     }
     if (s.absorb) { s.vel.addScaledVector(n, -vn); return; } // already folding onto this surface: it just holds you off it
     // swung into it: gently you fold on, hard and it takes everything the swing had
-    if (s.swing) { endSwing(s); if (speed > SWING.land) { slam(s, n, speed); return; } }
+    if (s.swing) { endSwing(s); if (speed > SWING.land && !runsWalls()) { slam(s, n, speed); return; } }
+    if (meetWall(s, n, speed)) return;
     // under gravity nothing steep holds you by itself: only a hand that was closing on it (Grab), and only on a soft arrival. An impact that staggers or worse holds nobody, then or while the stagger lasts
     // (moves.js, wall) arriving at a wall in the air he folds on it, Grab or no Grab, as in a floating room: the push that kicks through is the wall kick. Slower than wall.from, or with the ground under him, the wall is as it was
     if (W.mv.wall && !s.wantGrab && speed >= W.mv.wall.from && !s.full && !s.orb && !s.fr.legs && !(s.hit && s.hit.tier > 0) && W.tick >= s.stunT && offWall(s, n)) { emit('bump', { id: s.id, speed, caught: true }); stopSpin(s); startAbsorb(s, n, speed); return; }
@@ -305,13 +329,21 @@ function hitBox(s, p, st) {
 function reachFor(s, n, d) {
   if (W.time < s.swingT) return;
   const sp = s.vel.length();
+  if (handsBrake(s, n, d, sp)) return;
   if (sp <= SWING.min) { if (!s.grab) { s.grab = true; stopSpin(s); } return; }
   if (s.grab || -s.vel.dot(n) > SWING.headOn * sp) return;
   if (sp > (freeHanded(s) ? SWING.maxFree : SWING.max)) { _a.copy(n).multiplyScalar(-d); _j.copy(s.vel).multiplyScalar(-0.1 * s.mass); s.vel.multiplyScalar(0.9); addSpin(s, _a, _j); s.pushCd = 0.4; emit('slip', { id: s.id, speed: sp }); return; }
   startSwing(s, sp, n, d);
 }
+// (moves.js, wall.run) hands on a wall that goes on ahead of him take his speed off as they do in the fold, over a moment: no stop at once, and no pivot that would turn him into it. With a rope in hand he is the rope's until he is slow. True: nothing more to do
+export function handsBrake(s, n, d, sp) {
+  if (!runsWalls() || n.y >= GRAV.footing || s.grab || sp <= CATCH_SPEED) return false;
+  if (sp > SWING.min) { _rp.copy(s.vel).addScaledVector(n, -s.vel.dot(n)); const l = _rp.length(); if (l < 1e-6) return false; _rp.multiplyScalar(AHEAD / l).add(s.pos); if (rayEnv(_rp, _rn.copy(n).negate()) > d + 0.5) return false; if (s.line) return true; }
+  startAbsorb(s, n, Math.max(0, -s.vel.dot(n))); return true;
+}
+const AHEAD = 2, _rp = V3();
 function startSwing(s, sp, n, d) {
-  s.swing = { at: s.pos.clone().addScaledVector(n, -d), r: Math.max(d, R + SWING.arm), t: W.time }; stopSpin(s); s.grab = false; s.crawl = null; s.absorb = null;
+  s.swing = { at: s.pos.clone().addScaledVector(n, -d), r: Math.max(d, R + SWING.arm), t: W.time }; stopSpin(s); s.grab = false; s.crawl = null; s.absorb = null; s.run = null;
   const p = W.pilots[s.pilot]; if (p) p.stats.swings++;
   emit('swing', { id: s.id, speed: sp });
 }
@@ -352,10 +384,10 @@ export function physicsStep(dt) {
   for (let i = 0; i < n; i++) {
     const s = list[i];
     if (s.dormant) continue;
-    if (s.inHand) { s.contact = null; continue; } // in a giant's hand (giants.js): the hand moves it
+    if (s.inHand) { s.contact = null; s.run = null; continue; } // in a giant's hand (giants.js): the hand moves it
     if (W.gravity) settleImpacts(s);
     if (s.full) { if (!s.heldBy) tumble(s, dt); } else liveSpin(s, dt);
-    if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; }
+    if (s.heldBy) { s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; }
     if (s.grab && s.contact && !s.full) s.vel.set(0, 0, 0);
     if (s.absorb && loose(s)) s.absorb = null; // (Grab let go inside the fold: he goes on with the slide he still has)
     if (s.absorb) { const a = s.absorb; a.t += dt; if (s.full || !s.contact && a.t > dt * 2) s.absorb = null; else if (a.t >= a.T) { s.absorb = null; if (!(W.mv.wall && W.gravity && !s.wantGrab && a.n.y < GRAV.footing)) { s.vel.set(0, 0, 0); s.grab = true; } } /* (moves.js, wall: a fold on a wall with no Grab held ends in the air, and he falls away) */ else if (s.wantGrab) s.vel.multiplyScalar(dexp(-5 * dt / a.T)); else { const sp = s.vel.length(), x = a.t / a.T, y = (a.t - dt) / a.T, was = a.v0 * (1 - y * y * y); if (W.gravity && sp < was * (1 - 1e-9)) a.v0 *= sp / was; if (sp > 1e-6) s.vel.multiplyScalar(a.v0 * (1 - x * x * x) / sp); } } // under gravity the slide only ever runs down: what a surface met since took off (a second face, a corner) is gone from the fold too, not handed back. (A weightless room keeps the old fold, whose hashes are pinned)
@@ -366,7 +398,7 @@ export function physicsStep(dt) {
     // gravity, on every body nothing holds: not one whose hands hold or crawl a surface or are folding onto it, and not a block's. The speed first and then the place, so that a swing neither gains nor loses
     // e: the energy the tick began with, and what the pull paid for: all a rope may leave this body with
     let e = W.gravity ? s.vel.lengthSq() / 2 + W.gravity * s.pos.y : Infinity;
-    if (W.gravity && !s.block && !s.absorb && !((s.grab || s.crawl) && s.contact && !s.full)) { s.vel.y -= W.gravity * dt; if (s.vel.y < -GRAV.terminal) s.vel.y = -GRAV.terminal; }
+    if (W.gravity && !s.block && !s.absorb && !((s.grab || s.crawl) && s.contact && !s.full)) { const G = s.run && runsWalls(); s.vel.y -= (G && s.run.t < G.time ? W.gravity * G.light : W.gravity) * dt; if (s.vel.y < -GRAV.terminal) s.vel.y = -GRAV.terminal; }
     // under gravity the rope comes before the room: its pull with gravity, its length after the move, and once more after the collision, where it may no longer move a body the room has just put back
     if (W.gravity) { const v2 = s.vel.lengthSq(); if (s.line) ropePull(s, dt); else s.pulling = 0; capSpeed(s); e += (s.vel.lengthSq() - v2) / 2; }
     s.pos.addScaledVector(s.vel, dt);
@@ -388,6 +420,7 @@ export function physicsStep(dt) {
       s.contactT += dt;
       if (s.wantGrab && !s.full && !s.fr.arms && !s.crawl && s.pushCd <= 0 && !s.absorb && !s.swing && !s.block) reachFor(s, tmpN, res.d);
     } else { s.contact = null; s.contactT = 0; if (s.grab) s.grab = false; }
+    runStep(s, res.d, dt);
     if (s.pushCd > 0) s.pushCd -= dt;
     if (W.gravity && s.gas < GRAV.gas) s.gas = Math.min(GRAV.gas, s.gas + refillRate(s) * dt);
     // a grabbed or crawling soldier is glued to the surface it holds
@@ -486,7 +519,7 @@ export function grabBody(s, o) {
   // the catch: L = mu x (separation x closing velocity) about the shared middle, and the two bodies' own spin. Only if neither holds the room
   const fixed = anchored(s) || anchored(o); _t.subVectors(o.vel, s.vel); const L0 = fixed ? V3() : _r.clone().cross(_t).multiplyScalar(mu).addScaledVector(s.spin, ownI(s)).addScaledVector(o.spin, ownI(o));
   // a hand in reach closes: the catch shares the two bodies' momentum (below) and the pair turns together; what the grip cannot hold afterwards it lets go of in holdStep, as any grip
-  s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null;
+  s.hold = o; o.heldBy = s; s.crawl = null; s.swing = null; s.absorb = null; s.run = null; o.crawl = null; o.grab = false; o.swing = null; o.absorb = null; o.run = null;
   const h = s.holdS = { d: _r.clone(), c, u, p, lag, mu, L0: L0.clone(), L: L0, Lr: V3(), w: V3(), qb: o.q.clone(), until: live && o.army.side !== s.army.side ? W.time + HOLD.clinch : Infinity, t: W.time, climb: V3(), twist: V3(), load: 0 };
   // from the catch on, both move as one body: the pair's velocity, and the turn the catch's L gives it, round its middle
   pairApply(h, ownI(s) + ownI(o), L0, true, h.w);
@@ -598,6 +631,8 @@ export function legsExit(v, d, legs, out) {
   return out;
 }
 const _lp = V3(), _lv = V3(), _ld = V3(), _lx = V3();
+// (moves.js, wall.run) running along a wall or folded on one: a push now is the kick off it
+export const wallKick = s => !!runsWalls() && (!!s.run || !!s.absorb && s.absorb.n.y < GRAV.footing);
 // the velocity a push right now would leave you with, along dir with these legs (m/s): off the surface of normal n, or off the body other. The sim and every preview of it ask this
 export function pushExit(s, dir, legs, n, other, out) {
   legs *= s.mass / (s.mass + s.load) * (!other && offWall(s, n) ? W.mv.wall.push : W.mv.push); // (off a wall met in the air, a floating room's push, whole)
@@ -612,17 +647,18 @@ export function pushExit(s, dir, legs, n, other, out) {
   // a hand holding or crawling takes its own motion with it; a body in flight or in the fold keeps its slide, and what was going into the surface is the surface's
   if (jump && s.crawl && !s.absorb) return out.copy(_ld).multiplyScalar(legs).add(_lx.set(s.vel.x, 0, s.vel.z)); // a jump from a walk keeps the walk: the legs push from it, not from rest
   if (s.grab || s.crawl && !s.absorb) _lv.set(0, 0, 0); else { _lv.copy(s.vel); const vn = _lv.dot(n); if (vn < 0) _lv.addScaledVector(n, -vn * (1 + ABSORB.spring)); } // (a foot put down early meets the surface as the fold would, spring and all)
+  if (!other && wallKick(s)) { const L = fadeLegs(legs, _lv.dot(_ld)); if (s.absorb) _lv.addScaledVector(n, s.absorb.vn * ABSORB.spring * (1 - s.absorb.t / s.absorb.T)); return out.copy(_lv).addScaledVector(_ld, L); } // the kick off a wall: all of it along the look, and his speed along the wall is not the price of the turn
   if (s.grab && freeHanded(s)) legs *= SWING.pushFree; // both hands pulling on what they hold, as well as the legs: the hardest push there is, from rest
   if (s.absorb && s.absorb.vn) _lv.addScaledVector(n, s.absorb.vn * ABSORB.spring * (1 - s.absorb.t / s.absorb.T));
   return legsExit(_lv, _ld, legs, out);
 }
 // no solid footing to coil on: a push now is a kick, and goes on the press
-export const isKick = s => !s.contact || !!s.absorb || !!s.swing || !!s.heldBy;
+export const isKick = s => !s.contact || !!s.run || !!s.absorb || !!s.swing || !!s.heldBy;
 // push off the surface currently touched. dir is world; returns false if not possible
 export function push(s, dir, speed) {
   if (!s.contact || s.full || s.fr.legs) return false;
   pushExit(s, dir, speed, s.contact.n, null, _v); s.vel.copy(_v);
-  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   emit('push', { id: s.id, speed: s.vel.length() });
   return true;
 }
@@ -632,7 +668,7 @@ export const canLetGo = s => s.fr.legs && !s.full && !s.fr.arms && !s.block && !
 export function letGo(s, dir) {
   if (!canLetGo(s)) return false;
   if (s.hold) releaseBody(s);
-  s.vel.copy(pushDir(s.contact.n, dir, _v2)).multiplyScalar(LEGS_DRIFT.speed); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = LEGS_DRIFT.clear;
+  s.vel.copy(pushDir(s.contact.n, dir, _v2)).multiplyScalar(LEGS_DRIFT.speed); s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = LEGS_DRIFT.clear;
   emit('push', { id: s.id, speed: LEGS_DRIFT.speed });
   return true;
 }
@@ -642,7 +678,7 @@ export function letGo(s, dir) {
 export function kickThrough(s, dir, speed, n) {
   if (s.full || s.fr.legs) return false;
   pushExit(s, dir, speed, n, null, _v); s.vel.copy(_v);
-  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.kicks++;
   emit('push', { id: s.id, speed: s.vel.length(), kick: true });
   return true;
@@ -664,12 +700,12 @@ export function pushOffBody(s, other, dir, speed) {
   _v.subVectors(s.pos, other.pos); const d = _v.length(); if (d < 1e-6) _v.set(0, 0, 1); else _v.divideScalar(d);
   pushExit(s, dir, speed, _v, other, _v2);
   const share = pushShare(s, other); _v2.sub(s.vel); const gain = _v2.length(); // what changed, and the same momentum the other way
-  s.vel.add(_v2); s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
+  s.vel.add(_v2); s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = 0.35; s.pushes++;
   if (share < 1) {
     // the body takes the other half at the point your foot meets it: away from its centre, it turns as well as moves
     _j.copy(_v2).multiplyScalar(-s.mass);
     _lx.copy(_v2); if (gain > 1e-6) _lx.divideScalar(gain); _t.subVectors(other.pos, s.pos); _t.addScaledVector(_lx, -_t.dot(_lx)).negate(); if (_t.lengthSq() > 0.36) _t.setLength(0.6);
-    other.vel.addScaledVector(_j, 1 / other.mass); addSpin(other, _t, _j); other.grab = false; other.crawl = null; other.absorb = null; other.swing = null;
+    other.vel.addScaledVector(_j, 1 / other.mass); addSpin(other, _t, _j); other.grab = false; other.crawl = null; other.absorb = null; other.run = null; other.swing = null;
     if (!other.full && !other.orb) other.staggerT = W.time + HOLD.stagger;
     noteBump(other);
   }
@@ -688,7 +724,7 @@ export function kickTarget(s, dir) {
 export function kickOff(s, other, dir, speed) {
   if (other.heldBy) releaseBody(other.heldBy);
   _ld.copy(dir).normalize(); legsExit(other.vel, _ld, speed * Math.min(1, s.mass / other.mass) * W.mv.push, _v2).sub(other.vel); const gain = _v2.length();
-  other.grab = false; other.crawl = null; other.absorb = null; other.swing = null; other.contact = null; other.vel.add(_v2);
+  other.grab = false; other.crawl = null; other.absorb = null; other.run = null; other.swing = null; other.contact = null; other.vel.add(_v2);
   _j.copy(_v2).multiplyScalar(other.mass); _t.subVectors(s.pos, other.pos); if (gain > 1e-6) _t.addScaledVector(_v2, -_t.dot(_v2) / (gain * gain)); if (_t.lengthSq() > 0.36) _t.setLength(0.6); addSpin(other, _t, _j);
   if (!other.full && !other.orb) other.staggerT = W.time + HOLD.stagger; noteBump(other);
   s.pushCd = 0.35; const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.kicks++;

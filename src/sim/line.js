@@ -58,7 +58,7 @@ export function fireLine(s, side) {
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
   const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
   if (W.gravity) { if (!W.mv.rope.reel) ropeKick(s, l); /* (a rope that winds catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
-  s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
+  s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
   emit('line', { id: s.id, side, at: [a.at.x, a.at.y, a.at.z], body: a.body ? a.body.id : -1 });
   return true;
@@ -124,7 +124,7 @@ function pull(s, l, dt, other) {
   if (r <= l.r) return;
   const dvr = Math.min(0, -l.u - vr); // the line only pulls: inwards, at the reel's speed, whatever was going outwards is gone
   if (o) { // on a body: only the pull, shared as any push off them is. The angular momentum about the two of them looks after itself
-    const share = pushShare(s, o), over = r - l.r; s.vel.addScaledVector(_e, dvr * share); o.vel.addScaledVector(_e, -dvr * (1 - share)); s.pos.addScaledVector(_e, -over * share); o.pos.addScaledVector(_e, over * (1 - share)); o.grab = false; o.crawl = null; o.absorb = null; o.swing = null;
+    const share = pushShare(s, o), over = r - l.r; s.vel.addScaledVector(_e, dvr * share); o.vel.addScaledVector(_e, -dvr * (1 - share)); s.pos.addScaledVector(_e, -over * share); o.pos.addScaledVector(_e, over * (1 - share)); o.grab = false; o.crawl = null; o.absorb = null; o.run = null; o.swing = null;
   } else tether(s, at, l.r, l.u, !!other); // on the room, or something holding it
 }
 export function linesStep(dt) {

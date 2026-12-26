@@ -56,7 +56,7 @@ export function join(lead, s, auto = false) {
   if (!anchoredLead(b)) { b.L.add(_r.subVectors(s.pos, b.com).cross(_v.subVectors(s.vel, b.vel)).multiplyScalar(M * s.mass / T)).addScaledVector(s.spin, bodyI(s)); b.com.multiplyScalar(M).addScaledVector(s.pos, s.mass).divideScalar(T); b.vel.multiplyScalar(M).addScaledVector(s.vel, s.mass).divideScalar(T); }
   _q.copy(b.q).invert();
   b.members.push({ s, off: _v.subVectors(s.pos, lead.pos).applyQuaternion(_q).clone(), slot: slot(b.members.length) });
-  s.block = b; s.grab = false; s.crawl = null; s.absorb = null; s.swing = null; s.wantGrab = false; s.hold = s.hold || null;
+  s.block = b; s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.wantGrab = false; s.hold = s.hold || null;
   emit('link', { id: s.id, lead: lead.id });
 }
 // you leave as you were moving: your point of the block's velocity, and its turn
