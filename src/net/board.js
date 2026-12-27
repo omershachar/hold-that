@@ -4,6 +4,8 @@
 // lanes: the columns anybody added after Done, in order, { id, name, by, at }; a note in one has its id as its area. They came in 0.48.0: a page from before them is never sent a note in one (server/app.mjs)
 // What may be written on it, and what each change does. No DOM and no files here: the server (server/board.mjs) keeps it, the page (src/client/board.js) draws it, node --test runs it.
 // draft: a suggestion, work not yet agreed on. It came in 0.47.0: a page from before it does not know the area, so the server shows it drafts only when it asks for them (server/app.mjs)
+import { cleanShare } from './share.js';
+// setup, when it has one, is somebody's settings (share.js), to be put on from the note
 export const AREAS = ['draft', 'todo', 'doing', 'done'], BOARD = { text: 160, name: 20, notes: 150, away: 150, says: 40, lanes: 8, lane: 20, voiceBytes: 1000 * 1024, voiceSecs: 60, voiceFiles: 2000 };
 // a note is one size, w by h, with gap under it, whatever is on it: a column is a list of equal slots. A place in it is still sent and kept as x (0 to 1) and y (0 to ymax), as when notes lay where they were let go, so an older page and an agent
 // that knows nothing of slots go on working: only the order of the numbers counts. SLOT is the step between two notes written down tidily, FIRST the first one's y, NEAR the least that must lie between two for another to go in there
@@ -30,7 +32,7 @@ export const emptyBoard = () => ({ v: 0, notes: [], away: [], lanes: [] });
 export function cleanChange(o) {
   if (!o || typeof o !== 'object') return null; const by = line(o.by, BOARD.name), area = AREAS.includes(o.area) || isLane(o.area) ? o.area : null;
   if (o.op === 'lane') { const name = line(o.name, BOARD.lane); return name ? { op: 'lane', name, by } : null; }
-  if (o.op === 'add') { const text = line(o.text, BOARD.text), v = voiceOf(o); return (text || v) && area ? { op: 'add', text, area, by, ...(v || {}), ...(line(o.from, BOARD.name) ? { from: line(o.from, BOARD.name) } : {}), ...(o.x != null && o.y != null ? { x: at01(o.x), y: atY(o.y) } : {}) } : null; }
+  if (o.op === 'add') { const text = line(o.text, BOARD.text), v = voiceOf(o); return (text || v) && area ? { op: 'add', text, area, by, ...(v || {}), ...(o.setup && cleanShare(o.setup) ? { setup: cleanShare(o.setup) } : {}), ...(line(o.from, BOARD.name) ? { from: line(o.from, BOARD.name) } : {}), ...(o.x != null && o.y != null ? { x: at01(o.x), y: atY(o.y) } : {}) } : null; }
   if (!isId(o.id)) return null;
   if (o.op === 'unlane') return isLane(o.id) ? { op: 'unlane', id: o.id, by } : null;
   if (o.op === 'from') return { op: 'from', id: o.id, from: line(o.from, BOARD.name), by };
@@ -62,7 +64,7 @@ export function applyChange(b, c, { id, at }) {
   if (c.op === 'lane') { if (lanes.length >= BOARD.lanes) return { ok: false, why: 'lanes' }; if (lanes.some(l => l.name.toLowerCase() === c.name.toLowerCase())) return { ok: false, why: 'same' }; lanes.push({ id: 'l' + id, name: c.name, by: c.by, at }); b.v++; return { ok: true, id: 'l' + id }; }
   if (c.op === 'unlane') { const i = lanes.findIndex(l => l.id === c.id); if (i < 0) return { ok: false, why: 'gone' }; if (b.notes.some(n => n.area === c.id)) return { ok: false, why: 'busy' }; lanes.splice(i, 1); b.v++; return { ok: true, id: c.id }; }
   if ((c.op === 'add' || c.op === 'move') && !known(c.area)) return { ok: false, why: 'lane' };
-  if (c.op === 'add') { if (b.notes.length >= BOARD.notes) return { ok: false, why: 'full' }; const [x, y] = c.x != null ? [c.x, c.y] : [0, lastY(b.notes, c.area)]; b.notes.push({ id, text: c.text, area: c.area, x, y, by: c.by, at, r: 1, ...(c.from ? { from: c.from } : {}), ...(c.voice ? { voice: c.voice, secs: c.secs } : {}) }); settle(b.notes, c.area); b.v++; return { ok: true, id }; }
+  if (c.op === 'add') { if (b.notes.length >= BOARD.notes) return { ok: false, why: 'full' }; const [x, y] = c.x != null ? [c.x, c.y] : [0, lastY(b.notes, c.area)]; b.notes.push({ id, text: c.text, area: c.area, x, y, by: c.by, at, r: 1, ...(c.from ? { from: c.from } : {}), ...(c.voice ? { voice: c.voice, secs: c.secs } : {}), ...(c.setup ? { setup: c.setup } : {}) }); settle(b.notes, c.area); b.v++; return { ok: true, id }; }
   const from = c.op === 'back' ? b.away : b.notes, i = from.findIndex(n => n.id === c.id); if (i < 0) return { ok: false, why: 'gone' }; const n = from[i];
   // an answer under a note: the note itself is as it was (its r too, so whoever is writing on it is not told it changed). Past 40 the oldest goes
   if (c.op === 'say') { (n.says ||= []).push({ text: c.text, by: c.by, at, ...(c.voice ? { voice: c.voice, secs: c.secs } : {}) }); if (n.says.length > BOARD.says) n.says.shift(); b.v++; return { ok: true, id: n.id }; }

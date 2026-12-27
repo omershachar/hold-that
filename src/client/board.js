@@ -28,7 +28,8 @@ const PAD = 14, HEAD = 56, LANE = CLOTH.w + 2 * PAD, ZOOM = [0.2, 2.5], OPEN_Z =
 // a note is carried only on purpose: with a mouse after CARRY px (under that it is a press with an unsteady hand, and opens the note), with a finger after HOLD ms without moving SLIP px (sooner it is a scroll).
 // Done shows its newest FOLD notes, and the rest behind their number
 const CARRY = 28, HOLD = 400, SLIP = 10, FOLD = 6;
-export function initBoard({ close, sound = () => { } }) {
+// useSetup(share): puts a card's settings on (sharepage.js) and gives back the way to undo it
+export function initBoard({ close, sound = () => { }, useSetup = null }) {
   const B = { v: -1, notes: [], lanes: [], open: null, press: null, drag: null, skip: false, old: false, timer: 0, up: false, busy: 0 }, els = new Map(), area = {}, vp = $('boardAreas'), V = { x: 0, y: 0, z: 1, set: false }, size = { w: 0, h: 0 };
   const listed = () => matchMedia('(max-width:700px)').matches, ids = () => [...AREAS, ...B.lanes.map(l => l.id)], nameOf = a => W.areas[a] || (B.lanes.find(l => l.id === a) || {}).name || '';
   // word: what the undo arrow says beside it, where it says anything
@@ -100,7 +101,7 @@ export function initBoard({ close, sound = () => { } }) {
   function paint(n) {
     let e = els.get(n.id); if (!e) { e = document.createElement('button'); e.className = 'bd-note'; e.dataset.id = n.id; e.append(document.createElement('i'), document.createElement('span'), document.createElement('small')); els.set(n.id, e); hold(e); }
     if ((e.dataset.pic || '') !== (n.pic || '')) { e.dataset.pic = n.pic || ''; e.firstChild.replaceChildren(...(n.pic ? [picOf(n.pic)] : [])); }
-    e.children[1].dir = wayOf(n.text); e.children[1].textContent = n.text || (n.voice ? W.voiceNote : ''); e.children[1].classList.toggle('mute', !n.text); e.classList.toggle('said', !!n.voice);
+    e.children[1].dir = wayOf(n.text); e.children[1].textContent = n.text || (n.voice ? W.voiceNote : ''); e.children[1].classList.toggle('mute', !n.text); e.classList.toggle('said', !!n.voice); e.classList.toggle('setup', !!n.setup);
     if ((e.dataset.voice || '') !== (n.voice || '')) { e.dataset.voice = n.voice || ''; e.querySelector('.bd-play')?.remove(); if (n.voice) e.append(playButton(n.voice, n.secs || 1, 'span')); }
     e.children[2].textContent = [n.from || n.by || W.nobody, ageWord(n.at), ...(n.says && n.says.length ? [W.says({ n: n.says.length })] : []), ...(hasLink(n) ? [W.link] : [])].join(' · '); e.dataset.age = daysAgo(n.at) < 1 ? 'new' : daysAgo(n.at) < 7 ? 'week' : 'old'; e.classList.toggle('talked', !!(n.says && n.says.length)); e.style.setProperty('--hue', hueOf(n.from || n.by));
   }
@@ -180,12 +181,13 @@ export function initBoard({ close, sound = () => { } }) {
   // the one form: a new note (a: its column) or one that is there (id)
   function write(a, id = null) {
     const n = id && B.notes.find(m => m.id === id); if (id && !n) return; B.open = { a: n ? n.area : a, id, r: n && n.r }; sound(); $('boardText').value = n ? n.text : ''; $('boardAway').hidden = $('boardMove').hidden = !n; $('boardForm').hidden = false;
-    $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
+    $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardUse').hidden = !(n && n.setup && useSetup); $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
   }
   // a note a link asked for: opened to be read, from its first answer, with no keyboard coming up over it on a phone
   function seek() { const n = B.notes.find(m => m.id === B.want); if (!n) return false; B.want = null; if (B.open && B.open.id === n.id) return true; if (els.get(n.id)?.hidden) { B.old = true; draw(); } if (els.get(n.id)) show(els.get(n.id)); write(n.area, n.id); $('boardSays').scrollTop = 0; $('boardClose').focus({ preventScroll: true }); return true; }
   $('boardClose').onclick = () => closeNote(); $('boardClose').setAttribute('aria-label', W.close);
   $('boardLink').onclick = async () => { const id = B.open && B.open.id, b = $('boardLink'); if (!id) return; sound(); if (!await copied(linkTo(id), $('boardForm'))) { $('boardSay').value = linkTo(id); $('boardSay').select(); return; } b.textContent = W.linkCopied; b.focus({ preventScroll: true }); setTimeout(() => { b.textContent = W.copyLink; }, 1600); };
+  $('boardUse').onclick = () => { const n = B.open && B.notes.find(m => m.id === B.open.id); if (!n || !n.setup) return; sound(); const back = useSetup(n.setup); shut(); say(WORDS.set.share.taken, () => { sound(); back(); say(''); }, WORDS.set.share.undo); };
   function shut() { const id = B.open && B.open.id; B.open = null; noteRec.reset(); sayRec.reset(); stopVoice(); $('boardForm').hidden = true; (id && els.get(id) && !els.get(id).hidden && els.get(id) || area.todo.box.querySelector('.bd-add')).focus({ preventScroll: true }); }
   // what closing does: nothing changed, nothing sent; else the change is kept, and the form stays only when the server said no
   function dirty() { const o = B.open, text = $('boardText').value.trim(); if (!o) return false; if (!o.id) return !!text || noteRec.pending; const n = B.notes.find(m => m.id === o.id); return !!n && (n.text !== text && (!!text || !n.voice) || n.area !== o.a); }

@@ -15,9 +15,9 @@ const url = argv.find(a => /^https?:/.test(a)), base = opt('--base') || 'origin/
 if (!url && !dry) { console.error('usage: node tools/e2e-affected.mjs <url of a server of your own> [--base origin/main] [--jobs n] [--dry] [--all]'); process.exit(2); }
 if (url && /:8790\b/.test(url)) { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
 
-const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'voice', 'board-editor', 'board-view'];
+const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'voice', 'board-editor', 'board-view', 'share'];
 // these write on the server's Board and inbox, so each gets a server of its own with empty folders: on a shared one they fail on the notes the others left
-const OWN = new Set(['voice', 'board-editor', 'board-view']);
+const OWN = new Set(['voice', 'board-editor', 'board-view', 'share']);
 // [what a path matches, the suites it touches]; the first rule that matches wins. 'all' is every suite
 const RULES = [
   [/^(docs\/|\.claude\/|clips\/|.*\.md$|test\/)/, []], // words and unit tests: npm test covers them
@@ -26,6 +26,7 @@ const RULES = [
   [/^src\/sim\/(blade|combat|weapons)\.js$/, ['smoke', 'desktop', 'line', 'grab']],
   [/^src\/sim\/(line|gravity|physics)\.js$/, ['smoke', 'line', 'grab', 'view']],
   [/^src\/sim\//, ['smoke', 'desktop', 'flow', 'line']],
+  [/^src\/net\/share\.js$|^server\/setup\.mjs$|^src\/client\/(share\w*|everyone)\.js$/, ['share', 'smoke']],
   [/^(src\/net|server)\/board\.m?js$|^src\/client\/board\w*\.js$/, ['board-editor', 'board-view', 'smoke']],
   [/^src\/client\/(voice\w*|wrist\w*|tellpanel)\.js$/, ['voice', 'watch', 'smoke']],
   [/^(src\/net\/|server\/)/, ['smoke', 'watch', 'line']],
@@ -33,9 +34,10 @@ const RULES = [
   [/^src\/client\/(render|sphere|giantfig|bladelist|motion|autoquality|aimmark|strikecue)\.js$/, ['render', 'view', 'smoke']],
   [/^src\/client\/(view|rig)\.js$/, ['view', 'render']],
   [/^src\/client\/sbx\w+\.js$/, ['grab', 'flow']],
-  [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop']],
+  [/^src\/client\/(keys|input|touch|pad)\w*\.js$/, ['pad', 'touch', 'desktop', 'share']],
   [/^src\/client\/(main|page|reelshow|giantsmenu|lastfreeze|ghostplay|watching)\.js$/, ['flow', 'desktop', 'smoke', 'touch', 'pad']], // (the phone's and the controller's input is in it too)
-  [/^src\/client\/(words|settings|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/(words|juice|news|getgame|getpanel|installers|score|coach|firstflight|giantsgame|field|logo)\.js$|^src\/client\/style\.css$/, ['flow', 'desktop', 'smoke']],
+  [/^src\/client\/settings\.js$/, ['flow', 'desktop', 'smoke', 'share']],
   [/^src\/client\/audio\.js$/, ['smoke']],
 ];
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };

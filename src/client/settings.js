@@ -2,6 +2,7 @@
 import { PREFIX, carrySaves } from './saves.js';
 import { expMigrate, expOn, expSet } from './experiments.js';
 import { coloursOnly } from './wardrobe.js';
+import { EVERYONE } from './everyone.js'; import { SHARED, cleanShare, same } from '../net/share.js';
 // before the first read: what a player saved under the game's old name is copied to the new keys, once (saves.js)
 try { carrySaves(localStorage); } catch (e) { }
 export const store = {
@@ -11,7 +12,7 @@ export const store = {
 
 // exp: the experiments that are on, { id: true } (experiments.js, the watch's Experiments app); every one is off until turned on
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. voice: Voice orders (voiceorders.js), off unless turned on; voiceBy: who hears it, 'vosk' (built in) or 'own' (the player's own dictation). voiceFree: the watch answers to its name with no button held, off unless turned on. swing: the real swing, an experiment, off unless asked for. No map here: with none chosen the room is DEFAULT_MAP
-const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 1, lines: 'endless', sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, lefty: 0, mouseLeft: 0, trim: 1, hints: 1, callouts: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
+export const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 1, lines: 'endless', sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, lefty: 0, mouseLeft: 0, trim: 1, hints: 1, callouts: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 1, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
@@ -33,28 +34,43 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 
   // lefty: gun and sword in the left hand. mouseLeft: and the mouse too, so the keys lie under the right one (keys.js LEFT_MOUSE); means nothing while lefty is off, and is remembered
   // noMouse: playing with the keyboard alone, the name of a ready keyboard (keys.js KEYBOARDS), or null, with a mouse. turnSpeed: how fast a held look key turns you, degrees a second (60 to 300). keyAim: the aim help for the look keys (nomouse.js HELP)
   noMouse: null, turnSpeed: 140, keyAim: 1 });
-const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
-export const SET = Object.assign(fresh(), store.get('settings', {}));
+// Everyone's default (src/net/share.js): what the host of this server set, as it was last heard (/api/setup), or the release's own (everyone.js). BASE is the game's defaults with it on: what every setting is until the player changes it.
+// Only what the player changed is stored, so a new default reaches whoever left that setting alone (it was the whole object until 2026-12-27, and no default ever reached anybody who had played)
+const heard = () => { const h = store.get('everyone', undefined); return h === undefined ? EVERYONE : h && cleanShare(h); };
+const baseOf = e => ({ ...DEFAULTS, ...(e ? e.settings : {}) });
+let ALL = heard(), BASE = baseOf(ALL);
+export const everyone = () => ALL, baseSettings = () => BASE;
+const copy = v => v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v, fresh = () => Object.fromEntries(Object.entries(BASE).map(([k, v]) => [k, copy(v)]));
+const had = store.get('settings', null), whole = !!had && store.get('settingsV', 1) < 2; // (one from before: every setting, or a page seeded by a tool)
+export const SET = Object.assign(whole ? { ...DEFAULTS, teams: [...DEFAULTS.teams] } : fresh(), had || {});
 delete SET.bloom; delete SET.rollKeys; // (settings that are gone)
 // Rings were two settings, preview (where you land) and lineHint (where a rope catches), always turned together until 2026-12-21: one now, preview. Moved in once (either on is on), and
 // the hologram (holo) is gone with its switch
-if (Object.hasOwn(SET, 'lineHint') || Object.hasOwn(SET, 'holo')) { if (SET.lineHint) SET.preview = 1; delete SET.lineHint; delete SET.holo; store.set('settings', SET); }
+if (Object.hasOwn(SET, 'lineHint') || Object.hasOwn(SET, 'holo')) { if (SET.lineHint) SET.preview = 1; delete SET.lineHint; delete SET.holo; saveSettings(); }
 // Brace and First minute were switches of their own in Settings until 2026-12-21; they are experiments now (experiments.js), moved in once
-if (Object.hasOwn(SET, 'brace') || Object.hasOwn(SET, 'firstMinute')) { expMigrate(SET); store.set('settings', SET); } else expMigrate(SET);
+if (Object.hasOwn(SET, 'brace') || Object.hasOwn(SET, 'firstMinute')) { expMigrate(SET); saveSettings(); } else expMigrate(SET);
 // ropes that never run out are the default from 2026-12-13, the same way: once over a stored On, and a choice made after sticks. Off stays off
-if (!store.get('endlessOn', false)) { if (SET.lines === 'on') SET.lines = 'endless'; store.set('endlessOn', true); store.set('settings', SET); }
+if (!store.get('endlessOn', false)) { if (had && SET.lines === 'on') SET.lines = 'endless'; store.set('endlessOn', true); saveSettings(); }
 // the rings that show where a rope catches and you land are off from 2026-12-16 (the owner: "It looks bad"), the same way: once over a stored On
-if (!store.get('ringsOff', false)) { SET.preview = 0; store.set('ringsOff', true); store.set('settings', SET); }
+if (!store.get('ringsOff', false)) { if (had) SET.preview = 0; store.set('ringsOff', true); saveSettings(); }
 // Comic is the look from 2026-12-16 (the owner: "very pretty"), the same way: once over a stored off, and a choice made after sticks
-if (!store.get('comicOn', false)) { SET.comic = 1; store.set('comicOn', true); store.set('settings', SET); }
+if (!store.get('comicOn', false)) { if (had) SET.comic = 1; store.set('comicOn', true); saveSettings(); }
 // a surface you reach holds you by itself again from 2026-12-25 (the owner; for a day, 2026-12-24, it did only while Grab was held), the same way: once over a stored Off, and a choice made after sticks
-if (!store.get('autoGrabOn', false)) { SET.autoCatch = 1; store.set('autoGrabOn', true); store.set('settings', SET); }
+if (!store.get('autoGrabOn', false)) { if (had) SET.autoCatch = 1; store.set('autoGrabOn', true); saveSettings(); }
 // the orders panel is open from 2026-12-21 (the owner: "i want the commands to always be shown", a switch kept), the same way: once over a stored off, and a choice made after sticks
-if (!store.get('ordersOn', false)) { SET.ordersOpen = 1; store.set('ordersOn', true); store.set('settings', SET); }
+if (!store.get('ordersOn', false)) { if (had) SET.ordersOpen = 1; store.set('ordersOn', true); saveSettings(); }
 // the new suit is everyone's from 2026-12-23 (the owner), the same way: once over a stored suit and over the pieces of the old ones, colours kept. What was worn before stays under wardrobeOld, and an outfit picked after sticks
 if (!store.get('suitOn', false)) { SET.suit = 'base'; const made = store.get('wardrobeMade', null); if (SET.wardrobe || made) store.set('wardrobeOld', { worn: SET.wardrobe, made });
-  SET.wardrobe = coloursOnly(SET.wardrobe); if (made) store.set('wardrobeMade', coloursOnly(made)); store.set('suitOn', true); store.set('settings', SET); }
-export function saveSettings() { store.set('settings', SET); }
+  SET.wardrobe = coloursOnly(SET.wardrobe); if (made) store.set('wardrobeMade', coloursOnly(made)); store.set('suitOn', true); saveSettings(); }
+// what was never changed is everyone's from here on
+if (whole) for (const k in BASE) if (same(SET[k], DEFAULTS[k])) SET[k] = copy(BASE[k]);
+if (whole || !had) { store.set('settingsV', 2); if (whole) saveSettings(); }
+export function saveSettings() { store.set('settings', Object.fromEntries(Object.entries(SET).filter(([k, v]) => !(k in BASE) || !same(v, BASE[k])))); }
+// everyone's default as the server has it now (null: the game's own). What the player changed stays; the rest follows. Whether anything did
+export function takeEveryone(e) {
+  const next = e ? cleanShare(e) : null; store.set('everyone', next); if (same(next, ALL)) return false; const nb = baseOf(next);
+  for (const k in SHARED) if (k in BASE && same(SET[k], BASE[k])) SET[k] = copy(nb[k]); ALL = next; BASE = nb; saveSettings(); return true;
+}
 // an experiment, on or off (experiments.js): the one place each is read and turned
 export const on = id => expOn(SET, id);
 export function setExp(id, v) { if (expSet(SET, id, v)) saveSettings(); }

@@ -1,6 +1,6 @@
 // The keyboard: what each action is bound to, kept in this browser. Everything else asks here, so a rebind reaches the
 // controls, the hints, the help screen and the tutorial's words at once.
-import { store, SET } from './settings.js';
+import { store, SET, everyone } from './settings.js';
 import { clash } from './keyshare.js';
 
 /* What a fight needs is within the left hand's reach from W A S D, as the big shooters have it: twenty keys (SHORT). Left of T, G and B, nothing further.
@@ -67,7 +67,14 @@ export function settleKeys(saved, v = KEYS_V) {
   for (const id in DEFAULTS) if (!(id in kept)) { if (DEFAULTS[id] === null) { out[id] = null; continue; } const code = home(id) ? DEFAULTS[id] : SPARE.find(c => !used.has(c)); out[id] = code; used.add(code); }
   return out;
 }
-export const KEY = settleKeys(store.get('keys', {}), store.get('keysV', 1));
+// the keys until the player changes one: the game's, with everyone's default on them (settings.js). A player who changed any has them all as he left them
+// (what is stored, or null when that is nothing: an empty list is no change either)
+const keptKeys = () => { const k = store.get('keys', null); return k && typeof k === 'object' && Object.keys(k).length ? k : null; };
+export const plainMap = () => { const e = everyone(); return e && e.keys ? settleKeys({ ...DEFAULTS, ...e.keys }) : { ...DEFAULTS }; };
+// (Default keys stored the whole list until 2026-12-27: a browser with every key where the game puts it has changed none. Once)
+if (!store.get('keysOnce', false)) { const k = keptKeys(); if (k && !store.get('keysMine', null)) { const now = settleKeys(k, store.get('keysV', 1)); if (Object.keys(DEFAULTS).every(id => now[id] === DEFAULTS[id])) { store.set('keys', {}); store.set('keysV', KEYS_V); } } store.set('keysOnce', true); }
+export const KEY = keptKeys() ? settleKeys(keptKeys(), store.get('keysV', 1)) : plainMap();
+export const followKeys = () => { if (!keptKeys()) Object.assign(KEY, plainMap()); }; // (everyone's default was changed)
 const save = () => { store.set('keys', KEY); store.set('keysV', KEYS_V); };
 
 // every action on a key: one, or a few that may share it (keyshare.js)
@@ -87,7 +94,11 @@ export function rebind(id, code) {
 // the keys and the controller's buttons of a setup brought from elsewhere (combos.js readSetup)
 export function takeKeys(keys, v = KEYS_V) { Object.assign(KEY, settleKeys(Object.fromEntries(Object.entries(keys).filter(([id]) => Object.hasOwn(DEFAULTS, id))), v)); save(); }
 export function takePad(map) { Object.assign(PAD_MAP, cleanPad(map)); store.set('pad', PAD_MAP); }
-export function resetKeys() { Object.assign(KEY, DEFAULTS); save(); store.set('keysMine', null); }
+// the map a ready keyboard is, or the game's own
+export const mapOf = name => name && Object.hasOwn(MAPS_BY, name) ? MAPS_BY[name] : DEFAULTS;
+// the keys as they are, and the way back to them (a shared setup taken back)
+export function keepKeys() { const map = { ...KEY }, kept = [['keys', {}], ['keysV', KEYS_V], ['keysMine', null]].map(([k, d]) => [k, store.get(k, d)]); return () => { Object.assign(KEY, map); for (const [k, v] of kept) store.set(k, v); }; }
+export function resetKeys() { Object.assign(KEY, plainMap()); store.set('keys', {}); store.set('keysV', KEYS_V); store.set('keysMine', null); }
 export const held = (keys, id) => (keys.has(KEY[id]) && means(KEY[id], id)) || (id === 'grab' && KEY.grab === 'ShiftLeft' && keys.has('ShiftRight') && !Object.values(KEY).includes('ShiftRight') && !(quiet.has('ShiftRight') && quiet.get('ShiftRight').has('grab')));
 
 /* Playing without a mouse: one ready key map (setKeyboard), WASD and the arrows: the short list as it is, and seven keys for the right hand. Its name is in WORDS.set.keyboards.

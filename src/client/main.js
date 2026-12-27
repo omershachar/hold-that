@@ -17,7 +17,7 @@ import {
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, braceK, CROUCH, PRONE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
-import { SET, store, saveSettings, resetSettings, resetSome, on, setExp } from './settings.js'; import { EXPERIMENTS } from './experiments.js';
+import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom, fireRateOf } from './setupscreen.js';
@@ -36,7 +36,7 @@ import { speedFeel } from './forest.js';
 import { springTo, springVec, spring, bankOf, BANK, swayOf, SWAY, bob, kick, strideStep, HITPAUSE } from './motion.js';
 import { flickBuffer, noteLook, flickOf, swingMove, FLICK, guardFlick } from './swingdir.js';
 import { makeKeyLook } from './keylook.js'; import { keyGuard, helpReach, arrowOf } from './nomouse.js';
-import { MOUSE_ACTIONS, KEYBOARDS, LEFT_MOUSE, readyFor, settleKeyboard, playKeys, KEY, actionOf, actionsOn, means, quiet, actionsFor, SLOT_ACTIONS, SQUAD_ACTIONS, rebind, mirrorKey, SHORT, isExtra, KEYS_V, keyboardOf, defaultKeys, bringKeys, ownKeys, enterDoes, PAD_ACTS, PAD_PRESETS, PAD_MAP, padButton, padButtonName, padPlace, rebindPad, setPad, takePad, held, keyName, kbd, padName, input, touchName } from './keys.js';
+import { MOUSE_ACTIONS, KEYBOARDS, LEFT_MOUSE, readyFor, settleKeyboard, playKeys, KEY, actionOf, actionsOn, means, quiet, actionsFor, SLOT_ACTIONS, SQUAD_ACTIONS, rebind, mirrorKey, SHORT, isExtra, KEYS_V, keyboardOf, defaultKeys, bringKeys, ownKeys, keepKeys, followKeys, mapOf, plainMap, enterDoes, PAD_ACTS, PAD_PRESETS, PAD_MAP, padButton, padButtonName, padPlace, rebindPad, setPad, takePad, held, keyName, kbd, padName, input, touchName } from './keys.js';
 import { updateNote, updateState, reloadOk } from './updatenote.js';
 import { V as VOICE, voiceOn, voiceOff, voiceWords, holdToTalk, letGo, hearSamples, voiceMore, talkDrop, earsOpen, FREE } from './voiceorders.js'; import { things, understand, sentences, woken } from './watchvoice.js';
 import { ORDER_KINDS, settleWords, plain as plainWords, matchTyped } from './voicewords.js';
@@ -3096,7 +3096,7 @@ $('newsAll').addEventListener('click', () => { Audio.click(); openNews(true); })
 $('getClose').addEventListener('click', () => { Audio.click(); closeGet(); }); $('getLink').addEventListener('click', () => Audio.click());
 // the board everybody on this server shares (board.js)
 let boardFrom = 'title'; // the screen the Board gives back: the title, or the one Tell us came from
-const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); }, sound: () => Audio.click() }); boardHere().then(on => { $('boardBtn').hidden = !on; if (on) { boardLink(); addEventListener('hashchange', boardLink); } });
+const board = initBoard({ close: () => { const to = boardFrom; boardFrom = 'title'; state.mode = to; showOnly(to); if (to === 'title') $('boardBtn').focus({ preventScroll: true }); else if (to === 'settings') SHARE.open(); }, sound: () => Audio.click(), useSetup: s => takeShare(s) }); boardHere().then(on => { $('boardBtn').hidden = !on; SHARE.has(on); if (on) everyonesNow(); if (on) { boardLink(); addEventListener('hashchange', boardLink); } });
 // a link that ends in #board opens it at once, and one that ends in #board/<a note's id> opens that note (the note's Copy link)
 let boardWait = 0; function boardLink() { const m = NOTE_LINK.exec(location.hash); if (!m) return; clearInterval(boardWait); let n = 0; boardWait = setInterval(() => { const up = state.mode === 'board'; if (!up && state.mode !== 'title') { if (++n > 600) clearInterval(boardWait); return; } clearInterval(boardWait); if (!up) $('boardBtn').click(); if (m[1]) board.goTo(m[1]); }, 150); }
 $('boardBtn').addEventListener('click', () => { Audio.init(); Audio.click(); state.mode = 'board'; showOnly('board'); board.open(); }); $('boardBack').addEventListener('click', () => { Audio.click(); board.back(); });
@@ -3138,6 +3138,7 @@ function showTab(tab, dev) {
   if (!document.querySelector(`#settings .set-tabs [data-tab="${tab}"]`) || (tab === 'play' && settingsReturn !== 'mp')) tab = 'keys'; settingsTab = tab; showDev(dev || devPicked);
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
+  if (tab === 'extra') SHARE.open();
 }
 $('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.info'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
@@ -3349,6 +3350,22 @@ function resetToDefaults() {
   if (chosenMap() !== wasMap && settingsReturn === 'title') startTitle();
   renderKeymap(); renderOrderKeys(); renderMatch(); renderMpBodies(); renderPlayLine(); syncSettingsUI();
 }
+/* Your settings, shared (sharepage.js, src/net/share.js). A card puts on what it lists and nothing else; its keys only for who plays with the kind of keyboard they were made for, and then as a whole map */
+function settingsTaken() {
+  readyNow = isTouch ? null : readyFor(SET); noMouseOn(); saveSettings(); TL.look = SET.touchLook; tlookShow(); keysOn(); bindingAction = null; composer.setComic(!!SET.comic);
+  Audio.applyVolumes(); camera.fov = fitFov(); camera.updateProjectionMatrix(); renderKeymap(); renderPadmap(); renderOrderKeys(); renderMatch(); renderPicks(); renderPlayLine(); syncSettingsUI();
+}
+const copyOf = v => v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v, sharedNow = () => Object.fromEntries(Object.keys(SHARED).map(k => [k, copyOf(SET[k])]));
+const shareNow = (defaults, keyDefaults) => shareOf({ name: store.get('netName', '') || '', game: __APP_VERSION__, set: SET, defaults, keys: KEY, keyDefaults }) || cleanShare({ holdThat: 'settings', settings: {} });
+function takeShare(share) {
+  const v = cleanShare(share), was = sharedNow(), back = keepKeys(), before = readyFor(SET); Object.assign(SET, copyOf(v.settings)); const now = readyFor(SET);
+  if (now !== before) playKeys(now); if (v.keys && now === readyFor(v.settings)) bringKeys({ ...mapOf(now), ...v.keys }, now); settingsTaken();
+  return () => { Object.assign(SET, was); back(); settingsTaken(); };
+}
+const SHARE = makeSharePage({ box: $('shareBox'), mine: () => shareNow(baseSettings(), readyNow ? mapOf(readyNow) : plainMap()), all: () => shareNow(SET_DEFAULTS, mapOf(readyNow)), take: takeShare, sound: () => Audio.click(),
+  heard: s => { if (takeEveryone(s)) { followKeys(); settingsTaken(); } }, goTo: id => { boardFrom = 'settings'; saveSettings(); state.mode = 'board'; showOnly('board'); board.goTo(id); } });
+// everyone's default as the host has it now: put on at once at the title, and after a battle or a menu that is open, the next time the page is
+function everyonesNow() { askEveryone().then(o => { if (!o) return; if (state.mode !== 'title') store.set('everyone', o.setup); else if (takeEveryone(o.setup)) { followKeys(); settingsTaken(); } }); } // (asked where there is a Board: the default is kept beside it)
 /* a teaser in the menu (teaser.js): the hat opens its film at once, with sound and full screen; closed, the hat goes until Settings brings it back.
    The game's own sound is held down under the film and given back after */
 { let hushed = false;

@@ -26,6 +26,7 @@ import { keepReport, INBOX_MB } from './inbox.mjs';
 import { createJourneyLog } from './journey.mjs';
 import { cleanJourney, JOURNEY } from '../src/net/journey.js';
 import { createBoard } from './board.mjs';
+import { createSetup } from './setup.mjs'; import { cleanShare, forEveryone } from '../src/net/share.js';
 import { slidingWindow, json as reply } from './limits.mjs';
 import { AREAS, BOARD, cleanChange, isPic, isVoice, voiceKind, voiceSecs } from '../src/net/board.js';
 
@@ -87,14 +88,15 @@ const forwarded = req => { const fwd = req.headers['x-forwarded-for']; return tr
 
 export function createGameServer({
   dist = path.join(ROOT, 'dist'), multiplayer = true, diagnostics = false, logDir = path.join(ROOT, 'logs'), logMaxMb = 20, logStdout = false, logsToken = '',
-  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, extras = null,
+  maxRooms, maxClients, allowedOrigins = [], events = false, statusToken = '', inbox = '', board = '', journey = '', journeyMaxMb = JOURNEY.maxMb, journeyHitsMax = JOURNEY.hitsMax, changesMax = 150, voicesMax = 30, boardReadsMax = 600, hosted = false, inboxMaxMb = INBOX_MB, reportsMax = 6, reportsHourMax = 30, reportsDayMax = 120, triesMaxBytes = 1048576, maxClientsPerIp, maxRoomsPerIp, maxSoldiers, maxSoldiersPerIp, holdMs, extras = null,
 } = {}) {
+  // hosted: whoever has the page open is its host (the test room, on the owner's own network)
   if (inbox) inbox = path.resolve(inbox);
   // play moments (journey.mjs): a folder of daily files, off when no folder is named or it cannot be made. The address is only the key of the window below and is never written
   let moments = null; if (journey) try { fs.mkdirSync(path.resolve(journey), { recursive: true }); moments = createJourneyLog(path.resolve(journey), { maxMb: journeyMaxMb }); } catch (e) { console.error(`Play moments are OFF: ${e.message}`); }
   const momentsBy = slidingWindow(journeyHitsMax, 600e3); // an address's batches: journeyHitsMax a ten minutes
   // the board (board.mjs). One that cannot be opened is said in the log and is not there: the game goes on without it
-  let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); }
+  let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); } const everyone = notes ? createSetup(path.resolve(board)) : null;
   const voicesBy = slidingWindow(voicesMax, 600e3); // an address's recordings sent to the board: voicesMax a ten minutes
   const readsBy = slidingWindow(boardReadsMax, 60e3); // an address's reads of the board: boardReadsMax a minute (a page asks every 2.5 s, 24 a minute; 600 is 25 pages behind one address)
   const shownBody = new Map(); // what a read of the board is answered with, made once for each version of it and for each kind of page (?a=): the board changes far less often than it is read
@@ -228,6 +230,16 @@ export function createGameServer({
       try { const r = await notes.change(c); json(r.ok ? 200 : r.why === 'gone' ? 404 : 409, see(r)); } catch (e) { serverLog('board-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
   }
 
+  // everyone's default settings: anybody reads them, and is told whether the button that sets them is his; only who is let into the status page sets them. null takes them back
+  function setupApi(req, res, url) {
+    const json = (code, o) => reply(res, code, o, SECURITY), host = hosted || !!status && ['cookie', 'bearer'].includes(status.allowed(req, url));
+    if (req.method === 'GET') return json(200, { setup: everyone.get(), host });
+    if (req.method !== 'PUT') return json(405, { error: 'GET the default, or PUT one' }); if (!host) return json(403, { error: 'only the host sets it' }); if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(415, { error: 'send JSON' });
+    const parts = []; let size = 0; req.on('data', c => { size += c.length; if (size > 8192) { if (!res.writableEnded) json(413, { error: 'too big' }); req.destroy(); return; } parts.push(c); });
+    req.on('end', () => { if (res.writableEnded) return; let v; try { v = JSON.parse(Buffer.concat(parts).toString('utf8')).setup; } catch { } const got = v === null ? null : cleanShare(v), setup = got && forEveryone(got); if (v !== null && !setup) return json(400, { error: 'not settings' });
+      try { everyone.set(setup); serverLog('everyone', { settings: setup ? Object.keys(setup.settings).length : 0 }); json(200, { setup, host }); } catch (e) { serverLog('everyone-failed', { why: e.code || e.message }); json(500, { error: 'it could not be kept' }); } });
+  }
+
   // a kept file, whole or by Range (Safari will not play a recording that cannot be asked for in parts), the same for GET and HEAD
   function sendFile(req, res, f, type) {
     const size = fs.statSync(f).size, h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400', ...SECURITY }, m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
@@ -263,6 +275,7 @@ export function createGameServer({
     if (notes && url.pathname === '/api/board/voice' && req.method !== 'GET' && req.method !== 'HEAD') { voiceApi(req, res, url, ip); return; }
     if (notes && url.pathname.startsWith('/api/board/voice/')) { const name = url.pathname.slice(17), f = isVoice(name) && notes.voiceFile(name); if (!f || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404, SECURITY); res.end(); return; }
       sendFile(req, res, f, { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4' }[name.split('.').pop()]); return; }
+    if (everyone && url.pathname === '/api/setup') { setupApi(req, res, url); return; }
     if (notes && url.pathname === '/api/board') { boardApi(req, res, url, ip); return; }
     if (moments && url.pathname === '/api/journey') { journeyApi(req, res, ip); return; }
     if (inbox && url.pathname.startsWith('/api/report')) { report(req, res, url, ip); return; }

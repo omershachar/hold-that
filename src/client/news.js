@@ -7,6 +7,12 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.83.0', date: '2026-12-28', items: [
+    'Your settings can be shared: Settings, Extras, Your settings. Share puts what you changed on the Board, under your name.',
+    'A card of settings on the Board has a Use button. It puts on what the card lists and nothing else, and Undo takes it back.',
+    'Copy and Paste carry your settings as a short text, to another device or a friend.',
+    'Whoever hosts the game can make their settings everyone\'s default. What you changed yourself stays yours.',
+  ] },
   { v: '0.82.0', date: '2026-12-27', items: [
     'Run from the police and the Playground are on the title, no longer under Training.',
     'The City has the Playground\'s body: sprint with Shift, run along walls, and swing on ropes that go where you aim. In the air at a wall, hold Shift and you climb it.',

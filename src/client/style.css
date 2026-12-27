@@ -2070,3 +2070,8 @@ body.chase-gray #c{filter:grayscale(1) contrast(1.08)}
 #phoneTab i{width:12px;height:20px;border:2px solid #9fd8ff;border-radius:4px;box-sizing:border-box}
 /* over a menu the phone stands above it */
 body.phonemenu #phone{z-index:70}
+/* Settings, Extras: your settings, to share (sharepage.js); and a card of them on the Board */
+#shareBox h3{margin:var(--sp-3) 0 var(--sp-2)}#shareBox .shr{display:flex;align-items:center;gap:var(--sp-3)}#shareBox .shr input{flex:1 1 0;min-width:0;max-width:16em;min-height:40px}
+#shareBox .shl{display:flex;flex-wrap:wrap;gap:6px;margin:var(--sp-3) 0;color:var(--dim);font-size:var(--fs-note)}#shareBox .shl span{padding:4px 10px;border-radius:var(--r-soft);background:var(--sel-fill);color:var(--text)}
+#shareBox .shb{display:flex;flex-wrap:wrap;gap:var(--sp-2)}#shareBox .chip{min-height:40px;min-width:44px}#shareBox textarea{width:100%;box-sizing:border-box;margin-top:var(--sp-2);font-family:var(--mono);font-size:var(--fs-note)}#shareBox .shn{min-height:40px;margin:var(--sp-2) 0 0;color:var(--ice);font-size:var(--fs-note)}#shareBox .shn .chip{margin-left:var(--sp-2)}
+#boardUse[hidden]{display:none}
