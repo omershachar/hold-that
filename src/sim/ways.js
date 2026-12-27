@@ -12,6 +12,8 @@ export const cellPos = (c, out = V3()) => out.set((c % N + 0.5) * CELL - HALF, 0
 const heights = () => { const h = new Float64Array(N * N).fill(PLAY.floor), o = 0.35; for (const s of W.stars) for (let j = clampC(Math.ceil((s.min.z - o + HALF) / CELL - 0.5)); j < N && (j + 0.5) * CELL - HALF < s.max.z + o; j++) for (let i = clampC(Math.ceil((s.min.x - o + HALF) / CELL - 0.5)); i < N && (i + 0.5) * CELL - HALF < s.max.x + o; i++) { const c = i + N * j; if (s.max.y > h[c]) h[c] = s.max.y; } return h; };
 // seconds from a square at height a to the next at height b, d metres off
 export const stepCost = (a, b, d) => { const up = b - a; return d / 14 + (up > STEPUP ? up > ROPE ? Infinity : 1.2 + up / 9 : up > 0.4 ? 0.15 : up < -STEPUP ? 0.25 + Math.sqrt(-up / 10) * 0.6 : 0); };
+// the highest top within r squares of a place
+export function topAround(K, x, z, r) { const i0 = clampC(Math.floor((x + HALF) / CELL)), j0 = clampC(Math.floor((z + HALF) / CELL)); let m = -Infinity; for (let j = Math.max(0, j0 - r); j <= Math.min(N - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(N - 1, i0 + r); i++) if (K.h[i + N * j] > m) m = K.h[i + N * j]; return m; }
 export const WAYS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export function waysStep(goal) {

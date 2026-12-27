@@ -31,7 +31,7 @@ export { WILDS, wildsLayout } from './wilds.js';
 export { DEEPWOOD, deepwoodLayout } from './deepwood.js';
 export { CITY, cityLayout } from './city.js';
 export { PLAY, playgroundLayout } from './playground.js';
-export { CHASE, POLICE } from './chase.js';
+export { CHASE, POLICE, CAR } from './chase.js';
 export { gridOf } from './grid.js';
 export { SHOWREEL, REEL, reelRun, reelScore, reelStars, reelClips } from './showreel.js';
 export { giantSees, dropGiant, raiseGiant, fury, napeNeed, giantTop, TORN } from './giants.js';

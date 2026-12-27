@@ -85,7 +85,7 @@ import { TELL } from '../net/report.js';
 import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
-import { chaseEvent, chaseFrame } from './chaseplay.js';
+import { chaseEvent, chaseFrame, chaseRate } from './chaseplay.js';
 import { shiftPress, ringStep, makeMineKey, watchKeyIn, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
@@ -2730,7 +2730,7 @@ function frameBody(now) {
   MW.draw({ seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: ear ? ear.level() : Math.min(1, VOICE.level * 8), kept: tellKeeps(), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), fresh: !(SET.watchUsed >= 3), map: mapOnWatch() && fighting() ? mapC : null }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); else if (wrist.face === 'done') Audio.chime(2); wristHook.was = wrist.face; }
-  const simRate = state.mode === 'outro' ? 0.18 : 1;
+  const simRate = state.mode === 'outro' ? 0.18 : state.mode === 'play' ? chaseRate(world) : 1;
   // (held: the showreel's next room is having its materials built, see reelShow. Only behind the title: a battle somebody plays is never held)
   const held = !!REEL.hold && state.attract && state.mode !== 'play'; if (held) REEL.hold.held++;
   const simulating = bootDrawn && !held && (state.mode === 'play' || state.mode === 'outro' || state.attract);

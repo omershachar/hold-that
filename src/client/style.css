@@ -1996,3 +1996,11 @@ body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}
 #chaseEnd.in b{animation:chasein .25s ease-out both}
 @keyframes chaseout{0%,85%{opacity:1}100%{opacity:0}}
 @keyframes chasein{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
+/* the circle that fills while they hold you; the flash of a rod; and the grey of the moment you are caught */
+#chaseRing{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);font-weight:800;font-size:var(--fs-d5);letter-spacing:var(--ls-3);text-transform:uppercase;color:#ff8a78;text-shadow:0 2px 0 var(--hull)}
+#chaseRing i{display:block;width:132px;height:132px;margin:0 auto 10px;border-radius:50%;background:conic-gradient(#ff3b2b calc(var(--p,0)*360deg),rgba(8,12,18,.55) 0);-webkit-mask:radial-gradient(circle,transparent 51px,#000 52px);mask:radial-gradient(circle,transparent 51px,#000 52px);filter:drop-shadow(0 0 0 var(--hull))}
+#chaseZap{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;background:radial-gradient(circle,rgba(190,235,255,.15) 30%,rgba(120,200,255,.75))}
+#chaseZap.on{animation:chasezap .32s ease-out both}
+@keyframes chasezap{0%{opacity:1}100%{opacity:0}}
+#c{transition:filter .25s}
+body.chase-gray #c{filter:grayscale(1) contrast(1.08)}

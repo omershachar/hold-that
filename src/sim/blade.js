@@ -438,6 +438,13 @@ export function throwBlade(s, aim) {
   return b;
 }
 
+// a blow knocks the sword out of his hand (a chase's electric rod, chase.js): it flies off along dir and lies where it lands, his to take again by touching it
+export function knockBlade(s, dir) {
+  if (!s.blade || s.zombie) return null; s.blade = false; s.arc = null; s.slashCd = 0.4; afterLosing(s); eyeOf(s, _e);
+  const b = { id: W.bladeSeq++, owner: s.id, army: s.army.id, state: 'loose', t: W.time, pos: _e.clone().addScaledVector(s.up, -0.25), vel: s.vel.clone().addScaledVector(dir, 9).setY(5), dir: dir.clone() };
+  W.blades.push(b); emit('throw', { id: s.id, b: b.id }); return b;
+}
+
 // thrown blades fly dead straight (nothing pulls in here) until a suit or the steel stops them
 // anyone who can use a blade and has none takes one by touching it (the one who just threw it gets a moment's grace)
 const armed = o => o.blade, give = o => { if (o.arms === BARE) gainWeapon(o, 'blade'); else { o.blade = true; if (!o.hand && !o.stowed) o.hand = 'blade'; } }, lose = d => { d.blade = false; afterLosing(d); };

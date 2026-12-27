@@ -5,9 +5,11 @@ import { los } from '../physics.js';
 import { ropeOn, pickAnchor, canLine } from '../line.js';
 import { CHASE, copPace, runner } from '../chase.js';
 import { WAYS8, CELL, N, cellAt, cellPos, stepCost } from '../ways.js';
+import { swingFight } from './sword.js';
 
 // ahead: squares of the way he looks along. far: metres before a wall that he sends his rope up it, tall walls from farther. most: seconds one rope is held. off: metres he keeps from the next man
-const COP = { ahead: 9, far: [5, 20], most: 6, off: 3.2, direct: 14 };
+// fight: metres inside which, while he has his sword, they go at him with the rod; step: how near they come for it
+const COP = { fight: 5, step: 1.7, ahead: 9, far: [5, 20], most: 6, off: 3.2, direct: 14 };
 const _to = V3(), _p = V3(), _e = V3(), _d = V3();
 const look = (s, c, x, y, z) => { const l = Math.sqrt(x * x + y * y + z * z); if (l < 1e-6) return; c.aim[0] = x / l; c.aim[1] = y / l; c.aim[2] = z / l; };
 // the body stands upright and faces the way he looks over the ground (a command's q is a camera's, looking along -Z)
@@ -15,9 +17,10 @@ function stand(c) { const x = c.aim[0], z = c.aim[2], l = Math.sqrt(x * x + z * 
 
 export function copThink(s, dt) {
   const c = s.ai.cmd, C = W.chase, m = s.cop, K = W.ways, me = runner(W);
-  c.move[0] = c.move[1] = 0; c.grab = c.tuck = c.trim = c.autoCatch = c.guard = c.fire = c.slash = c.sprint = false; c.push = null; c.charge = 0; c.line = 0; s.ai.keysOut = false; s.ai.target = me;
+  c.move[0] = c.move[1] = 0; c.grab = c.both = c.tuck = c.trim = c.autoCatch = c.guard = c.fire = c.slash = c.thrust = c.sprint = false; c.push = null; c.charge = 0; c.line = 0; s.ai.keysOut = false; s.ai.target = me;
   if (!m || !me || !K || !K.ready) return;
   _to.subVectors(me.pos, s.pos); const flat = Math.sqrt(_to.x * _to.x + _to.z * _to.z);
+  if (C.phase === 'caught' && m.drag) { look(s, c, C.dir.x, 0, C.dir.z); stand(c); return; } // (he has him by the arm: chase.js moves them both)
   if (C.phase !== 'run') { look(s, c, _to.x, 0, _to.z); stand(c); if (C.phase === 'caught' && flat > 3.2) c.move[1] = 0.6; return; }
   const feet = s.pos.y - R, own = cellAt(s.pos), ground = !!s.contact && s.contact.n.y >= 0.7;
   if (K.cost[own] < m.best - 0.5) { m.best = K.cost[own]; m.bestT = W.time; } else if (K.cost[own] < 3 || K.cost[own] > m.best + 3) { m.best = K.cost[own]; m.bestT = W.time; }
@@ -29,6 +32,8 @@ export function copThink(s, dt) {
     return;
   }
   if (s.ledge) { look(s, c, m.to.x - s.pos.x, 0, m.to.z - s.pos.z); stand(c); c.move[1] = 1; return; }
+  // he has his sword: the rod, swung as a sword is, with the real swing's own timing (sword.js). One that lands knocks the sword out of his hand
+  if (me.blade && flat < COP.fight && Math.abs(me.pos.y - s.pos.y) < 2.2) { look(s, c, _to.x, _to.y, _to.z); stand(c); const my = Math.max(-0.5, Math.min(1, (flat - COP.step) * 1.5)); c.move[1] = my; c.sprint = flat > 3; s.ai.reach = 2.15; swingFight(s); if (!c.slash && !s.ai.keysOut) { c.move[0] = 0; c.move[1] = my; } return; }
   // near him and on his level: straight at him, a little ahead of him
   let wall = -Infinity, wx = 0, wz = 0, foot = 0; const dy = me.pos.y - s.pos.y;
   if (flat < COP.direct && Math.abs(dy) < 2.6 && los(s.pos, me.pos)) { const t = Math.min(0.5, flat / 14); _to.set(me.pos.x + me.vel.x * t, 0, me.pos.z + me.vel.z * t); }
