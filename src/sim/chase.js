@@ -48,7 +48,8 @@ const STAGES = ['hold', 'march', 'load', 'fly', 'out', 'walk', 'open', 'thrown']
 
 export function startChase(w, mode = true) { w.chase = { mode, phase: 'run', stage: null, stT: 0, t0: null, hidden: 0, seen: false, met: false, grip: 0, on: 0, next: 0, shockT: -1, cops: [], inmates: [], n: 0, car: null, caughtT: 0, at: null, door: null, dir: V3(1, 0, 0), tug: V3(), strain: 0, zapT: -1, path: null, pi: 0, in: false, holders: [], gate: false, guard: null, angry: null, hands: true }; }
 export const runner = w => { const p = w.pilots[0]; return p ? p.soldier : null; };
-const still = s => { for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); s.crawl = s.contact = s.absorb = s.run = s.ledge = s.kerb = s.roll = s.swing = null; s.grab = false; };
+// whoever the rules move has no turn of his own either: they stand him closer to another than two bodies, every tick pushes the two apart, and a push off the middle is a spin nothing took away (he turned like a top)
+const still = s => { s.spin.set(0, 0, 0); for (const l of [s.line, s.line2]) if (l) releaseLine(s, false, l); s.crawl = s.contact = s.absorb = s.run = s.ledge = s.kerb = s.roll = s.swing = null; s.grab = false; };
 const slow = (s, k) => { s.vel.x *= k; s.vel.z *= k; };
 const disarm = s => { (W.ownArms || (W.ownArms = {}))[s.id] = { arms: BARE, hand: null }; s.arms = BARE; s.armsT = W.time; s.blade = false; s.hand = null; s.stowed = false; s.kit = s.kitL = null; };
 const stage = k => { const C = W.chase; C.stage = k; C.stT = W.time; emit('chase', { what: 'stage', stage: k }); };
@@ -148,10 +149,16 @@ function catchHim(me) {
 }
 // one the rules walk looks where they say: over the ground, his body upright (the mind's own look is three times a second, and at the man he holds)
 function face(s, x, z) { const l = Math.sqrt(x * x + z * z); if (l < 1e-6) return; const c = s.ai.cmd, cos = -z / l, y = Math.sqrt(Math.max(0, (1 - cos) / 2)); c.aim[0] = x / l; c.aim[1] = 0; c.aim[2] = z / l; c.q[0] = 0; c.q[1] = x > 0 ? -y : y; c.q[2] = 0; c.q[3] = Math.sqrt(Math.max(0, (1 + cos) / 2)); }
+// a place on the far side of the man they hold is reached round him and round whoever is at his arm: straight through him their bodies stop each other, and he stands in front of him all the way to the car
+function round(s, to) {
+  const A = W.chase.at, px = s.pos.x - A.x, pz = s.pos.z - A.z, dx = to.x - s.pos.x, dz = to.z - s.pos.z, l = dx * dx + dz * dz; if (l < 0.04) return;
+  const k = clamp01(-(px * dx + pz * dz) / l), x = px + dx * k, z = pz + dz * k; if (x * x + z * z >= 0.81) return;
+  const d = Math.sqrt(l), side = px * dz - pz * dx < 0 ? -1 : 1; to.x = A.x + side * dz / d * 2.2; to.z = A.z - side * dx / d * 2.2;
+}
 // where each of the three stands: at his arms, half a step ahead, and behind him. Once they walk, they face the way they walk
 function escort(dt) {
   const C = W.chase, side = C.in ? ARREST.in : ARREST.side;
-  C.holders.forEach((s, i) => { if (i < 2) _b.set(C.dir.z, 0, -C.dir.x).multiplyScalar((i ? -1 : 1) * side).add(C.at).addScaledVector(C.dir, 0.4); else _b.copy(C.at).addScaledVector(C.dir, -ARREST.back); _b.addScaledVector(C.tug, 0.5); _b.y = C.at.y; walkTo(s, _b, 9, dt); if (C.stage !== 'hold') face(s, C.dir.x, C.dir.z); });
+  C.holders.forEach((s, i) => { if (i < 2) _b.set(C.dir.z, 0, -C.dir.x).multiplyScalar((i ? -1 : 1) * side).add(C.at).addScaledVector(C.dir, 0.4); else _b.copy(C.at).addScaledVector(C.dir, -ARREST.back); _b.addScaledVector(C.tug, 0.5); _b.y = C.at.y; round(s, _b); walkTo(s, _b, 9, dt); if (C.stage !== 'hold') face(s, C.dir.x, C.dir.z); });
 }
 // caught: every stage of the way to the cell. His keys pull against them and change nothing
 function taken(dt, me) {

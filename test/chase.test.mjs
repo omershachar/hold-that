@@ -40,6 +40,19 @@ test('the three who walk him face the way they walk, all the way to the car and 
     for (const s of C.holders) { ticks++; const l = Math.hypot(s.aim.x, s.aim.z) || 1; if ((s.aim.x * C.dir.x + s.aim.z * C.dir.z) / l < 0.8) away++; } }
   assert.equal(w.chase.phase, 'jail'); assert.ok(ticks > 600, 'they walked: ' + ticks); assert.equal(away, 0, away + ' of ' + ticks + ' looks were not along the way');
 });
+test('nobody turns like a top while the rules walk him: the three who hold him stand upright and look where they face, and so does he', () => {
+  // (they stand closer than two bodies: every tick pushes them apart, and a push off the middle is a spin)
+  const w = playScene(scene), C = w.chase, me = w.pilots[0].soldier; let seen = 0, worst = 0, who = '';
+  while (w.time < 75 && C.phase !== 'jail') { const c = emptyCommand(); if (w.tick < 360) { c.move = [0, 1]; c.sprint = true; } setCommand(w, 0, c); step(w); drainEvents(w); if (C.phase !== 'caught' || w.time - C.caughtT < 1 || C.stage === 'load' || C.stage === 'fly' || C.stage === 'thrown') continue;
+    for (const s of [me, ...C.holders]) { if (s.dormant) continue; const off = 2 * Math.acos(Math.min(1, Math.abs(s.tq.w))); seen++; if (off > worst) { worst = off; who = C.stage + ' ' + s.id; } } }
+  assert.ok(seen > 1000, 'he was walked to the cell: ' + seen); assert.ok(worst < 0.1, 'turned ' + worst.toFixed(2) + ' rad off where he faces, at ' + who);
+});
+test('each of the three gets to his own place, whichever side of him he was on when they caught him: one at each arm, and the third behind him, never stuck in front', () => {
+  for (let k = 0; k < 6; k++) { const w = playScene({ ...scene, world: { ...scene.world, seed: 1 + k } }), C = w.chase, stop = 200 + 40 * k; let n = 0;
+    while (w.time < 60 && !(C.stage === 'march' && w.time - C.stT > 0.4)) { const c = emptyCommand(); if (w.tick < stop) { c.move = [0, 1]; c.sprint = true; } setCommand(w, 0, c); step(w); drainEvents(w); }
+    assert.equal(C.stage, 'march', 'seed ' + (1 + k)); const at = C.holders.map(s => { const x = s.pos.x - C.at.x, z = s.pos.z - C.at.z; n++; return [x * C.dir.x + z * C.dir.z, x * C.dir.z - z * C.dir.x]; }), said = 'seed ' + (1 + k) + ' ' + JSON.stringify(at.map(p => p.map(v => +v.toFixed(2))));
+    assert.equal(n, 3); assert.ok(at[0][0] > 0 && at[1][0] > 0 && at[0][1] > 0.7 && at[1][1] < -0.7, 'one at each arm: ' + said); assert.ok(at[2][0] < -1, 'one behind: ' + said); }
+});
 test('a world made with chase: jail begins in the cell, with the inmates in theirs and a guard in the corridor; hurt, he has no rope', () => {
   for (const mode of ['jail', 'hurt']) { const w = playScene({ ...scene, world: { ...scene.world, chase: mode } }); until(w, 4, () => false); const C = w.chase, me = w.pilots[0].soldier, J = PLAY.jail;
     assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt'); assert.equal(!!me.prone, mode === 'hurt');    const c = emptyCommand(); c.aim = [0, 0, 1]; c.line = 1; setCommand(w, 0, c); until(w, 5, () => false); assert.equal(!!(me.line || me.line2), mode === 'jail', mode); }
