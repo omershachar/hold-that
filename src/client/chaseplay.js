@@ -55,7 +55,7 @@ export function chaseEvent(e) {
 }
 function say(k) { if (!end) boxes(); shown = k; const [a, b] = WORDS.chase.end[k]; end.firstChild.textContent = a; end.lastChild.textContent = b; end.dataset.k = k; end.hidden = false; end.classList.remove('in'); void end.offsetWidth; end.classList.add('in'); }
 export function chaseFrame(world, dt, now, live) {
-  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = cell.g.visible = false; bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held'); } return; }
+  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = cell.g.visible = false; bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held', 'chase-taken'); } return; }
   if (!kit) make(); if (!bar) boxes(); if (was !== world) { was = world; shown = ''; end.hidden = true; wail = 0; RODS.clear(); } kit.g.visible = true;
   let near = null, nd = Infinity; const beat = Math.floor(now / 170) % 2;
   for (let i = 0; i < MOST; i++) { const s = C.cops[i], on = s && !s.dormant && !s.gone && s.headAt; if (s) RODS.add(s.id); const K = on && !s.full ? knifeDrawn(s.id) : null;
@@ -74,9 +74,9 @@ export function chaseFrame(world, dt, now, live) {
   // the station: the gate slides, a book for each who reads
   cell.g.visible = true; slid += ((C.gate ? 1 : 0) - slid) * Math.min(1, dt * 5); cell.gate.position.x = PLAY.jail.gate[0] + slid * (PLAY.jail.gate[1] - PLAY.jail.gate[0] - 0.1);
   C.inmates.forEach((s, i) => { const b = cell.books[i], m = s.inmate; if (!b) return; b.visible = m.pose === 'read' && !s.full; if (!b.visible) return; const l = Math.hypot(m.face[0], m.face[2]) || 1, fx = m.face[0] / l, fz = m.face[2] / l; b.position.set(s.pos.x + fx * 0.46, s.pos.y - 0.12, s.pos.z + fz * 0.46); b.rotation.set(-0.5, Math.atan2(fx, fz), 0, 'YXZ'); });
-  const run = C.phase === 'run' && live, held = C.grip > 0.02, hid = !held && C.hidden > 0.3; bar.hidden = !run || !hid; document.body.classList.toggle('chase-held', run && held); document.body.classList.toggle('chase-gray', C.stage === 'hold');
-  // the circle that fills while they hold him: full, he is theirs
-  const took = C.phase === 'caught' && C.stage !== 'thrown'; ring.hidden = !live || !(run && held || took); ring.classList.toggle('low', took && C.stage !== 'hold'); if (!ring.hidden) { ring.style.setProperty('--p', took ? 1 - 0.4 * C.strain : C.grip); ring.lastChild.textContent = WORDS.chase.held; } // (pulled at, it gives a little; never enough)
+  const run = C.phase === 'run' && live, held = C.grip > 0.02, hid = !held && C.hidden > 0.3; bar.hidden = !run || !hid; document.body.classList.toggle('chase-held', run && held); document.body.classList.toggle('chase-gray', C.stage === 'hold'); document.body.classList.toggle('chase-taken', live && C.phase === 'caught'); // (taken: no crosshair, no name plate, no hint and no weapons, style.css)
+  // the circle that fills while they hold him: full, he is theirs. Once he is, it is there only while he pulls
+  const took = C.phase === 'caught' && C.stage !== 'thrown'; ring.hidden = !live || !(run && held || took && C.strain > 0.02); ring.classList.toggle('low', took && C.stage !== 'hold'); if (!ring.hidden) { ring.style.setProperty('--p', took ? 1 - 0.4 * C.strain : C.grip); ring.lastChild.textContent = WORDS.chase.held; } // (pulled at, it gives a little; never enough)
   if (!bar.hidden) { bar.dataset.k = 'hid'; bar.firstChild.textContent = WORDS.chase.hidden; bar.querySelector('u').style.width = Math.round(100 * Math.min(1, C.hidden / CHASE.lose)) + '%'; }
   if (!live) end.hidden = true; else if (shown) end.hidden = false;
 }

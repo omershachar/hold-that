@@ -1242,7 +1242,7 @@ const VM_HAUL = { at: V3(0.98, -0.62, -0.04), pole: V3(1, 0.12, 0), lift: 0.075,
 // the arm of one side to the wrist at local point w of object src (null: no arm). me: the soldier whose own shoulder it hangs from, or null for the gun's. k: how thick
 function vmArmTo(side, src, w, k = 1, me = null) {
   const A = vmArmSets[side]; if (!src) { A.fore.visible = A.up.visible = A.el.visible = A.pad.visible = false; return; }
-  const V = VM_SIDE[side]; if (me) vmShoulder(me, side, _faS, _faP); else { _faS.copy(V.gun); _faP.copy(V.pole); }
+  const V = VM_SIDE[side]; if (me) vmShoulder(me, side, _faS, _faP); else { _faS.copy(V.gun); _faP.copy(V.pole); if (vmCuffK > 0) { const C = VM_CUFFED, x = side ? 1 : -1; _faS.lerp(_faD.set(x * C.sh.x, C.sh.y, C.sh.z), vmCuffK); _faP.lerp(_faD.set(x * C.pole.x, C.pole.y, C.pole.z), vmCuffK); } } // (in handcuffs the elbows are in, at his sides, and the forearms come up the middle)
   if (me && (vmReach > 0.01 || Math.abs(vmLean) > 0.01)) { const own = (side === 1) === (vmArm > 0) ? 1 : -1; _faS.z -= (own > 0 ? 0.1 : -0.05) * vmReach; _faS.x += 0.07 * vmLean * vmWay * vmArm; } // the body is behind the blow: the sword's shoulder goes in with it, the other goes back, and both turn the way it went
   if (src === vmGun && vmHaul > 0) { _faS.lerp(VM_HAUL.at, vmHaul); _faP.lerp(VM_HAUL.pole, vmHaul); }
   const len = me ? 1 : 1.37;
@@ -1438,6 +1438,34 @@ function vmEdgeHands(o, bladeL, dt) {
     const up = !!F && F.mode === 'ledge' && !!s.ledge, to = !fine || !mine ? 0 : up ? F.E.off[arm] ? 0 : 1 : P ? P.k : 0, on = to > 0, S = up ? F.E : P; if (on) { ledgeHand(S, arm, _veP).applyMatrix4(camera.matrixWorldInverse); const L = VM_LENS.value, z = clamp(_veP.length(), VM_EDGE.near, VM_EDGE.far), h = Math.max(0.03, 0.1 + z), k = L.z * (L.y + L.x) / L.y * (1 + L.w / (h * h)), d = Math.max(0.15, -_veP.z);
       E.at.set(vmM * clamp(_veP.x / d, -1.2, 1.2) * (z + L.x) / k, clamp(_veP.y / d, -1.6, 1) * (z + L.x) / k, -z); vmRig.updateWorldMatrix(true, false); vmRig.getWorldQuaternion(_veQ).invert(); _veX.crossVectors(Y_AXIS, S.n).normalize(); E.to.setFromRotationMatrix(_veM.makeBasis(_veX, Y_AXIS, S.n)).premultiply(_veQ).multiply(_veQ.setFromAxisAngle(X_AXIS, VM_EDGE.tip)); mirQ(E.to, vmM < 0); }
     E.k += (to - E.k) * (1 - Math.exp(-dt * (on ? VM_EDGE.in : VM_EDGE.out))); if (E.k < 0.01) { E.k = 0; continue; } E.on = true; E.p.copy(m.position); E.q.copy(m.quaternion); m.visible = true; m.position.lerp(E.at, E.k); m.quaternion.slerp(E.to, E.k); const f = i ? vmRightF : vmLeftF; f.k += (0.25 - f.k) * E.k; } }
+/* in handcuffs (o.cuffed: 0 free; 1 to 2 in them, the part over 1 how hard he pulls against them): both wrists together, low in front of him, a steel cuff on each and a short chain between. The arms are the game's own, drawn after
+   (vmArmTo), so nothing floats. The hands go with his steps, and when he pulls they jerk up and apart as far as the chain lets them. vmCuffPose puts the gloves there, vmShackle the steel on the arms as they were just drawn */
+const VM_CUFFED = { x: 0.06, y: -0.255, z: -0.54, rx: 0.1, ry: -0.22, rz: 1.0, at: 0.9, r: 0.039, sh: V3(0.34, -0.7, 0.3), pole: V3(0.5, -0.6, 0.6) }, vmShackleMat = new THREE.MeshStandardMaterial({ color: 0x3a444e, roughness: 0.32, metalness: 0.75, emissive: 0x0d1115 });
+const vmShackles = [0, 1].map(() => { const g = new THREE.Group(), R = VM_CUFFED.r, add = (geo, x = 0, y = 0) => { const m = new THREE.Mesh(geo, vmShackleMat); m.position.set(x, y, 0); g.add(m); return m; };
+  for (const y of [-0.009, 0.009]) add(new THREE.TorusGeometry(R, 0.0032, 8, 28).rotateX(Math.PI / 2), 0, y); add(new THREE.CylinderGeometry(R, R, 0.018, 28, 1, true)).material = vmShackleSide(); add(new RoundedBoxGeometry(0.016, 0.026, 0.024, 2, 0.004), R + 0.004);
+  g.visible = false; vmRig.add(g); return g; });
+function vmShackleSide() { const m = vmShackleMat.clone(); m.side = THREE.DoubleSide; return m; }
+const vmChain = [0, 1, 2].map(i => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.0105, 0.0034, 6, 14), vmShackleMat); m.userData.turn = i === 1 ? Math.PI / 2 : 0; m.visible = false; vmRig.add(m); return m; });
+let vmCuffK = 0, vmCuffPh = 0, vmCuffW = 0, vmCuffJ = 0; const _cfP = V3(), _cfQ = new THREE.Quaternion(), _cfE = new THREE.Euler(), _cfA = [V3(), V3()], _cfX = V3(), _cfY = V3(), _cfZ = V3(), _cfM = new THREE.Matrix4(), vmCuffWas = V3();
+function vmCuffPose(o, dt, t) {
+  const on = o.cuffed >= 1 && !o.out, C = VM_CUFFED, me = o.me; vmCuffK += ((on ? 1 : 0) - vmCuffK) * (1 - Math.exp(-dt * 10)); if (vmCuffK < 0.01) { vmCuffK = 0; return; } if (vmCuffK > 0.99) vmCuffK = 1;
+  // his steps: how far he was moved since the last frame says where in the stride he is (not in the car, which goes far faster than a man)
+  let w = 0; if (me) { const at = me.rpos || me.pos, d = Math.min(0.4, vmCuffWas.distanceTo(at)), sp = dt > 0 ? d / dt : 0; vmCuffWas.copy(at); if (sp > 0.3 && sp < 6) { w = 1; vmCuffPh += d * 4.2; } } vmCuffW += (w - vmCuffW) * (1 - Math.exp(-dt * 5));
+  vmCuffJ += (clamp(o.cuffed - 1, 0, 1) - vmCuffJ) * (1 - Math.exp(-dt * 22)); const J = vmCuffJ, K = vmCuffK, bx = Math.sin(vmCuffPh) * 0.012 * vmCuffW, by = Math.sin(vmCuffPh * 2) * 0.01 * vmCuffW + Math.sin(t * 1.7) * 0.003 + 0.05 * J + Math.sin(t * 47) * 0.005 * J;
+  for (let i = 0; i < 2; i++) { const g = i ? vmRight : vmLeft, f = i ? vmRightF : vmLeftF, sx = i ? 1 : -1; _cfP.set(sx * (C.x + 0.028 * J) + bx, C.y + by, C.z - 0.04 * J); _cfQ.setFromEuler(_cfE.set(C.rx + 0.25 * J, sx * C.ry, -sx * (C.rz + 0.25 * J) + bx * 2));
+    g.visible = true; g.position.lerp(_cfP, K); g.quaternion.slerp(_cfQ, K); f.k += (0.72 + 0.28 * J - f.k) * K; f.pt = 0; }
+  if (on) vmGun.visible = vmBlade.visible = vmFlag.visible = false;
+}
+function vmShackle() {
+  const F = [vmArmSets[0].fore, vmArmSets[1].fore], on = vmCuffK > 0.6 && F[0].visible && F[1].visible, C = VM_CUFFED; for (const g of vmShackles) g.visible = on; for (const m of vmChain) m.visible = on; if (!on) return;
+  for (let i = 0; i < 2; i++) { _cfA[i].set(0, 1, 0).applyQuaternion(F[i].quaternion); vmShackles[i].position.copy(F[i].position).addScaledVector(_cfA[i], F[i].scale.y * C.at); }
+  // each cuff's lock is on the side of the other cuff, and the chain runs from lock to lock
+  for (let i = 0; i < 2; i++) { const g = vmShackles[i], s = F[i].scale.x / 0.8; _cfX.subVectors(vmShackles[1 - i].position, g.position); _cfX.addScaledVector(_cfA[i], -_cfX.dot(_cfA[i])); if (_cfX.lengthSq() < 1e-6) _cfX.set(i ? -1 : 1, 0, 0); _cfX.normalize(); _cfZ.crossVectors(_cfX, _cfA[i]);
+    g.quaternion.setFromRotationMatrix(_cfM.makeBasis(_cfX, _cfA[i], _cfZ)); g.scale.setScalar(s); (i ? _cfP : _cfY).copy(g.position).addScaledVector(_cfX, (C.r + 0.011) * s); }
+  _cfX.subVectors(_cfP, _cfY); const l = Math.max(0.004, _cfX.length()); _cfX.divideScalar(l); _cfQ.setFromUnitVectors(X_AX_CUFF, _cfX);
+  vmChain.forEach((m, i) => { m.position.copy(_cfY).addScaledVector(_cfX, l * (0.18 + 0.32 * i)); m.quaternion.copy(_cfQ).multiply(_cfM2.setFromAxisAngle(X_AX_CUFF, m.userData.turn)); m.scale.set(Math.max(0.6, l * 0.46 / 0.0278), 1, 1); });
+}
+const X_AX_CUFF = V3(1, 0, 0), _cfM2 = new THREE.Quaternion();
 export function updateViewModel(o, dt) {
   vmHanded(o.me ? mainHand(o.me) : 1); { const u = bodyOn && o.me ? suitOf(o.me) : null; vmFigure(u && u.fig ? u : null); }
   vmDepthAll();
@@ -1527,6 +1555,7 @@ export function updateViewModel(o, dt) {
   } else if (o.mounted) vmLeft.visible = false;
   if (o.crawl || o.hold) vmGun.position.y += (-0.4 - vmGun.position.y) * k; else vmGun.position.y += (-0.27 + (SHIELD.fp.gun.y + 0.27) * (o.shield || 0) - vmGun.position.y) * k;
   if (vmBlade.visible && mover.phase && mover.shown === 'blade') { vmDrop.on = true; vmDrop.p.copy(vmLeft.position); vmDrop.q.copy(vmLeft.quaternion); vmLeft.position.x += mv[0]; vmLeft.position.y += mv[1]; vmLeft.position.z += mv[2]; vmLeft.quaternion.premultiply(_mgq.setFromEuler(_me.set(mv[3], mv[4], mv[5]))); } // the sword on its way from the back or to it
+  vmCuffPose(o, dt, t);
   // the arms last, once every pose has put the gloves where they go. The knife is in the right hand (the body's own); while the watch is up it is out of the view, with its arm
   const show = viewModel.visible && !o.out, fist = vmBlade.visible && vmSw.on && vmWatchK <= 0.02; if (vmWatchK > 0.02) vmBlade.visible = false;
   // (an arm drawn is the sleeve: the glove's own long one beside it would be a second arm)
@@ -1537,7 +1566,7 @@ export function updateViewModel(o, dt) {
   vmArmTo(fist ? 1 - fa : 0, freeL ? vmLeft : both && show ? vmFist2 : fist && freeR ? vmRight : null, both ? VM_FA.wrist : VM_W_FREE, fist ? 1 : 0.8, fist ? o.me : null);
   if (freeL && vmWatchK <= 0 && !vmTaking()) vmWristTo(vmLeftHand, 0); else { vmLeftHand.quaternion.identity(); vmLeftHand.position.set(0, 0, 0); }
   vmRopeHands(o, show, fist, fa, dt);
-  vmWristTo(vmRightHand, fist ? 1 - fa : 1); for (const f of [vmLeftF, vmRightF]) f.hand.close(f.k, f.pt);
+  vmWristTo(vmRightHand, fist ? 1 - fa : 1); for (const f of [vmLeftF, vmRightF]) f.hand.close(f.k, f.pt); vmShackle();
   if (freeL && vmWatchK <= 0) { const sl = vmSleeves[0]; sl.scale.z = 1; sl.position.z = 0.05 + VM_SL / 2; } // the arm is the sleeve now: the glove's own stays a cuff, never a long tube beside it
 }
 const FROZEN_COLOR_VM = new THREE.Color(0xd2f3fb);

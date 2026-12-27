@@ -1995,6 +1995,9 @@ body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}
 #chaseEnd span{display:block;margin-top:8px;font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-3)}
 #chaseEnd.in{animation:chaseout 5s linear both}
 #chaseEnd.in b{animation:chasein .25s ease-out both}
+/* caught: the word is said once, for two seconds; the way to the station is his own eyes and nothing over them */
+#chaseEnd[data-k=caught].in{animation-duration:2s}
+body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.chase-taken #wstrip{display:none!important}
 @keyframes chaseout{0%,85%{opacity:1}100%{opacity:0}}
 @keyframes chasein{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
 /* the circle that fills while they hold you; the flash of a rod; and the grey of the moment you are caught */
