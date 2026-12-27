@@ -3050,6 +3050,7 @@ $('trainBtn').addEventListener('click', () => { Audio.init(); Audio.click(); sta
 $('practiceBtn').addEventListener('click', () => { Audio.init(); Audio.click(); startBattle('train', { practice: true }); lockMouse(); });
 $('sandboxBtn').addEventListener('click', () => { Audio.click(); enterSandbox(); });
 $('playgroundBtn').addEventListener('click', () => { Audio.click(); enterPlayground(); });
+$('chaseBtn').addEventListener('click', () => { Audio.click(); Audio.init(); loadScene('chase'); lockMouse(); });
 $('cityBtn').addEventListener('click', () => { Audio.click(); enterCity(); });
 $('swordBtn').addEventListener('click', () => { Audio.init(); Audio.click(); const p = swordDuel(); startBattle(p.battle, p.opts); lockMouse(); });
 $('helpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openHelp('title'); });
