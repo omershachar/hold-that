@@ -42,3 +42,10 @@
 #tryWhy input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;background:rgba(7,11,18,.92);border:1px solid #7fc8ff;color:#fff;font:16px var(--body,system-ui,sans-serif)}#tryWhy input::placeholder{color:#a9b8ca}
 /* raised on a phone, the remote is never taller than the glass: its screen scrolls, what was wrong first */
 #tryRemote.up .rc-screen{max-height:calc(100dvh - 190px);box-sizing:border-box;overflow-y:auto;touch-action:pan-y}
+/* put away, the phone is one small button in the corner: F6, or a tap */
+#tryTab[hidden]{display:none}#tryTab{position:fixed;z-index:58;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+#tryTab button{display:flex;align-items:center;gap:6px;min-width:34px;min-height:44px;padding:6px 8px;background:linear-gradient(100deg,#39424f,#171d26);border:1px solid #4d5a6c;border-radius:10px;color:#e8eef6;opacity:.7;cursor:pointer;font:11px var(--mono,monospace)}
+#tryTab i{width:12px;height:20px;border:2px solid #9fd8ff;border-radius:4px;box-sizing:border-box}
+@media (max-width:760px),(pointer:coarse){#tryTab{top:22%;bottom:auto;right:auto;left:calc(4px + env(safe-area-inset-left,0px))}#tryRemote .rc-keys kbd,#tryRemote .rc-foot kbd{display:none}}
+#tryRemote .rc-list kbd:empty{visibility:hidden}
+#tryRemote .rc-foot [data-a="hide"]{display:none}#tryRemote.up .rc-foot [data-a="hide"]{display:block}#tryRemote .rc-foot button.on{background:#7fc8ff;color:#06101a;font-weight:600}
