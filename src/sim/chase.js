@@ -40,8 +40,8 @@ export const CAR = { at: 12, ring: 16, over: 13, speed: 32, haul: 40, climb: 26,
 // The beating after it: gang: how many more he calls in (the last of them only films), run: m/s they come at, ring: metres from him they stand at, reach: metres inside which a rod reaches him, every: seconds between rods,
 // wind: seconds a rod is drawn back before it lands, shove, lift: m/s a blow throws him along and up (the throw dies away in a fifth of a second), legs: the blow that takes his legs and puts him on the floor, all: seconds it goes on once all of them are in, most: seconds it lasts at most.
 // mid: metres from the walls he is kept while they beat him (they stand round him: he is never in a corner). low: the share of a blow's throw that moves a man who is down. boot: once he is down, every which blow is a boot and not a rod.
-// last: seconds the guard draws back the one that ends it. film, round: metres from him the one who films walks round him at, and how fast (rad/s)
-export const WARDEN = { pace: 1.2, angry: 3.4, grip: 1.9, chance: 0.5, gang: 3, run: 4.4, ring: 1.25, reach: 2.3, every: 0.36, wind: 0.4, shove: 3.4, lift: 1.6, legs: 4, all: 7, most: 16, mid: 2.2, low: 0.4, boot: 3, last: 0.75, film: 2.5, round: 0.55 };
+// last: seconds the guard draws back the one that ends it. arc: the angle between two of them as he sees them (rad), over: metres further off they stand once he is down. film, round: metres from him the one who films walks at, from side to side behind them, and how fast (rad/s)
+export const WARDEN = { pace: 1.2, angry: 3.4, grip: 1.9, chance: 0.5, gang: 3, run: 4.4, ring: 1.25, reach: 2.3, every: 0.36, wind: 0.4, shove: 3.4, lift: 1.6, legs: 4, all: 7, most: 16, mid: 2.2, low: 0.4, boot: 3, last: 0.75, film: 2.5, round: 0.9, arc: 0.85, over: 0.15 };
 export const POLICE = { ...RIVAL_ARMY, name: 'Police', short: 'Police', color: 0x2f6bff }, INMATES = { ...RIVAL_ARMY, name: 'Inmates', short: 'Inmates', color: 0xff7a1a };
 const _a = V3(), _b = V3(), _c = V3(), HALF = PLAY.size / 2, J = PLAY.jail, FOOT = PLAY.floor + R, GX = (J.gate[0] + J.gate[1]) / 2, HZ = (J.hall.z[0] + J.hall.z[1]) / 2, DZ = (J.door.z[0] + J.door.z[1]) / 2;
 const STAGES = ['hold', 'march', 'load', 'fly', 'out', 'walk', 'open', 'thrown'], P3 = (x, z) => V3(x, FOOT, z), clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -54,7 +54,7 @@ const disarm = s => { (W.ownArms || (W.ownArms = {}))[s.id] = { arms: BARE, hand
 const stage = k => { const C = W.chase; C.stage = k; C.stT = W.time; emit('chase', { what: 'stage', stage: k }); };
 const gate = on => { const C = W.chase; if (C.gate !== on) { C.gate = on; emit('chase', { what: 'gate', open: on }); } };
 // the rules move him: to a place at so many m/s, his speed what he was moved by (so he is drawn walking). True when he is there
-function walkTo(s, to, v, dt) { _a.subVectors(to, s.pos); _a.y = 0; const d = _a.length(), st = Math.min(d, v * dt); still(s); if (d > 1e-6) { s.pos.addScaledVector(_a, st / d); s.vel.copy(_a).multiplyScalar(st / d / dt); } else s.vel.set(0, 0, 0); s.pos.y = to.y; return d <= 0.05; }
+function walkTo(s, to, v, dt) { _a.subVectors(to, s.pos); _a.y = 0; const d = _a.length(), st = Math.min(d, v * dt); still(s); if (d > 1e-6) s.pos.addScaledVector(_a, st / d); if (st < d) s.vel.copy(_a).multiplyScalar(v / d); else s.vel.set(0, 0, 0); /* (there, he stands: a speed left on him is where the next tick puts him, past it, and he is drawn shaking and turned about) */ s.pos.y = to.y; return d <= 0.05; }
 
 function comeIn(s) {
   // somewhere on the ground, so far from him, that he cannot see: ahead of him, when he runs
@@ -213,11 +213,11 @@ function enrage(g) {
 function gangStep(dt, me, beat) {
   const C = W.chase; let n = 0;
   C.gang.forEach((s, i) => { const m = s.cop; if (m.leg < 3) { _b.set(GX + (m.leg < 2 ? (i - 1) * 0.6 : 0), FOOT, m.leg === 0 ? DZ : m.leg === 1 ? HZ : J.z[1] - 1.3); walkTo(s, _b, WARDEN.run, dt); _b.sub(s.pos); if (_b.x * _b.x + _b.z * _b.z < 0.36) m.leg++; return; } n++; /* (near enough is there: they shoulder each other at a door) */
-    if (s === C.filmer) { m.film = true; if (beat) { const a = W.time * WARDEN.round; _b.set(Math.max(J.x[0] + 0.45, Math.min(J.x[1] - 0.45, me.pos.x + dcos(a) * WARDEN.film)), FOOT, Math.max(J.z[0] + 2, Math.min(J.z[1] - 0.45, me.pos.z + dsin(a) * WARDEN.film))); walkTo(s, _b, 1.3, dt); /* (he walks round them for the better picture) */ } else walkTo(s, _b.set(GX + 0.9, FOOT, J.z[1] - 0.9), WARDEN.run, dt); } else if (beat) beatSpot(s, i + 1, me, dt); else walkTo(s, _b.set(GX - 0.9 + i * 0.9, FOOT, J.z[1] - 1.6), WARDEN.run, dt); });
+    if (s === C.filmer) { m.film = true; if (beat) { const a = 1.5708 + WARDEN.arc * 1.3 * dsin(W.time * WARDEN.round); _b.set(Math.max(J.x[0] + 0.45, Math.min(J.x[1] - 0.45, me.pos.x + dcos(a) * WARDEN.film)), FOOT, Math.max(J.z[0] + 2, Math.min(J.z[1] - 0.45, me.pos.z + dsin(a) * WARDEN.film))); walkTo(s, _b, 1.3, dt); /* (behind the ones who beat him he walks from side to side for the better picture) */ } else walkTo(s, _b.set(GX + 0.9, FOOT, J.z[1] - 0.9), WARDEN.run, dt); } else if (beat) beatSpot(s, i + 1, me, dt); else walkTo(s, _b.set(GX - 0.9 + i * 0.9, FOOT, J.z[1] - 1.6), WARDEN.run, dt); });
   return n === C.gang.length;
 }
-// his place in the ring round the beaten man, inside the cell
-function beatSpot(s, i, me, dt) { const a = i * 2.0944 + 0.6; _c.set(Math.max(J.x[0] + 0.45, Math.min(J.x[1] - 0.45, me.pos.x + dcos(a) * WARDEN.ring)), FOOT, Math.max(J.z[0] + 1.9, Math.min(J.z[1] - 0.45, me.pos.z + dsin(a) * WARDEN.ring))); walkTo(s, _c, WARDEN.run, dt); s.cop.beat = true; } /* (clear of the beds along the back wall) */
+// his place over the beaten man, inside the cell: they stand in an arc between him and the gate they came in by, the guard in the middle, and a step further off once he is on the floor at their feet
+function beatSpot(s, i, me, dt) { const a = 1.5708 + (i === 1 ? -1 : i === 2 ? 1 : 0) * WARDEN.arc, r = WARDEN.ring + (me.prone ? WARDEN.over : 0); _c.set(Math.max(J.x[0] + 0.45, Math.min(J.x[1] - 0.45, me.pos.x + dcos(a) * r)), FOOT, Math.max(J.z[0] + 1.9, Math.min(J.z[1] - 0.45, me.pos.z + dsin(a) * r))); walkTo(s, _c, WARDEN.run, dt); s.cop.beat = true; } /* (clear of the beds along the back wall) */
 // a rod comes down on him (how: 'rod', a 'boot' once he is down, the 'last' one): thrown along it and up, his hands and feet gone for a moment; one of them takes his legs, and he is on the floor from then on
 function blow(me, by, how = 'rod') {
   const C = W.chase; _a.subVectors(me.pos, by.pos).setY(0); if (_a.lengthSq() < 1e-6) _a.set(1, 0, 0); _a.normalize(); C.blows = (C.blows || 0) + 1; const legs = C.blows === WARDEN.legs && !me.fr.legs;

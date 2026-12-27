@@ -137,7 +137,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   if (prone > 0.01) { // lying flat: both legs trail; moving, one knee comes up and out as the other leg pushes
     _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(), mv = ws > PRONE_LEGS.still ? 1 : 0; r.low += (mv - r.low) * (1 - Math.exp(-dt * 6));
     r.phase = mv ? strideStep(r.phase, Math.max(ws, 0.3) * 2.2, dt) : r.phase;
-    for (let i = 0; i < 2; i++) { const b = r.low * (0.5 + 0.5 * Math.sin(r.phase + i * Math.PI)), sd = i ? 1 : -1;
+    for (let i = 0; i < 2; i++) { const b = Math.max(s.noHands ? 0.9 : 0, r.low * (0.5 + 0.5 * Math.sin(r.phase + i * Math.PI))), sd = i ? 1 : -1; /* (a man beaten in his cell, chase.js: his knees drawn up) */
       _a.set(sd * (PRONE_LEGS.side + PRONE_LEGS.out * b), PRONE_LEGS.y + PRONE_LEGS.bend * b, PRONE_LEGS.z - 0.05 * b); _f[i].lerp(_a, prone); outright[i] = prone > 0.9; r.poles[i].set(sd * 1, 0, -0.7 * b - 0.05).multiplyScalar(prone); }
   }
   // a push: straight out behind the new line, from however coiled they were, faster than easing

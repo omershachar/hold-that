@@ -1744,7 +1744,7 @@ function poseHands(s, now, dt, legs, sw, limp = false, qd = s.q) {
     _tr.set(0.22, 0.52 + Math.sin(t * 7 + s.id + 2.1) * 0.12, 0.6 + Math.cos(t * 4.7 + s.id) * 0.1);
   } else if (legs.prone > 0.5 && !s.hold && !s.heldBy) { // lying flat: the forearms on the floor, the weapon across them; moving, the elbows take turns (the low crawl)
     const a = Math.sin(legs.phase) * 0.11 * legs.low; r.flat = true;
-    if (s.hand === 'gun' || s.hand === 'm24' || s.hand === 'pistol') { _tr.set(0.15, 0.9 - a * 0.4, 0.2); _tl.set(-0.1, 1.04 + a * 0.4, 0.2); gL = gR = 1; } else { _tl.set(-0.26, 0.98 + a, 0.2); _tr.set(0.26, 0.98 - a, 0.2); gL = gR = 0.8; }
+    if (s.hand === 'gun' || s.hand === 'm24' || s.hand === 'pistol') { _tr.set(0.15, 0.9 - a * 0.4, 0.2); _tl.set(-0.1, 1.04 + a * 0.4, 0.2); gL = gR = 1; } else if (s.noHands) { _tl.set(-0.15, 0.74, 0.02); _tr.set(0.15, 0.74, 0.02); gL = gR = 1; } /* (beaten in the cell, chase.js: his arms over his head) */ else { _tl.set(-0.26, 0.98 + a, 0.2); _tr.set(0.26, 0.98 - a, 0.2); gL = gR = 0.8; }
   }
   else if (s.hold) { // one hand closed on the point of the other suit the rules hold it by (holdS.p, or on a mirror HOLD.arm out toward it), the other keeps what it has
     const o = s.hold, at = s.rpos || s.pos, side = s.blade && s.hand === 'blade' ? 1 : 0, T = side ? _tr : _tl;
