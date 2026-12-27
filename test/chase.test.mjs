@@ -42,8 +42,7 @@ test('the three who walk him face the way they walk, all the way to the car and 
 });
 test('a world made with chase: jail begins in the cell, with the inmates in theirs and a guard in the corridor; hurt, he has no rope', () => {
   for (const mode of ['jail', 'hurt']) { const w = playScene({ ...scene, world: { ...scene.world, chase: mode } }); until(w, 4, () => false); const C = w.chase, me = w.pilots[0].soldier, J = PLAY.jail;
-    assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt');
-    const c = emptyCommand(); c.aim = [0, 0, 1]; c.line = 1; setCommand(w, 0, c); until(w, 5, () => false); assert.equal(!!(me.line || me.line2), mode === 'jail', mode); }
+    assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt'); assert.equal(!!me.prone, mode === 'hurt');    const c = emptyCommand(); c.aim = [0, 0, 1]; c.line = 1; setCommand(w, 0, c); until(w, 5, () => false); assert.equal(!!(me.line || me.line2), mode === 'jail', mode); }
 });
 test('while he has his sword only a few policemen at a time have the turn to swing, and only they wind a rod up', () => {
   const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier; let turns = 0, most = 0, others = 0;

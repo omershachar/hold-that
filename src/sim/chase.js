@@ -6,7 +6,7 @@
                lobby to his cell; 'open' its gate; 'thrown' in. He can pull against them all the way (any key): it drags them about and slows them, and at the most a rod answers. It changes nothing
      'jail'    in his cell, which he shares, behind a gate the rules keep shut. The other cells have their inmates; a guard walks the corridor. A rope on the guard and he may come in and break his hands: no rope after that
      'free'    nobody has seen him for CHASE.lose seconds: they give up, and this one ends here
-   chase: 'jail' or 'hurt' makes a world that begins in the cell (hurt: his hands already broken): somebody caught stays caught (the page keeps that, chaseplay.js).
+   chase: 'jail' or 'hurt' makes a world that begins in the cell (hurt: already beaten, his hands broken and he on the floor): somebody caught stays caught (the page keeps that, chaseplay.js).
    They find their way on one map of the room (ways.js) and move as he does, by commands alone (mind/cop.js), but where they have a hold of him or walk the station: there the rules move them. Nothing here touches a world without a chase */
 import { R, EYE, V3, dcos, dsin, KICK } from './constants.js';
 import { W, emit, rand } from './ctx.js';
@@ -101,7 +101,7 @@ export function shock(o, by) {
 // (before the soldiers think)
 export function chaseStep(dt) {
   const C = W.chase, me = runner(W); if (!me) return;
-  if (C.t0 == null) { if (W.tick < 62) return; C.t0 = W.time; C.next = W.time + CHASE.begin; populate(); if (C.mode !== true) { if (C.mode === 'hurt') { C.hands = false; me.noHands = true; } jail(me, true); if (C.mode === 'beat') enrage(C.guard); } }
+  if (C.t0 == null) { if (W.tick < 62) return; C.t0 = W.time; C.next = W.time + CHASE.begin; populate(); if (C.mode !== true) { jail(me, true); if (C.mode === 'hurt') { C.hands = false; me.noHands = true; me.fr.legs = true; me.hitT = W.time; me.prone = true; } /* (as the beating left him: on the floor, his hands gone, his legs for a while yet) */ if (C.mode === 'beat') enrage(C.guard); } }
   inmatesStep(dt); if (C.phase === 'jail') { jailStep(dt, me); return; } if (C.phase === 'free') return;
   waysStep(me.pos); if (W.ways.ready) carStep(dt, me); if (C.phase === 'caught') { taken(dt, me); return; }
   if (C.cops.length < CHASE.most && W.time >= C.next && recruit()) C.next = W.time + (C.cops.length < CHASE.first ? 0.3 : CHASE.every);
