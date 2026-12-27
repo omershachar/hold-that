@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="The page on itch.io, kept in itch/: checks its text and pictures against itch's rules, says what differs from the page and whether its builds are this version. --applied: the page now has all of it"
+#USAGE flag "--applied" help="Write down that everything in itch/ is on the page now"
+set -euo pipefail
+args=(); [ "${usage_applied:-false}" = true ] && args+=(--applied)
+exec node tools/itch-page.mjs "${args[@]}"

@@ -1,0 +1,19 @@
+{
+  "page": "omershachar/hold-that",
+  "edit": "https://itch.io/game/edit/5724534",
+  "title": "Hold That",
+  "short_text": "Freeze them. Throw them at their friends. There is no floor.",
+  "description": "page.html",
+  "kind": "HTML",
+  "release_status": "Released",
+  "genre": "Shooter",
+  "tags": ["3d", "arena-shooter", "fast-paced", "fps", "movement-shooter", "physics", "singleplayer", "space", "swords", "zero-gravity"],
+  "ai": { "graphics": true, "sounds": true, "text": true, "code": true, "statement": "AI did most of the work on this game, and it touched everything: the code, the graphics, the sounds and music, and the text. It was made with Claude, by Anthropic, directed by Omer Shachar." },
+  "embed": { "width": 1280, "height": 720, "mobile_friendly": true, "fullscreen_button": true, "click_to_play": true },
+  "community": "Discussion board",
+  "video": "",
+  "cover": "media/cover.png",
+  "banner": "media/banner.png",
+  "play_background": "media/play-background.jpg",
+  "screenshots": ["media/1-hold-that.jpg", "media/2-first-person.jpg", "media/3-returned.jpg", "media/4-army.jpg", "media/5-swing.jpg"]
+}
