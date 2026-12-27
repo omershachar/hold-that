@@ -1,0 +1,15 @@
+{
+  // the solo browser game on Omer's own domain: `mise run web` fills ../dist-web and deploys this
+  "name": "hold-that-web",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../dist-web" },
+  // only these three: everything else on the domain stays the other site's
+  "routes": [
+    { "pattern": "omershachar.com/hold-that", "zone_name": "omershachar.com" },
+    { "pattern": "omershachar.com/hold-that/*", "zone_name": "omershachar.com" },
+    { "pattern": "omershachar.com/api/info", "zone_name": "omershachar.com" }
+  ]
+}

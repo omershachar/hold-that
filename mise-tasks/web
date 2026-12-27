@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="The solo browser game at omershachar.com/hold-that: the built page laid out for Cloudflare in dist-web/. --deploy puts it on the domain (public)"
+#USAGE flag "--no-build" help="Lay out the dist/ that is there"
+#USAGE flag "--deploy" help="Then put it on omershachar.com/hold-that. Needs wrangler, signed in, and a release tag checked out with nothing uncommitted"
+set -euo pipefail
+out="$PWD/dist-web"
+if [ "${usage_deploy:-false}" = true ]; then
+  command -v wrangler >/dev/null || { echo "wrangler is not installed" >&2; exit 1; }
+  [ "${usage_no_build:-false}" != true ] || { echo "to deploy, build: what lies in dist may be another commit's" >&2; exit 1; }
+  [ -z "$(git status --porcelain)" ] && git describe --exact-match --tags HEAD >/dev/null 2>&1 || { echo "to deploy, be on a release's tag with nothing uncommitted" >&2; exit 1; }
+fi
+[ "${usage_no_build:-false}" = true ] || npm run build
+node tools/web-pack.mjs dist "$out"
+if [ "${usage_deploy:-false}" = true ]; then wrangler deploy -c web/wrangler.jsonc; echo "on https://omershachar.com/hold-that/"; fi

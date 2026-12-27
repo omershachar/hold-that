@@ -13,6 +13,7 @@ clips/
 .claude/settings.local.json
 .claude/worktrees/
 dist-itch/
+dist-web/
 dist-try/
 dist-try-next/
 dist-try-check/
