@@ -1997,7 +1997,7 @@ body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}
 #chaseEnd.in b{animation:chasein .25s ease-out both}
 /* caught: the word is said once, for two seconds; the way to the station is his own eyes and nothing over them */
 #chaseEnd[data-k=caught].in{animation-duration:2s}
-body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.chase-taken #wstrip{display:none!important}
+body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.chase-taken #wstrip,body.chase-taken #hitlabel{display:none!important}
 @keyframes chaseout{0%,85%{opacity:1}100%{opacity:0}}
 @keyframes chasein{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
 /* the circle that fills while they hold you; the flash of a rod; and the grey of the moment you are caught */
@@ -2009,8 +2009,18 @@ body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.cha
 #chaseHit{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden;opacity:calc(min(1,var(--hurt,0)*40));background:radial-gradient(ellipse at center,transparent calc(70% - var(--hurt,0)*26%),rgba(60,0,0,calc(var(--hurt,0)*.8)) calc(108% - var(--hurt,0)*12%))}
 #chaseHit i{position:absolute;inset:0;opacity:0;background:radial-gradient(circle,rgba(255,40,20,.12) 25%,rgba(190,0,0,.8))}
 #chaseHit.on i{animation:chasezap .28s ease-out both}
-#chaseHit b{position:absolute;opacity:.82;background:radial-gradient(ellipse at 40% 40%,#a30408 0 38%,#7a0206 55%,rgba(110,0,4,.5) 66%,transparent 72%);filter:drop-shadow(14px 22px 0 rgba(120,0,6,.55)) drop-shadow(-9px 30px 0 rgba(120,0,6,.4));animation:chasesplat 7s ease-in both}
-@keyframes chasesplat{0%{scale:.2;opacity:1}2%{scale:1;opacity:.85;translate:0 0}60%{opacity:.7}100%{scale:1;opacity:0;translate:0 70px}}
+#chaseHit b{position:absolute;display:block;animation:chasesplat 8s linear both}
+#chaseHit b svg{display:block;width:100%;height:100%;overflow:visible;fill:#8e0509;opacity:.86}
+#chaseHit b .wet{fill:#c4161a;opacity:.5}
+#chaseHit b .run{transform-box:fill-box;transform-origin:50% 0;animation:chaserun 4s cubic-bezier(.2,.6,.3,1) both}
+#chaseHit b .bead{transform-box:fill-box;animation:chasebead 4s cubic-bezier(.2,.6,.3,1) both}
+@keyframes chasesplat{0%{scale:.25;opacity:1}1.2%{scale:1.06}2.5%{scale:1;opacity:1}70%{opacity:.85}100%{scale:1;opacity:0}}
+@keyframes chaserun{0%{transform:scaleY(0)}100%{transform:scaleY(1)}}
+@keyframes chasebead{0%{transform:translateY(-100%);opacity:0}8%{opacity:1}100%{transform:none}}
+#chaseDark{position:fixed;inset:0;z-index:10;pointer-events:none;background:#050002;opacity:0}
+#chaseDark.on{animation:chasedark 5.5s ease-in both}
+@keyframes chasedark{0%{opacity:.2}3%,26%{opacity:1}100%{opacity:0}}
+#chaseEnd[data-k=hands].in{animation-duration:3s}
 body.chase-beat #c{filter:blur(calc(var(--hurt,0)*1.8px)) saturate(calc(1 - var(--hurt,0)*.45)) contrast(calc(1 + var(--hurt,0)*.25));transition:none}
 #c.jolt{animation:chasejolt .3s cubic-bezier(.2,.9,.3,1) both}
 @keyframes chasejolt{0%{transform:translate(var(--jx),var(--jy)) rotate(var(--jr)) scale(1.08)}100%{transform:none}}

@@ -1163,7 +1163,7 @@ function soldierKnifeIn(i, g, h, d, reach, sc) { _skT.copy(h).addScaledVector(d,
 const _kfE = V3();
 function soldierKnife(i, h, d, reach, sc) { knifeAt(SK, i, h, d, reach, sc); rodHide(i); const r = KNIFE_DRAWN[i]; r.on = true; r.from.copy(h).addScaledVector(d, VM_GRIP * 0.75 * sc); r.tip.copy(h).addScaledVector(d, reach); }
 // the policemen's swords are not drawn: a rod is, where the sword would be (chaseplay.js reads knifeDrawn)
-export const RODS = new Set(), knifeDrawn = i => KNIFE_DRAWN[i]; const rodHide = i => { if (RODS.size && RODS.has(i)) for (const m of SK) m.setMatrixAt(i, HIDE); };
+export const RODS = new Set(), FILMS = { id: -1, at: [0.13, 0.6, 0.4] }, knifeDrawn = i => KNIFE_DRAWN[i]; /* (FILMS: the one who films in the cell, chaseplay.js: his hand is held up before his face, at `at` in his body's frame, and the phone is put in it) */ const rodHide = i => { if (RODS.size && RODS.has(i)) for (const m of SK) m.setMatrixAt(i, HIDE); };
 function soldierKnifeHide(i) { for (const m of SK) m.setMatrixAt(i, HIDE); KNIFE_DRAWN[i].on = false; }
 // a view-model sword's blade, `u` of the glove's units long from the guard to the point: the ice blade's edge and cone, stretched along -Z only
 // (vmLit: how much of that is lit yet, while the blade is drawn at the start of a battle; 1 at every other time)
@@ -2230,7 +2230,8 @@ export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = nul
       // the empty hand's weight: it trails a turn or a shove of the body and catches up a little past where it belongs. A hand with a weapon or a flag in it keeps its ready pose,
       // and so does one on the room, a rope or a body held (a sword trailing down by the hip reads as a suit that has given up)
       { const armed = side ? (rig.sword || onHilt(s) || s.hand === 'gun' || s.hand === 'm24' || s.hand === 'grenade' || s.hand === 'pistol') : (s.carry || sw.s0 || (s.blade && s.hand === 'blade'));
-        const hp = !!HP && heldArm(HP, arm, armed, mr, q, pos, sc); const pinned = hp || armed || onEdge(A) || rw > 0 || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
+        const films = s.id === FILMS.id && side === 1 && !armed && !limp && !s.full; if (films) _hk.fromArray(FILMS.at);
+        const hp = !!HP && heldArm(HP, arm, armed, mr, q, pos, sc); const pinned = films || hp || armed || onEdge(A) || rw > 0 || limp || s.fr.arms || s.full || s.hold || s.heldBy || rig.rope[side] || (rig.on && (side === 0 || (side ? rig.gR : rig.gL) > 0.5)) || (s.arc && sw.arc === side);
         mirX(_v.copy(_hk), mr).applyQuaternion(q);
         if (pinned || !A.hOn[arm] || !(dt > 0)) { A.hw[arm].copy(_v); A.hv[arm].set(0, 0, 0); A.hOn[arm] = !pinned; }
         else { _v.add(handDrag(_wd, A.acc)); springVec(A.hw[arm], A.hv[arm], _v, HANDLAG.omega, dt, HANDLAG.zeta); mirX(_hk.copy(A.hw[arm]).applyQuaternion(_qi.copy(q).invert()), mr); } }
