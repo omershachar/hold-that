@@ -34,6 +34,12 @@ test('pulling against them all the way changes nothing but how long it takes, an
   while (w.time < 200 && w.chase.phase !== 'jail') { if (w.chase.phase === 'caught') { const c = emptyCommand(); c.aim = [0, 0, 1]; c.move = [1, -1]; c.slash = w.tick % 20 < 2; setCommand(w, 0, c); } else if (w.chase.on < CHASE.need && w.chase.grip > CHASE.short + 1e-9) few++; step(w); for (const e of drainEvents(w)) if (e.type === 'chase' && e.what === 'zap') zaps++; }
   assert.equal(w.chase.phase, 'jail'); assert.ok(zaps > 2, 'the rod answered'); assert.equal(few, 0); assert.equal(me.blade, false);
 });
+test('the three who walk him face the way they walk, all the way to the car and to the cell', () => {
+  const w = playScene(at(PLAY.stops[0].at)); let ticks = 0, away = 0;
+  while (w.time < 150 && w.chase.phase !== 'jail') { step(w); const C = w.chase; if (C.stage !== 'march' && C.stage !== 'walk') continue; if (w.time - C.stT < 0.5) continue; // (half a second to turn round)
+    for (const s of C.holders) { ticks++; const l = Math.hypot(s.aim.x, s.aim.z) || 1; if ((s.aim.x * C.dir.x + s.aim.z * C.dir.z) / l < 0.8) away++; } }
+  assert.equal(w.chase.phase, 'jail'); assert.ok(ticks > 600, 'they walked: ' + ticks); assert.equal(away, 0, away + ' of ' + ticks + ' looks were not along the way');
+});
 test('a world made with chase: jail begins in the cell, with the inmates in theirs and a guard in the corridor; hurt, he has no rope', () => {
   for (const mode of ['jail', 'hurt']) { const w = playScene({ ...scene, world: { ...scene.world, chase: mode } }); until(w, 4, () => false); const C = w.chase, me = w.pilots[0].soldier, J = PLAY.jail;
     assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt');

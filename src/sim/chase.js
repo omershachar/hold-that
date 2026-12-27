@@ -125,10 +125,12 @@ function catchHim(me) {
   C.holders = C.cops.filter(s => isActive(s) && !s.dormant).sort((p, q) => p.pos.distanceToSquared(me.pos) - q.pos.distanceToSquared(me.pos)).slice(0, 3); for (const s of C.holders) still(s);
   emit('chase', { what: 'caught', spot: car.spot.toArray() }); stage('hold');
 }
-// where each of the three stands: at his arms, half a step ahead, and behind him
+// one the rules walk looks where they say: over the ground, his body upright (the mind's own look is three times a second, and at the man he holds)
+function face(s, x, z) { const l = Math.sqrt(x * x + z * z); if (l < 1e-6) return; const c = s.ai.cmd, cos = -z / l, y = Math.sqrt(Math.max(0, (1 - cos) / 2)); c.aim[0] = x / l; c.aim[1] = 0; c.aim[2] = z / l; c.q[0] = 0; c.q[1] = x > 0 ? -y : y; c.q[2] = 0; c.q[3] = Math.sqrt(Math.max(0, (1 + cos) / 2)); }
+// where each of the three stands: at his arms, half a step ahead, and behind him. Once they walk, they face the way they walk
 function escort(dt) {
   const C = W.chase, side = C.in ? ARREST.in : ARREST.side;
-  C.holders.forEach((s, i) => { if (i < 2) _b.set(C.dir.z, 0, -C.dir.x).multiplyScalar((i ? -1 : 1) * side).add(C.at).addScaledVector(C.dir, 0.4); else _b.copy(C.at).addScaledVector(C.dir, -ARREST.back); _b.addScaledVector(C.tug, 0.5); _b.y = C.at.y; walkTo(s, _b, 9, dt); });
+  C.holders.forEach((s, i) => { if (i < 2) _b.set(C.dir.z, 0, -C.dir.x).multiplyScalar((i ? -1 : 1) * side).add(C.at).addScaledVector(C.dir, 0.4); else _b.copy(C.at).addScaledVector(C.dir, -ARREST.back); _b.addScaledVector(C.tug, 0.5); _b.y = C.at.y; walkTo(s, _b, 9, dt); if (C.stage !== 'hold') face(s, C.dir.x, C.dir.z); });
 }
 // caught: every stage of the way to the cell. His keys pull against them and change nothing
 function taken(dt, me) {
