@@ -11,7 +11,7 @@
   "ai": { "graphics": true, "sounds": true, "text": true, "code": true, "statement": "AI did most of the work on this game, and it touched everything: the code, the graphics, the sounds and music, and the text. It was made with Claude, by Anthropic, directed by Omer Shachar." },
   "embed": { "width": 1280, "height": 720, "mobile_friendly": true, "fullscreen_button": true, "click_to_play": true },
   "community": "Discussion board",
-  "video": "",
+  "video": "https://www.youtube.com/watch?v=X9DDgx1H6Mc",
   "cover": "media/cover.png",
   "banner": "media/banner.png",
   "play_background": "media/play-background.jpg",
