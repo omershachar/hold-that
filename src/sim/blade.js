@@ -17,6 +17,7 @@ import { onBody, heldSword, segGap, near, on, meant, blow, bodyCaps } from './to
 import { cutMines } from './mine.js';
 import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
+import { CHASE } from './chase.js';
 import { rayEnv, nearestSurface, applyImpulse, anchored, capSpin } from './physics.js';
 import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, coversCut, stops, guardStops, guardHolds, drawnQ, rayHits } from './combat.js';
 
@@ -189,7 +190,8 @@ export function startArc(s, aim, move, prev = null, thrust = false, stab = false
   _t.multiplyScalar(mx).addScaledVector(_u, my).normalize(); const k = Math.hypot(mx, my) || 1; mx /= k; my /= k;
   const heavy = !stab && !prev && twoHands(s), kind = stab ? stabKind(twoHands(s), W.time - s.riposteT <= STAB.riposte) : heavy ? thrust ? 3 : 1 : 0; if (stab || (thrust && heavy)) { mx = 0; my = heavy ? -1 : 1; _t.copy(_u).multiplyScalar(my); } const n = prev ? prev.n + 1 : 0; s.arcEnd = null; // (both hands on it: the heavy strike, HEAVY)
   // the wind-up: the blade leaves ARC.wind ticks after the press (t0), held till then at the start of its arc, drawn back where the other side reads it (out: it has left)
-  const wind = Math.max(0, Math.round((kind ? arcWind(kind) : prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
+  // (a policeman's rod is drawn back for longer, every swing of it: chase.js)
+  const wind = Math.max(0, Math.round((s.cop && W.chase ? CHASE.wind : kind ? arcWind(kind) : prev ? ARC.chainWind : countering(s) ? ARC.counterWind : ARC.wind) || 0));
   s.arc = { t0: W.tick + wind, a: [aim.x, aim.y, aim.z], d: [_t.x, _t.y, _t.z], th: stab ? -STAB.back : -ARC.back * Math.PI / 180, th0: stab ? -STAB.back : -ARC.back * Math.PI / 180, ...arcShape(kind), n, q: false, p: false, out: false, w0: W.tick, k: [mx, my] };
   if (W.crouch) s.arc.l = s.arc.a; if (!stab && W.crouch) stabLine(s, s.arc);
   if (stab) { stabLine(s, s.arc); s.riposteT = -1e9; s.guardCd = Math.max(s.guardCd, W.time + (wind + arcTicks(s.arc) + ARC.followTicks + ARC.recover) * STEP); } // (his guard is open until the sword is back)

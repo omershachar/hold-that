@@ -1,7 +1,7 @@
 // The chase (src/sim/chase.js): the police after one player in the Playground.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, PLAY, CHASE } from '../src/sim/index.js';
+import { createWorld, step, setCommand, emptyCommand, drainEvents, PLAY, CHASE, ARC, STEP } from '../src/sim/index.js';
 import { playScene, recordScene, replayScene } from '../src/sim/scenes.js';
 import { caseById } from '../src/sandbox/cases.js';
 
@@ -44,6 +44,23 @@ test('a world made with chase: jail begins in the cell, with the inmates in thei
   for (const mode of ['jail', 'hurt']) { const w = playScene({ ...scene, world: { ...scene.world, chase: mode } }); until(w, 4, () => false); const C = w.chase, me = w.pilots[0].soldier, J = PLAY.jail;
     assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt');
     const c = emptyCommand(); c.aim = [0, 0, 1]; c.line = 1; setCommand(w, 0, c); until(w, 5, () => false); assert.equal(!!(me.line || me.line2), mode === 'jail', mode); }
+});
+test('while he has his sword only a few policemen at a time have the turn to swing, and only they wind a rod up', () => {
+  const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier; let turns = 0, most = 0, others = 0;
+  while (w.time < 40 && me.blade) { step(w); const go = w.chase.cops.filter(s => s.cop && s.cop.go); most = Math.max(most, go.length); turns += go.length; for (const e of drainEvents(w)) if (e.type === 'strikeWindup' && !go.some(s => s.id === e.id) && e.id !== me.id) others++; }
+  assert.ok(turns > 0, 'somebody had a turn'); assert.ok(most <= CHASE.turns[0], most + ' at once'); assert.equal(others, 0);
+});
+test('a rod is drawn back for CHASE.wind ticks where everybody can read it, far longer than a sword', () => {
+  const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier, winds = []; let lost = 0;
+  while (w.time < 40 && !lost) { step(w); for (const e of drainEvents(w)) if (e.type === 'strikeWindup' && e.id !== me.id) winds.push([w.time, e.T]); else if (e.type === 'chase' && e.what === 'shock') lost = w.time; }
+  assert.ok(winds.length && lost, 'a rod was swung and landed'); for (const [, T] of winds) assert.ok(Math.abs(T - CHASE.wind * STEP) < 1e-9); assert.ok(CHASE.wind >= 6 * ARC.wind);
+  // the blow that took his sword came no sooner than its wind-up after it was shown
+  assert.ok(lost - winds[0][0] >= CHASE.wind * STEP - 1e-9, 'shown at ' + winds[0][0] + ', landed at ' + lost);
+});
+test('a policeman whose swing is over gives the turn up and rests before he has another', () => {
+  const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier; let gave = 0; const had = new Set();
+  while (w.time < 40 && me.blade) { step(w); for (const s of w.chase.cops) { if (!s.cop) continue; if (s.cop.go) had.add(s.id); else if (had.delete(s.id) && s.cop.swung) { gave++; assert.ok(s.cop.restT > w.time + CHASE.rest - 0.1, 'he rests'); } } }
+  assert.ok(gave > 0, 'a turn was given up');
 });
 test('a world that does not ask has no police, and the Playground no cell', () => {
   const w = createWorld({ battle: 'duel', map: 'playground', seats: [0], sandbox: true, seed: 3 }); assert.equal(w.chase, undefined); assert.ok(!w.stars.some(s => s.part === 'bar'));

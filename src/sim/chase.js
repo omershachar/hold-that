@@ -24,8 +24,11 @@ import { waysStep, cellPos, topAround, N } from './ways.js';
 /* first, most, every: how many come at once, how many there are at most, and seconds between one more. begin: seconds before the first are there. near, far: metres over the ground from him that one comes in at, out of his sight.
    pace: the share of a sprint they run at, at the start and after `hot` seconds. see: metres one sees him from. lose: seconds unseen until he is free.
    reach: metres, middle to middle, inside which a hand is on him. need: how many it takes to hold him fast; fewer fill the circle to `short` and no further. hold: seconds they must hold him, slip: how fast that runs out again with no hand on him;
-   held: what a hand on him leaves of his speed, a tick. reel: seconds a rod's blow takes his hands, slow: seconds it slows him, by `numb` a tick. stuck: seconds with no way made after which one comes in again elsewhere */
-export const CHASE = { first: 3, most: 8, every: 8, begin: 1.5, near: 40, far: 85, pace: [0.86, 1], hot: 60, see: 80, lose: 12, reach: 2.7, need: 3, short: 0.6, hold: 3, slip: 0.5, held: 0.95, reel: 0.7, slow: 0.5, numb: 0.93, stuck: 7 };
+   held: what a hand on him leaves of his speed, a tick. reel: seconds a rod's blow takes his hands, slow: seconds it slows him, by `numb` a tick. stuck: seconds with no way made after which one comes in again elsewhere.
+   The fight, while he has his sword in his hand (as a crowd fights in the games that do it well: a few go in, the rest wait round him, and every blow is shown before it comes).
+   turns: how many go at him with the rod at one time, at the start and after `hot` seconds. turn: seconds one has for his blow at most; it also ends when his swing is over, when he reels or is cut. rest: seconds before he may have another.
+   call: metres from him inside which one can be given the turn. wind: ticks a rod is drawn back before it leaves, every swing of it (a sword's is ARC.wind): what he reads and answers */
+export const CHASE = { first: 3, most: 8, every: 8, begin: 1.5, near: 40, far: 85, pace: [0.86, 1], hot: 60, see: 80, lose: 12, reach: 2.7, need: 3, short: 0.6, hold: 3, slip: 0.5, held: 0.95, reel: 0.7, slow: 0.5, numb: 0.93, stuck: 7, turns: [2, 3], turn: 4, rest: 1.2, call: 8, wind: 24 };
 /* The way to the cell. limp: seconds held where he was caught. walk, inside: m/s they take him at, outside and in the station. side, in: metres from him to the one at each arm, outside and in; back: to the one behind.
    strain: how fast his pulling builds and fades, a second; pull: metres it drags him off their line; drag: the share of their pace it costs them; zap: seconds after the rod's answer in which he cannot pull.
    load: seconds from the car's door until it lifts; out: seconds getting out of it; open: seconds the gate takes; throw: [up, in] m/s he is thrown at; thrown: seconds until the gate shuts behind him. most: seconds from caught to the cell at most */
@@ -58,7 +61,7 @@ function comeIn(s) {
   if (best == null) return false;
   still(s); s.pos.copy(_a); s.vel.set(0, 0, 0); s.dormant = false; s.cop = newMind(s); faceBody(s); return true;
 }
-const newMind = s => ({ rope: 0, side: 1, since: 0, to: V3(), top: 0, best: 1e9, bestT: W.time, wait: 0, back: s.cop ? s.cop.back : 0, walk: null });
+const newMind = s => ({ rope: 0, side: 1, since: 0, to: V3(), top: 0, best: 1e9, bestT: W.time, wait: 0, back: s.cop ? s.cop.back : 0, walk: null, go: false, goT: 0, restT: 0, swung: false });
 const army = def => { let a = W.armies.find(x => x.name === def.name); if (!a) { a = makeArmy(W, def, W.armies.length, 1, 'sandbox'); initOrders(a); } return a; };
 const enlist = (a, s) => { s.home = s.pos.clone(); a.soldiers.push(s); a.toons[0].push(s); W.soldiers.push(s); };
 function recruit() {
@@ -103,12 +106,23 @@ export function chaseStep(dt) {
     if (bare && d < CHASE.reach && W.time >= s.staggerT && W.tick >= s.stunT) on++;
     if (W.time - s.cop.bestT > CHASE.stuck && d > 25) comeIn(s);
   }
+  turns(me, bare);
   if (seen) C.met = true; C.seen = seen; C.on = on; C.hidden = seen || !C.met ? 0 : C.hidden + dt; // (one has to have seen him first)
   // one or two pairs of hands slow him; three hold him where he is
   const fast = on >= CHASE.need; if (W.time < C.shockT) slow(me, CHASE.numb); if (fast) { slow(me, 0); if (me.vel.y > 0) me.vel.y = 0; } else if (on) slow(me, CHASE.held);
   C.grip = on && free ? Math.min(fast ? 1 : Math.max(C.grip, CHASE.short), C.grip + dt / CHASE.hold) : Math.max(0, C.grip - dt * CHASE.slip);
   if (C.grip >= 1) catchHim(me);
   else if (C.hidden >= CHASE.lose) { C.phase = 'free'; if (C.car) C.car.mode = 'gone'; emit('chase', { what: 'free' }); }
+}
+// whose turn it is to go at him with the rod (cop.js: the others wait round him). A turn is over with his swing, when he reels (a parry) or is cut, or after `turn` seconds; the nearest who has rested takes the next
+function turns(me, bare) {
+  const C = W.chase; let n = 0;
+  for (const s of C.cops) { const m = s.cop; if (!m || !m.go) continue; if (s.arc) m.swung = true;
+    if (bare || !isActive(s) || s.dormant || W.time >= m.goT || W.time < s.staggerT || (m.swung && !s.arc)) { m.go = false; m.restT = W.time + CHASE.rest; } else n++; }
+  if (bare) return;
+  for (const most = CHASE.turns[W.time - C.t0 >= CHASE.hot ? 1 : 0]; n < most; n++) { let best = null, bd = CHASE.call;
+    for (const s of C.cops) { const m = s.cop; if (!m || m.go || !isActive(s) || s.dormant || W.time < m.restT || W.time < s.staggerT) continue; const d = s.pos.distanceTo(me.pos); if (d < bd) { bd = d; best = s; } }
+    if (!best) break; const m = best.cop; m.go = true; m.swung = false; m.goT = W.time + CHASE.turn; }
 }
 // where the car comes down: `away` metres from him, on his own level if it can be
 function landAt(me, out) {
@@ -196,4 +210,4 @@ function jailStep(dt, me) {
 }
 // how fast they run now, a share of a sprint
 export const copPace = () => { const C = W.chase, k = Math.min(1, Math.max(0, (W.time - (C.t0 ?? W.time)) / CHASE.hot)); return CHASE.pace[0] + (CHASE.pace[1] - CHASE.pace[0]) * k; };
-export const chaseMix = (w, mix) => { const C = w.chase; mix(['run', 'caught', 'jail', 'free'].indexOf(C.phase)); mix(STAGES.indexOf(C.stage)); mix(C.grip); mix(C.hidden); mix(C.next); mix(C.strain); mix(C.gate ? 1 : 0); mix(C.hands ? 1 : 0); for (const s of C.cops) { mix(s.cop.rope); mix(s.cop.bestT); } if (C.car) { mix(C.car.pos.x); mix(C.car.pos.y); mix(C.car.pos.z); } if (C.at) { mix(C.at.x); mix(C.at.y); mix(C.at.z); } };
+export const chaseMix = (w, mix) => { const C = w.chase; mix(['run', 'caught', 'jail', 'free'].indexOf(C.phase)); mix(STAGES.indexOf(C.stage)); mix(C.grip); mix(C.hidden); mix(C.next); mix(C.strain); mix(C.gate ? 1 : 0); mix(C.hands ? 1 : 0); for (const s of C.cops) { mix(s.cop.rope); mix(s.cop.bestT); mix(s.cop.go ? 1 : 0); } if (C.car) { mix(C.car.pos.x); mix(C.car.pos.y); mix(C.car.pos.z); } if (C.at) { mix(C.at.x); mix(C.at.y); mix(C.at.z); } };
