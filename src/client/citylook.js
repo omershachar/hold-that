@@ -16,9 +16,10 @@ function citySkins(rd) {
 // (its bare walls have no roof slab over them, so their tops are drawn. A tower's two parts lie along the same stretch of z: one skin)
 // (the colours are strong on purpose: under the comic look a pale one in the shade goes to the towers' own green)
 const BARE = { wall: [1, 0.68, 0.22], alley: [0.95, 0.36, 0.13], ledges: [1, 0.5, 0.15] }, LOW = [[1, 0.5, 0.15], [1, 0.62, 0.24], [1, 0.75, 0.36]].map(bits);
+const BARS = bits([0.16, 0.18, 0.22]), STATION = { look: 'bare', col: [0.62, 0.74, 0.95], top: 'roof', cap: 0 }; // (the police station and its cell's bars: a chase's)
 function playSkins() {
   const skins = new Map(), bare = {}; for (const k in BARE) bare[k] = { look: 'bare', col: BARE[k], top: k === 'ledges' ? null : 'roof', cap: k === 'ledges' ? 0 : 0.6 };
-  return s => { if (isSlab(s)) return SLAB; const up = s.max.y - PLAY.floor; if (up < 1.5) return LOW[Math.min(LOW.length, Math.round(up / PLAY.low.rise)) - 1]; if (isSmall(s)) return HUT;
+  return s => { if (isSlab(s)) return SLAB; if (s.part === 'bar') return BARS; if (s.part === 'station') return STATION; const up = s.max.y - PLAY.floor; if (up < 1.5) return LOW[Math.min(LOW.length, Math.round(up / PLAY.low.rise)) - 1]; if (isSmall(s)) return HUT;
     if (s.part === 'building') return s.c.x < PLAY.street.x[0] ? bare.wall : s.c.x < PLAY.alley.x[1] ? bare.alley : bare.ledges;
     const key = s.c.z.toFixed(2) + ',' + s.h.z.toFixed(2); if (!skins.has(key)) { const n = skins.size, look = n % 2 ? 'stone' : 'glass', list = n % 2 ? STONES : GLASS; skins.set(key, { look, col: list[(n >> 1) % list.length] }); } return skins.get(key); };
 }

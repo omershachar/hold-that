@@ -20,7 +20,7 @@ test('the two parts of a tower have one skin, and the towers beside each other o
   const t = drawn('playground').filter(({ s }) => s.part === 'tower'), left = t.filter(({ s }) => s.min.x === -PLAY.size / 2 && s.min.y - F < 0.1).sort((a, b) => a.s.c.z - b.s.c.z); assert.equal(left.length, PLAY.left.length);
   left.forEach(({ s, k }, i) => { assert.ok(!i || left[i - 1].k !== k); assert.ok(t.filter(q => q.s.c.z === s.c.z && q.s.min.x === s.min.x).every(q => q.k === k)); });
 });
-test('the Playground draws the regular soldier, with gravity and without, and its two moments open the list with nobody else in them', () => {
-  for (const g of [14, 0]) assert.equal(soldierLook('playground', g, false, 'kit'), 'body'); assert.deepEqual(CASES.slice(0, 2).map(c => c.id), ['play-ground', 'play-space']);
-  for (const c of CASES.slice(0, 2)) { const w = c.scene.world; assert.deepEqual([w.map, w.arms, w.lines, w.crouch, w.freeHands, w.roll, w.reelRope, w.wallMoves], ['playground', 'all', 'endless', true, true, true, undefined, undefined]); assert.equal(w.gravity, c.id === 'play-space' ? 0 : undefined); }
+test('the Playground draws the regular soldier, with gravity and without, and its two moments follow the chase in the list with nobody else in them', () => {
+  for (const g of [14, 0]) assert.equal(soldierLook('playground', g, false, 'kit'), 'body'); assert.deepEqual(CASES.slice(0, 3).map(c => c.id), ['chase', 'play-ground', 'play-space']);
+  for (const c of CASES.slice(1, 3)) { const w = c.scene.world; assert.deepEqual([w.map, w.arms, w.lines, w.crouch, w.freeHands, w.roll, w.reelRope, w.wallMoves], ['playground', 'all', 'endless', true, true, true, undefined, undefined]); assert.equal(w.gravity, c.id === 'play-space' ? 0 : undefined); }
 });

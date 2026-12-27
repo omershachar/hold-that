@@ -1982,3 +1982,17 @@ body.live.touch #settings.overlay.open{inset:env(safe-area-inset-top,0px) 0 auto
 /* what is lit, while keys or a pad move it: one strong ring on every screen, over each button's own look (an outline takes no room, so nothing moves). */
 body:is(.padmode,.keymode) :is(.overlay,.keycard,#hudedit,#touchedit) :is(button,summary,input,a,select,textarea,[tabindex]):focus{outline:3px solid var(--freeze)!important;outline-offset:2px!important}
 body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus::after{outline:3px solid var(--freeze);outline-offset:3px} /* (its round face, not the wide row it is pressed on) */
+
+/* the chase (chaseplay.js): how near you are to being held (red) or free (pale), under the compass; and how it ended */
+#chaseBar{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);font-weight:800;font-size:var(--fs-d5);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--callout-ink);text-shadow:0 2px 0 var(--hull)}
+#chaseBar i{display:block;width:220px;height:8px;margin:5px auto 0;background:var(--glass-80);border:1px solid var(--hull)}
+#chaseBar u{display:block;height:100%;width:0;background:var(--freeze)}
+#chaseBar[data-k=held] u{background:#ff3b2b}
+#chaseBar[data-k=held]{color:#ff8a78}
+#chaseEnd{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);text-transform:uppercase;color:var(--callout-ink);text-shadow:0 3px 0 var(--hull)}
+#chaseEnd b{display:block;font-weight:900;font-size:var(--callout-size);line-height:1;letter-spacing:var(--ls-3)}
+#chaseEnd span{display:block;margin-top:8px;font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-3)}
+#chaseEnd.in{animation:chaseout 5s linear both}
+#chaseEnd.in b{animation:chasein .25s ease-out both}
+@keyframes chaseout{0%,85%{opacity:1}100%{opacity:0}}
+@keyframes chasein{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}

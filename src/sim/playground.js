@@ -16,7 +16,9 @@ const P = { size: 256, tall: 140, floor: -70, street: { x: [-95, -81], z: [-47, 
 const mid = ([a, b]) => (a + b) / 2, foot = P.floor + R, SX = mid(P.street.x), AZ = mid(P.alley.z), CX = P.climb.x, up = foot + P.climb.top;
 
 // stops: the way round in order, a body's middle where it stands there, and the way it looks
-export const PLAY = { ...P, stops: [
+// jail: the station's cell (a chase's, chase.js), on the ground floor of the first block at the east side, its bars to the open ground. x, z: its sides; h: its height; sill: the wall under the bars; bar: [how thick, how far apart]. at: where he stands in it
+const JAIL = { x: [P.east.x, P.east.x + 7], z: [-109, -102], h: 5, sill: 0.8, head: 3.8, bar: [0.18, 0.75] };
+export const PLAY = { ...P, jail: { ...JAIL, at: [mid(JAIL.x), foot, mid(JAIL.z)] }, stops: [
   { id: 'street', at: [SX, foot, P.street.z[1] + 5], face: [0, 0, -1] },
   { id: 'wall', at: [P.street.x[0] + 4, foot, P.street.z[0] + 2], face: [0, 0, -1] },
   { id: 'alley', at: [P.alley.x[0] - 2, foot, AZ], face: [1, 0, 0] },
@@ -26,7 +28,7 @@ export const PLAY = { ...P, stops: [
   { id: 'back', at: [-46, foot, P.street.z[1] + 10], face: [-1, 0, 0] } ] };
 
 // { boxes: [[x, y, z, sx, sy, sz, part]], starts, giants, town, ground(x, z) }, as city.js gives them
-export function playgroundLayout(seed) {
+export function playgroundLayout(seed, jail = false) {
   const r = mulberry(Math.imul((seed >>> 0) ^ 0x91a7, 0x9E3779B1)), boxes = [], half = P.size / 2, y0 = P.floor, S = P.street, A = P.alley, C = P.climb, long = S.z[1] - S.z[0], vary = h => Math.round(h + (r() * 2 - 1) * P.vary);
   // from side to side, never past the room's walls
   const box = (x0, x1, z0, z1, from, to, part) => { x0 = Math.max(-half, x0); x1 = Math.min(half, x1); z0 = Math.max(-half, z0); z1 = Math.min(half, z1); boxes.push([(x0 + x1) / 2, y0 + (from + to) / 2, (z0 + z1) / 2, x1 - x0, to - from, z1 - z0, part]); };
@@ -40,7 +42,10 @@ export function playgroundLayout(seed) {
   box(-half, S.x[0], P.wall.end, S.z[0], 0, P.wall.h, 'building');
   box(A.x[0], A.x[1], A.z[1], A.z[1] + A.thick, 0, A.h, 'building'); box(A.x[0], A.x[1], -half, A.z[0], 0, A.h, 'building');
   box(C.x[0], C.x[1], -half, C.z, 0, C.top - P.lip[1], 'building'); roof(C.x[0], C.x[1], -half, C.z, C.top); for (let i = 1; i <= C.n; i++) box(C.x[0] - C.out, C.x[0], -half, C.z, i * C.step - C.thick, i * C.step, 'roof');
-  const e = P.size / P.east.h.length; P.east.h.forEach((h, i) => block(P.east.x, half, -half + i * e, -half + (i + 1) * e, 0, vary(h), 'tower'));
+  const e = P.size / P.east.h.length; P.east.h.forEach((h, i) => { const z0 = -half + i * e, z1 = z0 + e, up = vary(h), x = P.east.x; if (i || !jail) { block(x, half, z0, z1, 0, up, 'tower'); return; }
+    // the police station: the same block, with a cell cut out of its ground floor
+    const J = JAIL; block(x, half, z0, z1, J.h, up, 'tower'); box(J.x[1], half, z0, z1, 0, J.h, 'station'); box(x, J.x[1], z0, J.z[0], 0, J.h, 'station'); box(x, J.x[1], J.z[1], z1, 0, J.h, 'station'); box(x, x + 0.6, ...J.z, 0, J.sill, 'station'); box(x, x + 0.6, ...J.z, J.head, J.h, 'station');
+    for (let z = J.z[0] + J.bar[1]; z < J.z[1] - 0.2; z += J.bar[1]) box(x + 0.2, x + 0.2 + J.bar[0], z - J.bar[0] / 2, z + J.bar[0] / 2, J.sill, J.head, 'bar'); });
   for (const [x, z, s, h] of P.inner) block(x - s / 2, x + s / 2, z - s / 2, z + s / 2, 0, vary(h), 'tower');
   // the low things, on the open ground only: each in the middle of its own cell or a little off it, so two never stand close
   const L = P.low, solid = boxes.slice(); for (let z = L.z[0]; z + L.cell <= L.z[1]; z += L.cell) for (let x = L.x[0]; x + L.cell <= L.x[1]; x += L.cell) { const [sx, steps, sz] = L.kinds[Math.floor(r() * L.kinds.length)], cx = x + L.cell / 2 + r() * 2 - 1, cz = z + L.cell / 2 + r() * 2 - 1, on = r() < L.share;
