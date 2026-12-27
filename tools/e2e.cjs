@@ -115,7 +115,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   for (const [id, v] of [['sSens', '2'], ['sPadLook', '2'], ['sFov', '100'], ['sMusic', '30'], ['sSfx', '0']]) { await shown(page, '#' + id); await page.fill('#' + id, v); await page.dispatchEvent('#' + id, 'input'); }
   for (const [id, v] of [['sInvert', 1], ['sMotion', 0], ['sHints', 0], ['sPreview', 1], ['sMusicOn', 0]]) await turn(page, '#' + id, v);
   await B(page, () => { const S = __holdthat.SET; S.autoCatch = 0; S.trim = 0; }); // (trim is no longer a row in Settings, still stored: Reset puts it back too)
-  await B(page, () => __holdthat.showTab('keys', 'key')); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
+  await B(page, () => { __holdthat.showTab('keys', 'key'); document.querySelector('#settings #moreKeys').open = true; }); await page.click('#keymap [data-act="follow"]'); await page.keyboard.press('KeyN'); await page.click('#keymap [data-act="push"]'); await page.keyboard.press('KeyJ');
   await wait(300);
   const changed = await B(page, () => ({ fov: __holdthat.SET.fov, q: __holdthat.GFX.level, auto: __holdthat.GFX.auto, music: __holdthat.Music.level(), sfx: __holdthat.Audio.sfxLevel(), follow: document.querySelector('#keymap [data-act="follow"]').textContent, order: document.querySelector('#orders button[data-order="follow"] kbd').textContent }));
   const changedOk = changed.fov === 100 && changed.music === 0 && changed.sfx === 0 && changed.q === 0 && !changed.auto && changed.follow === 'N' && changed.order === 'N';
@@ -145,12 +145,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   const D = afterReset.set, U = afterReset.ui, K = afterReset.keys, str = v => String(v);
   const keptOk = k => k.standings === 1234 && k.arena === 77 && k.unlocked === 3 && k.live === 3 && k.name === 'Bean' && k.server === 'wss://example.test';
   const parts = {
-    tabs: tabs.screen.sens === 2 && tabs.pad.sens === 2 && tabs.keys.sens === F.sens && tabs.screen.fov === F.fov && tabs.screen.music === 30 && tabs.sound.music === F.music && tabs.sound.follow === 'KeyN' && tabs.keys.follow === 'KeyZ' && JSON.stringify(tabs.keys.setup) === '["deep","guns",2,5]',
+    tabs: tabs.screen.sens === 2 && tabs.pad.sens === 2 && tabs.keys.sens === F.sens && tabs.screen.fov === F.fov && tabs.screen.music === 30 && tabs.sound.music === F.music && tabs.sound.follow === 'KeyN' && !tabs.keys.follow && JSON.stringify(tabs.keys.setup) === '["deep","guns",2,5]',
     changed: changedOk, // before it: the changes took effect, so a reset that did nothing could not pass
     stored: Object.keys(D).every(k => JSON.stringify(D[k]) === JSON.stringify(F[k])) && Object.keys(D).filter(k => k !== 'map').every(k => F[k] !== undefined) && D.map === undefined,
     applied: afterReset.level === 2 && afterReset.auto === true && afterReset.ratio === afterReset.wantRatio && /\(auto\)/.test(afterReset.note) && afterReset.music > .005 && afterReset.sfx > 0 && afterReset.world === fresh.map && afterReset.modeNow === 'settings' && afterReset.label === 'Reset',
     screen: +U.sens === F.sens && U.sensV === F.sens.toFixed(1) && +U.padLook === F.padLook && U.fov === str(F.fov) && U.fovV === str(F.fov) && U.music === str(F.music) && U.musicV === str(F.music) && U.sfx === str(F.sfx) && U.sfxV === str(F.sfx) && U.invert === str(F.invert) && U.quality === str(F.quality) && U.motion === str(F.motion) && U.hints === str(F.hints) && U.preview === str(F.preview) && U.musicOn === str(F.musicOn),
-    keys: K.follow === 'Z' && K.push === 'Space' && K.order === 'Z' && K.stored === 'Space',
+    keys: !/^[A-Z]$/.test(K.follow) && K.push === 'Space' && K.order === '' && K.stored === 'Space',
     modes: Bk.map === fresh.map && Bk.arms === F.arms && Bk.bots === str(F.diff) && Bk.teams.length === 2 && Bk.teams.every(t => t === '4'),
     kept: keptOk(afterReset.kept) };
   check('Reset puts back the tab it is on and no other, nor what a battle is set up with; and with the lobby\'s Play tab reset too every setting is what a new player has, in storage, in effect, on the Settings screen, on the keys and on the Modes screen (the room, the arms, the bots, a team fight\'s four a side), and keeps the stored bests, what is unlocked, the name and the server address', Object.values(parts).every(Boolean), { parts, tabs, fresh, afterReset, Bk, changed });
@@ -211,10 +211,10 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   check('Shift and WASD crawls along the surface and stays on it', crawl.moved > 1 && crawl.contact, crawl);
   // tuck, toon select, orders via keys (the semicolon was Turn upright once: it does nothing now)
   await page.keyboard.press('Semicolon'); const rOff = await B(page, () => __holdthat.P.levels);
-  await page.keyboard.press('KeyC'); await page.keyboard.press('Digit7'); await page.keyboard.press('KeyV'); await B(page, () => __holdthat.step(50));
+  await page.keyboard.press('KeyC'); for (let i = 0; i < 4; i++) await page.keyboard.press('KeyZ'); await page.keyboard.press('Digit3'); await B(page, () => __holdthat.step(50));
   const keysR = await B(page, () => { const b = __holdthat; return { tucked: b.player.tucked, levels: b.P.levels, selected: b.P.selected, order3: b.world.armies[0].orders[2].kind, orders: b.pilot.stats.orders }; });
-  await page.keyboard.press('Digit0'); const allSel = await B(page, () => __holdthat.P.selected);
-  check('C tucks, the semicolon does nothing, 7 selects squad 3 (the squads are on 5 to 9), V orders it to the gate, and 0 selects every squad again', rOff === keysR.levels && keysR.tucked && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all', { ...keysR, allSel });
+  const inHand = await B(page, () => __holdthat.player.hand); for (let i = 0; i < 4; i++) await page.keyboard.press('KeyZ'); const allSel = await B(page, () => __holdthat.P.selected); await page.keyboard.press('Digit2'); await B(page, () => __holdthat.step(2));
+  check('C tucks, the semicolon does nothing, Z opens the orders and again goes on to the next squad, 3 orders squad 3 to the gate and draws no weapon, and Z comes round to every squad again', rOff === keysR.levels && keysR.tucked && keysR.selected === 2 && keysR.order3 === 'gate' && keysR.orders === 1 && allSel === 'all' && inHand === 'gun', { ...keysR, allSel, inHand });
   // C twice, quickly: the room's up is your up again, you look where you looked, and your knees are as they were. The wheel: the next weapon and back. Paused, your own body is still not drawn round your eyes
   const tilted = await B(page, () => { const b = __holdthat, { Quaternion: Q, Vector3: V } = b.THREE, look = () => new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), b.P.pitch).applyQuaternion(b.P.bodyQ), s = b.player, q0 = b.P.bodyQ.clone(), p0 = b.P.pitch;
     s.contact = null; s.grab = false; s.crawl = null; b.step(1); b.P.bodyQ.setFromAxisAngle(new V(0.3, 1, 0.2).normalize(), 0.7).multiply(new Q().setFromAxisAngle(new V(0, 0, 1), 2.4)); b.P.pitch = 0.3; const was = look(); window.__R = { q0, p0, was, look, n: b.P.levels, knees: b.P.tucked }; return new V(0, 1, 0).applyQuaternion(b.P.bodyQ).y; });
@@ -344,9 +344,9 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await B(page, () => { __holdthat.P.dragLook = true; __holdthat.step(40); }); await page.mouse.move(400, 225); await page.mouse.down({ button: 'right' }); const gUp = await B(page, () => { const b = __holdthat; b.step(2); return { guard: b.player.guard, cd: b.player.slashCd > 0 }; });
   await page.mouse.up({ button: 'right' }); const gDown = await B(page, () => { const b = __holdthat; b.step(2); return b.player.guard; });
   check('with the blade out a held right click is the guard, not a cut, and letting go lowers it', gUp.guard && !gUp.cd && !gDown, { gUp, gDown });
-  await page.keyboard.press('KeyT'); await B(page, () => __holdthat.step(2));
+  await page.keyboard.press('KeyR'); await B(page, () => __holdthat.step(2));
   const thrown = await B(page, () => { const b = __holdthat; return { blade: b.player.blade, inFlight: b.world.blades.length, label: document.getElementById('bladeV').textContent, recoil: b.player.vel.z }; });
-  check('T throws the blade: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
+  check('R throws the blade in the hand: it flies, you recoil, and the suit shows it gone', !thrown.blade && thrown.inFlight === 1 && thrown.recoil > 0.3, thrown);
   // with none left, a frozen body's blade: the hint points at it on the way in, touching it moves the blade and says so.
   // The HUD does not run under the freecam, so it is read first and the camera only goes behind the body for the picture
   const near = await B(page, async () => { const b = __holdthat, w = b.world, me = b.player, foe = w.soldiers.find(s => s !== me), hint = document.getElementById('hint'); w.blades.length = 0; me.pos.set(0, 20, 10); me.vel.set(0, 0, 0); foe.full = true; foe.vel.set(0, 0, 0); foe.spin.set(0, 0, 0); foe.pos.set(0, 20, me.pos.z - 4.5); b.step(1); for (let i = 0; i < 150 && !/Take a knife/.test(hint.textContent); i++) await new Promise(r => setTimeout(r, 100)); return { hint: hint.textContent, blade: me.blade, body: foe.blade }; });
@@ -388,7 +388,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
         case 'level': for (let i = 0; i < 2; i++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); } break;
         case 'blade': b.bladeSlash(); b.step(2); break;
         case 'guard': if (s().hand !== 'blade') { b.swapWeapon(); b.step(2); } b.P.bladeHold = 1; b.step(3); b.P.bladeHold = null; break;
-        case 'hands': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyY' })); break;
+        case 'hands': window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyX' })); break;
         case 'order': b.orderFromPlayer('hold'); break;
         case 'gate': air(); s().pos.set(0, 0, -62); s().vel.set(0, 0, -1); break;
       }
@@ -425,7 +425,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   // keys, help and the match setup
   await B(page, () => { const b = __holdthat; b.toTitle(); b.openSettings('title'); }); await wait(200);
   await page.evaluate(() => __holdthat.showTab('keys'));
-  await page.click('.keybtn[data-act="tuck"]'); await page.keyboard.press('KeyJ');
+  await page.click('.keybtn[data-act="tuck"]'); await page.keyboard.press('KeyJ'); await B(page, () => { document.querySelector('#settings #moreKeys').open = true; }); await page.click('#settings #keymap .keybtn[data-act="help"]'); await page.keyboard.press('KeyH'); // (the key card comes with no key: he gives it one)
   const bound = await B(page, () => { const txt = document.querySelector('.keybtn[data-act="tuck"]').textContent; __holdthat.closeSettings(); __holdthat.startBattle(0); __holdthat.skipIntro(); return txt; });
   await wait(300); const tk0 = await B(page, () => __holdthat.P.tucked); await page.keyboard.press('KeyJ'); const tk1 = await B(page, () => __holdthat.P.tucked); await page.keyboard.press('KeyC'); const tk2 = await B(page, () => __holdthat.P.tucked);
   check('a rebound key works, and the old key no longer does', bound === 'J' && tk1 !== tk0 && tk2 === tk1, { bound, tk0, tk1, tk2 });
@@ -433,7 +433,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); if 
   await page.keyboard.press('KeyH'); await frames(page, 2);
   const card = await B(page, () => { const b = __holdthat, row = [...document.querySelectorAll('#help #helpKeys li')].find(l => /knees up/.test(l.textContent)); return { mode: b.state.mode, paused: !!b.state.paused, shown: !document.getElementById('help').hidden, keys: document.querySelectorAll('#help #helpKeys kbd').length, tuck: row && row.querySelector('kbd').textContent, tucked: b.P.tucked }; });
   await page.keyboard.press('KeyJ'); const under = await B(page, () => __holdthat.P.tucked);
-  check('H puts the key card over a battle that goes on unpaused: it lists the keys, shows a rebound key as it is bound now, and that key still plays under it', card.mode === 'play' && !card.paused && card.shown && card.keys > 15 && card.tuck === 'J' && under !== card.tucked, { ...card, under });
+  check('a key given to the key card puts it over a battle that goes on unpaused: it lists the keys, shows a rebound key as it is bound now, and that key still plays under it', card.mode === 'play' && !card.paused && card.shown && card.keys > 15 && card.tuck === 'J' && under !== card.tucked, { ...card, under });
   await shot(page, '02-help');
   const cardNow = () => B(page, () => ({ up: !document.getElementById('help').hidden, mode: __holdthat.state.mode }));
   await page.keyboard.press('KeyH'); const shut = await cardNow(); await page.keyboard.press('KeyH', { delay: 700 }); const held = await cardNow(); // (down opens it, and let go 700 ms later it is a look, not a tap)

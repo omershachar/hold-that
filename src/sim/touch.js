@@ -3,29 +3,37 @@
 //   whether the blow is enough is Newton: the momentum at the place it touches (blow), the mass the arm puts behind that place times the speed the two close at
 // Only a world with `crouch` (every one the game makes today) is played by it: a recording made before keeps the ball round each suit it was made with
 import * as THREE from 'three';
-import { R, V3, ARC, TOUCH, clamp, swordOf } from './constants.js';
+import { R, V3, ARC, TOUCH, PRONE, clamp, swordOf } from './constants.js';
 import { drawnQ, hitR, zoneOf } from './combat.js';
-import { twoHands } from './twohand.js';
+import { twoHands, mainHand } from './twohand.js';
 import { W } from './ctx.js';
 
 // the suit as the page draws it, measured there (body frame: +x its left, y up, z ahead): capsules, each [part, end, end, radius]
 const caps = Array.from({ length: 6 }, () => ({ part: '', a: V3(), b: V3(), r: 0 })), _q = new THREE.Quaternion();
 const armed = s => !!s.blade && s.hand === 'blade' && !s.zombie && !s.carry && !s.stowed && !s.fr.arms && !s.full;
 const sinkOf = s => s.crouched ? 0.38 : s.contact && W.gravity ? 0.1 : 0;
-// the sword in a guard, as the page holds it (render.js guardFrame reads this): the hand, and the way the blade points, square to the side it faces
-export function guardLine(g, hand, dir) { const gx = g[0], gy = g[1]; let bx = -gy, by = gx; if (by < -0.01 || (Math.abs(by) <= 0.01 && bx > 0)) { bx = -bx; by = -by; } dir.set(-bx, by, 0.2).normalize(); return hand.set(-gx * 0.13 + bx * 0.3, 0.4 + gy * 0.14 - by * 0.3, 0.5); }
+// the sword in a guard, as the page holds it (render.js guardFrame reads this): the hand, and the way the blade points, square to the side it faces. hd: his own hand (mainHand): it says which way the blade lies when the side is straight up or down
+export function guardLine(g, hand, dir, hd = 1) { const gx = g[0], gy = g[1]; let bx = -gy, by = gx; if (by < -0.01 || (Math.abs(by) <= 0.01 && bx * hd > 0)) { bx = -bx; by = -by; } dir.set(-bx, by, 0.2).normalize(); return hand.set(-gx * 0.13 + bx * 0.3, 0.4 + gy * 0.14 - by * 0.3, 0.5); }
 // the sword a man holds and is not swinging: hilt in `from`, the way it points in `dir`, in the room; false when there is none in his hand. TOUCH.sword long
 const _h = V3(), _gd = V3();
 export function heldSword(s, from, dir) {
-  if (!armed(s) || s.arc) return false; const k = s.scale || 1, y = -sinkOf(s);
-  if (s.guard) { guardLine(s.guardG, _h, dir); _h.y += y; from.copy(_h).addScaledVector(dir, 0.14); } else if (twoHands(s)) { from.set(-0.13, 0.41 + y, 0.53); dir.set(-0.17, 0.87, 0.31).normalize(); } else { from.set(-0.25, 0.34 + y, 0.74); dir.set(0.1, 0.18, 0.93).normalize(); }
+  if (!armed(s) || s.arc) return false; const k = s.scale || 1, y = -sinkOf(s), hd = mainHand(s);
+  if (s.guard) { guardLine(s.guardG, _h, dir, hd); _h.y += y; from.copy(_h).addScaledVector(dir, 0.14); } else if (twoHands(s)) { from.set(-0.13 * hd, 0.41 + y, 0.53); dir.set(-0.17 * hd, 0.87, 0.31).normalize(); } else { from.set(-0.25 * hd, 0.34 + y, 0.74); dir.set(0.1 * hd, 0.18, 0.93).normalize(); }
   drawnQ(s, _q); from.multiplyScalar(k).applyQuaternion(_q).add(s.pos); dir.applyQuaternion(_q); return true;
 }
+// a man lying flat (the prone experiment): on his chest on the floor, head the way he looks, arms ahead of it, legs behind
+function flatCaps(s, k) {
+  const y = -PRONE.drop, put = (i, part, ax, az, bx, bz, r) => { const c = caps[i]; c.part = part; c.a.set(ax, y, az); c.b.set(bx, y, bz); c.r = r * k; };
+  put(0, 'torso', 0, 0, 0, 0.4, 0.23); put(1, 'head', 0, 0.72, 0, 0.78, 0.18); put(2, 'arms', -0.33, 0.47, -0.2, 0.95, 0.08); put(3, 'arms', 0.33, 0.47, 0.2, 0.95, 0.08); put(4, 'legs', -0.13, -0.08, -0.17, -0.78, 0.12); put(5, 'legs', 0.13, -0.08, 0.17, -0.78, 0.12);
+  drawnQ(s, _q); for (const c of caps) { c.a.multiplyScalar(k).applyQuaternion(_q).add(s.pos); c.b.multiplyScalar(k).applyQuaternion(_q).add(s.pos); }
+  return caps;
+}
 export function bodyCaps(s) {
-  const y = -sinkOf(s), k = s.scale || 1, ball = s.tucked && !s.crouched, set = (i, part, ax, ay, az, bx, by, bz, r) => { const c = caps[i]; c.part = part; c.a.set(ax, ay + y, az); c.b.set(bx, by + y, bz); c.r = r * k; };
+  const y = -sinkOf(s), k = s.scale || 1, hd = mainHand(s), ball = s.tucked && !s.crouched, set = (i, part, ax, ay, az, bx, by, bz, r) => { const c = caps[i]; c.part = part; c.a.set(ax, ay + y, az); c.b.set(bx, by + y, bz); c.r = r * k; };
+  if (s.prone) return flatCaps(s, k);
   set(0, 'torso', 0, 0, 0, 0, 0.4, 0, 0.23); set(1, 'head', 0, 0.72, 0, 0, 0.78, 0.02, 0.18);
-  if (s.guard) { guardLine(s.guardG, _h, _gd); set(2, 'arms', -0.33, 0.47, 0.02, _h.x, _h.y, _h.z, 0.08); } else set(2, 'arms', -0.33, 0.47, 0.02, -0.27, 0.33, 0.6, 0.08);
-  set(3, 'arms', 0.33, 0.47, 0.02, s.contact ? 0.31 : 0.17, s.contact ? 0.02 : 0.36, s.contact ? 0.2 : 0.52, 0.08);
+  if (s.guard) { guardLine(s.guardG, _h, _gd, hd); set(2, 'arms', -0.33 * hd, 0.47, 0.02, _h.x, _h.y, _h.z, 0.08); } else set(2, 'arms', -0.33 * hd, 0.47, 0.02, -0.27 * hd, 0.33, 0.6, 0.08); // (the sword's arm, then the other)
+  set(3, 'arms', 0.33 * hd, 0.47, 0.02, (s.contact ? 0.31 : 0.17) * hd, s.contact ? 0.02 : 0.36, s.contact ? 0.2 : 0.52, 0.08);
   const fy = ball ? -0.25 : s.crouched ? -0.55 : s.contact ? -0.84 : -0.7, fz = ball ? 0.32 : 0, x = s.crouched ? 0.24 : 0.16;
   set(4, 'legs', -0.13, -0.08, 0, -x, fy, fz, ball || s.crouched ? 0.16 : 0.12); set(5, 'legs', 0.13, -0.08, 0, x, fy, fz, ball || s.crouched ? 0.16 : 0.12);
   drawnQ(s, _q); for (const c of caps) { c.a.multiplyScalar(k).applyQuaternion(_q).add(s.pos); c.b.multiplyScalar(k).applyQuaternion(_q).add(s.pos); }

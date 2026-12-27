@@ -1,6 +1,7 @@
 // The real swing: when a bot starts a cut, which way, and when it guards
 import { V3, GRAV, R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, STEP, dsin, dcos, sq, STAB } from '../constants.js';
 import { W, rand } from '../ctx.js';
+import { CHASE } from '../chase.js';
 import { isActive, sideOf } from '../combat.js';
 import { chainOpen, arcTicks } from '../blade.js';
 import { RUSH, setAim } from './steer.js';
@@ -26,7 +27,7 @@ export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 3.2],
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
 export const swingTicks = () => ARC.ticks;
 // seconds it looks ahead when it presses: the wind-up (ARC.wind) all of it, and `lead` of the sweep
-const ahead = s => (ARC.wind + BOT_SWING.lead * swingTicks(s)) * STEP; // how long the swing it would start takes: the one sweep, in every room
+const ahead = s => ((s.cop && W.chase ? CHASE.wind : ARC.wind) + BOT_SWING.lead * swingTicks(s)) * STEP; // how long the swing it would start takes: the one sweep, in every room
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 export function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;

@@ -1,12 +1,13 @@
 // Soldier AI (targeting, movement through the star field), toon orders from a commander, and the
 // enemy commander that assigns toon roles, chases what it sees and can be fooled.
 // A bot's brain does one thing to the world: it fills in a command, the same one a pilot sends, and world.js applies it the same way. It reads what it likes and touches nothing.
-import { GATE_Z, TUNE, STAR } from './constants.js';
+import { GATE_Z, TUNE, STAR, PISTOL } from './constants.js';
 import { W, rand } from './ctx.js';
 import { los, bodyInReach, BODY_REACH, CATCH_SPEED } from './physics.js';
 import { isActive, aiAim } from './combat.js';
 import { firearmOf, armsOf } from './weapons.js';
 import { forestThink } from './forestbot.js';
+import { copThink } from './mind/cop.js';
 import { RUSH, botLine, swingStep, foldHands, faceBody, seek, coilStep, botTrim, settle, onOrdered, noMove } from './mind/steer.js';
 import { nearestFoe, roomK, acquireTarget, because } from './mind/sense.js';
 import { bladeWork, toCrate, gunner, lob, handToHand, crateHands, starHands, gunHands } from './mind/hands.js';
@@ -66,7 +67,8 @@ function brain(s, dt) {
     if (lob(s, t)) { /* a grenade is on its way to the hand, or out of it */ }
     else if (!bladeWork(s, t) && s.ai.cd <= 0 && s.hand && (s.hand === firearmOf(W, s) || (W.star === s.id && s.hand === 'gun')) && !c.swap && s.staggerT <= W.time && aiAim(s, t, c)) {
       // (the battle's fire rate is a bot's too: it waits as much less, or more, between its shots)
-      s.ai.cd = (W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1)) / (W.fireRate || 1); }
+      s.ai.cd = (W.star === s.id ? (s.hand === 'gun' ? 0 : (s.ai.perchShots = (s.ai.perchShots || 0) + 1, STAR.cd[0] + rand(STAR.cd[1]))) : (W.arena ? (TUNE.arenaCd[0] + rand(TUNE.arenaCd[1])) * (W.sv ? 0.55 : 1) * paceOf(s.army) : s.army.side === 0 && s.army.commander !== 'ai' ? (TUNE.ourCd[0] + rand(TUNE.ourCd[1])) * paceOf(s.army) : s.army.reaction * (s.army.level ? s.army.level.enemyReact : W.diff.enemyReact) * (1.8 + rand(1.4))) * (urgent ? 0.45 : 1)) / (W.fireRate || 1);
+      if (W.handgun && s.hand === 'pistol') s.ai.cd *= PISTOL.pause[t.pos.distanceTo(s.pos) > PISTOL.far ? 1 : 0]; } // (a burst is three shots at once: it waits longer than a rifle's man does, and longer still at one far off)
   }
   if (handToHand(s) || s.block) { because(s, s.block ? 'in-block' : 'held'); if (!s.grab) c.grab = false; return; }
   const spoil = lootGoal(s); if (spoil) { because(s, 'fetch-blade'); s.ai.goal = spoil.goal; s.ai.arrive = spoil.arrive; seek(s, spoil.goal, spoil.arrive); return; }
@@ -93,13 +95,13 @@ function think(s, dt) {
   s.ai.press = s.ai.letGo = false;
   c.autoCatch = !!s.ai.goal && !s.fr.legs; // it catches whatever it lands on when it is going somewhere, and pushes on from there
   if (s.mount != null) gunHands(s);
-  if (W.hands && c.fire && s.contact && (c.move[0] || c.move[1])) noMove(c); // where the hands that pull cannot shoot (world.js CRAWL), it stops for the shot and goes on after it
+  if (W.hands && W.hands !== 'c' && c.fire && s.contact && (c.move[0] || c.move[1])) noMove(c); // where the hands that pull cannot shoot (world.js CRAWL), it stops for the shot and goes on after it
 }
 // a tick of a bot's mind. Its dice are its own, so whoever else is thinking, or whether anyone is, changes nothing for it, and nothing for the rules' dice
 export function soldierThink(s, dt) {
   if (s.pilot != null || s.army.inert || s.puppet) return; // (a sandbox puppet does only what its ops say: sandbox.js)
   const c = s.ai.cmd;
   if (s.full || (W.gravity && s.dormant)) { s.ai.coil = null; c.charge = 0; c.grab = false; c.line = 0; noMove(c); return; }
-  const dice = W.rng; W.rng = s.ai.rng; if (W.gravity) forestThink(s, dt); else think(s, dt); W.rng = dice; // a room with gravity has a brain of its own: forestbot.js
+  const dice = W.rng; W.rng = s.ai.rng; if (W.chase && s.cop) copThink(s, dt); else if (W.gravity) forestThink(s, dt); else think(s, dt); W.rng = dice; // a room with gravity has a brain of its own: forestbot.js
   if (s.heldBy) noMove(c); // held, the move keys would twist against the grip: bots do not twist (yet), and the keys they were flying with mean nothing there
 }

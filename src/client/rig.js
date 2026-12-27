@@ -8,6 +8,8 @@
 import { R, V3, clamp, nearestSurface, sweepEnv } from '../sim/index.js';
 import * as THREE from 'three';
 import { flightSpread, landDepth, landTime, strideStep, strideAmp, strideFoot, springVec, STRIDE } from './motion.js';
+import { climbGap, climbLimb, climbPole, climbToBody } from './climbpose.js';
+import { groundLegs } from './groundpose.js'; import { weightLegs } from './weightgait.js';
 
 // two-bone IK in the body's own frame: joint S reaching for target T, the middle joint bent toward `pole`
 const _u = V3(), _pp = V3(), _dd = V3();
@@ -30,6 +32,8 @@ export function swordHands(s) {
 }
 
 export const LEG = { thigh: 0.42, shin: 0.42, sole: 0.1, sinkMax: 0.4, kick: 340, push: 170, pushHold: 300, reach: 380, probe: 90, land: 560, landPeak: 0.34 };
+// lying flat (the prone experiment): the body lies on its chest, legs trailing behind it along the floor (the frame is the lying body's own: Y toward the head, Z toward the floor). A low crawl bends one leg at a time, the knee out to the side and up
+export const PRONE_LEGS = { y: -0.78, z: 0.06, side: 0.17, bend: 0.3, out: 0.12, sink: 0.78, turn: 1.5, still: 0.15 };
 export const HIP = [V3(-0.13, -0.06, 0), V3(0.13, -0.06, 0)];
 const LENGTH = LEG.thigh + LEG.shin;
 // TUCK: a ball, the knees before the chest (where the rules' cover is, constants.TUCK) and the heels under the seat; TUCK_POLE turns the knees up there.
@@ -55,26 +59,29 @@ function kneeForward(out, side, foot) { const dy = foot.y - HIP[side].y, dz = fo
 // limp: a suit that is down in a room with gravity (the forest). Its legs do not stay as they were: they ease into SLUMP, knees bent
 export const SLUMP = [V3(-0.17, -0.58, -0.12), V3(0.17, -0.6, -0.06)];
 // acc: what the body feels (m/s2, world), or null. step: how high the feet are lifted to come round after a turn (m)
-export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
-  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], vel: [V3(), V3()], set: 0, stride: 0, lunge: 0, gait: 0, went: false, step: [V3(), V3()], stepWas: [V3(), V3()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, crouch: 0, sk: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
+// stand: how far under him the ground is when he stands pushing against a wall (atWall, groundpose.js), or 0: his legs are on the ground, not on the wall
+// climb: the climb's state (climbpose.js) while he is on a wall where there is gravity, or null: the hips come in to the wall and the feet take its places on it
+export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, prone = 0, climb = null, stand = 0) {
+  const r = s.legs || (s.legs = { feet: [RELAX[0].clone(), RELAX[1].clone()], vel: [V3(), V3()], set: 0, stride: 0, lunge: 0, gait: 0, went: false, step: [V3(), V3()], stepWas: [V3(), V3()], poles: [V3(0, 0, 1), V3(0, 0, 1)], init: false, phase: 0, low: 0, prone: 0, crouch: 0, sk: 0, sink: 0, n: V3(0, 1, 0), hasN: false, d: 0, vn: 0, landT: -1e9, landDepth: 0, landDur: LEG.land, arrT: -1e9, arrN: V3(), probeT: 0, handTo: null, kickAt: 0, kickDir: V3() });
   const k = r.init ? 1 - Math.exp(-dt * 14) : 1;
   // the surface in hand's reach (the arms read this too: one query a soldier a frame)
-  r.hasN = !!s.contact; if (r.hasN) r.d = nearestSurface(s.pos, r.n, R).d;
+  r.hasN = !!s.contact; if (r.hasN) { r.d = nearestSurface(s.pos, r.n, R).d; if (stand) { r.n.set(0, 1, 0); r.d = stand; } }
   _qi.copy(q).invert(); r.handTo = null;
   // a stop against a surface: from here the torso folds on down toward legs that have already arrived
   const vn = r.hasN ? -s.vel.dot(r.n) : 0; if (r.hasN && r.vn > 1.5 && r.vn - vn > 1.5) { r.landT = now; r.landDepth = landDepth(r.vn); r.landDur = landTime(r.vn); } // the harder it lands, the deeper the knees fold and the longer they take to come back
   r.vn = r.hasN ? vn : s.vel.length();
   const lu = (now - r.landT) / r.landDur, land = lu >= 1 ? 0 : r.landDepth * (lu < LEG.landPeak ? Math.sin(lu / LEG.landPeak * Math.PI / 2) : ease((1 - lu) / (1 - LEG.landPeak)));
   r.land = land; // (the upper body folds over it: render.js)
-  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), KP = s.kp || null, planted = r.hasN && !KP && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked);
+  const pushed = now - (s.fxPush || -1e9), kicked = now - (s.fxKick || -1e9), KP = s.kp || null, planted = r.hasN && !KP && pushed > LEG.pushHold && kicked > LEG.kick && (s.grab || s.crawl || s.absorb || s.charge > 0 || land > 0 || s.tucked) && !(s.fxRollK > 0.25); // (in a landing roll, render.js, the knees are up and no foot is on the ground)
   const want = planted ? Math.max(s.charge, s.absorb ? 0.75 : 0, land, s.tucked ? 1 : 0) : s.charge; // (knees up with something under them is a crouch: all the way down, held)
   r.crouch += (want - r.crouch) * (want > r.crouch ? 1 - Math.exp(-dt * 30) : k);
   // the legs fight too: behind a raised guard the sword's own foot is ahead, a cut steps into it, and a stab is a lunge, that foot out under it and the hips down; it comes back with the arm
   { const a = s.arc, to = a ? a.stab ? a.out ? 1 : 0.1 : 0.45 : s.guard ? 0.4 : 0; r.lunge += (to - r.lunge) * (1 - Math.exp(-dt * (to > r.lunge ? 24 : 9))); }
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
   const wall = under ? ease(clamp((0.75 - _nb.y) / 0.45, 0, 1)) : 0, pace = under && s.crawl ? s.vel.length() : 0;
-  const sinkTo = under ? Math.max(r.crouch * LEG.sinkMax, (STAND.sink + STAND.run * Math.min(1, pace / 6) + 0.12 * r.lunge) * (1 - wall) + STAND.wall * wall) : 0; r.sk += (sinkTo - r.sk) * (sinkTo > r.sk ? 1 - Math.exp(-dt * (s.tucked && !land ? 16 : 40)) : k);
-  r.sink = r.sk + (pace > 0.3 ? STRIDE.bob * Math.cos(2 * r.phase) * Math.min(1, pace / 3) * (1 - wall) : 0); // (the hips rise and fall twice a cycle)
+  r.prone = prone; const sinkTo = under ? Math.max(r.crouch * LEG.sinkMax, prone * PRONE_LEGS.sink, (STAND.sink + STAND.run * Math.min(1, pace / 6) + 0.12 * r.lunge) * (1 - wall) + STAND.wall * wall) : 0; r.sk += (sinkTo - r.sk) * (sinkTo > r.sk ? 1 - Math.exp(-dt * (s.tucked && !land ? 16 : climb && climb.on ? 7 : 40)) : k);
+  r.sink = r.sk + (pace > 0.3 ? STRIDE.bob * Math.cos(2 * r.phase) * Math.min(1, pace / 3) * (1 - wall) : 0);
+  if (climb && climb.k > 0 && r.hasN && !climb.own) r.sink += (r.d - climbGap(climb) - r.sink) * climb.k; // climbing, the hips are close to the wall (his own eyes stay where the view is) // (the hips rise and fall twice a cycle)
   if (limp) { const e = r.init ? 1 - Math.exp(-dt * 6) : 1; for (let i = 0; i < 2; i++) { r.feet[i].lerp(SLUMP[i], e); kneeForward(r.poles[i], i, r.feet[i]); } r.init = true; return r; }
   // the frozen-leg shield: ice does not sway, it is swung up from the hips as one piece and held; let go, it goes back to how it froze
   if (r.init && s.fr.legs && !s.full && (r.rest || s.tucked)) {
@@ -89,7 +96,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);
   const outright = [false, false]; // legs posed exactly this frame, not eased toward
   r.poles[0].set(0, 0, 0); r.poles[1].set(0, 0, 0); r.went = false;
-  if (s.tucked && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
+  if ((s.tucked || s.fxRollK > 0.25) && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
   else if (under) {
     // on the plane under the body, in the frame of a torso that has sunk toward it
     const dist = r.d - r.sink - LEG.sole; _a.copy(_nb).multiplyScalar(-dist);
@@ -127,6 +134,12 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
       else r.handTo = (r.handV || (r.handV = V3())).copy(_wn);  // head first: a hand goes out, see poseHands
     }
   }
+  if (prone > 0.01) { // lying flat: both legs trail; moving, one knee comes up and out as the other leg pushes
+    _t2.copy(_vb).addScaledVector(_nb, -_vb.dot(_nb)); const ws = sp * _t2.length(), mv = ws > PRONE_LEGS.still ? 1 : 0; r.low += (mv - r.low) * (1 - Math.exp(-dt * 6));
+    r.phase = mv ? strideStep(r.phase, Math.max(ws, 0.3) * 2.2, dt) : r.phase;
+    for (let i = 0; i < 2; i++) { const b = Math.max(s.noHands ? 0.9 : 0, r.low * (0.5 + 0.5 * Math.sin(r.phase + i * Math.PI))), sd = i ? 1 : -1; /* (a man beaten in his cell, chase.js: his knees drawn up) */
+      _a.set(sd * (PRONE_LEGS.side + PRONE_LEGS.out * b), PRONE_LEGS.y + PRONE_LEGS.bend * b, PRONE_LEGS.z - 0.05 * b); _f[i].lerp(_a, prone); outright[i] = prone > 0.9; r.poles[i].set(sd * 1, 0, -0.7 * b - 0.05).multiplyScalar(prone); }
+  }
   // a push: straight out behind the new line, from however coiled they were, faster than easing
   if (pushed < LEG.pushHold && sp > 0.5 && !s.tucked) { const u = clamp(pushed / LEG.push, 0, 1), L = LENGTH * (0.55 + 0.45 * ease(u)); for (let i = 0; i < 2; i++) { _f[i].copy(HIP[i]).addScaledVector(_vb, -L * (i ? 0.97 : 1)); outright[i] = true; } }
   // a kick: knee first, then the shin past it, then back to whatever else the leg was doing
@@ -156,5 +169,9 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0) {
     if (!first && !outright[i] && _pw[i].lengthSq() > 1e-6) { r.poles[i].normalize(); _pw[i].normalize(); r.poles[i].lerpVectors(_pw[i], r.poles[i], 1 - Math.exp(-dt * 20)); } // (the knees come round, they do not jump)
   }
   for (let i = 0; i < 2; i++) if (r.went) { if (!outright[i]) { r.feet[i].add(r.step[i]); r.stepWas[i].copy(r.step[i]); } else r.stepWas[i].set(0, 0, 0); } else r.stepWas[i].set(0, 0, 0);
+  // the climb: each foot on its place on the wall, kept there while the body goes past, the knees out to the sides (after everything else, so nothing eases it off its place)
+  if (climb && climb.k > 0 && r.hasN && !KP && kicked > LEG.kick && pushed > LEG.pushHold) { const G = r.d - r.sink; for (let i = 0; i < 2; i++) { r.feet[i].lerp(climbToBody(climb, climbLimb(climb, 'foot', i, G, _a), _qi), climb.k); r.vel[i].multiplyScalar(1 - climb.k); r.poles[i].lerp(climbToBody(climb, climbPole('foot', i, _b), _qi), climb.k); } r.stride *= 1 - climb.k; }
+  // on his feet or in the air where there is gravity (groundpose.js): the run, the stand, the jump and the fall, written over the rest in the same way
+  { const GP = s.anim && s.anim.ground; if (GP && GP.k > 0 && !KP && kicked > LEG.kick) if (GP.W) weightLegs(GP.W, r, q, s.rpos || s.pos, r.hasN ? r.d : 0, GP.k, r.crouch * LEG.sinkMax); else groundLegs(GP, r, r.hasN ? _nb : null, r.d - r.sink - LEG.sole); }
   return r;
 }

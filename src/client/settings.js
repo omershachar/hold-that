@@ -11,16 +11,16 @@ export const store = {
 
 // exp: the experiments that are on, { id: true } (experiments.js, the watch's Experiments app); every one is off until turned on
 // callouts: the big words for a great moment (GIANT DOWN, AIR KILL), on unless turned off. gore: blood and torn bodies when a giant eats (on unless turned off; off draws dust and keeps every body whole). quality -1 = auto. voice: Voice orders (voiceorders.js), off unless turned on; voiceBy: who hears it, 'vosk' (built in) or 'own' (the player's own dictation). voiceFree: the watch answers to its name with no button held, off unless turned on. swing: the real swing, an experiment, off unless asked for. No map here: with none chosen the room is DEFAULT_MAP
-const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 1, lines: 'endless', sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, trim: 1, hints: 1, callouts: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
+const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 1, lines: 'endless', sens: 1, padLook: 1, fov: 80, invert: 0, diff: 1, quality: -1, motion: 1, gore: 1, music: 70, musicOn: 1, sfx: 80, preview: 0, autoCatch: 1, lefty: 0, mouseLeft: 0, trim: 1, hints: 1, callouts: 1, voice: 0, voiceBy: 'vosk', voiceFree: 0, swing: 0, arms: 'standard', myArms: 'standard', bodies: null, teams: Object.freeze([null, null]),
   // the battle screen: the map turns with you (or is fixed, the far gate up), how far it reaches (tacmap.js RANGES), the orders panel kept open, and where the panels stand (hudlayout.js)
   mapTurn: 1, mapRange: 'mid', ordersOpen: 1, hud: null,
   // watchOn: the watch, on the wrist in a battle and over the menus, off unless asked for (the owner, 2026-12-18); watch, watchUsed: how its pictures lie and how often it was used
   // the suit soldiers wear in the weightless rooms: a ready one of bodies.js, or 'kit' (the camouflaged operators)
-  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, third: 0, surface: null, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'base', wardrobe: null,
+  watchOn: 0, exp: Object.freeze({}), signs: 0, shotLines: 0, third: 0, surface: 0, journey: 1, watch: null, watchUsed: 0, comic: 1, suit: 'base', wardrobe: null,
   // signs: a sign's light (a line to the enemy pointed at, a ring round the star, ribbons, pulses) is drawn; off (the default) none of it is, only the arm shows the sign
   // shotLines: a shot draws its line of light from gun to target; off (the default) only its flash and where it lands show
   // third: the view stands behind your shoulder (main.js TP); off (the default) you look through your own eyes
-  // surface: your up is the surface you are on (surfaceview.js). null: as it is made, on in the City and off in every other room; 0 or 1 once the player has chosen
+  // surface: your up is the surface you are on (surfaceview.js). Off (the default) in every room, the City too since 2026-12-25; a stored null is off
   // touchLook: the phone's battle screen (touchlook.js): 'classic' every button, 'a' Two thumbs, 'b' Gestures. Classic unless chosen
   // touchSens: how fast a thumb turns the view in Two thumbs and Gestures (classic keeps Aim)
   touchLook: 'classic', touchSens: 1,
@@ -29,7 +29,10 @@ const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fireRate: 
   // touchMine: the player's own layouts, kept while another is on
   touchMine: [],
   // teaser: the hat on the title (teaser.js), shown until its film has been watched once; the switch in Settings shows it again
-  teaser: 1 });
+  teaser: 1,
+  // lefty: gun and sword in the left hand. mouseLeft: and the mouse too, so the keys lie under the right one (keys.js LEFT_MOUSE); means nothing while lefty is off, and is remembered
+  // noMouse: playing with the keyboard alone, the name of a ready keyboard (keys.js KEYBOARDS), or null, with a mouse. turnSpeed: how fast a held look key turns you, degrees a second (60 to 300). keyAim: the aim help for the look keys (nomouse.js HELP)
+  noMouse: null, turnSpeed: 140, keyAim: 1 });
 const fresh = () => ({ ...DEFAULTS, teams: [...DEFAULTS.teams] });
 export const SET = Object.assign(fresh(), store.get('settings', {}));
 delete SET.bloom; delete SET.rollKeys; // (settings that are gone)

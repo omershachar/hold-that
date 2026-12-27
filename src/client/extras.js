@@ -33,11 +33,21 @@ const auth = async n => { const t = await fresh(); if (t && n && n.ws && n.ws.re
 function addApp({ id, icon, icons = {}, label = '', rows, show = () => true }) {
   if (!/^x[a-z0-9]{1,12}$/.test(id) || XAPPS.ids.includes(id)) return; XAPPS.ids.push(id); XAPPS.lists[id] = rows; XAPPS.show[id] = show; HOME.push(id); Object.assign(ICONS, icons); ICONS[id] = icon || { d: 'M12 3l2.6 6 6.4.6-4.800 4.300 1.400 6.300L12 17l-5.600 3.200 1.400-6.300L3 9.600 9.400 9z' }; WORDS.watch.apps[id] = label;
 }
+// what a module is handed. ops: sandbox ops (sim/sandbox.js) queued into the page's own battle, sanitized there as any; play: a staged scene (sim/scenes.js) opened as the watch's room list does,
+// and play(id, { seat: true }) gives the player his seat in it even where the scene would have him watch (its seats far from the middle).
+// Both only in a battle of your own: online they do nothing and say false
+const OPS_MOST = 64;
+export function pageApi() {
+  const off = () => !!(ctx.net && ctx.net());
+  return { THREE, look: registerLook, watch: addApp, token: () => S.token, online: () => !!(ctx.net && ctx.net()), world: () => ctx.world(), me: () => ctx.me(), camera: ctx.camera, scene: ctx.scene,
+    preload: id => lookReady(id), deliver: m => looksMessage(m), sim: ctx.sim, entry: (id, press, on) => { XAPPS.press[id] = press; XAPPS.on[id] = on; },
+    send: m => { const n = ctx.net && ctx.net(); if (n) n.send({ ...m, t: 'x' }); }, onMessage: fn => S.msg.push(fn), frame: fn => S.frame.push(fn), step: fn => S.step.push(fn),
+    ops: (...l) => { if (off() || !ctx.ops) return false; l = l.filter(o => o && typeof o === 'object').slice(0, OPS_MOST); if (l.length) ctx.ops(...l); return true; },
+    play: (id, o) => !off() && typeof id === 'string' && !!ctx.play && ctx.play(id, o && o.seat === true ? { seat: true } : undefined) === true };
+}
 async function load() {
   if (S.loaded) return true;
-  const api = { THREE, look: registerLook, watch: addApp, token: () => S.token, online: () => !!(ctx.net && ctx.net()), world: () => ctx.world(), me: () => ctx.me(), camera: ctx.camera, scene: ctx.scene,
-    preload: id => lookReady(id), deliver: m => looksMessage(m), sim: ctx.sim, entry: (id, press, on) => { XAPPS.press[id] = press; XAPPS.on[id] = on; },
-    send: m => { const n = ctx.net && ctx.net(); if (n) n.send({ ...m, t: 'x' }); }, onMessage: fn => S.msg.push(fn), frame: fn => S.frame.push(fn), step: fn => S.step.push(fn) };
+  const api = pageApi();
   if (!moduleOk(S.module)) return false;
   try { const mod = await import(/* @vite-ignore */ S.module); await mod.default(api); S.loaded = true; auth(ctx.net && ctx.net()); setInterval(() => auth(ctx.net && ctx.net()), 10 * 60e3); return true; } catch (e) { console.warn('extras', e && e.message); return false; }
 }
@@ -57,7 +67,8 @@ function field(done) {
 }
 // a watch entry the server declared was pressed: the module's, once it is in; before, the field
 function pressed(id) { if (S.loaded && XAPPS.press[id]) XAPPS.press[id](); else field(() => XAPPS.press[id] && XAPPS.press[id]()); }
-// main.js: world() the world being played, me() its player's soldier, net() the room connection or null, camera, scene, cancelHold() lets go of a wheel press the watch took for a talk
+// main.js: world() the world being played, me() its player's soldier, net() the room connection or null, camera, scene, cancelHold() lets go of a wheel press the watch took for a talk,
+// ops(...o) queues sandbox ops into your own battle, play(id, { seat }) opens a staged scene (true when it did), seat: true taking the player's seat in it
 export async function startExtras(c) {
   Object.assign(ctx, c); if (!/^https?:$/.test(location.protocol)) return;
   let info = null; try { info = await (await fetch('/api/info', { cache: 'no-store' })).json(); S.on = !!(info && info.extras); } catch { }

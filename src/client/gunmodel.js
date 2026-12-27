@@ -8,7 +8,7 @@ import rifleUrl from './models/rifle.glb?url'; import sniperUrl from './models/s
 import col1 from './models/guns1-basecolor.webp?url'; import nor1 from './models/guns1-normal.webp?url'; import orm1 from './models/guns1-orm.webp?url';
 import col2 from './models/guns2-basecolor.webp?url'; import nor2 from './models/guns2-normal.webp?url'; import orm2 from './models/guns2-orm.webp?url';
 
-// (the handgun, a proof of concept, tools/pistol-fit.mjs: the same kit's, painted from the rifle's pictures; it has no `mag` of its own)
+// (the handgun, tools/pistol-fit.mjs: the same kit's, painted from the rifle's pictures; it has no `mag` of its own)
 const FILES = { gun: [rifleUrl, col1, nor1, orm1], m24: [sniperUrl, col2, nor2, orm2], pistol: [pistolUrl, col1, nor1, orm1] };
 // how bright the paint and the room's reflection on it are: a gun is read against a dark room
 const LOOK = { paint: 0.7, reflect: 0.6 };

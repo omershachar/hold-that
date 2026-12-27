@@ -5,7 +5,7 @@ import { W, emit } from './ctx.js';
 import { BRACE } from './constants.js';
 
 // how far into the brace a suit is, 0 to 1, in world `w` (the world is a parameter, as combat.m24Spread's: it reads no other)
-// (the handgun, a proof of concept, is braced in every world: Grab in free flight puts the other hand on its magazine. braces: does this suit's weapon brace in world `w`)
+// (the handgun is braced in every world: Grab in free flight puts the other hand on its magazine. braces: does this suit's weapon brace in world `w`)
 export const braces = (w, s) => !!w.brace || s.hand === 'pistol';
 export const braceK = (w, s) => braces(w, s) && s.braceT >= 0 ? Math.min(1, Math.max(0, (w.time - s.braceT) / BRACE.settle)) : 0;
 // the weapon in hand that a second hand can take: the flash gun, the M24, a blade (the one a suit carries, not the Drift's claws)

@@ -23,6 +23,7 @@ $('mpBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openMp
 $('mpConnectBtn').addEventListener('click', () => { Audio.click(); connectOnce(); });
 $('mpServer').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
 $('mpName').addEventListener('keydown', e => { if (e.key === 'Enter') connectOnce(); });
+$('mpName').addEventListener('change', () => store.set('netName', $('mpName').value.trim())); // (kept as it is typed: Back must not lose it)
 $('mpBack').addEventListener('click', () => { Audio.click(); toTitle(); });
 $('mp').addEventListener('click', e => { if (e.target.closest('button')) mpStatus(''); }, true); // a new try: the last refusal is old news
 $('mpDisconnect').addEventListener('click', () => { Audio.click(); leaveOnline(); mpView('mpConnect'); mpStatus(''); });

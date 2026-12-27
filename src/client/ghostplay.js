@@ -18,7 +18,7 @@ import { world, state, me, LT, GH, mySoldier, aimForward, aimQ, MORE, CB, P, OPS
 
 /* ================= the ghost (ghost.js, src/sim/ghost.js): out of the fight, you leave your body. The watch stays on your wrist =================
    In a battle of your own he has powers, each an op the rules take; in a room with others he only flies, and is back in his body the moment it is back in the fight */
-export const GHOST_KEYS = ['push', 'tuck', 'nade', 'stow', 'throw', 'lineL', 'lineR', 'use', 'last', 'lay', 'detonate', 'reload', 'slot1', 'slot2', 'slot3', 'slot4'];
+export const GHOST_KEYS = ['push', 'tuck', 'nade', 'stow', 'throw', 'lineL', 'lineR', 'use', 'last', 'lay', 'detonate', 'reload', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
 const ghostPower = () => !!world && !state.online && !!(world.own || world.sandbox) && !state.training && !!me();
 const entered = () => { const p = me(); return !!p && p.home != null && !p.ghost; }; // in somebody else's body
 export const ghostMay = () => state.mode === 'play' && !LT.on && !state.paused && !state.training && !state.watching && !LK.play && !!me() && !GH.on && (!isActive(mySoldier()) || entered());
@@ -116,7 +116,7 @@ export function ghostHud() {
   const el = $('ghostbar'), s = mySoldier(), play = state.mode === 'play' && !state.paused && !state.watching && !LK.play && !!s, may = play && ghostMay() && !entered(), inside = play && !GH.on && entered(); el.hidden = !(play && (GH.on || may || inside || PAST.wait)); if (el.hidden) return;
   const W = WORDS.hud.ghost, dev = isTouch ? 'touch' : input.pad ? 'pad' : 'key', b = GH.on && GH.power ? (GH.hold ? { s: world.soldiers[GH.hold.id] } : ghostSees()) : null, who = $('ghostWho'), home = homeBody();
   txt(who, PAST.wait ? W.alive : b && !PAST.B ? label(b.s) : ''); who.className = b ? (b.s.army.side === mySide() ? 'ours' : 'enemy') : '';
-  const line = PAST.wait ? W.waits : PAST.B ? say(W.backKeys, {}, dev) : may ? say(W.leave, {}, dev) : inside ? say(W.inside, { who: label(s) }, dev) : !GH.power ? W.online : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
+  const line = PAST.wait ? W.waits : PAST.B ? say(W.backKeys, {}, dev) : may ? say(W.leave, {}, dev) : inside ? say(W.inside, { who: label(s) }, dev) : !GH.power ? say(W.online) : say(W.keys, { who: !!b, hold: !!GH.hold, out: !!b && !isActive(b.s), back: !!home && isActive(home) }, dev); if ($('ghostKeys').innerHTML !== line) $('ghostKeys').innerHTML = line;
   $('ghostOut').hidden = !(isTouch && (may || inside)); txt($('ghostOut'), may ? W.btn.ghost : W.btn.out);
   txt($('ghostTime'), PAST.B ? W.back({ s: (PAST.real.tick - PAST.B.t) / 60, x: BACK.rates[PAST.B.rate], end: PAST.B.t <= PAST.B.first, busy: !!PAST.how }) : GH.on || inside ? W.time({ x: TIMES[GH.time] }) : '');
 }

@@ -1,5 +1,5 @@
 // Where a soldier wants to be: one function for each kind of battle. Each returns { goal, arrive } and leaves its reason (sense.because)
-import { GATE_Z, enemyGateZ, R, PUSH_MAX, STAR, V3 } from '../constants.js';
+import { GATE_Z, enemyGateZ, R, PUSH_MAX, STAR, PISTOL, V3 } from '../constants.js';
 import { W, rand } from '../ctx.js';
 import { los, nearestStar, bodyInReach } from '../physics.js';
 import { isActive } from '../combat.js';
@@ -77,7 +77,7 @@ function newHunt(s) {
   if (!a.hunt || W.time > a.huntT || s.pos.distanceTo(a.hunt) < (s.absorb ? FLOW.far : 2.6)) {
     const e = t && isActive(t) ? t : nearestFoe(s); if (!e) return null; const here = s.contact && s.contact.star, held = [], foes = enemyList(s.army).filter(isActive);
     for (const m of s.army.soldiers) if (m !== s && isActive(m)) { const st = (m.pilot == null && m.ai.huntStar) || (m.contact && m.contact.star); if (st) held.push(st); }
-    const st = chooseStar(W.cover.filter(x => x !== here && x.c.distanceTo(s.pos) < HUNT.hop), s.pos, e.pos, held, foes, HUNT.stand) || nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== here);
+    const st = chooseStar(W.cover.filter(x => x !== here && x.c.distanceTo(s.pos) < HUNT.hop), s.pos, e.pos, held, foes, W.handgun && s.hand === 'pistol' ? PISTOL.stand : HUNT.stand) || nearestStar(_v.lerpVectors(s.pos, e.pos, 0.6), x => x !== here);
     a.huntStar = st; a.hunt = st ? coverPointForStar(st, e.pos.z, s.idx) : e.pos.clone(); a.huntT = W.time + HUNT.stay[0] + rand(HUNT.stay[1]); }
   because(s, 'star-for-the-side'); return { goal: a.hunt, arrive: 2.4 };
 }

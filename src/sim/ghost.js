@@ -26,7 +26,7 @@ export function ghostOp(p, into, attach) {
   attach(p, s); if (s.army !== p.army) p.army.lead = null; p.ghost = false; if (s.id === p.home) { delete p.home; delete p.ghost; } return null;
 }
 export function handOp(s, to) {
-  if (s.heldBy) releaseBody(s.heldBy); if (s.hold) releaseBody(s); s.grab = false; s.contact = null; s.crawl = null; s.absorb = null; s.swing = null; s.pushCd = Math.max(s.pushCd, HAND.loose); if (s.ai) s.ai.coil = null;
+  if (s.heldBy) releaseBody(s.heldBy); if (s.hold) releaseBody(s); s.grab = false; s.contact = null; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.pushCd = Math.max(s.pushCd, HAND.loose); if (s.ai) s.ai.coil = null;
   _to.fromArray(to).sub(s.pos).multiplyScalar(HAND.pull); if (_to.length() > SBX.speed) _to.setLength(SBX.speed);
   if (s.held) { s.held.p.addScaledVector(_to, STEP); s.held.v.copy(_to); s.vel.set(0, 0, 0); } else s.vel.copy(_to); return null;
 }

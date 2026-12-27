@@ -185,7 +185,7 @@ body.touch #news .news-v .btn{min-height:44px}
 #board .bd-note span{font-size:15px/* off-scale: 15px, a note is read from a distance */;line-height:1.25;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;align-self:start}
 #board .bd-note small{flex:none;font-size:var(--fs-small);opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#board .bd-note:focus-visible{outline:3px solid var(--freeze);outline-offset:2px}#board .bd-note.held{position:absolute;opacity:0;pointer-events:none}#board .bd-note.bd-lift{position:fixed;left:0;top:0;z-index:4;transform-origin:0 0;cursor:grabbing;box-shadow:8px 12px 0 rgba(0,0,0,.4);pointer-events:none}
 #boardForm{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 24px));max-height:calc(100% - 16px);overflow-y:auto;display:grid;gap:10px;--ctl:36px;padding:var(--sp-4);background:var(--plate-bar);border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.6)}#boardForm[hidden]{display:none}
-#boardSays{list-style:none;margin:0 0 10px;padding:0;max-height:min(30vh,220px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-body)}#boardSays li{overflow-wrap:anywhere}#boardSays b{padding:1px 6px;background:var(--hue,#bfe7f5);color:var(--ink)}#boardSays:empty{display:none}
+#boardSays{list-style:none;margin:0 0 10px;padding:0;max-height:min(30vh,220px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-body)}#boardSays li{overflow-wrap:anywhere}#boardSays b{unicode-bidi:isolate;padding:1px 6px;background:var(--hue,#bfe7f5);color:var(--ink)}#boardSays:empty{display:none}
 #boardForm .bd-say{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}#boardForm .bd-say .field{flex:1 1 120px;min-width:0;height:var(--ctl);box-sizing:border-box;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}
 #boardForm textarea{width:100%;resize:none;font-size:16px/* off-scale: 16px, or a phone zooms in on it */}
 /* voice on the Board: a round-ended glass button to say it, one to hear it. Every target 44 px or more */
@@ -860,6 +860,7 @@ body.touch .iconbtn{width:46px;height:46px}
 #orders button q{display:block;margin-top:2px;font-size:var(--fs-micro);letter-spacing:0;text-transform:none;color:var(--dim)}
 #orders button{font-family:var(--mono);font-size:var(--fs-micro);letter-spacing:var(--ls-4);text-transform:uppercase;text-align:left;padding:6px var(--sp-2);border:1px solid var(--line);background:rgba(15,18,21,.9);color:var(--text);min-width:120px}
 #orders button kbd{margin-right:6px;color:var(--ours)}
+#orders button kbd:empty{display:none}#orders button.at{border-color:var(--ice);background:var(--ice);color:var(--ink)}#orders button.at kbd{color:var(--ink)}
 #orders button:hover{border-color:var(--ours)}
 #orders button.on{border-color:var(--sel-line);background:var(--sel-fill)}
 #orders .sel-label{grid-column:1/-1;justify-self:end;padding:1px 6px;background:var(--glass);font-size:var(--fs-micro);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--text);text-align:right}
@@ -1040,7 +1041,7 @@ body.watching #armschip,body.watching #cratemark{display:none}
 #enemymark.big i{width:30px;height:30px;border-width:3px}
 #enemymark.big.star{color:var(--gold)}#enemymark.big.star i{border-color:var(--gold);border-radius:0;transform:rotate(45deg);box-shadow:0 0 10px var(--gold)}
 /* a new player's first battle: no orders panel and no roster */
-body.firstbattle #orders,body.firstbattle #roster{display:none}
+body.firstbattle #orders:not(.pick),body.firstbattle #roster{display:none}
 #enemymark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--enemy);text-shadow:0 0 6px #000}
 #enemymark i{display:block;width:10px;height:10px;border:2px solid var(--enemy);border-radius:var(--r-round)}
 /* the machine gun (main.js updateGunHud): the marker on it, the prompt beside a free one, and the panel while you are on it: its heat as a bar, a jam in words. Amber is the gun's colour here and on the map */
@@ -1412,6 +1413,8 @@ body.touch .field{min-height:44px}
 #settings .si.pad{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M6 8h12a4 4 0 0 1 4 4l-1 5a2 2 0 0 1-3.5 1L15 16H9l-2.5 2A2 2 0 0 1 3 17l-1-5a4 4 0 0 1 4-4z'/%3E%3Cpath d='M7 11v3M5.5 12.5h3'/%3E%3C/svg%3E")}
 #settings .si.eye{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
 #settings .si.autograb{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M7 13V6a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v7V5a1.5 1.5 0 0 1 3 0v7V8a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-3-5a1.5 1.5 0 0 1 2.5-1.5z'/%3E%3C/svg%3E")}
+#settings .si.lefty{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cg transform='matrix(-1 0 0 1 24 0)'%3E%3Cpath d='M7 13V6a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v7V5a1.5 1.5 0 0 1 3 0v7V8a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-3-5a1.5 1.5 0 0 1 2.5-1.5z'/%3E%3C/g%3E%3C/svg%3E")}
+#settings .si.lefty+span{white-space:nowrap;letter-spacing:0} /* (one line on a phone held upright) */
 #settings .si.invert{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4'/%3E%3C/svg%3E")}
 #settings .si.shake{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='7' y='5' width='10' height='14' rx='1'/%3E%3Cpath d='M3 8v8M21 8v8'/%3E%3C/svg%3E")}
 #settings .si.quality{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 20h3v-5H4zM10.5 20h3V10h-3zM17 20h3V4h-3z'/%3E%3C/svg%3E")}
@@ -1441,7 +1444,7 @@ body.touch .field{min-height:44px}
 .pick:hover,.pick:focus-visible{border-color:var(--ice)}
 @media (max-width:640px){#settings .set-tabs{flex-wrap:nowrap;gap:3px}#settings .set-tabs button{min-width:0;flex:1 1 0;padding-inline:2px;font-size:var(--fs-small)}#settings .srow{grid-template-columns:7.5em minmax(0,1fr) auto;gap:var(--sp-2)}#settings .srow:has(#sMusicOn){grid-template-columns:7.5em auto minmax(0,1fr) auto}#settings .srow input[type=range]{min-width:0}}
 @media (max-height:500px){#settings .set-tabs button{flex-direction:row;padding:4px 8px}#settings .set-tabs svg{width:16px;height:16px}}
-#settings details.keys>summary{display:none}
+#settings details.keys>summary{display:none}#settings #moreKeys{margin-top:var(--sp-3)}#settings #moreKeys>summary{padding:10px 0;color:var(--ice);font-family:var(--display);font-size:var(--fs-d2);font-weight:700;text-transform:uppercase;letter-spacing:var(--ls-2)}
 #settings #keymap .srow,#settings #padmap .srow{grid-template-columns:1fr auto}#settings .devoff,#settings .srow[hidden]{display:none!important}@media (max-width:760px){#settings.overlay.open{background:#090c0f}} /* (solid: over a battle its buttons and its clock were read through the page) */#settings #setDev{display:flex;margin:var(--sp-3) 0 var(--sp-2)}#settings #setDev button{flex:1;min-height:44px;text-align:center;align-content:center}#settings .srow .chips .chip{min-height:40px;letter-spacing:0}
 @media (min-width:900px){#settings #padmap{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-4)}}
 /* Settings > Keys, Voice: a field for each order's words, and a line for what the switch is doing (getting the model, ready, no microphone) */
@@ -1625,7 +1628,7 @@ body.tl-b #hint{display:none}
 .tlooks svg .ph{fill:none;stroke:#7e8c96;stroke-width:1.2}.tlooks svg .st{fill:none;stroke:#cfd8de;stroke-width:1.2}.tlooks svg .st.ghost{stroke-dasharray:2 2}.tlooks svg .ring{fill:none;stroke:#cfd8de;stroke-width:1}.tlooks svg .line{stroke:#cfd8de;stroke-width:1.5;stroke-linecap:round;opacity:.6}
 
 /* the note form: the note (picture and words) on top, the talk under it, one footer row "where it goes ... Cancel Keep"; one control height (--ctl) and one gap scale (4, 8, 10) */
-#boardForm .bd-bar{display:flex;justify-content:flex-end;margin:0}#boardForm .bd-bar:has(#boardAway[hidden]){display:none}
+#boardForm .bd-bar{display:flex;justify-content:flex-end;gap:var(--sp-2);margin:0}#boardForm:has(#boardAway[hidden]) .bd-bar,#boardForm #boardAway[hidden]{display:none}#boardAway{margin-left:auto}#boardAway:hover{color:#ff8a8a;border-color:#ff8a8a}
 #boardForm .bd-away{width:var(--ctl);height:var(--ctl);min-width:0;padding:0;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:50%;color:var(--dim);transition:color .15s,border-color .15s,background .15s}#boardForm .bd-away svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}#boardForm .bd-away:hover{color:#ff8a8a;border-color:#ff8a8a;background:rgba(255,138,138,.1)}#boardForm .bd-away[hidden]{display:none}
 #boardForm .bd-head{display:grid;gap:10px}#boardForm .bd-write{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2)}#boardForm .bd-write textarea{flex:1 1 220px;width:auto;min-width:0;box-sizing:border-box}#boardRec[hidden]{display:none}
 #boardForm :is(.bd-mic,.bd-recdrop,.bd-recsend,.bd-act,.bd-head .bd-play,.bd-say .bd-play){box-sizing:border-box;min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);padding:0 16px;border-radius:calc(var(--ctl) / 2);font-family:var(--display);font-weight:700;font-size:var(--fs-d3);line-height:1;text-transform:uppercase;letter-spacing:var(--ls-4)}
@@ -1637,7 +1640,7 @@ body.tl-b #hint{display:none}
 #boardForm .bd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) 10px}
 #boardMove{flex:none;font-size:var(--fs-d2)}#boardMove[hidden]{display:none}#boardForm #boardWhere{display:flex;flex-wrap:wrap;flex:1 1 auto;min-width:0;border:0;gap:var(--sp-1)}#boardForm #boardWhere button{height:var(--ctl);box-sizing:border-box;padding:0 12px;border:1px solid var(--line)}
 @media (max-width:700px){#boardForm{--ctl:44px}#boardForm .bd-bar{margin:0}#boardForm #boardWhere{flex-basis:100%}#boardForm .bd-say .field{flex-basis:100%}}
-#sandboxBtn .sub-line,#cityBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
+#sandboxBtn .sub-line,#playgroundBtn .sub-line,#chaseBtn .sub-line,#cityBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
 
 #board .bd-top p .bd-undo{width:40px;height:36px;display:inline-grid;place-items:center;border:1px solid var(--freeze);border-radius:18px;color:var(--freeze);background:rgba(20,30,40,.55)}#board .bd-top p .bd-undo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#board .bd-top p .bd-undo.named{width:auto;display:inline-flex;align-items:center;gap:8px;padding:0 14px 0 10px;font-family:var(--display);font-weight:700;font-size:var(--fs-d3)}#board .bd-top p .bd-undo:hover{background:var(--freeze);color:var(--ink)}
 #boardForm .bd-mic b{font-weight:inherit}
@@ -1790,7 +1793,7 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 #modes .card[aria-checked="true"]::after{border-width:0 12px 12px 0;opacity:.85}
 
 /* an icon for every menu choice, drawn before its word (the word is the owner's and stays): one shape, the word's own colour */
-#mpBtn::before, #trainMenu::before, #extrasMenu::before, #boardBtn::before, #firstBtn::before, #trainBtn::before, #practiceBtn::before, #swordBtn::before, #sandboxBtn::before, #cityBtn::before, #aboutBtn::before, #labBtn::before, #hagayBtn::before, #resumeBtn::before, #pauseSettings::before, #restartBtn::before, #pauseHelp::before, #pauseSound::before, #pauseTell::before, #pauseHear::before, #pauseNotes::before, #quitBtn::before{content:'';flex:none;display:inline-block;width:.78em;height:.78em;background:currentColor;opacity:.85;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#mpBtn::before, #trainMenu::before, #extrasMenu::before, #boardBtn::before, #firstBtn::before, #trainBtn::before, #practiceBtn::before, #swordBtn::before, #sandboxBtn::before, #playgroundBtn::before, #chaseBtn::before, #cityBtn::before, #aboutBtn::before, #labBtn::before, #hagayBtn::before, #resumeBtn::before, #pauseSettings::before, #restartBtn::before, #pauseHelp::before, #pauseSound::before, #pauseReplay::before, #pauseTell::before, #pauseHear::before, #pauseNotes::before, #quitBtn::before{content:'';flex:none;display:inline-block;width:.78em;height:.78em;background:currentColor;opacity:.85;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
 #mpBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3'/%3E%3Cpath d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/%3E%3Ccircle cx='17' cy='9' r='2.5'/%3E%3Cpath d='M16 14c2.8 0 5 2.2 5 5'/%3E%3C/svg%3E")}
 #trainMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E")}
 #extrasMenu{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z'/%3E%3Cpath d='M18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9z'/%3E%3C/svg%3E")}
@@ -1799,6 +1802,8 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 #trainBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z'/%3E%3Cpath d='M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5'/%3E%3C/svg%3E")}
 #practiceBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 13.7-5.7L20 8.5'/%3E%3Cpath d='M20 3v5.5h-5.5'/%3E%3Cpath d='M20 12a8 8 0 0 1-13.7 5.7L4 15.5'/%3E%3Cpath d='M4 21v-5.5h5.5'/%3E%3C/svg%3E")}
 #swordBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19L18 6l1-3-3 1L3 17M4 15l5 5M3 21l2-2'/%3E%3C/svg%3E")}
+#chaseBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 18v-5a5 5 0 0 1 10 0v5M4 21h16M5 18h14M12 2v2M4.5 5.5l1.4 1.4M19.5 5.5l-1.4 1.4'/%3E%3C/svg%3E")}
+#playgroundBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 3v18M14 5l-3 5 4 3-2 6M11 10l-5 1M15 13l5 1M13 3v0'/%3E%3C/svg%3E")}
 #cityBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18M5 21V9h6v12M11 21V3h7v18M8 13v0M8 17v0M14.500 7v0M14.500 11v0M14.500 15v0'/%3E%3C/svg%3E")}
 #sandboxBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/%3E%3Cpath d='M4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E")}
 #aboutBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l5 7h-3l4 6H6l4-6H7z'/%3E%3Cpath d='M12 16v5'/%3E%3C/svg%3E")}
@@ -1809,6 +1814,7 @@ svg.lay rect{fill:currentColor;opacity:.8}svg.lay rect.fr{fill:none;stroke:curre
 #restartBtn{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 2.5-5.8'/%3E%3Cpath d='M4 3v5h5'/%3E%3C/svg%3E")}
 #pauseHelp{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.3-1.5 2.4v.5'/%3E%3Ccircle cx='12' cy='19' r='.6' fill='black'/%3E%3C/svg%3E")}
 #pauseSound{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E")}
+#pauseReplay{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M11 6v12l-8-6zM21 6v12l-8-6z'/%3E%3C/svg%3E")}
 #pauseTell{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E")}
 #pauseHear{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E")}
 #pauseNotes{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M14 3v5h5M9 13h7M9 17h5'/%3E%3C/svg%3E")}
@@ -1899,6 +1905,7 @@ body.still .overlay.open,body.still .overlay.open>.plate,body.still #help .card{
 #pause .pause-acts>#resumeBtn::after{width:80px;height:80px;background:linear-gradient(180deg,rgba(127,214,242,.32),rgba(79,159,216,.22));border-color:var(--lit-edge);box-shadow:0 0 24px rgba(127,214,242,.25)}
 #pause .pause-acts>#resumeBtn:hover::after,#pause .pause-acts>#resumeBtn:focus-visible::after,body.padmode #pause .pause-acts>#resumeBtn:focus::after{background:linear-gradient(180deg,rgba(127,214,242,.5),rgba(79,159,216,.36))}
 #pause .pause-acts>#quitBtn{grid-column:auto}
+#pause .pause-acts>.btn.sure{color:var(--warn);opacity:1} /* Restart or Main menu asking Sure? once in a real match */
 body.touch #pause .pause-acts>.btn{width:70px}
 @media (prefers-reduced-motion:reduce){#pause.overlay.open,#pause.overlay.open>.plate{animation:none}}
 /* a short screen (a phone on its side): the pause smaller still, Resume beside the icons rather than over them */
@@ -1951,7 +1958,7 @@ body.touch #pause .pause-acts>.btn{width:70px}
 #keyboard.asking .cap:not(.dead):not(.sel),#padPic.asking .pb:not(.dead):not(.sel){border-color:rgba(127,214,242,.3)}
 #keyboard .ms{position:relative;flex:none;width:84px;height:138px;border-radius:42px;background:linear-gradient(180deg,#38424b,#262e35);box-shadow:inset 0 -4px 0 rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08);color:var(--k1);overflow:hidden}#keyboard .ms i{position:absolute;top:0;height:64px;width:41px;display:flex;align-items:center;justify-content:center}#keyboard .ms [data-mouse="0"]{left:0}#keyboard .ms [data-mouse="2"]{right:0;border-left:1px solid rgba(0,0,0,.5)}#keyboard .ms [data-mouse="1"]{left:32px;top:16px;width:20px;height:34px;border-radius:10px;background:#1a2025;color:var(--k0);z-index:1}#keyboard .ms svg{width:20px;height:20px}#keyboard .ms [data-mouse="1"] svg{width:14px;height:14px}#keyboard .ms span{position:absolute;left:0;right:0;bottom:22px;text-align:center;color:var(--k3)}#keyboard .ms .down{background:var(--k1);color:var(--ink)}
 #keymap .srow label svg,#padmap .srow label svg{width:18px;height:18px;margin-right:var(--sp-2);vertical-align:-4px;color:var(--k)}
-@media (min-width:1000px){#settings #keymap{display:grid;grid-template-columns:repeat(3,1fr);column-gap:var(--sp-4)}#settings #keymap h3{grid-column:1/-1}#settings #keymap .tip{display:none}}
+@media (min-width:1000px){#settings #keymap{display:grid;grid-template-columns:repeat(3,1fr);column-gap:var(--sp-4)}#settings #keymap h3{grid-column:1/-1}#settings #moreKeys{grid-column:1/-1}#settings #moreKeys[open]{display:grid;grid-template-columns:subgrid}#settings #moreKeys[open]>summary{grid-column:1/-1}#settings #moreKeys[open]::details-content{display:contents}#settings #keymap .tip{display:none}}
 #padPic{position:relative;width:min(100%,500px,93vh);aspect-ratio:3/2;margin:0 auto}#padPic .body{position:absolute;inset:0;width:100%;height:100%;fill:#2b343c;stroke:#4b5862;stroke-width:3}
 #padPic .pb{position:absolute;transform:translate(-50%,-50%);width:13%;aspect-ratio:1;padding:0;border:2px solid transparent;border-radius:50%;background:linear-gradient(180deg,#46525c,#30393f) padding-box;color:var(--k,var(--dim));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.4),0 0 0 2px #171c20;cursor:pointer}#padPic .pb b{font:700 var(--fs-micro)/1 var(--mono);color:var(--text);opacity:.85}#padPic .pb svg{width:46%;height:46%}#padPic .pb.down{transform:translate(-50%,-46%)}
 #padPic .pb.fc{width:11%}#padPic .pb.st{width:17%;background:radial-gradient(circle at 50% 40%,#4a5660,#262d33) padding-box}#padPic .pb.tr,#padPic .pb.sh{width:20%;height:11%;aspect-ratio:auto;flex-direction:row;gap:6px;border-radius:14px 14px 6px 6px}#padPic .pb.sh{height:10%;border-radius:8px}#padPic .pb.tr svg,#padPic .pb.sh svg{width:22px;height:70%}#padPic .pb.sm{width:8%;gap:0}#padPic .pb.sm b{display:none}#padPic .pb.dp{width:8.500%;border-radius:8px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.4)}#padPic .pb.dead{cursor:default}
@@ -1965,3 +1972,60 @@ body.live #settings.overlay.open{inset:auto 0 0;height:auto;max-height:56vh;padd
 body.live #settings .set-top,body.live #settings .set-foot,body.live #settings .set-tabs,body.live #settings #setDev,body.live #settings .set-pane[data-tab=keys]>.srow,body.live #settings .set-pane[data-tab=keys]>details:not(.free),body.live #settings #padmap{display:none!important}body.live #keyboard .cap{height:40px}body.live #padPic{width:min(100%,440px)}body.live #settings .say{margin:var(--sp-2) 0 4px;min-height:32px}body.live #settings #liveBar{position:sticky;top:0;z-index:3}
 body.live.touch #settings.overlay.open{inset:env(safe-area-inset-top,0px) 0 auto;max-height:none}body.live.touch #settings.overlay.open>.plate{width:auto;padding:var(--sp-2);border-radius:0 0 14px 14px;border:0}body.live.touch #settings .set-pane,body.live #tPause,body.live #turnhint,body.live #settings .srow:has(#sThird){display:none!important}
 @media (max-width:760px) and (min-height:501px){#settings .plate>.actions>#tryLive{position:absolute;top:calc(clamp(14px,5vh,44px) - 10px + env(safe-area-inset-top,0px));right:var(--pad-x);margin:0;height:44px;padding:0 16px;order:0}}@media (max-width:640px) and (min-height:501px){#settings .plate>.actions>#tryLive{top:22px}} /* (level with the heading, clear of the Suit tab; an upright phone's page is long and its foot is Back alone) */
+/* played without a mouse: its place empty and crossed out */
+#keyboard .ms.off{background:none;box-shadow:inset 0 0 0 2px var(--dim);opacity:.5}#keyboard .ms.off::before{content:"";position:absolute;left:41px;top:22px;width:2px;height:26px;background:var(--dim)}#keyboard .ms.off::after{content:"";position:absolute;left:-30px;right:-30px;top:68px;height:2px;background:var(--text);transform:rotate(-58deg)}
+@media (max-width:900px){#keyboard .ms.off{display:none}}
+#keyboard.mleft .ms{order:-1}
+#settings .srow:has(#sLefty):has(+#mouseIn:not([hidden]):not(.devoff))>.tip{display:none} /* (it lay over the question he has just been asked) */
+#settings #keyFrom .chips{grid-column:2/-1}#settings #keyFrom .back{color:var(--ice);border-color:var(--sel-line)}
+#settings .si.keys{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='2' y='6' width='20' height='12' rx='2'/%3E%3Cpath d='M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10'/%3E%3C/svg%3E")}
+#settings .si.aim{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3Cpath d='M12 2v6M12 16v6M2 12h6M16 12h6'/%3E%3C/svg%3E")}
+/* what is lit, while keys or a pad move it: one strong ring on every screen, over each button's own look (an outline takes no room, so nothing moves). */
+body:is(.padmode,.keymode) :is(.overlay,.keycard,#hudedit,#touchedit) :is(button,summary,input,a,select,textarea,[tabindex]):focus{outline:3px solid var(--freeze)!important;outline-offset:2px!important}
+body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus::after{outline:3px solid var(--freeze);outline-offset:3px} /* (its round face, not the wide row it is pressed on) */
+
+/* the chase (chaseplay.js): how near you are to being held (red) or free (pale), under the compass; and how it ended */
+#chaseBar{position:fixed;left:50%;top:74px;transform:translateX(-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);font-weight:800;font-size:var(--fs-d5);letter-spacing:var(--ls-3);text-transform:uppercase;color:var(--callout-ink);text-shadow:0 2px 0 var(--hull)}
+#chaseBar i{display:block;width:220px;height:8px;margin:5px auto 0;background:var(--glass-80);border:1px solid var(--hull)}
+#chaseBar u{display:block;height:100%;width:0;background:var(--freeze)}
+#chaseBar[data-k=held] u{background:#ff3b2b}
+#chaseBar[data-k=held]{color:#ff8a78}
+#chaseEnd{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);text-transform:uppercase;color:var(--callout-ink);text-shadow:0 3px 0 var(--hull)}
+#chaseEnd b{display:block;font-weight:900;font-size:var(--callout-size);line-height:1;letter-spacing:var(--ls-3)}
+#chaseEnd span{display:block;margin-top:8px;font-weight:700;font-size:var(--fs-d5);letter-spacing:var(--ls-3)}
+#chaseEnd.in{animation:chaseout 5s linear both}
+#chaseEnd.in b{animation:chasein .25s ease-out both}
+/* caught: the word is said once, for two seconds; the way to the station is his own eyes and nothing over them */
+#chaseEnd[data-k=caught].in{animation-duration:2s}
+body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.chase-taken #wstrip,body.chase-taken #hitlabel,body.chase-taken #mapbox,body.chase-taken #compass,body.chase-taken #killfeed{display:none!important}
+@keyframes chaseout{0%,85%{opacity:1}100%{opacity:0}}
+@keyframes chasein{0%{opacity:0;transform:scale(1.5)}100%{opacity:1;transform:scale(1)}}
+/* the circle that fills while they hold you; the flash of a rod; and the grey of the moment you are caught */
+#chaseRing{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;pointer-events:none;text-align:center;font-family:var(--display);font-weight:800;font-size:var(--fs-d5);letter-spacing:var(--ls-3);text-transform:uppercase;color:#ff8a78;text-shadow:0 2px 0 var(--hull)}
+#chaseRing i{display:block;width:132px;height:132px;margin:0 auto 10px;border-radius:50%;background:conic-gradient(#ff3b2b calc(var(--p,0)*360deg),rgba(8,12,18,.55) 0);-webkit-mask:radial-gradient(circle,transparent 51px,#000 52px);mask:radial-gradient(circle,transparent 51px,#000 52px);filter:drop-shadow(0 0 0 var(--hull))}
+#chaseZap{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;background:radial-gradient(circle,rgba(190,235,255,.15) 30%,rgba(120,200,255,.75))}
+#chaseZap.on{animation:chasezap .32s ease-out both}
+/* beaten in the cell: red at every blow, darker and redder at the edges the more he has taken, blood that stays on the glass, the picture thrown aside and going soft */
+#chaseHit{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden;opacity:calc(min(1,var(--hurt,0)*40));background:radial-gradient(ellipse at center,transparent calc(70% - var(--hurt,0)*26%),rgba(60,0,0,calc(var(--hurt,0)*.8)) calc(108% - var(--hurt,0)*12%))}
+#chaseHit i{position:absolute;inset:0;opacity:0;background:radial-gradient(circle,rgba(255,40,20,.12) 25%,rgba(190,0,0,.8))}
+#chaseHit.on i{animation:chasezap .28s ease-out both}
+#chaseHit b{position:absolute;display:block;animation:chasesplat 8s linear both}
+#chaseHit b svg{display:block;width:100%;height:100%;overflow:visible;fill:#8e0509;opacity:.86}
+#chaseHit b .wet{fill:#c4161a;opacity:.5}
+#chaseHit b .run{transform-box:fill-box;transform-origin:50% 0;animation:chaserun 4s cubic-bezier(.2,.6,.3,1) both}
+#chaseHit b .bead{transform-box:fill-box;animation:chasebead 4s cubic-bezier(.2,.6,.3,1) both}
+@keyframes chasesplat{0%{scale:.25;opacity:1}1.2%{scale:1.06}2.5%{scale:1;opacity:1}70%{opacity:.85}100%{scale:1;opacity:0}}
+@keyframes chaserun{0%{transform:scaleY(0)}100%{transform:scaleY(1)}}
+@keyframes chasebead{0%{transform:translateY(-100%);opacity:0}8%{opacity:1}100%{transform:none}}
+#chaseDark{position:fixed;inset:0;z-index:10;pointer-events:none;background:#050002;opacity:0}
+#chaseDark.on{animation:chasedark 5.5s ease-in both}
+@keyframes chasedark{0%{opacity:.2}3%,26%{opacity:1}100%{opacity:0}}
+#chaseEnd[data-k=hands].in{animation-duration:3s}
+body.chase-beat #c{filter:blur(calc(var(--hurt,0)*1.8px)) saturate(calc(1 - var(--hurt,0)*.45)) contrast(calc(1 + var(--hurt,0)*.25));transition:none}
+#c.jolt{animation:chasejolt .3s cubic-bezier(.2,.9,.3,1) both}
+@keyframes chasejolt{0%{transform:translate(var(--jx),var(--jy)) rotate(var(--jr)) scale(1.08)}100%{transform:none}}
+@keyframes chasezap{0%{opacity:1}100%{opacity:0}}
+#c{transition:filter .25s}
+body.chase-gray #c{filter:grayscale(1) contrast(1.08)}
+#chaseRing.low{top:80%}
+#chaseRing.low i{width:74px;height:74px;-webkit-mask:radial-gradient(circle,transparent 27px,#000 28px);mask:radial-gradient(circle,transparent 27px,#000 28px);margin-bottom:6px}

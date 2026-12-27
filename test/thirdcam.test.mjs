@@ -25,7 +25,7 @@ for (const map of ROOMS) test(`${map}: wherever a soldier can be and however he 
 
 // a stage for one case: the body at `at`, looking along `look` with `up` over its head, for `secs` at a frame rate
 const facing = (look, up = [0, 1, 0]) => { const f = new THREE.Vector3(...look).normalize(), r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(...up)).normalize(), u = new THREE.Vector3().crossVectors(r, f); return axesOf(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, u, f.clone().negate()))); };
-function hold(room, at, ax, { secs = 1, fps = 60, T = newThird(), want = true, narrow = 1 } = {}) { bind(room.w); const eye = eyeAt(new THREE.Vector3(...at), ax); for (let i = 0; i < secs * fps; i++) stepThird(T, 1 / fps, eye, ax, still, room.gap, want, narrow); return { T, eye, cam: camOf(T, eye, ax), off: { ...T.off } }; }
+function hold(room, at, ax, { secs = 1, fps = 60, T = newThird(), want = true, narrow = 1, hand = 1 } = {}) { bind(room.w); const eye = eyeAt(new THREE.Vector3(...at), ax); for (let i = 0; i < secs * fps; i++) stepThird(T, 1 / fps, eye, ax, still, room.gap, want, narrow, hand); return { T, eye, cam: camOf(T, eye, ax), off: { ...T.off } }; }
 
 test('in the open the whole arm is out: over the right shoulder, and your body from helmet to boots is in the picture, clear of the crosshair', () => {
   const { T, off } = hold(roomOf('sphere'), [0, 14, 20], facing([0, 0, -1])); assert.ok(T.s > 0.99 && T.k === 1 && !T.tight); assert.ok(off.x > 1 && off.z > 3); const half = Math.tan(40 * Math.PI / 180);
@@ -46,6 +46,11 @@ test('in the tunnel behind a gate the view follows you, square or round, looking
 
 test('the rails round a round room gate, which no soldier touches, are kept out of the picture too', () => {
   const rails = railsOf(HUB_R, GATE_R); assert.ok(railGap({ x: GATE_R + 1.3, y: 0, z: H - 0.35 }, H, rails) < 0); assert.ok(railGap({ x: 0, y: 0, z: 0 }, H, rails) > 20); const { cam } = hold(roomOf('sphere'), [0, GATE_R + 3, H - R], facing([0, 0, -1])); assert.ok(railGap(cam, H, rails) > 0.19);
+});
+
+test('a left-hander is looked at over his left shoulder, and beside a wall on his left over his right one until there is room', () => {
+  const room = roomOf('steel'), ax = facing([0, 0, -1]), hand = -1; let h = hold(room, [0, 10, 5], ax, { hand }); assert.equal(h.T.side, -1); assert.ok(h.off.x < -0.2, String(h.off.x)); const r = hold(room, [0, 10, 5], ax); assert.ok(Math.abs(h.off.x + r.off.x) < 1e-6);
+  h = hold(room, [-HX + R, 10, 5], ax, { hand }); assert.equal(h.T.side, 1); h = hold(room, [-HX + 9, 10, 5], ax, { T: h.T, secs: 2, hand }); assert.equal(h.T.side, -1);
 });
 
 test('beside a wall on your right the view goes over to your left shoulder, stays while the right one is short of room, and comes home in the open; under a ceiling it comes down level with you', () => {

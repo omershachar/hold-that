@@ -18,8 +18,8 @@ const send = (w, pilot, extra = {}) => setCommand(w, pilot, { ...emptyCommand(),
 const tick = w => { step(w); return drainEvents(w); };
 const arms = w => w.soldiers.map(s => s.arms);
 
-test('the mixed loadout is in the data: five loadouts to deal from, none of them mixed itself', () => {
-  assert.equal(LOADOUTS.mixed.mixed, true); assert.equal(LOADOUTS.mixed.name, 'Mixed'); assert.deepEqual(MIXED.pick, ['standard', 'guns', 'blades', 'sniper', 'grenadier']); assert.deepEqual([...MIXED.deal].sort(), [...MIXED.pick].sort());
+test('the mixed loadout is in the data: six loadouts to deal from, none of them mixed itself, and only a world with the handgun deals that one', () => {
+  assert.equal(LOADOUTS.mixed.mixed, true); assert.equal(LOADOUTS.mixed.name, 'Mixed'); assert.deepEqual(MIXED.pick, ['standard', 'guns', 'blades', 'sniper', 'grenadier', 'sidearm']); assert.deepEqual([...MIXED.deal].sort(), [...MIXED.pick].sort());
   for (const k of [...MIXED.pick, ...MIXED.deal, ...MIXED.place]) assert.ok(Object.hasOwn(LOADOUTS, k) && !LOADOUTS[k].mixed, k);
   assert.ok(isMixed(createWorld({ arms: 'mixed', pilots: 0 }))); assert.ok(!isMixed(createWorld({ pilots: 0 })));
 });

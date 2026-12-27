@@ -53,11 +53,13 @@ One line each. The flags, the timings and the caveats are in "Commands in full" 
 | `node tools/bot-report.mjs` | How the bots think, bots against bots, no browser. About a minute |
 | `node tools/bot-duel.mjs` | Which of two minds fights better. A change to how bots choose is kept only when this says so. About six minutes |
 | `node tools/comet-report.mjs` | How bots play Comet, measured, no browser. About 40 s |
+| `node tools/chase-fight.mjs` | How a fight with the police goes for a player who fights back, no browser. A change to how the police fight is kept only when this says so |
 | `node tools/pace-probe.mjs` | How fast a battle plays, bots only, no browser |
 | `gh workflow run desktop-update.yml` | The desktop app's update proof on a Windows runner, by hand after a change to `desktop/` |
 | `npm run mcp` | The MCP server on stdio; `--http 8791` for Streamable HTTP |
 | `mise run clip [--serve]` | A clip of a bot battle at true speed, into `clips/`, with contact sheets to read; `--serve` serves `clips/` |
 | `node tools/moves-film.cjs <url> <out>` | A film of every move with every weapon: how to judge a change to the suit or to how a soldier moves |
+| `node tools/cell-film.mjs` | The beating in the cell, filmed from his eyes and from outside him, as sheets: how to judge a change to the cell. Under a minute |
 | `node tools/figure-make.mjs` | Builds the soldiers' body again after its shapes change; commit what changed |
 | `mise run page [folder]` | Serves a folder of `clips/` (a report and its pictures) on `:8897` for six hours |
 | `mise run audit` | The screen audit: a picture of every screen in every state, about 6 minutes a size; `--compare` lays two side by side |

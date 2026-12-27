@@ -16,19 +16,21 @@ export const LOADOUTS = {
   blades: { name: 'Blades only', carries: ['blade'], hand: 'blade' },
   sniper: { name: 'Sniper', carries: ['m24', 'blade'], hand: 'm24' },
   grenadier: { name: 'Grenadier', carries: ['gun', 'blade', 'grenade'], hand: 'gun', grenades: 2 },
-  // every weapon the game has, in the order of SLOTS: the command's `slot` puts one in the hand by its number, and `last` the one held before
-  all: { name: 'All weapons', carries: ['gun', 'blade', 'm24', 'grenade'], hand: 'gun', grenades: 2 },
+  // every weapon the game has, in the order of SLOTS: the command's `slot` puts one in the hand by its number, and `last` the one held before (a world made without `handgun` issues ALL_BEFORE instead: loadoutOf)
+  all: { name: 'All weapons', carries: ['gun', 'blade', 'm24', 'grenade', 'pistol'], hand: 'gun', grenades: 2 },
   // every soldier a loadout of its own (MIXED): `s.arms` names it, and what this entry carries is only what a reader that asks no soldier is told
   mixed: { name: 'Mixed', mixed: true, carries: ['gun', 'blade'], hand: 'gun' },
-  // the handgun, a proof of concept: last in the list, so the loadouts before it keep their numbers (world.js ARMS_KEYS); in no deal of a mixed battle and not in All weapons, whose recorded battles replay as they were
+  // the handgun: last in the list, so the loadouts before it keep their numbers (world.js ARMS_KEYS)
   sidearm: { name: 'Handgun and blade', carries: ['pistol', 'blade'], hand: 'pistol' },
 };
+// All weapons as it was before the handgun: what a world made without `handgun` issues (createWorld), so every battle recorded in one replays as it was
+const ALL_BEFORE = { ...LOADOUTS.all, carries: LOADOUTS.all.carries.filter(k => k !== 'pistol') };
 // the weapons by number, the same for every soldier and on every client: the command's `slot` is a place in this list, counted from 1
 export const SLOTS = ['gun', 'blade', 'm24', 'grenade', 'pistol'];
-// a mixed battle: every suit, a pilot's too, is dealt one of `deal` by the world's dice each time it is issued (dealOf). pick: the order the loadouts are numbered in on the wire.
+// a mixed battle: every suit, a pilot's too, is dealt one of `deal` by the world's dice each time it is issued (dealOf; `sidearm` only in a world made with `handgun`). pick: the loadouts by number in a world's hash; a new one goes last.
 // place: what a world made with a star (the showreel's recorded battles, `w.byPlace`) issues instead, by a suit's place in its toon, over and over, as those battles were recorded.
 // unpicked and swapFor are no rule any more (a pilot picked a loadout once): they stay only until the screens that read them are changed
-export const MIXED = { pick: ['standard', 'guns', 'blades', 'sniper', 'grenadier'], deal: ['standard', 'guns', 'blades', 'sniper', 'grenadier'], place: ['standard', 'sniper', 'standard', 'grenadier'], unpicked: 'standard', swapFor: 5 };
+export const MIXED = { pick: ['standard', 'guns', 'blades', 'sniper', 'grenadier', 'sidearm'], deal: ['standard', 'guns', 'blades', 'sniper', 'grenadier', 'sidearm'], place: ['standard', 'sniper', 'standard', 'grenadier'], unpicked: 'standard', swapFor: 5 };
 export const isMixed = w => !!(LOADOUTS[w.arms] && LOADOUTS[w.arms].mixed);
 export const DEFAULT_ARMS = 'standard';
 // what a room with gravity issues when it is not told its arms: one sword, no gun
@@ -40,20 +42,20 @@ export const BARE = 'bare';
 const BARE_LOADOUT = { name: 'Nothing', carries: [], hand: null };
 // the loadout a soldier fights with: its own in a mixed battle (`s.arms`), the world's anywhere else, and the world's when no soldier is named
 export const armsOf = (w, s) => (s && s.arms) || w.arms;
-export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return s.kitL || BARE_LOADOUT; const L = LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; return w.grenadesOn ? withGrenades(L) : L; };
+export const loadoutOf = (w, s) => { const id = armsOf(w, s); if (id === BARE && s) return s.kitL || BARE_LOADOUT; const L = id === 'all' && !w.handgun ? ALL_BEFORE : LOADOUTS[id] || (s && w.star === s.id && STAR_LOADOUTS[id]) || LOADOUTS[DEFAULT_ARMS]; return w.grenadesOn ? withGrenades(L) : L; };
 // a battle's `grenades` setting (createWorld: w.grenadesOn): every loadout carries grenades as well, the grenadier's count where it had none, issued, refilled and thrown as his are
 const plusGrenades = new Map();
 function withGrenades(L) { if (L.carries.includes('grenade')) return L; let G = plusGrenades.get(L); if (!G) plusGrenades.set(L, G = { ...L, carries: [...L.carries, 'grenade'], grenades: LOADOUTS.grenadier.grenades }); return G; }
 // who throws grenades without a pilot: every bot in a world with a star (mind/hands.js lob) or with grenades for everyone; elsewhere a grenade is a pilot's alone (WEAPONS.grenade.pilots)
 export const botsThrow = w => w.star != null || w.grenadesOn === true;
 export const carries = (w, weapon, s) => loadoutOf(w, s).carries.includes(weapon);
-// the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun or the M24), or null: what a bot shoots with and goes back to when a fight opens up
+// the firearm a soldier's loadout carries (WEAPONS' `gun: true`: the flash gun, the M24 or the handgun, the first it carries), or null: what a bot shoots with and goes back to when a fight opens up
 // (in a world with magazines, one he has rounds for: with none left anywhere on him a bot fights as if it had no firearm)
 export const firearmOf = (w, s) => loadoutOf(w, s).carries.find(k => WEAPONS[k].gun && !(s && dryOf(w, s, k))) || null;
 // how many grenades a soldier's loadout issues its suit (0: none). With no soldier named: the most any suit in this world is issued, and where that is none nothing of them is in the hash or on the wire
 export const grenadesOf = (w, s) => s || !isMixed(w) ? loadoutOf(w, s).grenades || 0 : Math.max(...MIXED.pick.map(k => LOADOUTS[k].grenades || 0));
 // what a suit in a mixed battle is issued next: one of MIXED.deal by the world's dice, and never the one it had while there is another. `w` is the world being stepped or made
-export const dealOf = (w, s) => { if (w.byPlace) return MIXED.place[s.idx % MIXED.place.length]; const set = MIXED.deal.filter(k => k !== s.arms); return set.length ? set[Math.floor(rand(set.length))] : s.arms; };
+export const dealOf = (w, s) => { if (w.byPlace) return MIXED.place[s.idx % MIXED.place.length]; const set = MIXED.deal.filter(k => k !== s.arms && (w.handgun || k !== 'sidearm')); return set.length ? set[Math.floor(rand(set.length))] : s.arms; };
 
 export const WEAPONS = {
   gun: {
@@ -84,7 +86,7 @@ export const WEAPONS = {
     has: s => s.grenades > 0,
     trigger(s, aim, soft) { if (s.fireCd > 0) return false; if (!throwGrenade(s, _a.copy(aim), !!soft)) return false; s.fireCd = Math.max(s.fireCd, GRENADE.cd); return true; },
   },
-  // the handgun (constants.PISTOL), a proof of concept: the flash gun's shot in bursts. The pull fires the first round and burstStep the rest, along the aim of the pull. Its shots say so (`weapon: 'pistol'`)
+  // the handgun (constants.PISTOL): the flash gun's shot in bursts. The pull fires the first round and burstStep the rest, along the aim of the pull. Its shots say so (`weapon: 'pistol'`)
   pistol: {
     gun: true,
     has: () => true,
@@ -139,9 +141,10 @@ export function stow(s) {
   if (!s.hand || s.carry) return false;
   s.handWas = s.hand; s.hand = null; s.stowed = true; emit('stow', { id: s.id }); return true;
 }
-// the next weapon this soldier can actually put in hand, for the swap key. A soldier with no pilot passes by a weapon that is a pilot's alone (grenades)
+// the next weapon this soldier can actually put in hand, for the swap key. A soldier with no pilot passes by a weapon that is a pilot's alone (grenades), and, where All weapons has the handgun, a firearm that is not the one it shoots with: it goes between that and the blade
 export function nextWeapon(s) {
-  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || !WEAPONS[k].pilots || botsThrow(W))); if (list.length < 2) return null; // (a world with a star, or grenades for everyone: its bots throw grenades, ai.js lob)
+  const spare = W.handgun && s.pilot == null && W.star !== s.id ? firearmOf(W, s) : null;
+  const list = loadoutOf(W, s).carries.filter(k => WEAPONS[k].has(s) && (s.pilot != null || ((!WEAPONS[k].pilots || botsThrow(W)) && (!spare || !WEAPONS[k].gun || k === spare)))); if (list.length < 2) return null; // (a world with a star, or grenades for everyone: its bots throw grenades, ai.js lob)
   return list[(list.indexOf(s.hand) + 1) % list.length];
 }
 // a suit with no pilot never holds a weapon that is a pilot's alone (a grenade: its pilot took another suit, or left): the firearm goes back in its hand, or whatever it has, before its command is read

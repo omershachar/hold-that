@@ -1,7 +1,7 @@
 // The handgun (weapons.js `pistol`, constants.PISTOL, the loadout `sidearm`): a pull is a burst of three, Grab in free flight steadies it in any world, and a mirror sees it in the hand with its rounds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, setCommand, emptyCommand, drainEvents, bind, stateHash, LOADOUTS, SLOTS, PISTOL, AMMO, braceK, gunGap } from '../src/sim/index.js';
+import { createWorld, step, kitOf, loadoutOf, nextWeapon, freezePart, MIXED, setCommand, emptyCommand, drainEvents, bind, stateHash, crateAt, LOADOUTS, SLOTS, PISTOL, AMMO, braceK, gunGap } from '../src/sim/index.js';
 import { createMirror, applySnapshot, encodeSnapshot, worldConfig, ARMS_WIRE } from '../src/net/protocol.js';
 
 // a pilot alone with the loadout, floating in the middle of the room, nobody thinking
@@ -36,6 +36,45 @@ test('Grab held in free flight puts the other hand on the handgun in a world wit
 test('a battle with handguns replays to the same hash, bots and all', () => {
   const run = () => { const w = createWorld({ battle: 'tdm', team: 4, map: 'sphere', seed: 5, arms: 'sidearm', crouch: true }); bind(w); let n = 0; for (let i = 0; i < 900; i++) { step(w); n += shots(drainEvents(w)).length; } return [stateHash(w), n]; };
   const a = run(), b = run(); assert.deepEqual(a, b); assert.ok(a[1] > 0, 'the bots fire it');
+});
+
+// the game's own worlds: `handgun` asked for by name
+const GAME = { crouch: true, freeHands: true, handgun: true, mind: 'new' };
+test('in a world made with the handgun All weapons carries it: slot 5 draws it, last goes back, the swap reaches it, and its magazines are issued', () => {
+  const { w, a } = room({ arms: 'all', ammo: 2, ...GAME }); assert.deepEqual(kitOf(a, w), SLOTS); assert.equal(a.hand, 'gun'); assert.equal(a.am.pistol.in, AMMO.pistol.mag);
+  send(w, { slot: 5 }); assert.equal(a.hand, 'pistol'); send(w, { last: true }); assert.equal(a.hand, 'gun'); send(w, { last: true }); assert.equal(a.hand, 'pistol');
+  send(w, { slot: 4 }); bind(w); assert.equal(nextWeapon(a), 'pistol'); send(w, { swap: true }); assert.equal(a.hand, 'pistol');
+});
+
+test('a world that does not ask for the handgun has the lists from before it: none in All weapons, none dealt, and its battles hash as they were recorded', () => {
+  const { w, a } = room({ arms: 'all' }); assert.deepEqual(kitOf(a, w), ['gun', 'blade', 'm24', 'grenade']); assert.ok(send(w, { slot: 5 }).some(e => e.type === 'deny')); assert.equal(a.hand, 'gun');
+  for (let seed = 1; seed <= 6; seed++) assert.ok(createWorld({ battle: 0, pilots: 0, arms: 'mixed', seed }).soldiers.every(s => s.arms !== 'sidearm'));
+  // taken on main before the handgun was in either (bc471b55): 900 ticks of bots, seed 4242
+  for (const [arms, hash] of [['all', '5fd8910d'], ['mixed', '1e71ae32']]) { const o = createWorld({ arms, battle: 'tdm', pilots: 0, seed: 4242, crouch: true, freeHands: true, mind: 'new' }); for (let i = 0; i < 900; i++) step(o); assert.equal(stateHash(o), hash, arms); }
+});
+
+test('a mixed battle made with the handgun deals it to some, bots and pilots, and a mirror sees who has it', () => {
+  const w = createWorld({ battle: 0, arms: 'mixed', seed: 11, ...GAME }), has = w.soldiers.filter(s => s.arms === 'sidearm'); assert.ok(has.length >= 5 && has.length <= 30, `${has.length} of ${w.soldiers.length}`); assert.ok(has.every(s => s.hand === 'pistol' && s.blade));
+  const pilots = new Set(); for (let seed = 1; seed <= 40; seed++) pilots.add(createWorld({ battle: 'tdm', seats: [0], arms: 'mixed', seed, ...GAME }).pilots[0].soldier.arms); assert.deepEqual([...pilots].sort(), [...MIXED.deal].sort());
+  const cfg = JSON.parse(JSON.stringify(worldConfig(w))); assert.equal(cfg.handgun, true); const m = createMirror(cfg); applySnapshot(m, JSON.parse(JSON.stringify(encodeSnapshot(w))), 0); assert.deepEqual(m.soldiers.map(s => [s.arms, s.hand]), w.soldiers.map(s => [s.arms, s.hand]));
+  const { w: r } = room({ arms: 'all', ...GAME }), n = createMirror(JSON.parse(JSON.stringify(worldConfig(r)))); assert.deepEqual(loadoutOf(n).carries, SLOTS);
+});
+
+test('a bot with the handgun answers an enemy past the handgun\'s reach from the star or the flag it was told to keep, and waits longer between its pulls there than close in', () => {
+  const waits = [[], []], from = new Set();
+  for (const [battle, seed] of [[0, 1], ['ctf', 3], ['ctf', 4], ['ctf', 7]]) { const w = createWorld({ battle, map: 'sphere', pilots: 0, arms: 'mixed', seed, ...GAME });
+    for (let i = 0; i < (battle ? 7200 : 2400) && !w.result && !(battle && from.has('guard-flag')); i++) { step(w); for (const e of drainEvents(w)) if (e.type === 'shot' && e.weapon === 'pistol' && !e.back) { const s = w.soldiers[e.id], t = s.ai.target; if (!t || s.burst < PISTOL.burst - 1) continue; const far = t.pos.distanceTo(s.pos) > PISTOL.far + 2; if (!far && t.pos.distanceTo(s.pos) > PISTOL.far - 2) continue; waits[+far].push(s.ai.cd); if (far) from.add(s.ai.why); } } }
+  const mean = l => l.reduce((a, b) => a + b, 0) / l.length; assert.ok(waits[1].length > 20, `${waits[1].length} pulls past its reach`); assert.ok(from.has('squad-star') && from.has('guard-flag'), [...from].join()); assert.ok(mean(waits[1]) > mean(waits[0]) * 1.4, `${mean(waits[1])} s and ${mean(waits[0])} s`);
+});
+
+test('a bot with every weapon goes between its gun and its blade with no stop at the others', () => {
+  const all = createWorld({ battle: 'tdm', pilots: 0, arms: 'all', seed: 5, ...GAME }), drawn = new Set(); for (let i = 0; i < 1800; i++) { step(all); for (const e of drainEvents(all)) if (e.type === 'draw') drawn.add(e.weapon); } assert.deepEqual([...drawn].sort(), ['blade', 'gun']);
+});
+
+test('a handgun out of All weapons falls out of frozen hands, is picked up, and the crate gives it back', () => {
+  const { w, a } = room({ arms: 'all', map: 'sphere', ...GAME }); freezePart(a, 'arms', null); assert.deepEqual(kitOf(a, w), []); const l = w.loose.find(x => x.kind === 'pistol'); assert.ok(l, 'it floats loose');
+  a.fr.arms = false; for (const o of w.loose) if (o !== l) o.pos.set(300, 0, 0); l.pos.copy(a.pos); l.vel.set(0, 0, 0); l.t = -9; let got = []; for (let i = 0; i < 60 && !got.length; i++) got = send(w, { grab: i % 20 > 2 }).filter(e => e.type === 'pickup'); assert.deepEqual(got.map(e => e.weapon), ['pistol']); assert.deepEqual(kitOf(a, w), ['pistol']); assert.equal(a.hand, 'pistol');
+  crateAt(w, 0, a.pos); a.vel.set(0, 0, 0); send(w); assert.ok(send(w, { use: true }).some(e => e.type === 'rearm')); assert.deepEqual(kitOf(a, w), SLOTS);
 });
 
 test('a mirror sees the handgun in the hand, its rounds and a change of magazine, and the loadouts before it keep their numbers on the wire', () => {

@@ -26,3 +26,8 @@ test('the standard layout is the owner\'s: the map large low on the left, the ro
   for (const id of ['compass', 'gatehud', 'wstrip', 'feed']) assert.ok(!S[id], `${id} stays where style.css has it`);
   assert.deepEqual(PRESETS.corners, {}); assert.deepEqual(placesOf(null), S); assert.deepEqual(placesOf({ preset: 'corners', own: null }), {});
 });
+test('a left-hander\'s map stands low on the right, away from his gun, with the rounds and the orders on the left; his own arrangement is left alone', () => {
+  const S = placesOf(null, true); assert.deepEqual([S.mapbox.ax, S.mapbox.ay, S.mapbox.x], [1, 1, -PRESETS.standard.mapbox.x]); assert.deepEqual([S.rounds.ax, S.orders.ax, S.orders.ay, S.orders.off], [0, 0, 1, 1]); assert.ok(S.orders.y < -90, 'over the rounds');
+  for (const id of PRESET_IDS) for (const p of Object.values(placesOf({ preset: id }, true))) assert.deepEqual(cleanPlace(p), p); assert.deepEqual(placesOf({ preset: 'bare' }, true).mapbox, PRESETS.bare.mapbox, 'what hangs from the top stays');
+  const own = { mapbox: { ax: 0, ay: 1, x: 5, y: -5, s: 1 } }; assert.deepEqual(placesOf({ preset: 'standard', own }, true), own); assert.deepEqual(placesOf(null, false), PRESETS.standard);
+});

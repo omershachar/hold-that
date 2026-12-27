@@ -2,7 +2,7 @@
 // The kit's Gun_Pistol is the body, turned and moved into the frame of the weapon in your hand (the barrel along -Z, the grip in the glove). The kit's Gun_SMG_Ammo, made shorter, is its magazine, which
 // goes in ahead of the trigger. A short barrel, a wire stock folded forward over the top and a sight's frame are boxes made here, painted from one dark point of the kit's own picture. No Blender.
 //   node tools/pistol-fit.mjs <the kit's glTF folder>/      run from the repository's root
-// Three shapes, as the other guns' files hold: `gun`, `mag` (its top at the middle, hanging down) and `far` (for other soldiers: the gun with its magazine in it; a proof of concept, so not made lighter).
+// Three shapes, as the other guns' files hold: `gun`, `mag` (its top at the middle, hanging down) and `far` (for other soldiers: the gun with its magazine in it, not made lighter).
 import { readFileSync, writeFileSync } from 'node:fs';
 const Q = process.argv[2]; if (!Q) { console.error('give the kit\'s glTF folder'); process.exit(2); }
 const S = 0.8, OZ = 0.075, OY = -0.11; // its size beside the rifle's (0.85), and where the grip goes: the rifle's own place

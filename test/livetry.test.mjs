@@ -1,6 +1,6 @@
 // Settings, Keys: the drawn keyboard and controller (src/client/keydraw.js) and the player who tries them (src/client/livetry.js)
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { ACTIONS, PAD_ACTS } from '../src/client/keys.js';
+import { ACTIONS, KEYBOARDS, PAD_ACTS } from '../src/client/keys.js';
 import { DRAWN, FIXED_KEYS, PAD_AT, MAIN, keyboardHtml, padHtml, icon } from '../src/client/keydraw.js';
 import { pickModel, copyBattle, standIn, standOut, tend, TEND } from '../src/client/livetry.js';
 import { createWorld, step, stateHash, setCommand, emptyCommand } from '../src/sim/index.js';
@@ -9,13 +9,18 @@ import { worldOptions, worldConfig } from '../src/net/config.js';
 const own = (o = {}) => createWorld({ own: true, crouch: true, battle: 0, seed: 7, pilots: 1, ...o }), steps = (w, n) => { for (let i = 0; i < n; i++) step(w); };
 const S = { keyName: c => c, padName: i => 'P' + i, sel: 'KeyR', mouse: [{ icon: 'tFire' }, { icon: 'wheel' }, { icon: 'tBlade' }], about: c => c === 'KeyR' ? { icon: 'reload', name: 'Reload <b>', group: 1 } : null };
 
-test('every action has a symbol, and its first key is on the drawn keyboard', () => {
-  for (const [, list] of ACTIONS) for (const [id, , code] of list) { assert.ok(icon(id), id); assert.ok(DRAWN.has(code) && !FIXED_KEYS.includes(code), code); }
+test('every action has a symbol, and its first key, where it has one, is on the drawn keyboard', () => {
+  for (const [, list] of ACTIONS) for (const [id, , code] of list) { assert.ok(icon(id), id); assert.ok(code === null || DRAWN.has(code) && !FIXED_KEYS.includes(code), code); }
   for (const r of MAIN.slice(1)) assert.equal(r.reduce((a, k) => a + (Array.isArray(k) ? k[1] : 1), 0), 15, 'the rows of the main block are as long as each other');
 });
 test('a key the drawing does not have gets a cap of its own while something is on it, and names are escaped', () => {
   const h = keyboardHtml(S, ['KeyR', 'IntlBackslash']); assert.ok(h.includes('data-code="IntlBackslash"')); assert.ok(!keyboardHtml(S, ['KeyR']).includes('IntlBackslash')); assert.ok(h.includes('Reload &lt;b&gt;') && !h.includes('Reload <b>'));
   assert.match(h, /class="cap g1 sel" data-code="KeyR"/); assert.match(h, /class="cap none dead" data-code="Escape"/);
+});
+test('played without a mouse the drawing has none of its buttons, and every key he plays on is on it once', () => {
+  const draw = n => { const b = [...new Set(Object.values(KEYBOARDS[n]).filter(Boolean))]; return [keyboardHtml({ ...S, mouse: null }, b), b]; };
+  for (const n in KEYBOARDS) { const [h, b] = draw(n); assert.ok(h.includes('class="ms off"') && !h.includes('data-mouse'), n); for (const c of b) assert.equal(h.split(`data-code="${c}"`).length, 2, n + ' ' + c); }
+  assert.ok(keyboardHtml(S, ['KeyR', 'Numpad5']).includes('class="kr more"'), 'one numpad key by itself is a cap under the board'); assert.ok(keyboardHtml(S, []).includes('data-mouse="0"'));
 });
 test('the drawn controller has every button that can be changed', () => { for (const i of PAD_ACTS) assert.ok(PAD_AT[i], i); assert.equal(padHtml(S).match(/data-at=/g).length, Object.keys(PAD_AT).length); });
 
