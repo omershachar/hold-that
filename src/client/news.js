@@ -7,6 +7,13 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (the
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.81.0', date: '2026-12-27', items: [
+    'Run from the police, under Training: the Playground\'s street with the police after you. A few at first, then more, then their flying car.',
+    'You can fight them with your sword. Two come at you at a time, and a rod that lands knocks the sword out of your hand.',
+    'Caught, three of them hold you, walk you to the car in handcuffs, fly you to the station and put you in a cell you share.',
+    'Caught stays caught: you are still in the cell when you come back.',
+    'Throw a rope at the guard and he may come in and call three more. They beat you, and one of them films it.',
+  ] },
   { v: '0.80.0', date: '2026-12-27', items: [
     'The Playground, under Training: a street, a long wall, an alley, ledges and roofs, and a body with weight to run them with.',
     'There you sprint with Shift, run along walls and kick off them, climb over edges, and roll out of a hard landing.',
