@@ -99,6 +99,12 @@ for (const { a, lines, at } of groups.values()) {
 for (const a of deps || []) { const v = a.security_vulnerability || {}, d = a.dependency || {}; add(SEV[v.severity] || 2, `Dependabot: ${d.package?.name}: ${String(a.security_advisory?.summary || '').replace(new RegExp(`^${d.package?.name}: `, 'i'), '')} (${v.severity})`, `${a.security_advisory?.ghsa_id} in ${d.manifest_path} (${d.scope}, ${d.relationship}), fixed in ${v.first_patched_version?.identifier || 'no release yet'}, since ${ago(a.created_at)}`, a.html_url); }
 for (const a of secrets || []) add(1, `Secret scanning: a ${a.secret_type_display_name || a.secret_type} is in the repository`, `alert #${a.number}, since ${ago(a.created_at)}${a.validity ? ', validity ' + a.validity : ''}`, a.html_url + ' (revoke it first, then remove it)');
 
+// 7. what the test room has and players do not: files on features that main lacks, apart from those held on purpose. Left alone it becomes a second game (it did, by 0.81.0), so past two days it is at risk
+const HELD = /^(front\/|compose\.yaml$|server\/(app|serve)\.mjs$|test\/front\.test\.mjs$|AGENTS\.md$)/; // the file server in front of the game (#141), and what AGENTS.md says of it
+const apart = ((await run('git', ['diff', '--name-only', 'origin/main', 'origin/features'], 5000)) || '').split('\n').filter(f => f && !HELD.test(f));
+if (apart.length) { const since = ((await run('git', ['log', '--reverse', '--no-merges', '--format=%cI', 'origin/main..origin/features', '--', ...apart], 5000)) || '').split('\n')[0]; const game = apart.filter(f => /^(src|index\.html)/.test(f)).length;
+  add(days(since) > STALE_DAYS ? 2 : 3, `${apart.length} file(s) are only on features, ${game} of them the game: players do not have them`, `oldest ${ago(since)}: ${apart.slice(0, 8).join(', ')}${apart.length > 8 ? `, and ${apart.length - 8} more` : ''}`, 'bring them to main on a short branch, or add them to HELD in tools/health.mjs with the reason'); }
+
 problems.sort((a, b) => a.rank - b.rank);
 const RANK = { 1: 'BROKEN', 2: 'AT RISK', 3: 'UNKNOWN/NOTE' };
 if (asJson) { console.log(JSON.stringify({ commit: now, mainAt, problems }, null, 1)); process.exit(0); }

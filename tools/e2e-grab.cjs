@@ -26,13 +26,25 @@ async function experimentCheck(page, check) {
   check('experiments: the watch\'s key, the arrows and Enter turn an experiment on in the watch, and again off', !was && turnedOn && lit && turnedOff && !after, { was, turnedOn, lit, turnedOff, after });
   await start(); await B(() => { __holdthat.SET.watchOn = 1; __holdthat.P.dragLook = true; }); if (await B(() => !!__holdthat.wrist.menu)) await click(); await page.mouse.move(400, 225); await page.mouse.down({ button: 'middle' }); await step(2); await page.mouse.up({ button: 'middle' }); const wk = await B(() => ({ act: (__holdthat.player.windup || {}).act, menu: !!__holdthat.wrist.menu, face: __holdthat.wrist.face }));
   check('kick: with the watch on, the wheel\'s press is still the kick and leaves the watch alone', wk.act === 'kick' && !wk.menu && wk.face === 'rest', wk); 
-  // the page's own dial is drawn over everything, the gun too: only the raised watch has it. And the gun at your eye would go through the raised arm
-  const seen = async () => { for (let i = 0; i < 12; i++) { await step(3); await frames(page, 2); } return B(() => ({ dial: !document.getElementById('wristdial').hidden, sights: __holdthat.P.aimK || 0 })); };
-  await page.mouse.down({ button: 'right' }); const aiming = await seen(); await page.keyboard.press('KeyB'); const raised = await seen(); await page.keyboard.press('KeyB'); await page.mouse.up({ button: 'right' });
-  check('the watch: at rest its dial is on the arm, behind the gun; raised, it is on the glass and the sights come down', !aiming.dial && raised.dial && raised.sights < 0.05 && (aiming.sights > 0.5 || await B(() => __holdthat.player.hand !== 'gun')), { aiming, raised }); await B(() => { __holdthat.SET.watchOn = 0; });
+  // the watch's key brings the phone onto the glass (phone.js): the arm stays down with its dial on it, behind the gun, and the gun stays at your eye
+  const seen = async () => { for (let i = 0; i < 12; i++) { await step(3); await frames(page, 2); } return B(() => ({ dial: !document.getElementById('wristdial').hidden, phone: !document.getElementById('phone').hidden, sights: __holdthat.P.aimK || 0 })); };
+  await page.mouse.down({ button: 'right' }); const aiming = await seen(); await page.keyboard.press('KeyB'); const raised = await seen(); await page.keyboard.press('KeyB'); const away = await seen(); await page.mouse.up({ button: 'right' });
+  check('the watch: its key brings the phone onto the glass and puts it away again; the arm stays down, its dial on it, and the sights stay up', !aiming.dial && !aiming.phone && !raised.dial && raised.phone && !away.phone && raised.sights >= aiming.sights - 0.05 && (aiming.sights > 0.5 || await B(() => __holdthat.player.hand !== 'gun')), { aiming, raised, away }); await B(() => { __holdthat.SET.watchOn = 0; });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
 }
 
+// The phone where there is no battle and no key: over the title the watch's key brings it and Escape puts it away, a click takes a row; on a touch screen a tab at the edge brings it, on the title and in a battle
+async function phoneChecks({ browser, url, check, watch }) {
+  const open = async o => { const c = await browser.newContext({ serviceWorkers: 'block', ...o }), p = await c.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.state.mode === 'title', null, { polling: 250, timeout: 90000 }); return p; };
+  const at = p => p.evaluate(() => ({ mode: __holdthat.state.mode, rows: __holdthat.wrist.menu ? __holdthat.wrist.menu.items.length : 0, app: __holdthat.wrist.menu ? __holdthat.wrist.menu.app || 'home' : null, phone: !document.getElementById('phone').hidden, tab: !document.getElementById('phoneTab').hidden })), up = p => p.waitForFunction(() => !document.getElementById('phone').hidden, null, { polling: 50, timeout: 5000 }).then(() => true, () => false);
+  const desk = await open({ viewport: { width: 800, height: 450 } }), rest = await at(desk); await desk.keyboard.press('KeyB'); await up(desk); const key = await at(desk);
+  await desk.click('#phone button[data-i="0"]'); await desk.waitForFunction(() => __holdthat.wrist.menu && __holdthat.wrist.menu.app, null, { polling: 50, timeout: 5000 }).catch(() => { }); const row = await at(desk); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200); const esc = await at(desk);
+  check('the phone over the title: the watch\'s key brings it with nothing turned on, a click takes a row, Escape puts it away, and no tab stands on a computer', !rest.phone && !rest.tab && key.phone && key.rows > 3 && key.app === 'home' && row.phone && row.app !== 'home' && !esc.phone && esc.mode === 'title', { rest, key, row, esc }); await desk.context().close();
+  const hand = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }), t0 = await at(hand); await hand.tap('#phoneTab'); await up(hand); const t1 = await at(hand); await hand.tap('#phone .ph-x'); await hand.waitForTimeout(200); const t2 = await at(hand);
+  await hand.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0, map: 'forest', giants: false }); b.skipIntro(); }); await hand.waitForFunction(() => __holdthat.state.mode === 'play' && !document.getElementById('phoneTab').hidden, null, { polling: 50, timeout: 30000 }).catch(() => { });
+  const p0 = await at(hand); await hand.tap('#phoneTab'); await up(hand); const p1 = await at(hand);
+  check('the phone on a touch screen: a tab at the edge brings it, on the title and in a battle, and its cross puts it away', t0.tab && !t0.phone && t1.phone && !t1.tab && t1.rows > 3 && !t2.phone && t2.tab && p0.mode === 'play' && p0.tab && p1.phone && p1.rows > 3, { t0, t1, t2, p0, p1 }); await hand.context().close();
+}
 async function grabChecks({ browser, url, check, watch }) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } }), page = await ctx.newPage(); watch(page);
   const B = (fn, arg) => page.evaluate(fn, arg), step = (n = 1) => B(n => __holdthat.step(n), n);
@@ -129,7 +141,7 @@ async function grabChecks({ browser, url, check, watch }) {
   await page.keyboard.press('KeyF'); await step(2); await frames(page, 3); const offIt = await B(() => { const b = __holdthat; return { mount: b.player.mount, by: b.world.guns[0].by, panel: !document.querySelector('#hud #gunhud').hidden }; });
   check('machine gun: within reach the prompt names F, a real F takes it and its panel replaces the prompt, the mouse button held fires it shot after shot and its heat rises, and F leaves it', beside.gun && offer.shown && offer.key === 'F' && /machine gun/i.test(offer.text) && onIt.mount === 0 && onIt.by && onIt.panel && !onIt.prompt && burst.shots >= 3 && burst.heat > onIt.heat && /Heat [1-9]/.test(bar) && offIt.mount == null && offIt.by == null && !offIt.panel, { beside, offer, onIt, burst, bar, offIt });
   await B(() => { const b = __holdthat; b.setManual(false); b.toTitle(); }); await frames(page, 2);
-  await experimentCheck(page, check);
+  await experimentCheck(page, check); await phoneChecks({ browser, url, check, watch });
   await ctx.close();
 
   /* ---------- online: a stow through a real server, seen by the other browser ---------- */

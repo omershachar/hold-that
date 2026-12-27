@@ -16,6 +16,7 @@ mise.local.toml
 .claude/settings.local.json
 dist-itch
 dist-web
+.wrangler
 dist-try
 dist-try-next
 dist-try-check

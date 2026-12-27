@@ -1,5 +1,5 @@
 // The watch, drawn: a round case, its strap and a lit dial, built from code. makeWatch is the one on the left wrist (render.js puts it on the arm and turns the arm); makeScreen is the dial alone, on a canvas,
-// which the page's own watch over the menus shows too (menuwatch.js).
+// which draws the arm's own.
 // The dial is read without words: the ring is everything there is, a picture each, and the wheel turns round it as a bezel; the middle is the chosen thing itself, live: the map, the screen with that panel lit, the
 // level as an arc you take hold of, and its name. What each face shows comes from wrist.js and watchapps.js.
 import * as THREE from 'three';

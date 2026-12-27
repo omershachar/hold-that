@@ -402,7 +402,7 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
 #title.now .logo,#title.now .menu>*,#title.now .title-strip{animation:none}
 /* until the first picture of the room is drawn, a dark still of it stands in for it: the gate's warm disc far off, its rings, the night round them. Never plain black */
 #title:not(.lit){background:radial-gradient(circle at 68% 46%,rgba(255,170,110,.5) 0,rgba(255,120,70,.22) 3.5vmin,rgba(255,120,70,0) 9vmin),repeating-radial-gradient(circle at 68% 46%,rgba(150,70,70,0) 0,rgba(150,70,70,0) 11vmin,rgba(150,70,70,.16) 11.4vmin,rgba(150,70,70,0) 12vmin),radial-gradient(circle at 68% 46%,#111a26 0,#0a0f17 45vmin,#05080c 100vmax)}
-#title .menu>:nth-child(1){--i:1}#title .menu>:nth-child(2){--i:2}#title .menu>:nth-child(3){--i:3}#title .menu>:nth-child(4){--i:4}#title .menu>:nth-child(5){--i:5}#title .menu>:nth-child(6){--i:0}#title .menu>:nth-child(7){--i:6}#title .menu>:nth-child(8){--i:7}#title .menu>:nth-child(9){--i:8}#title .title-strip{--i:8}
+#title .menu>:nth-child(1){--i:1}#title .menu>:nth-child(2){--i:2}#title .menu>:nth-child(3){--i:3}#title .menu>:nth-child(4){--i:4}#title .menu>:nth-child(5){--i:5}#title .menu>:nth-child(6){--i:6}#title .menu>:nth-child(7){--i:6}#title .menu>:nth-child(8){--i:7}#title .menu>:nth-child(9){--i:8}#title .menu>:nth-child(10){--i:8}#title .title-strip{--i:8}
 #title.still .logo,#title.still .menu>*,#title.still .title-strip{animation:none}
 #title.still .menu-item{transition:none;transform:none}
 /* a phone upright: the shade covers the width, the menu sits in the lower half under the room */
@@ -452,6 +452,9 @@ body.touch #title .menu-item{min-height:40px;min-width:40px}
   body.touch #title .menu>.play{grid-column:1}
   body.touch #title .menu>.choose{grid-column:2;margin:0 0 0 var(--sp-2)}
   body.touch #title .menu-item.apart{margin-top:0}
+  /* Board and Extras share a row: six rows of 40 px are taller than a phone 360 px high */
+  body.touch #title .menu>#boardBtn:not([hidden]){grid-column:1}
+  body.touch #title .menu>#boardBtn:not([hidden])+#extrasMenu{grid-column:2;margin-left:var(--sp-2)}
 }
 /* two columns that fold to one on a narrow screen (the lobby) */
 .title-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--sp-5);align-items:start}
@@ -1523,15 +1526,6 @@ body.touch .field{min-height:44px}
 #mapbox{transition:opacity .15s}
 body.watchup #mapbox{opacity:0}
 body.norings #handcue .ring,body.norings #handcue::before,body.norings #handcue::after{display:none;content:none}
-/* the watch over the menus (menuwatch.js): small in the title's corner, at the pointer when it is raised */
-#menuwatch{position:fixed;z-index:60;right:calc(26px + env(safe-area-inset-right,0px));top:calc(34px + env(safe-area-inset-top,0px));width:92px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
-#menuwatch.up{right:auto;width:min(400px,78vw,74vh);cursor:default;filter:drop-shadow(0 18px 40px rgba(0,0,0,.65));animation:watchin .14s ease-out}
-#menuwatch .case{position:relative;padding:4.5%;border-radius:50%;background:linear-gradient(155deg,#66737e,#2b3239 45%,#1c2126);box-shadow:inset 0 0 0 1px #7a8792,inset 0 0 0 4px #14181b}
-#menuwatch canvas{display:block;width:100%;border-radius:50%;background:#070c10}
-#menuwatch .strap{position:absolute;left:24%;right:24%;top:-13%;bottom:-13%;border-radius:12px;background:linear-gradient(#12161a,#272e35 22%,#272e35 78%,#12161a)}
-#menuwatch .crown{position:absolute;right:-3%;top:43%;width:6%;height:14%;border-radius:0 5px 5px 0;background:#ff6a3d}
-@keyframes watchin{from{transform:scale(.6);opacity:0}}
-@media (prefers-reduced-motion:reduce){#menuwatch.up{animation:none}}
 /* the raised watch's dial, laid over the one on the arm (render.js dialOnGlass) */
 #wristdial{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9}
 #wristdial canvas{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:50%;will-change:transform}
@@ -1640,7 +1634,7 @@ body.tl-b #hint{display:none}
 #boardForm .bd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) 10px}
 #boardMove{flex:none;font-size:var(--fs-d2)}#boardMove[hidden]{display:none}#boardForm #boardWhere{display:flex;flex-wrap:wrap;flex:1 1 auto;min-width:0;border:0;gap:var(--sp-1)}#boardForm #boardWhere button{height:var(--ctl);box-sizing:border-box;padding:0 12px;border:1px solid var(--line)}
 @media (max-width:700px){#boardForm{--ctl:44px}#boardForm .bd-bar{margin:0}#boardForm #boardWhere{flex-basis:100%}#boardForm .bd-say .field{flex-basis:100%}}
-#sandboxBtn .sub-line,#playgroundBtn .sub-line,#chaseBtn .sub-line,#cityBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
+#sandboxBtn .sub-line,#cityBtn .sub-line{display:block;font-family:var(--body,inherit);font-weight:400;font-size:.62em;letter-spacing:0;text-transform:none;opacity:.7;margin-top:2px}
 
 #board .bd-top p .bd-undo{width:40px;height:36px;display:inline-grid;place-items:center;border:1px solid var(--freeze);border-radius:18px;color:var(--freeze);background:rgba(20,30,40,.55)}#board .bd-top p .bd-undo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#board .bd-top p .bd-undo.named{width:auto;display:inline-flex;align-items:center;gap:8px;padding:0 14px 0 10px;font-family:var(--display);font-weight:700;font-size:var(--fs-d3)}#board .bd-top p .bd-undo:hover{background:var(--freeze);color:var(--ink)}
 #boardForm .bd-mic b{font-weight:inherit}
@@ -1670,8 +1664,29 @@ body:not(.touch) #pause .pause-acts>#pauseHelp{grid-column:1/-1}
   body.touch #title .menu>*{grid-column:1}
   body.touch #title .menu>.play{grid-column:1}
   body.touch #title .menu>.choose{grid-column:2}
-  body.touch #title .menu>.menu-sub{grid-column:2}
+  body.touch #title .menu>.menu-sub{grid-column:2;grid-row:2/span 4} /* beside the rows from Multiplayer to Training: Extras has the second column of the row under them */
+  body.touch #title .title-col{width:min(100%,600px)} /* (Run from the police is the longest row, and Mode and Map stand beside it) */
+  body.touch #title .menu>#boardBtn:not([hidden])+#extrasMenu{grid-column:2;margin-left:0}
 }
+/* a low window: the group beside the menu is names only, or its lines push the strip off */
+@media (min-width:760px) and (max-height:700px){#title .menu-item.sub .sub-line{display:none}}
+/* a small phone on its side has no room for a second column in the menu's own grid: the group stands over the battle, right of the rows */
+@media (max-width:759px) and (max-height:500px){
+  body.touch #title .menu{position:relative}
+  body.touch #title .menu>.menu-sub:not([hidden]){position:absolute;left:265px;top:108px;display:grid;grid-template-columns:repeat(2,max-content);column-gap:var(--sp-2)}
+}
+/* a very low phone: Training, Board and Extras share the last row */
+@media (max-height:350px){
+  body.touch #title .menu>#trainMenu,body.touch #title .menu>#boardBtn:not([hidden]),body.touch #title .menu>#extrasMenu{grid-row:5;grid-column:1/-1}
+  body.touch #title .menu>#trainMenu,body.touch #title .menu>#boardBtn,body.touch #title .menu>#extrasMenu{gap:6px;padding-right:0}
+  body.touch #title .menu>#boardBtn:not([hidden]),body.touch #title .menu>#extrasMenu{margin-left:calc(43px + 3.6em)}
+  body.touch #title .menu>#boardBtn:not([hidden])+#extrasMenu{grid-column:1/-1;margin-left:calc(86px + 6.2em)}
+  body.touch #title.subopen .title-strip .by{visibility:hidden}
+}
+@media (max-width:759px) and (max-height:350px){body.touch #title .menu>.menu-sub:not([hidden]){top:98px}}
+@media (min-width:760px) and (max-height:350px){body.touch #title .menu{grid-template-columns:232px minmax(0,1fr)}body.touch #title .menu>.menu-sub{grid-row:2/span 3}}
+/* a phone upright: Mode and Map make room for an open group, and the group is names only, so nothing scrolls */
+@media (max-width:640px) and (max-height:940px) and (orientation:portrait){#title.subopen .choose,#title .menu-item.sub .sub-line{display:none}}
 
 /* the settings as tiles: a switch is a square with its picture and one word, lit while it is on; the whole tile is the button that turns it the other way */
 #settings .si.comic{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2 4 4-2-1 4 4 2-4 2 1 4-4-2-2 4-2-4-4 2 1-4-4-2 4-2-1-4 4 2z'/%3E%3Ccircle cx='12' cy='12' r='1' fill='black'/%3E%3C/svg%3E")}
@@ -1851,16 +1866,10 @@ body.touch #title .title-strip button.ico::after,body.touch #title .title-strip 
 #title .menu-item:not(.play):not(.sub){gap:clamp(10px,1.8vh,14px)}#title .menu-item.big::before{margin-right:0}
 
 /* a desk tall enough: an open group (Training, Extras) opens in place under its own row, a step in, and the rows under it move down to make room (main.js subMenu glides them); only a short screen still puts it in a column beside */
-@media (min-width:760px) and (min-height:640px){
+@media (min-width:760px) and (min-height:1050px){
   #title .menu>.menu-sub{grid-column:1;grid-row:auto;margin:2px 0 clamp(4px,1vh,10px) clamp(22px,2.6vh,28px);padding-left:var(--sp-3);border-left:1px solid var(--hair-hi)}
   #title .menu-item.sub{font-size:clamp(16px,2.4vh,20px)/* off-scale: fluid */;padding-block:clamp(2px,.5vh,5px)}
   #title .menu-item.sub .sub-line{font-size:.68em}
-}
-/* not tall enough for every line under its name: the rows are names only, and the one in hand says its line beside it, so the group is no taller and the strip stays on screen */
-@media (min-width:760px) and (min-height:640px) and (max-height:860px){
-  #title .menu-item.sub{grid-template-columns:auto max-content}
-  #title .menu-item.sub .sub-line{position:absolute;left:calc(100% + var(--sp-3));top:50%;transform:translate(-4px,-50%);width:max-content;max-width:min(42vw,420px);font-size:clamp(12px,1.8vh,14px);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
-  #title .menu-item.sub:hover .sub-line,#title .menu-item.sub:focus .sub-line{opacity:.8;transform:translate(0,-50%)}
 }
 /* every screen the menu opens is one sheet in one place: the full height of the window down its left side, where the menu was, sliding in from the menu's edge; its buttons sit at its foot (a short form leaves room above them, not a box hanging from the top) */
 @media (min-width:641px){
@@ -2029,3 +2038,35 @@ body.chase-beat #c{filter:blur(calc(var(--hurt,0)*1.8px)) saturate(calc(1 - var(
 body.chase-gray #c{filter:grayscale(1) contrast(1.08)}
 #chaseRing.low{top:80%}
 #chaseRing.low i{width:74px;height:74px;-webkit-mask:radial-gradient(circle,transparent 27px,#000 28px);mask:radial-gradient(circle,transparent 27px,#000 28px);margin-bottom:6px}
+
+/* the phone (phone.js): the watch's screen in a battle. The same body as the test room's (tryroom.css) */
+#phone[hidden]{display:none}
+#phone{--w:min(292px,calc(100vw - 24px));position:fixed;z-index:58;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:var(--w);box-sizing:border-box;padding:16px 14px 18px;color:#e8eef6;font:14px/1.3 var(--body,system-ui,sans-serif);
+  background:linear-gradient(100deg,#39424f,#1c232d 18%,#171d26 80%,#0d1117);border:1px solid #4d5a6c;border-radius:26px 26px 34px 34px;box-shadow:inset 0 1px 0 #7d8b9e,inset -3px 0 6px rgba(0,0,0,.5),0 18px 40px rgba(0,0,0,.55);transform-origin:100% 100%;transform:perspective(900px) rotateY(-12deg) rotateX(5deg) rotateZ(-1.5deg)}
+#phone .ph-eye{position:absolute;top:-7px;left:50%;width:46px;height:10px;margin-left:-23px;border-radius:8px 8px 0 0;background:radial-gradient(circle at 50% 40%,#ff5a4a,#5a1612 60%,#2a0b09)}
+#phone .ph-screen{background:#06121a;border:1px solid #05080c;border-radius:10px;box-shadow:inset 0 0 18px rgba(127,200,255,.16),0 1px 0 #46536a;padding:8px 10px;min-height:150px;max-height:calc(100dvh - 120px);box-sizing:border-box;overflow-y:auto;touch-action:pan-y}
+#phone .ph-head{display:flex;justify-content:space-between;gap:8px;min-height:22px}#phone .ph-head b{font-size:15px;color:#9fd8ff}#phone .ph-head em{font-style:normal;color:#6d8299;font-variant-numeric:tabular-nums}
+#phone .ph-map{display:block;width:100%;aspect-ratio:1;border-radius:8px;margin:4px 0 6px}#phone .ph-map[hidden]{display:none}
+#phone button{font:inherit;color:inherit;cursor:pointer}#phone kbd{font:11px var(--mono,monospace);opacity:.65}#phone kbd:empty{visibility:hidden}
+#phone .ph-rows button{display:grid;grid-template-columns:18px 1fr auto auto;gap:0 8px;align-items:center;width:100%;min-height:30px;padding:3px 6px;background:none;border:0;border-radius:5px;text-align:left}
+#phone .ph-rows i{font-style:normal;color:#9fd8ff;font-size:13px;white-space:nowrap}#phone .ph-rows .dim span{color:#7f93a8}
+#phone .ph-rows [data-tone="live"] span{color:#ff9a7a}#phone .ph-rows [data-tone="done"] span{color:#7fe0a0}
+#phone .ph-rows button.on{background:#7fc8ff;color:#06101a;font-weight:600}#phone .ph-rows button.on i,#phone .ph-rows button.on span{color:inherit}
+#phone .ph-rows button.held{background:#ffd27a}#phone .ph-rows button.carry{background:#7fe0a0}
+#phone .ph-sw{padding:1px 8px;border-radius:10px;background:#26323a;color:#a9b8ca}#phone .ph-sw[data-on="true"]{background:#2f7d4f;color:#e8fff0}#phone .ph-rows button.on .ph-sw{background:rgba(6,16,26,.18)}
+#phone .ph-lv{display:inline-block;width:54px;height:6px;border-radius:3px;background:#26323a;overflow:hidden}#phone .ph-lv u{display:block;height:100%;background:#7fc8ff}#phone .ph-rows button.on .ph-lv{background:rgba(6,16,26,.25)}#phone .ph-rows button.on .ph-lv u{background:#06101a}
+#phone .ph-say{display:grid;justify-items:center;gap:6px;padding:22px 6px 16px;text-align:center}#phone .ph-say b{font-size:22px}#phone .ph-say span{color:#a9b8ca;min-height:18px}
+#phone .ph-dot{width:14px;height:14px;border-radius:50%;background:#7fc8ff}#phone[data-face="listen"] .ph-dot{background:#ff5a4a;animation:phbeat 1s ease-in-out infinite}#phone[data-face="done"] .ph-dot,#phone[data-face="undone"] .ph-dot{background:#7fe0a0}
+#phone[data-face="none"] .ph-dot,#phone[data-face="ask"] .ph-dot,#phone[data-face="deaf"] .ph-dot,#phone[data-face="quiet"] .ph-dot,#phone[data-face="failed"] .ph-dot{background:#ff9a4a}
+#phone .ph-level{display:none;width:70%;height:6px;border-radius:3px;background:#26323a;overflow:hidden}#phone[data-face="listen"] .ph-level{display:block}#phone .ph-level u{display:block;height:100%;width:0;background:#ff5a4a}
+@keyframes phbeat{50%{transform:scale(1.35)}}
+@media (max-height:640px){#phone{bottom:8px;padding:12px 10px 10px;--w:min(400px,calc(100vw - 16px))}#phone .ph-rows{columns:2;column-gap:6px}#phone .ph-map{width:50%;margin:4px auto}}
+@media (prefers-reduced-motion:reduce){#phone[data-face="listen"] .ph-dot{animation:none}}
+#phone h3{margin:8px 0 2px;font-size:12px;font-weight:600;color:#6d8299;break-after:avoid}#phone .ph-head b{flex:1}#phone .ph-x{display:none;min-width:40px;min-height:40px;margin:-8px -8px -8px 0;background:none;border:0;font-size:22px;color:#a9b8ca}
+@media (pointer:coarse){#phone .ph-x{display:block}#phone .ph-rows button{min-height:40px}}
+/* the tab that brings the phone where there is no key for it (a touch screen): at the left edge, clear of the thumbs */
+#phoneTab[hidden]{display:none}
+#phoneTab{position:fixed;z-index:57;left:calc(4px + env(safe-area-inset-left,0px));top:22%;display:flex;align-items:center;justify-content:center;min-width:36px;min-height:44px;padding:6px 8px;background:linear-gradient(100deg,#39424f,#171d26);border:1px solid #4d5a6c;border-radius:10px;opacity:.7;cursor:pointer;touch-action:manipulation}
+#phoneTab i{width:12px;height:20px;border:2px solid #9fd8ff;border-radius:4px;box-sizing:border-box}
+/* over a menu the phone stands above it */
+body.phonemenu #phone{z-index:70}
