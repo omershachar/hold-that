@@ -16,12 +16,11 @@ const look = (s, c, x, y, z) => { const l = Math.sqrt(x * x + y * y + z * z); if
 function stand(c) { const x = c.aim[0], z = c.aim[2], l = Math.sqrt(x * x + z * z); if (l < 1e-6) return; const cos = -z / l, w = Math.sqrt(Math.max(0, (1 + cos) / 2)), y = Math.sqrt(Math.max(0, (1 - cos) / 2)); c.q[0] = 0; c.q[1] = x > 0 ? -y : y; c.q[2] = 0; c.q[3] = w; }
 
 export function copThink(s, dt) {
-  const c = s.ai.cmd, C = W.chase, m = s.cop, K = W.ways, me = runner(W);
+  const c = s.ai.cmd, C = W.chase, m = s.cop, K = W.ways, me = runner(W); if (s.inmate) return;
   c.move[0] = c.move[1] = 0; c.grab = c.both = c.tuck = c.trim = c.autoCatch = c.guard = c.fire = c.slash = c.thrust = c.sprint = false; c.push = null; c.charge = 0; c.line = 0; s.ai.keysOut = false; s.ai.target = me;
   if (!m || !me || !K || !K.ready) return;
   _to.subVectors(me.pos, s.pos); const flat = Math.sqrt(_to.x * _to.x + _to.z * _to.z);
-  if (C.phase === 'caught' && m.drag) { look(s, c, C.dir.x, 0, C.dir.z); stand(c); return; } // (he has him by the arm: chase.js moves them both)
-  if (C.phase !== 'run') { look(s, c, _to.x, 0, _to.z); stand(c); if (C.phase === 'caught' && flat > 3.2) c.move[1] = 0.6; return; }
+  if (C.phase !== 'run' || m.walk) { const v = s.vel; if (v.x * v.x + v.z * v.z > 0.04) look(s, c, v.x, 0, v.z); else look(s, c, _to.x, 0, _to.z); stand(c); return; } // (he is walked, or stands and watches: chase.js moves him)
   const feet = s.pos.y - R, own = cellAt(s.pos), ground = !!s.contact && s.contact.n.y >= 0.7;
   if (K.cost[own] < m.best - 0.5) { m.best = K.cost[own]; m.bestT = W.time; } else if (K.cost[own] < 3 || K.cost[own] > m.best + 3) { m.best = K.cost[own]; m.bestT = W.time; }
   // on the rope: wound in, his face to the wall, until the edge has him or he is over it

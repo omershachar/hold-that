@@ -85,7 +85,7 @@ import { TELL } from '../net/report.js';
 import { startJourney } from './journeywire.js';
 import { nearestGiant, setFigureLand } from './giantfig.js';
 import { giantFalloff } from './giantsound.js';
-import { chaseEvent, chaseFrame, chaseRate } from './chaseplay.js';
+import { chaseEvent, chaseFrame, chaseRate, caughtAs } from './chaseplay.js';
 import { shiftPress, ringStep, makeMineKey, watchKeyIn, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js';
@@ -983,7 +983,7 @@ function handleEvents() {
     if (e.type === 'giantEat' && e.part === 'body') { const v = world.soldiers[e.victim]; if (v && v.army.side === mySide()) { HUNT.eaten++; if (v === mine) { HUNT.mine++; giantsDied(); } } } // the last bite: a hunter eaten, for the hunt's objective and end
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e);
-    if (e.type === 'chase' && live) { chaseEvent(e); if (e.what === 'jail' && mine !== NOBODY) { P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI / 2); freshView(mine); } } // (he comes to with the bars before him)
+    if (e.type === 'chase' && live) { chaseEvent(e); if (e.what === 'jail' && e.put && mine !== NOBODY) { P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI); freshView(mine); } } // (one who begins in the cell looks at its gate; thrown in, he looks where he looked)
     switch (e.type) {
       // the giants (src/sim/giants.js): a footfall you feel from far off, a stomp that throws up the ground, the sting the first time one sees you, a hand closing on you
       case 'giantStep': case 'giantStomp': { if (e.type === 'giantStomp' && e.phase !== 'down') break; const at = V3().fromArray(e.at), stomp = e.type === 'giantStomp', k = 1 + e.size * 0.5;
@@ -2846,6 +2846,7 @@ const sbxWorld = () => LK.real || world, sbxOn = () => !!SBX.scene && !!sbxWorld
 // A staged battle is a scene and the commands your seat was given in it: it is built, restarted and replayed by the rules' own replay, and this page never edits the world
 // seat: the player takes his seat even where the scene holds it out of the way (a page module's play(id, { seat: true }), extras.js); left out, such a scene is watched
 function enterScene(scene, soon = true, seat = false) {
+  { const k = scene.world && scene.world.chase === true && caughtAs(); if (k) scene = { ...scene, world: { ...scene.world, chase: k } }; } // (somebody caught stays caught: the chase opens in his cell, chaseplay.js)
   const w = playScene(scene, [], { old: sbxWorld() && sbxWorld().sandbox ? sbxWorld() : null }); drainEvents(w); // (what happened before you came in is over: not ten seconds of shots and sounds in your first frame)
  
   startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.seat = seat === true; SBX.rec = makeRec(); SBX.feed = sceneFeeder(scene); if (soon) skipIntro();

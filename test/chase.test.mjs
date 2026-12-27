@@ -9,15 +9,15 @@ const scene = caseById('chase').scene, at = (p, seed = 1) => ({ ...scene, world:
 const until = (w, secs, done) => { const said = []; while (w.time < secs && !done(w)) { step(w); for (const e of drainEvents(w)) if (e.type === 'chase') said.push(e.what); } return said; };
 
 test('somebody who stands still in the street is caught, and wakes up in the cell with nothing in his hands', () => {
-  const w = playScene(at(PLAY.stops[0].at)), said = until(w, 90, w => w.chase.phase === 'jail'), me = w.pilots[0].soldier, J = PLAY.jail, story = said.filter(x => x !== 'cop' && x !== 'car');
-  // a rod takes his sword first; only then do hands hold him; the car takes him
-  assert.equal(story[0], 'shock'); assert.deepEqual(story.filter(x => x !== 'shock'), ['caught', 'board', 'jail']); assert.equal(me.hand, null); assert.equal(me.blade, false);
+  const w = playScene(at(PLAY.stops[0].at)), said = until(w, 150, w => w.chase.phase === 'jail'), me = w.pilots[0].soldier, J = PLAY.jail, story = said.filter(x => !['cop', 'car', 'stage', 'shock'].includes(x));
+  // a rod takes his sword first; only then do hands hold him; then the car, the station's gate, and in
+  assert.equal(said.find(x => x !== 'cop' && x !== 'car'), 'shock'); assert.deepEqual(story, ['caught', 'board', 'gate', 'thrown', 'gate', 'jail']); assert.equal(w.chase.gate, false); assert.equal(me.hand, null); assert.equal(me.blade, false);
   // and he stays there, whatever he runs at
   for (let i = 0; i < 600; i++) { const c = emptyCommand(), a = i / 95; c.aim = [Math.cos(a), 0, Math.sin(a)]; c.move = [0, 1]; c.sprint = true; c.charge = i % 40 < 10 ? 1 : 0; c.line = i % 60 < 30 ? 1 : 0; setCommand(w, 0, c); step(w); }
   assert.ok(me.pos.x > J.x[0] && me.pos.x < J.x[1] && me.pos.z > J.z[0] && me.pos.z < J.z[1], 'in the cell: ' + me.pos.toArray());
 });
 test('a roof, a terrace and the top of a wall are no safe place: they come up after him', () => {
-  for (const p of [PLAY.stops[4].at, [-79, PLAY.floor + 50, 0], [-100, PLAY.floor + 29.1, -80]]) { const w = playScene(at(p)); until(w, 90, w => w.chase.phase !== 'run'); assert.equal(w.chase.phase, 'caught', 'at ' + p); }
+  for (const p of [PLAY.stops[4].at, [-79, PLAY.floor + 50, 0], [-100, PLAY.floor + 29.1, -80]]) { const w = playScene(at(p)); until(w, 120, w => w.chase.phase !== 'run'); assert.equal(w.chase.phase, 'caught', 'at ' + p); }
 });
 test('once they have seen him and lost him for long enough he is free', () => {
   const w = playScene(at(PLAY.stops[0].at)); w.chase.met = true;
@@ -28,6 +28,16 @@ test('nobody is held with his sword on him: a rod knocks it away, and it lies in
   const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier; let lost = 0;
   until(w, 60, w => { if (me.blade) assert.equal(w.chase.grip, 0); else lost = lost || w.time; return !!lost && w.time > lost + 0.2; });
   assert.ok(lost, 'he lost it'); assert.ok(w.blades.some(b => b.owner === me.id), 'it is in the room'); assert.ok(w.chase.grip < 1);
+});
+test('pulling against them all the way changes nothing but how long it takes, and fewer than three never have him', () => {
+  const w = playScene(at(PLAY.stops[0].at)), me = w.pilots[0].soldier; let zaps = 0, few = 0;
+  while (w.time < 200 && w.chase.phase !== 'jail') { if (w.chase.phase === 'caught') { const c = emptyCommand(); c.aim = [0, 0, 1]; c.move = [1, -1]; c.slash = w.tick % 20 < 2; setCommand(w, 0, c); } else if (w.chase.on < CHASE.need && w.chase.grip > CHASE.short + 1e-9) few++; step(w); for (const e of drainEvents(w)) if (e.type === 'chase' && e.what === 'zap') zaps++; }
+  assert.equal(w.chase.phase, 'jail'); assert.ok(zaps > 2, 'the rod answered'); assert.equal(few, 0); assert.equal(me.blade, false);
+});
+test('a world made with chase: jail begins in the cell, with the inmates in theirs and a guard in the corridor; hurt, he has no rope', () => {
+  for (const mode of ['jail', 'hurt']) { const w = playScene({ ...scene, world: { ...scene.world, chase: mode } }); until(w, 4, () => false); const C = w.chase, me = w.pilots[0].soldier, J = PLAY.jail;
+    assert.equal(C.phase, 'jail'); assert.equal(C.inmates.length, J.inmates.length); assert.ok(C.guard && !C.guard.dormant); assert.equal(!!me.noHands, mode === 'hurt');
+    const c = emptyCommand(); c.aim = [0, 0, 1]; c.line = 1; setCommand(w, 0, c); until(w, 5, () => false); assert.equal(!!(me.line || me.line2), mode === 'jail', mode); }
 });
 test('a world that does not ask has no police, and the Playground no cell', () => {
   const w = createWorld({ battle: 'duel', map: 'playground', seats: [0], sandbox: true, seed: 3 }); assert.equal(w.chase, undefined); assert.ok(!w.stars.some(s => s.part === 'bar'));

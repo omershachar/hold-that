@@ -2005,3 +2005,5 @@ body:is(.padmode,.keymode) #pause .pause-acts>.btn:focus{outline:none!important}
 @keyframes chasezap{0%{opacity:1}100%{opacity:0}}
 #c{transition:filter .25s}
 body.chase-gray #c{filter:grayscale(1) contrast(1.08)}
+#chaseRing.low{top:80%}
+#chaseRing.low i{width:74px;height:74px;-webkit-mask:radial-gradient(circle,transparent 27px,#000 28px);mask:radial-gradient(circle,transparent 27px,#000 28px);margin-bottom:6px}

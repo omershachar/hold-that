@@ -18,7 +18,13 @@ const mid = ([a, b]) => (a + b) / 2, foot = P.floor + R, SX = mid(P.street.x), A
 // stops: the way round in order, a body's middle where it stands there, and the way it looks
 // jail: the station's cell (a chase's, chase.js), on the ground floor of the first block at the east side, its bars to the open ground. x, z: its sides; h: its height; sill: the wall under the bars; bar: [how thick, how far apart]. at: where he stands in it
 const JAIL = { x: [P.east.x, P.east.x + 7], z: [-109, -102], h: 5, sill: 0.8, head: 3.8, bar: [0.18, 0.75] };
-export const PLAY = { ...P, jail: { ...JAIL, at: [mid(JAIL.x), foot, mid(JAIL.z)] }, stops: [
+// the station round the cell. hall: the corridor; lobby: behind the door; door: the way in from the open ground, in the west wall (z, and its height); north: the z of the cells across the corridor; cells: the x of each cell beside his and across;
+// gate: the x of the gap in his bars, shut by a gate the rules keep (chase.js); desk: a box in the lobby; pad: where the car comes down. inmates: who is in, where (x, z), doing what, facing where; the first shares his cell. bunks: [x, z] of each bed's middle
+const STN = { hall: { x: [78.6, 106], z: [-102, -98] }, lobby: { x: [78.6, 85], z: [-98, -84] }, door: { z: [-92.4, -89.2], h: 3.3 }, north: [-98, -91], cells: [[85.6, 92], [92.6, 99], [99.6, 106]], gate: [80.4, 82.8], desk: [82.6, 84.4, -88, -86.4], pad: [69, -90.8],
+  inmates: [{ at: [83.4, -107.4], pose: 'read', face: [-1, 0, 0.4] }, { at: [88.8, -107.9], pose: 'sleep' }, { at: [90.2, -104.6], pose: 'pace', face: [0, 0, 1] }, { at: [95.8, -107.3], pose: 'read', face: [0, 0, 1] }, { at: [102.8, -107.9], pose: 'sleep' },
+    { at: [88.8, -92.6], pose: 'sit', face: [0, 0, -1] }, { at: [95.8, -92.1], pose: 'sleep' }, { at: [97.6, -95.2], pose: 'read', face: [-1, 0, -1] }, { at: [102.8, -94.6], pose: 'pace', face: [0, 0, -1] }],
+  bunks: [[80.6, -107.9], [88.8, -107.9], [95.8, -107.9], [102.8, -107.9], [88.8, -92.1], [95.8, -92.1], [102.8, -92.1]] };
+export const PLAY = { ...P, jail: { ...JAIL, ...STN, at: [mid(JAIL.x), foot, mid(JAIL.z)] }, stops: [
   { id: 'street', at: [SX, foot, P.street.z[1] + 5], face: [0, 0, -1] },
   { id: 'wall', at: [P.street.x[0] + 4, foot, P.street.z[0] + 2], face: [0, 0, -1] },
   { id: 'alley', at: [P.alley.x[0] - 2, foot, AZ], face: [1, 0, 0] },
@@ -43,9 +49,16 @@ export function playgroundLayout(seed, jail = false) {
   box(A.x[0], A.x[1], A.z[1], A.z[1] + A.thick, 0, A.h, 'building'); box(A.x[0], A.x[1], -half, A.z[0], 0, A.h, 'building');
   box(C.x[0], C.x[1], -half, C.z, 0, C.top - P.lip[1], 'building'); roof(C.x[0], C.x[1], -half, C.z, C.top); for (let i = 1; i <= C.n; i++) box(C.x[0] - C.out, C.x[0], -half, C.z, i * C.step - C.thick, i * C.step, 'roof');
   const e = P.size / P.east.h.length; P.east.h.forEach((h, i) => { const z0 = -half + i * e, z1 = z0 + e, up = vary(h), x = P.east.x; if (i || !jail) { block(x, half, z0, z1, 0, up, 'tower'); return; }
-    // the police station: the same block, with a cell cut out of its ground floor
-    const J = JAIL; block(x, half, z0, z1, J.h, up, 'tower'); box(J.x[1], half, z0, z1, 0, J.h, 'station'); box(x, J.x[1], z0, J.z[0], 0, J.h, 'station'); box(x, J.x[1], J.z[1], z1, 0, J.h, 'station'); box(x, x + 0.6, ...J.z, 0, J.sill, 'station'); box(x, x + 0.6, ...J.z, J.head, J.h, 'station');
-    for (let z = J.z[0] + J.bar[1]; z < J.z[1] - 0.2; z += J.bar[1]) box(x + 0.2, x + 0.2 + J.bar[0], z - J.bar[0] / 2, z + J.bar[0] / 2, J.sill, J.head, 'bar'); });
+    // the police station: the same block, its ground floor a lobby behind a door, a corridor, cells with bars on both sides of it, and his own at the corner with a window to the open ground
+    const J = JAIL, T = STN, H = J.h, bar = (bx, bz) => box(bx - 0.09, bx + 0.09, bz - 0.09, bz + 0.09, 0, J.head, 'bar');
+    const rowX = (z, a, b, skip) => { box(a, b, z - 0.3, z + 0.3, J.head, H, 'station'); for (let bx = a + 0.45; bx < b - 0.2; bx += 0.9) if (!skip || bx < skip[0] - 0.05 || bx > skip[1] + 0.05) bar(bx, z); };
+    block(x, half, z0, z1, H, up, 'tower'); box(x, half, z0, J.z[0], 0, H, 'station'); box(T.hall.x[1], half, J.z[0], T.north[1], 0, H, 'station'); box(T.lobby.x[1], half, T.north[1], z1, 0, H, 'station'); box(x, T.lobby.x[1], T.lobby.z[1], z1, 0, H, 'station');
+    box(x, x + 0.6, J.z[1], T.door.z[0], 0, H, 'station'); box(x, x + 0.6, ...T.door.z, T.door.h, H, 'station'); box(x, x + 0.6, T.door.z[1], T.lobby.z[1], 0, H, 'station');
+    box(x, x + 0.6, ...J.z, 0, J.sill, 'station'); box(x, x + 0.6, ...J.z, J.head, H, 'station'); for (let z = J.z[0] + J.bar[1]; z < J.z[1] - 0.2; z += J.bar[1]) box(x + 0.2, x + 0.2 + J.bar[0], z - J.bar[0] / 2, z + J.bar[0] / 2, J.sill, J.head, 'bar');
+    box(T.lobby.x[1], T.lobby.x[1] + 0.6, ...T.north, 0, H, 'station'); for (const [, px] of T.cells.slice(0, -1)) { box(px, px + 0.6, ...J.z, 0, H, 'station'); box(px, px + 0.6, ...T.north, 0, H, 'station'); }
+    // (between his cell and the next: bars, so he sees who is beside him)
+    box(J.x[1], J.x[1] + 0.6, ...J.z, J.head, H, 'station'); for (let z = J.z[0] + 0.45; z < J.z[1] - 0.2; z += 0.9) bar(J.x[1] + 0.3, z);
+    rowX(J.z[1], x + 0.6, J.x[1], T.gate); rowX(J.z[1], J.x[1] + 0.6, T.hall.x[1]); rowX(T.north[0], T.lobby.x[1] + 0.6, T.hall.x[1]); box(...T.desk, 0, 1.1, 'station'); });
   for (const [x, z, s, h] of P.inner) block(x - s / 2, x + s / 2, z - s / 2, z + s / 2, 0, vary(h), 'tower');
   // the low things, on the open ground only: each in the middle of its own cell or a little off it, so two never stand close
   const L = P.low, solid = boxes.slice(); for (let z = L.z[0]; z + L.cell <= L.z[1]; z += L.cell) for (let x = L.x[0]; x + L.cell <= L.x[1]; x += L.cell) { const [sx, steps, sz] = L.kinds[Math.floor(r() * L.kinds.length)], cx = x + L.cell / 2 + r() * 2 - 1, cz = z + L.cell / 2 + r() * 2 - 1, on = r() < L.share;

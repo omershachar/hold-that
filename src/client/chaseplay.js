@@ -1,13 +1,16 @@
 // The chase (src/sim/chase.js) as it is seen and heard: the lamps on the policemen's helmets, their siren, the line at the top that says how near you are to being held or free, and how it ends.
 // It reads the world and changes nothing in it. main.js calls chaseEvent for each 'chase' event and chaseFrame before a frame is drawn.
 import * as THREE from 'three';
-import { CHASE } from '../sim/index.js';
+import { CHASE, PLAY } from '../sim/index.js';
 import { scene, camera, RODS, knifeDrawn } from './render.js';
 import { Audio } from './audio.js';
 import { WORDS } from './words.js';
 
 const MOST = CHASE.most, V = () => new THREE.Vector3(), _m = new THREE.Matrix4(), _p = V(), _s = V().set(1, 1, 1), _c = new THREE.Color(), _r = V(), _q = new THREE.Quaternion(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
-let kit = null, bar = null, end = null, ring = null, zap = null, car = null, wail = 0, was = null, shown = '', yaw = 0;
+let kit = null, bar = null, end = null, ring = null, zap = null, car = null, cell = null, wail = 0, was = null, shown = '', yaw = 0, slid = 0;
+// somebody caught stays caught: this browser keeps it ('1' in the cell, '2' with his hands broken) until he takes it out of its storage himself
+const KEPT = 'hold-that.caught', kept = () => { try { return localStorage.getItem(KEPT); } catch { return null; } }, keep = v => { try { if ((kept() || '0') < v) localStorage.setItem(KEPT, v); } catch { /* (no storage: he is free next time) */ } };
+export const caughtAs = () => { const k = kept(); return k === '2' ? 'hurt' : k === '1' ? 'jail' : null; };
 const UP = V().set(0, 1, 0), _d = V();
 // two lamps on the helmet, red and blue by turns
 function make() {
@@ -23,17 +26,28 @@ function make() {
   const red = add(new THREE.BoxGeometry(0.6, 0.16, 0.3), glow(0xff2a1a), 0.42, 1, 0.2), blue = add(new THREE.BoxGeometry(0.6, 0.16, 0.3), glow(0x2a6bff), -0.42, 1, 0.2), pads = [];
   for (const [x, z] of [[1, 1.7], [-1, 1.7], [1, -1.7], [-1, -1.7]]) { add(new THREE.CylinderGeometry(0.62, 0.5, 0.3, 14), paint(0x10141c), x, -0.35, z); pads.push(add(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 14), glow(0x6fe8ff), x, -0.52, z)); }
   const beam = add(new THREE.ConeGeometry(4.5, 1, 20, 1, true).translate(0, -0.5, 0), new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 0, -0.5, 0);
-  c.visible = false; scene.add(c); car = { g: c, red, blue, pads, beam };
+  c.visible = false; scene.add(c); car = { g: c, red, blue, pads, beam, top: c.children.filter(m => m !== beam && m.position.y > 0.4) };
+  // the station's inside: his cell's gate, the beds, and the books of those who read
+  const J = PLAY.jail, y0 = PLAY.floor, s = new THREE.Group(), steel = paint(0x1b2a33), cloth = paint(0xb9c4c9), put = (geo, mat, x, y, z, to = s) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
+  const gateG = new THREE.Group(), gw = J.gate[1] - J.gate[0]; for (let x = 0.15; x < gw; x += 0.42) put(new THREE.BoxGeometry(0.1, J.head, 0.1), steel, x, J.head / 2, 0, gateG); put(new THREE.BoxGeometry(gw, 0.14, 0.14), steel, gw / 2, 0.07, 0, gateG); put(new THREE.BoxGeometry(gw, 0.14, 0.14), steel, gw / 2, J.head - 0.07, 0, gateG); put(new THREE.BoxGeometry(gw, 0.14, 0.14), steel, gw / 2, 1.3, 0, gateG);
+  gateG.position.set(J.gate[0], y0, J.z[1]); s.add(gateG);
+  for (const [x, z] of J.bunks) { for (const top of [0.7, 2.1]) { put(new THREE.BoxGeometry(2.3, 0.14, 1), cloth, x, y0 + top - 0.07, z); put(new THREE.BoxGeometry(2.4, 0.1, 1.1), steel, x, y0 + top - 0.19, z); } for (const dx of [-1.15, 1.15]) for (const dz of [-0.5, 0.5]) put(new THREE.BoxGeometry(0.1, 2.5, 0.1), steel, x + dx, y0 + 1.25, z + dz); put(new THREE.BoxGeometry(0.5, 0.12, 0.7), paint(0xe9eef5), x - 0.8, y0 + 0.76, z); }
+  const books = J.inmates.map(() => { const b = new THREE.Group(); put(new THREE.BoxGeometry(0.17, 0.02, 0.24), paint(0x8c2f24), -0.09, 0, 0, b).rotation.z = 0.22; put(new THREE.BoxGeometry(0.17, 0.02, 0.24), paint(0x8c2f24), 0.09, 0, 0, b).rotation.z = -0.22; put(new THREE.BoxGeometry(0.3, 0.012, 0.22), paint(0xf2ead8), 0, 0.02, 0, b); b.visible = false; s.add(b); return b; });
+  // (a box has no underside drawn: the ceiling is its own sheet)
+  put(new THREE.PlaneGeometry(J.hall.x[1] - PLAY.east.x + 1, J.lobby.z[1] - J.z[0] + 1).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8fb3ad, side: THREE.DoubleSide }), (J.hall.x[1] + PLAY.east.x) / 2, y0 + J.h - 0.02, (J.lobby.z[1] + J.z[0]) / 2);
+  s.visible = false; scene.add(s); cell = { g: s, gate: gateG, books };
 }
 function boxes() {
   bar = document.createElement('div'); bar.id = 'chaseBar'; bar.hidden = true; bar.innerHTML = '<b></b><i><u></u></i>'; ring = document.createElement('div'); ring.id = 'chaseRing'; ring.hidden = true; ring.innerHTML = '<i></i><b></b>'; zap = document.createElement('div'); zap.id = 'chaseZap'; end = document.createElement('div'); end.id = 'chaseEnd'; end.hidden = true; end.innerHTML = '<b></b><span></span>'; document.body.append(bar, ring, zap, end);
 }
+const flash = () => { if (zap) { zap.classList.remove('on'); void zap.offsetWidth; zap.classList.add('on'); }
+}
 export function chaseEvent(e) {
-  if (e.what === 'cop') Audio.whistle(0.5); else if (e.what === 'shock') { Audio.zap(1, 0, 0.7); if (e.disarmed) Audio.slam(0.5, 0); if (zap) { zap.classList.remove('on'); void zap.offsetWidth; zap.classList.add('on'); } } else if (e.what === 'car') Audio.whoosh(0.8); else if (e.what === 'board') Audio.slam(0.6, 0); else if (e.what === 'caught') { Audio.slam(0.9, 0); say('caught'); } else if (e.what === 'jail') { Audio.cellDoor(1); say('jail'); } else if (e.what === 'free') { Audio.chime(3); say('free'); }
+  if (e.what === 'cop') Audio.whistle(0.5); else if (e.what === 'shock') { Audio.zap(1, 0, 0.7); if (e.disarmed) Audio.slam(0.5, 0); flash(); } else if (e.what === 'zap') { Audio.zap(0.8, 0, 0.9); flash(); } else if (e.what === 'gate') Audio.cellDoor(0.8); else if (e.what === 'thrown') Audio.slam(0.8, 0); else if (e.what === 'warn') Audio.whistle(0.4); else if (e.what === 'angry') Audio.whistle(0.9); else if (e.what === 'hands') { Audio.slam(1, 0); flash(); keep('2'); say('hands'); } else if (e.what === 'stage' && e.stage === 'fly') Audio.whoosh(0.9); else if (e.what === 'car') Audio.whoosh(0.8); else if (e.what === 'board') Audio.slam(0.6, 0); else if (e.what === 'caught') { Audio.slam(0.9, 0); say('caught'); } else if (e.what === 'jail') { if (!e.put) Audio.cellDoor(1); keep('1'); say(e.put ? 'still' : 'jail'); } else if (e.what === 'free') { Audio.chime(3); say('free'); }
 }
 function say(k) { if (!end) boxes(); shown = k; const [a, b] = WORDS.chase.end[k]; end.firstChild.textContent = a; end.lastChild.textContent = b; end.dataset.k = k; end.hidden = false; end.classList.remove('in'); void end.offsetWidth; end.classList.add('in'); }
 export function chaseFrame(world, dt, now, live) {
-  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = false; bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held'); } return; }
+  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = cell.g.visible = false; bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held'); } return; }
   if (!kit) make(); if (!bar) boxes(); if (was !== world) { was = world; shown = ''; end.hidden = true; wail = 0; RODS.clear(); } kit.g.visible = true;
   let near = null, nd = Infinity; const beat = Math.floor(now / 170) % 2;
   for (let i = 0; i < MOST; i++) { const s = C.cops[i], on = s && !s.dormant && !s.gone && s.headAt; if (s) RODS.add(s.id); const K = on && !s.full ? knifeDrawn(s.id) : null;
@@ -46,15 +60,18 @@ export function chaseFrame(world, dt, now, live) {
   if (live && near && C.phase === 'run' && (wail -= dt) <= 0) { wail = 1.05; const d = Math.sqrt(nd); camera.getWorldPosition(_p); _r.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(_q)); Audio.siren(Math.max(0.05, 0.55 * Math.max(0, 1 - d / 110) ** 1.5), Math.max(-0.9, Math.min(0.9, _r.dot(_p.subVectors(near.pos, _p).normalize())))); }
   // the car: its nose the way it goes, its lamps by turns, its light on him while it looks for him
   const A = C.car, cv = !!A && A.mode !== 'gone'; car.g.visible = cv;
-  if (cv) { car.g.position.copy(A.pos); if (A.mode !== 'wait' && A.mode !== 'lift') car.g.position.y += Math.sin(now / 400) * 0.12; const sp = Math.hypot(A.vel.x, A.vel.z); if (sp > 2) { const w = Math.atan2(A.vel.x, A.vel.z); let dy = w - yaw; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI; yaw += dy * Math.min(1, dt * 3); } car.g.rotation.set(0, yaw, 0);
+  if (cv) { const riding = C.stage === 'load' || C.stage === 'fly'; for (const m of car.top) m.visible = !riding; /* (in it, he sees out over its nose) */ car.g.position.copy(A.pos); if (A.mode !== 'wait' && A.mode !== 'lift') car.g.position.y += Math.sin(now / 400) * 0.12; const sp = Math.hypot(A.vel.x, A.vel.z); if (sp > 2) { const w = Math.atan2(A.vel.x, A.vel.z); let dy = w - yaw; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI; yaw += dy * Math.min(1, dt * 3); } car.g.rotation.set(0, yaw, 0);
     car.red.material.color.setRGB(beat ? 4 : 0.5, 0.05, 0.05); car.blue.material.color.setRGB(0.05, beat ? 0.1 : 0.5, beat ? 0.6 : 4); const f = 2 + 0.5 * Math.sin(now / 60); for (const p of car.pads) p.material.color.setRGB(0.4 * f, 0.9 * f, f);
     const me = world.pilots[0] && world.pilots[0].soldier, B = car.beam; B.visible = A.mode === 'follow' && !!me; if (B.visible) { _d.subVectors(me.pos, A.pos); _d.y -= 1; const l = _d.length(); B.quaternion.setFromUnitVectors(_r.set(0, -1, 0), _d.divideScalar(l)).premultiply(_q.copy(car.g.quaternion).invert()); B.scale.set(1, l, 1); } }
-  const run = C.phase === 'run' && live, held = C.grip > 0.02, hid = !held && C.hidden > 0.3; bar.hidden = !run || !hid; document.body.classList.toggle('chase-held', run && held); document.body.classList.toggle('chase-gray', C.phase === 'caught');
+  // the station: the gate slides, a book for each who reads
+  cell.g.visible = true; slid += ((C.gate ? 1 : 0) - slid) * Math.min(1, dt * 5); cell.gate.position.x = PLAY.jail.gate[0] + slid * (PLAY.jail.gate[1] - PLAY.jail.gate[0] - 0.1);
+  C.inmates.forEach((s, i) => { const b = cell.books[i], m = s.inmate; if (!b) return; b.visible = m.pose === 'read' && !s.full; if (!b.visible) return; const l = Math.hypot(m.face[0], m.face[2]) || 1, fx = m.face[0] / l, fz = m.face[2] / l; b.position.set(s.pos.x + fx * 0.46, s.pos.y - 0.12, s.pos.z + fz * 0.46); b.rotation.set(-0.5, Math.atan2(fx, fz), 0, 'YXZ'); });
+  const run = C.phase === 'run' && live, held = C.grip > 0.02, hid = !held && C.hidden > 0.3; bar.hidden = !run || !hid; document.body.classList.toggle('chase-held', run && held); document.body.classList.toggle('chase-gray', C.stage === 'hold');
   // the circle that fills while they hold him: full, he is theirs
-  ring.hidden = !live || !(run && held || C.phase === 'caught' && world.time - C.caughtT < CHASE.limp + 0.5); if (!ring.hidden) { ring.style.setProperty('--p', C.phase === 'caught' ? 1 : C.grip); ring.lastChild.textContent = WORDS.chase.held; }
+  const took = C.phase === 'caught' && C.stage !== 'thrown'; ring.hidden = !live || !(run && held || took); ring.classList.toggle('low', took && C.stage !== 'hold'); if (!ring.hidden) { ring.style.setProperty('--p', took ? 1 - 0.4 * C.strain : C.grip); ring.lastChild.textContent = WORDS.chase.held; } // (pulled at, it gives a little; never enough)
   if (!bar.hidden) { bar.dataset.k = 'hid'; bar.firstChild.textContent = WORDS.chase.hidden; bar.querySelector('u').style.width = Math.round(100 * Math.min(1, C.hidden / CHASE.lose)) + '%'; }
   if (!live) end.hidden = true; else if (shown) end.hidden = false;
 }
 
 // how fast time runs: slow in the moment he is caught, and still slowed while they drag him
-export const chaseRate = world => { const C = world && world.chase; if (!C || C.phase !== 'caught') return 1; return world.time - C.caughtT < CHASE.limp ? 0.2 : 0.6; };
+export const chaseRate = world => { const C = world && world.chase; if (!C || C.phase !== 'caught') return 1; return C.stage === 'hold' ? 0.2 : 1; };
