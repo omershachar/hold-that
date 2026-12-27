@@ -3,11 +3,11 @@
 const { chromium } = require('playwright');
 
 // the GPU when this machine has one we may open (a render node, such as a Radeon's), through the full Chromium (the headless shell has no GPU path)
-// and ANGLE on GL-EGL; else software (SwiftShader), as a CI runner has no GPU. GPU=0 forces software. CHROME, set by hand, wins.
+// and ANGLE on GL-EGL (a film is decoded in software: Chromium 1248's hardware decoder takes the GPU process down on this Radeon, and the page may not open WebGL again after a reload); else software (SwiftShader), as a CI runner has no GPU. GPU=0 forces software. CHROME, set by hand, wins.
 const fs = require('node:fs');
 const canGpu = () => { try { fs.accessSync('/dev/dri/renderD128', fs.constants.R_OK | fs.constants.W_OK); return true; } catch { return false; } };
 const GPU = process.env.GPU !== '0' && !process.env.CI && canGpu();
-const ARGS = GPU ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl-egl', '--no-sandbox'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
+const ARGS = GPU ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl-egl', '--disable-accelerated-video-decode', '--no-sandbox'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'];
 if (GPU && !process.env.CHROME) process.env.CHROME = chromium.executablePath(); // (the tools that launch their own read CHROME and ARGS from here)
 const launch = () => chromium.launch({ executablePath: process.env.CHROME, args: ARGS });
 const wait = ms => new Promise(r => setTimeout(r, ms));

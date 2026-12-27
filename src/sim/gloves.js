@@ -19,6 +19,7 @@ const touch = s => { if (s.contact) { s.contact.n.copy(_n); s.contact.kind = _ki
 export function gloveOn(s, grab) {
   const G = W.mv.grip; if (!W.gloves || !G || !grab || !free(s) || s.roll || surface(s) < 0 || rayEnv(s.pos, _down) < R + G.off) return drop(s);
   if (!s.glove) { s.glove = { to: V3(), n: _n.clone(), rate: Math.max(G.acc, Math.min(G.most, s.vel.length() / G.time)) }; s.absorb = null; s.run = null; s.crawl = null; s.crawlHeld = null; s.spin.set(0, 0, 0); touch(s); }
+  else if (!s.contact) { s.glove.n.copy(_n); touch(s); } // (put down somewhere else as he held on: a scene, the tools)
   return true;
 }
 // a tick of it, in place of the rest of physicsStep's

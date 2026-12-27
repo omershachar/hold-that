@@ -1,10 +1,12 @@
 // The sandbox's scenes (src/sim/scenes.js): staged moments kept as data, and restart, undo and a recording as replays of (scene, log).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { SCENES, SCENE, playScene, recordScene, replayScene, sceneOpsFit, sanitizeSbx, sandboxReset, stateHash, drainEvents, emptyCommand, GIANT } from '../src/sim/index.js';
 import { SITUATIONS } from '../src/sandbox/situations.js';
 import { startReplay } from '../src/sandbox/replay.js';
-import { createWorld, step } from '../src/sim/index.js';
+import { CASES } from '../src/sandbox/cases.js';
+import { createWorld, step, setCommand } from '../src/sim/index.js';
 
 let last = null; const keep = w => (last = w);
 afterEach(() => { if (last) sandboxReset(last); last = null; }); // a scene's rule ops write the rules' tables: put them back after each test
@@ -14,6 +16,12 @@ const sbx = (t, ops) => ({ t, p: 0, c: { ...emptyCommand(), sbx: ops } });
 test('every situation of the sandbox page is a scene with the same id and title', () => {
   assert.deepEqual(SITUATIONS.map(s => s.id).sort(), SCENES.map(s => s.id).sort());
   for (const s of SITUATIONS) assert.equal(s.title, SCENE[s.id].title, s.id);
+});
+
+test('a street is one game: every one the menu opens, and every one the test room shows with gravity, is played in the body with weight', () => {
+  const page = fs.readFileSync(new URL('../src/client/main.js', import.meta.url), 'utf8'), opened = [...page.matchAll(/loadScene\('([\w-]+)'\)/g)].map(m => SCENE[m[1]]), street = s => ['city', 'playground'].includes(s.world.map) && s.world.gravity !== 0;
+  const menu = opened.filter(street), room = CASES.map(c => c.scene).filter(street); assert.ok(menu.length >= 3 && room.length >= 3);
+  for (const s of [...menu, ...room]) assert.equal(s.world.moves, 'weight', s.id);
 });
 
 test('every op of every scene survives the sanitizer unchanged and fits in one command', () => {
@@ -65,4 +73,10 @@ test('the workbench\'s replay feeds a scene recording tick by tick and finds eve
   const { rec, w } = recordScene('guard-shot', [], { tick: 240 }); sandboxReset(w);
   const r = startReplay(rec, { createWorld, stateHash }); while (!r.ended) { r.feed(); step(r.w); r.check(); } r.done();
   assert.equal(r.diverged, null); assert.equal(r.lastGood, 240);
+});
+
+test('grip gloves: put down somewhere else while his hands hold a wall, he takes the wall that is there, or none, and nothing breaks', () => {
+  const w = playScene('city3'), s = w.pilots[0].soldier, t = w.stars.find(x => x.part === 'tower' && x.h.y > 14 && x.h.x > 8 && x.min.y < -79), c = { ...emptyCommand(), aim: [0, 0, -1], grab: true };
+  const go = n => { for (let i = 0; i < n; i++) { setCommand(w, 0, c); step(w); } }, put = () => { s.pos.set(t.c.x, t.min.y + 6, t.max.z + 1.2); s.vel.set(0, 0, -2); s.contact = null; };
+  put(); go(60); assert.ok(s.glove && s.contact); put(); go(60); assert.ok(s.glove && s.contact, 'held again'); s.pos.set(t.c.x, t.min.y + 6, t.max.z + 9); s.contact = null; go(1); assert.ok(!s.glove);
 });

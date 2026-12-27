@@ -186,7 +186,7 @@ async function watchChecks({ browser, url, check, watch }) {
 
   /* ---------- the players go: the room ends, the watcher is told ---------- */
   await renew();
-  const leaveBattle = async page => { await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#quitBtn'); return until(page, () => __holdthat.state.mode === 'title'); };
+  const leaveBattle = async page => { await page.keyboard.press('Escape'); await until(page, () => __holdthat.state.mode === 'pause'); await page.click('#quitBtn'); if (await page.evaluate(() => document.getElementById('quitBtn').classList.contains('sure'))) await page.click('#quitBtn'); /* (a match past 20 s asks once) */ return until(page, () => __holdthat.state.mode === 'title'); };
   await host.context().close().catch(() => { }); await guest.keyboard.press('Space'); await worldMoves(eye); check('watch: the host going leaves the room running for who is left', await until(guest, () => __holdthat.state.mode === 'play', 3000) && await worldMoves(guest));
   await leaveBattle(guest);
   check('watch: with the players gone the watcher is told right away that the room will close', await until(eye, () => /Everyone has left/.test(document.getElementById('watchNote').textContent), 8000) && await until(late, () => /Everyone has left/.test(document.getElementById('watchNote').textContent), 8000));

@@ -49,7 +49,7 @@ One line each. The flags, the timings and the caveats are in "Commands in full" 
 | `node tools/render-probe.cjs --port <port>` | What a frame costs to draw, per situation and graphics level. About 6 minutes |
 | `node tools/lag-probe.cjs <url>` | The fps a player gets in real play. On a quiet machine, before and after anything drawn |
 | `mise run lag-net` | Online cuts under lag, measured, on a server and lag relay of its own. About 3 minutes |
-| `mise run load [--quick]` | What a room costs the host, on servers of its own, no browser. 12 minutes; one with `--quick` |
+| `mise run load [--quick] [--url <url>]` | What a room costs the host, on servers of its own (`--url`: on one already running), no browser. 12 minutes; one with `--quick` |
 | `node tools/bot-report.mjs` | How the bots think, bots against bots, no browser. About a minute |
 | `node tools/bot-duel.mjs` | Which of two minds fights better. A change to how bots choose is kept only when this says so. About six minutes |
 | `node tools/comet-report.mjs` | How bots play Comet, measured, no browser. About 40 s |
