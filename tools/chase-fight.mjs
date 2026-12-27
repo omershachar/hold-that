@@ -1,4 +1,4 @@
-// How a fight with the police goes for a player who stands and fights with his sword, with no browser: node test/chase-fight.mjs [--seeds 20] [--seconds 90] [--from 1] [--react 0.2] [--root <checkout>] [--json f]
+// How a fight with the police goes for a player who stands and fights with his sword, with no browser: node tools/chase-fight.mjs [--seeds 20] [--seconds 90] [--from 1] [--react 0.2] [--root <checkout>] [--json f]
 // The scene `chase` (src/sim/scenes.js) at each seed, its one player driven by commands alone: he stands where he is, faces the nearest policeman, raises his guard `react` seconds after a rod that will reach him
 // starts its wind-up, laid across its sweep, cuts at the chest of the nearest one in reach when no rod is coming, and with no sword walks to where it lies. He never runs.
 // The clock starts when the first policeman is inside 5 m. lost: seconds until a rod first knocks the sword out of his hand. caught: seconds until he is caught, the median of all (one never caught counts as the whole time).
