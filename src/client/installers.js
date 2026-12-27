@@ -3,7 +3,7 @@
 export const SINCE = '0.75.0'; // from this version on, every one in What's new is in one of the two lists
 export const NO_INSTALLER = [];
 export const INSTALLERS = [
-  { v: '0.81.0', win: 0 },
+  { v: '0.81.0', p: 53, win: 172830460 },
   { v: '0.80.0', p: 53, win: 172820379 },
   { v: '0.79.0', p: 50, win: 172764564 },
   { v: '0.78.0', p: 50, win: 171315654 },
