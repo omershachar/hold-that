@@ -2005,6 +2005,15 @@ body.chase-taken #cross,body.chase-taken #target,body.chase-taken #hint,body.cha
 #chaseRing i{display:block;width:132px;height:132px;margin:0 auto 10px;border-radius:50%;background:conic-gradient(#ff3b2b calc(var(--p,0)*360deg),rgba(8,12,18,.55) 0);-webkit-mask:radial-gradient(circle,transparent 51px,#000 52px);mask:radial-gradient(circle,transparent 51px,#000 52px);filter:drop-shadow(0 0 0 var(--hull))}
 #chaseZap{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;background:radial-gradient(circle,rgba(190,235,255,.15) 30%,rgba(120,200,255,.75))}
 #chaseZap.on{animation:chasezap .32s ease-out both}
+/* beaten in the cell: red at every blow, darker and redder at the edges the more he has taken, blood that stays on the glass, the picture thrown aside and going soft */
+#chaseHit{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden;opacity:calc(min(1,var(--hurt,0)*40));background:radial-gradient(ellipse at center,transparent calc(70% - var(--hurt,0)*26%),rgba(60,0,0,calc(var(--hurt,0)*.8)) calc(108% - var(--hurt,0)*12%))}
+#chaseHit i{position:absolute;inset:0;opacity:0;background:radial-gradient(circle,rgba(255,40,20,.12) 25%,rgba(190,0,0,.8))}
+#chaseHit.on i{animation:chasezap .28s ease-out both}
+#chaseHit b{position:absolute;opacity:.82;background:radial-gradient(ellipse at 40% 40%,#a30408 0 38%,#7a0206 55%,rgba(110,0,4,.5) 66%,transparent 72%);filter:drop-shadow(14px 22px 0 rgba(120,0,6,.55)) drop-shadow(-9px 30px 0 rgba(120,0,6,.4));animation:chasesplat 7s ease-in both}
+@keyframes chasesplat{0%{scale:.2;opacity:1}2%{scale:1;opacity:.85;translate:0 0}60%{opacity:.7}100%{scale:1;opacity:0;translate:0 70px}}
+body.chase-beat #c{filter:blur(calc(var(--hurt,0)*1.8px)) saturate(calc(1 - var(--hurt,0)*.45)) contrast(calc(1 + var(--hurt,0)*.25));transition:none}
+#c.jolt{animation:chasejolt .3s cubic-bezier(.2,.9,.3,1) both}
+@keyframes chasejolt{0%{transform:translate(var(--jx),var(--jy)) rotate(var(--jr)) scale(1.08)}100%{transform:none}}
 @keyframes chasezap{0%{opacity:1}100%{opacity:0}}
 #c{transition:filter .25s}
 body.chase-gray #c{filter:grayscale(1) contrast(1.08)}

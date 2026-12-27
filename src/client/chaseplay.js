@@ -5,9 +5,10 @@ import { CHASE, PLAY } from '../sim/index.js';
 import { scene, camera, RODS, knifeDrawn } from './render.js';
 import { Audio } from './audio.js';
 import { WORDS } from './words.js';
+import { SET } from './settings.js';
 
 const MOST = CHASE.most, V = () => new THREE.Vector3(), _m = new THREE.Matrix4(), _p = V(), _s = V().set(1, 1, 1), _c = new THREE.Color(), _r = V(), _q = new THREE.Quaternion(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
-let kit = null, bar = null, end = null, ring = null, zap = null, car = null, cell = null, wail = 0, was = null, shown = '', yaw = 0, slid = 0;
+let kit = null, bar = null, end = null, ring = null, zap = null, hit = null, cam = null, car = null, cell = null, wail = 0, was = null, shown = '', yaw = 0, slid = 0, hurt = 0, shots = 0;
 // somebody caught stays caught: this browser keeps it ('1' in the cell, '2' with his hands broken) until he takes it out of its storage himself
 const KEPT = 'hold-that.caught', kept = () => { try { return localStorage.getItem(KEPT); } catch { return null; } }, keep = v => { try { if ((kept() || '0') < v) localStorage.setItem(KEPT, v); } catch { /* (no storage: he is free next time) */ } };
 export const caughtAs = () => { const k = kept(); return k === '2' ? 'hurt' : k === '1' ? 'jail' : null; };
@@ -19,6 +20,9 @@ function make() {
   kit = { g, parts: [of(new THREE.BoxGeometry(0.26, 0.04, 0.12).translate(0, 0.295, 0), new THREE.MeshLambertMaterial({ color: 0x0a0d14 }))], lamps: [of(lamp(0.07), lit()), of(lamp(-0.07), lit())],
     // the rod: a dark stick, its far half alive
     rod: [of(new THREE.CylinderGeometry(0.024, 0.03, 0.55, 8).translate(0, 0.275, 0), new THREE.MeshLambertMaterial({ color: 0x10141c })), of(new THREE.CylinderGeometry(0.036, 0.036, 0.45, 8).translate(0, 0.775, 0), lit())] }; scene.add(g);
+  // the phone one of them films with: its back is what the filmed man sees, a lens, a lamp and a red light
+  { const p = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); return m; }; add(new THREE.BoxGeometry(0.085, 0.17, 0.012).scale(1.5, 1.5, 1.5), new THREE.MeshLambertMaterial({ color: 0x1a1f2a }), 0, 0, 0); add(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 12).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x05070a }), 0.02, 0.055, 0.008);
+    const lampM = add(new THREE.SphereGeometry(0.011, 8, 6), lit(), -0.012, 0.055, 0.008), rec = add(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.05, 0.05) }), 0.02, 0.03, 0.008); p.visible = false; scene.add(p); for (const m of p.children.slice(1)) m.position.multiplyScalar(1.5); cam = { g: p, lamp: lampM, rec }; }
   // the car: a wedge of a body, a glass cabin, the lamps on its roof, four lit pads under it and its searchlight
   const c = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); c.add(m); return m; }, paint = col => new THREE.MeshLambertMaterial({ color: col }), glow = col => new THREE.MeshBasicMaterial({ color: col });
   add(new THREE.BoxGeometry(2.3, 0.55, 5), paint(0xe9eef5), 0, 0, 0); add(new THREE.BoxGeometry(2.34, 0.2, 5.04), paint(0x1d49c8), 0, -0.05, 0); add(new THREE.BoxGeometry(2.1, 0.3, 1.5), paint(0x10141c), 0, -0.05, -2.2);
@@ -46,16 +50,24 @@ function make() {
   s.visible = false; scene.add(s); cell = { g: s, gate: gateG, books };
 }
 function boxes() {
-  bar = document.createElement('div'); bar.id = 'chaseBar'; bar.hidden = true; bar.innerHTML = '<b></b><i><u></u></i>'; ring = document.createElement('div'); ring.id = 'chaseRing'; ring.hidden = true; ring.innerHTML = '<i></i><b></b>'; zap = document.createElement('div'); zap.id = 'chaseZap'; end = document.createElement('div'); end.id = 'chaseEnd'; end.hidden = true; end.innerHTML = '<b></b><span></span>'; document.body.append(bar, ring, zap, end);
+  bar = document.createElement('div'); bar.id = 'chaseBar'; bar.hidden = true; bar.innerHTML = '<b></b><i><u></u></i>'; ring = document.createElement('div'); ring.id = 'chaseRing'; ring.hidden = true; ring.innerHTML = '<i></i><b></b>'; zap = document.createElement('div'); zap.id = 'chaseZap'; end = document.createElement('div'); end.id = 'chaseEnd'; end.hidden = true; end.innerHTML = '<b></b><span></span>'; hit = document.createElement('div'); hit.id = 'chaseHit'; hit.innerHTML = '<i></i>'; document.body.append(bar, ring, zap, hit, end);
 }
 const flash = () => { if (zap) { zap.classList.remove('on'); void zap.offsetWidth; zap.classList.add('on'); }
 }
+// a rod lands on him in the cell: red over everything, the picture thrown aside, and (blood on) a splash that stays on the glass. Each one leaves him seeing worse
+const SPL = 16, rnd = (a, b) => a + Math.random() * (b - a);
+function struck(e) {
+  if (!hit) boxes(); const big = e.legs ? 1.6 : 1, c = document.getElementById('c'); hurt = Math.min(1, hurt + 0.075 * big); Audio.slam(Math.min(1, 0.75 * big), rnd(-0.7, 0.7)); if (e.n % 2 || e.legs) Audio.pop(0.9, rnd(-0.5, 0.5));
+  hit.classList.remove('on'); void hit.offsetWidth; hit.classList.add('on');
+  if (SET.motion && c) { c.style.setProperty('--jx', rnd(-34, 34) * big + 'px'); c.style.setProperty('--jy', rnd(10, 30) * big + 'px'); c.style.setProperty('--jr', rnd(-4, 4) * big + 'deg'); c.classList.remove('jolt'); void c.offsetWidth; c.classList.add('jolt'); }
+  if (SET.gore) { const s = document.createElement('b'), w = rnd(50, 130) * big, side = Math.random() < 0.5; s.addEventListener('animationend', () => s.remove()); /* (round the edges of the glass: what they do stays in sight) */ s.style.cssText = `left:${side ? (Math.random() < 0.5 ? rnd(-3, 16) : rnd(74, 92)) : rnd(-3, 92)}%;top:${side ? rnd(-5, 85) : (Math.random() < 0.5 ? rnd(-6, 12) : rnd(68, 86))}%;width:${w}px;height:${w * rnd(0.7, 1.2)}px;transform:rotate(${rnd(0, 360)}deg);border-radius:${rnd(35, 65)}% ${rnd(35, 65)}% ${rnd(35, 65)}% ${rnd(35, 65)}%`; hit.append(s); while (hit.children.length > SPL + 1) hit.children[1].remove(); }
+}
 export function chaseEvent(e) {
-  if (e.what === 'cop') Audio.whistle(0.5); else if (e.what === 'shock') { Audio.zap(1, 0, 0.7); if (e.disarmed) Audio.slam(0.5, 0); flash(); } else if (e.what === 'zap') { Audio.zap(0.8, 0, 0.9); flash(); } else if (e.what === 'gate') Audio.cellDoor(0.8); else if (e.what === 'thrown') Audio.slam(0.8, 0); else if (e.what === 'warn') Audio.whistle(0.4); else if (e.what === 'angry') Audio.whistle(0.9); else if (e.what === 'hands') { Audio.slam(1, 0); flash(); keep('2'); say('hands'); } else if (e.what === 'stage' && e.stage === 'fly') Audio.whoosh(0.9); else if (e.what === 'car') Audio.whoosh(0.8); else if (e.what === 'board') Audio.slam(0.6, 0); else if (e.what === 'caught') { Audio.slam(0.9, 0); say('caught'); } else if (e.what === 'jail') { if (!e.put) Audio.cellDoor(1); keep('1'); say(e.put ? 'still' : 'jail'); } else if (e.what === 'free') { Audio.chime(3); say('free'); }
+  if (e.what === 'blow') struck(e); else if (e.what === 'left') Audio.whistle(0.3); else if (e.what === 'cop') Audio.whistle(0.5); else if (e.what === 'shock') { Audio.zap(1, 0, 0.7); if (e.disarmed) Audio.slam(0.5, 0); flash(); } else if (e.what === 'zap') { Audio.zap(0.8, 0, 0.9); flash(); } else if (e.what === 'gate') Audio.cellDoor(0.8); else if (e.what === 'thrown') Audio.slam(0.8, 0); else if (e.what === 'warn') Audio.whistle(0.4); else if (e.what === 'angry') { Audio.whistle(0.9); if (e.gang) Audio.siren(0.5, 0); } else if (e.what === 'hands') { Audio.slam(1, 0); flash(); keep('2'); say('hands'); } else if (e.what === 'stage' && e.stage === 'fly') Audio.whoosh(0.9); else if (e.what === 'car') Audio.whoosh(0.8); else if (e.what === 'board') Audio.slam(0.6, 0); else if (e.what === 'caught') { Audio.slam(0.9, 0); say('caught'); } else if (e.what === 'jail') { if (!e.put) Audio.cellDoor(1); keep('1'); say(e.put ? 'still' : 'jail'); } else if (e.what === 'free') { Audio.chime(3); say('free'); }
 }
 function say(k) { if (!end) boxes(); shown = k; const [a, b] = WORDS.chase.end[k]; end.firstChild.textContent = a; end.lastChild.textContent = b; end.dataset.k = k; end.hidden = false; end.classList.remove('in'); void end.offsetWidth; end.classList.add('in'); }
 export function chaseFrame(world, dt, now, live) {
-  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = cell.g.visible = false; bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held', 'chase-taken'); } return; }
+  const C = world && world.chase; if (!C) { if (was) { was = null; if (kit) kit.g.visible = car.g.visible = cell.g.visible = cam.g.visible = false; hurt = 0; document.body.classList.remove('chase-beat'); bar.hidden = ring.hidden = end.hidden = true; shown = ''; RODS.clear(); document.body.classList.remove('chase-gray', 'chase-held', 'chase-taken'); } return; }
   if (!kit) make(); if (!bar) boxes(); if (was !== world) { was = world; shown = ''; end.hidden = true; wail = 0; RODS.clear(); } kit.g.visible = true;
   let near = null, nd = Infinity; const beat = Math.floor(now / 170) % 2;
   for (let i = 0; i < MOST; i++) { const s = C.cops[i], on = s && !s.dormant && !s.gone && s.headAt; if (s) RODS.add(s.id); const K = on && !s.full ? knifeDrawn(s.id) : null;
@@ -66,6 +78,11 @@ export function chaseFrame(world, dt, now, live) {
   for (let i = C.cops.length; i < MOST; i++) for (const m of kit.rod) m.setMatrixAt(i, HIDE);
   for (const m of [...kit.parts, ...kit.lamps, ...kit.rod]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   if (live && near && C.phase === 'run' && (wail -= dt) <= 0) { wail = 1.05; const d = Math.sqrt(nd); camera.getWorldPosition(_p); _r.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(_q)); Audio.siren(Math.max(0.05, 0.55 * Math.max(0, 1 - d / 110) ** 1.5), Math.max(-0.9, Math.min(0.9, _r.dot(_p.subVectors(near.pos, _p).normalize())))); }
+  // the one who films: no rod in his hand but a phone held up before his face, its back to the beaten man, a red light that blinks and a lamp that glares
+  const F = C.filmer && C.filmer.cop.film && !C.filmer.dormant && C.filmer.headAt ? C.filmer : null; cam.g.visible = !!F;
+  if (cam.g.visible) { const i = C.cops.indexOf(F); if (i >= 0 && i < MOST) { for (const m of kit.rod) { m.setMatrixAt(i, HIDE); m.instanceMatrix.needsUpdate = true; } } camera.getWorldPosition(_p); _d.subVectors(_p, F.headAt).setY(0).normalize(); cam.g.position.copy(F.headAt).addScaledVector(_d, 0.36); cam.g.position.y -= 0.03; cam.g.lookAt(_p); /* (held up before his visor, between him and the one he films) */ cam.rec.visible = Math.floor(now / 420) % 2 === 0; const f = 2.6 + 0.5 * Math.sin(now / 45); cam.lamp.material.color.setRGB(f, f, f * 0.95); }
+  // beaten, he sees worse with every blow, and it clears slowly once they are gone
+  if (!C.angry && hurt > 0) hurt = Math.max(0, hurt - dt * 0.05); if (C.phase !== 'jail') hurt = 0; document.body.classList.toggle('chase-beat', hurt > 0.002); if (hit) { hit.style.setProperty('--hurt', hurt.toFixed(3)); if (!hurt && hit.children.length > 1) while (hit.children.length > 1) hit.lastChild.remove(); } document.documentElement.style.setProperty('--hurt', hurt.toFixed(3));
   // the car: its nose the way it goes, its lamps by turns, its light on him while it looks for him
   const A = C.car, cv = !!A && A.mode !== 'gone'; car.g.visible = cv;
   if (cv) { const riding = C.stage === 'load' || C.stage === 'fly'; for (const m of car.top) m.visible = !riding; car.ins.visible = riding; if (riding) car.ins.position.y = camera.getWorldPosition(_p).y - A.pos.y - INS_E; /* (built round his eye, wherever the rules seat him) */ /* (in it, he sees its inside, and out over its nose) */ car.g.position.copy(A.pos); if (A.mode !== 'wait' && A.mode !== 'lift') car.g.position.y += Math.sin(now / 400) * 0.12; const sp = Math.hypot(A.vel.x, A.vel.z); if (sp > 2) { const w = Math.atan2(A.vel.x, A.vel.z); let dy = w - yaw; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI; yaw += dy * Math.min(1, dt * 3); } car.g.rotation.set(0, yaw, 0);

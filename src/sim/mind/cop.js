@@ -22,6 +22,7 @@ export function copThink(s, dt) {
   if (!m || !me || !K || !K.ready) return;
   _to.subVectors(me.pos, s.pos); const flat = Math.sqrt(_to.x * _to.x + _to.z * _to.z);
   if (C.phase === 'caught' && C.stage !== 'hold' && C.holders && C.holders.includes(s)) return; // (he walks the caught man: chase.js turns him the way they go)
+  if (C.phase === 'jail' && (m.beat || m.film)) { look(s, c, _to.x, m.beat ? _to.y - 0.25 : _to.y, _to.z); stand(c); if (m.beat && W.tick - m.swing < 3) c.slash = true; return; } /* (the one who films only looks at him: the page puts a phone before his face) */ // (in the cell with him: chase.js says when his rod comes down, and one of them only films)
   if (C.phase !== 'run' || m.walk) { const v = s.vel; if (v.x * v.x + v.z * v.z > 0.04) look(s, c, v.x, 0, v.z); else look(s, c, _to.x, 0, _to.z); stand(c); return; } // (he is walked, or stands and watches: chase.js moves him)
   const feet = s.pos.y - R, own = cellAt(s.pos), ground = !!s.contact && s.contact.n.y >= 0.7;
   if (K.cost[own] < m.best - 0.5) { m.best = K.cost[own]; m.bestT = W.time; } else if (K.cost[own] < 3 || K.cost[own] > m.best + 3) { m.best = K.cost[own]; m.bestT = W.time; }

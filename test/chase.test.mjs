@@ -62,6 +62,13 @@ test('a policeman whose swing is over gives the turn up and rests before he has 
   while (w.time < 40 && me.blade) { step(w); for (const s of w.chase.cops) { if (!s.cop) continue; if (s.cop.go) had.add(s.id); else if (had.delete(s.id) && s.cop.swung) { gave++; assert.ok(s.cop.restT > w.time + CHASE.rest - 0.1, 'he rests'); } } }
   assert.ok(gave > 0, 'a turn was given up');
 });
+test('the guard who comes in calls three more: two beat him with the guard, one only films, he loses his hands and his legs and never leaves the cell, and they go out and shut the gate', () => {
+  const w = playScene({ ...scene, world: { ...scene.world, chase: 'beat' } }), me = w.pilots[0].soldier, J = PLAY.jail, said = [], blows = []; let most = 0, out = false, filmed = 0;
+  while (w.time < 60) { step(w); for (const e of drainEvents(w)) if (e.type === 'chase') { said.push(e.what); if (e.what === 'blow') blows.push(e); } const C = w.chase; if (C.angry === 'beat') { most = Math.max(most, [C.guard, ...C.gang].filter(s => s !== C.filmer && s.pos.distanceTo(me.pos) < 2.6).length); if (C.filmer && C.filmer.cop.film) filmed++; } if (me.pos.z > J.z[1] || me.pos.x < J.x[0] || me.pos.x > J.x[1]) out = true; if (said.includes('left') && !C.angry) break; }
+  const C = w.chase, by = new Set(blows.map(e => e.by));
+  assert.deepEqual(said.filter(x => ['angry', 'hands', 'left'].includes(x)), ['angry', 'hands', 'left']); assert.ok(blows.length >= 12, 'blows ' + blows.length); assert.equal(most, 3); assert.equal(by.size, 3); assert.ok(filmed > 120, 'filmed ' + filmed);
+  assert.ok(me.noHands && me.fr.legs && !out); assert.equal(C.gate, false); assert.equal(C.angry, null); assert.ok(w.time < 45, 'over at ' + w.time);
+});
 test('a world that does not ask has no police, and the Playground no cell', () => {
   const w = createWorld({ battle: 'duel', map: 'playground', seats: [0], sandbox: true, seed: 3 }); assert.equal(w.chase, undefined); assert.ok(!w.stars.some(s => s.part === 'bar'));
 });

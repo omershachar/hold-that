@@ -35,9 +35,11 @@ export const CHASE = { first: 3, most: 8, every: 8, begin: 1.5, near: 40, far: 8
 export const ARREST = { limp: 0.7, walk: 2.1, inside: 1.7, side: 0.95, in: 0.8, back: 1.35, strain: [0.6, 0.7], pull: 0.5, drag: 0.7, zap: 1.3, load: 1, out: 1.2, open: 0.9, throw: [2.2, 6.5], thrown: 0.8, most: 120 };
 /* The flying car. at: seconds into the chase that it comes. ring: metres from him it circles at, over: metres over him and over what is under it. speed, climb, dive: m/s; haul: m/s with him in it. hover: metres over the ground its middle stays at, landed.
    away: metres from him it comes down. door: metres from its middle to where he is put in. rise: m/s it leaves at */
-export const CAR = { at: 12, ring: 16, over: 13, speed: 32, haul: 24, climb: 26, dive: 24, hover: 1.1, away: 11, door: 2.3, rise: 14 };
-// guard: m/s he walks the corridor at, angry: m/s he comes in at, grip: metres from him that he breaks his hands at, chance: of his coming in for a rope
-export const WARDEN = { pace: 1.2, angry: 3.4, grip: 1.9, chance: 0.5 };
+export const CAR = { at: 12, ring: 16, over: 13, speed: 32, haul: 40, climb: 26, dive: 24, hover: 1.1, away: 11, door: 2.3, rise: 14 };
+// guard: m/s he walks the corridor at, angry: m/s he comes in at, grip: metres from him that he breaks his hands at, chance: of his coming in for a rope.
+// The beating after it: gang: how many more he calls in (the last of them only films), run: m/s they come at, ring: metres from him they stand at, reach: metres inside which a rod reaches him, every: seconds between rods,
+// wind: seconds a rod is drawn back before it lands, shove, lift: m/s a blow throws him along and up (the throw dies away in a fifth of a second), legs: the blow that takes his legs, all: seconds it goes on once all of them are in, most: seconds it lasts at most
+export const WARDEN = { pace: 1.2, angry: 3.4, grip: 1.9, chance: 0.5, gang: 3, run: 4.4, ring: 1.25, reach: 2.3, every: 0.36, wind: 0.4, shove: 3.4, lift: 1.6, legs: 4, all: 7, most: 16 };
 export const POLICE = { ...RIVAL_ARMY, name: 'Police', short: 'Police', color: 0x2f6bff }, INMATES = { ...RIVAL_ARMY, name: 'Inmates', short: 'Inmates', color: 0xff7a1a };
 const _a = V3(), _b = V3(), _c = V3(), HALF = PLAY.size / 2, J = PLAY.jail, FOOT = PLAY.floor + R, GX = (J.gate[0] + J.gate[1]) / 2, HZ = (J.hall.z[0] + J.hall.z[1]) / 2, DZ = (J.door.z[0] + J.door.z[1]) / 2;
 const STAGES = ['hold', 'march', 'load', 'fly', 'out', 'walk', 'open', 'thrown'], P3 = (x, z) => V3(x, FOOT, z), clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -94,7 +96,7 @@ export function shock(o, by) {
 // (before the soldiers think)
 export function chaseStep(dt) {
   const C = W.chase, me = runner(W); if (!me) return;
-  if (C.t0 == null) { if (W.tick < 62) return; C.t0 = W.time; C.next = W.time + CHASE.begin; populate(); if (C.mode !== true) { if (C.mode === 'hurt') { C.hands = false; me.noHands = true; } jail(me, true); } }
+  if (C.t0 == null) { if (W.tick < 62) return; C.t0 = W.time; C.next = W.time + CHASE.begin; populate(); if (C.mode !== true) { if (C.mode === 'hurt') { C.hands = false; me.noHands = true; } jail(me, true); if (C.mode === 'beat') enrage(C.guard); } }
   inmatesStep(dt); if (C.phase === 'jail') { jailStep(dt, me); return; } if (C.phase === 'free') return;
   waysStep(me.pos); if (W.ways.ready) carStep(dt, me); if (C.phase === 'caught') { taken(dt, me); return; }
   if (C.cops.length < CHASE.most && W.time >= C.next && recruit()) C.next = W.time + (C.cops.length < CHASE.first ? 0.3 : CHASE.every);
@@ -195,19 +197,55 @@ function jail(me, put) {
   C.cops.forEach((s, i) => { if (s === g) return; still(s); s.vel.set(0, 0, 0); const h = C.holders.indexOf(s); if (h < 0 || put) { s.dormant = true; s.cop.walk = null; return; } s.cop.walk = { to: P3(J.lobby.x[0] + 2 + h * 2.2, J.lobby.z[1] - 2.5), via: P3(GX, DZ), v: ARREST.inside }; });
   emit('chase', { what: 'jail', at: J.at, put });
 }
+// the guard has had enough: the gate opens, he comes in, and he calls more of them in (the ones in the lobby, and as many again as are missing). The last of them films it
+function enrage(g) {
+  const C = W.chase; if (C.angry || !g) return; C.angry = 'in'; C.allIn = false; C.due = null; C.turn = 0; gate(true);
+  C.gang = C.cops.filter(s => s !== g && s.cop && !s.dormant && !s.full).slice(0, WARDEN.gang); while (C.gang.length < WARDEN.gang) C.gang.push(post(J.lobby.x[0] + 2 + C.gang.length * 2.2, J.lobby.z[1] - 2.5));
+  for (const s of C.gang) { s.cop.walk = { gang: true }; s.cop.leg = 0; s.cop.beat = s.cop.film = false; } C.filmer = C.gang[C.gang.length - 1];
+  emit('chase', { what: 'angry', id: g.id, gang: C.gang.map(s => s.id), film: C.filmer.id });
+}
+// the called, a tick: through the station's door, down the corridor, in at the gate, and then round him (beat) or just inside; the one who films stands by the gate. True when every one of them is in the cell
+function gangStep(dt, me, beat) {
+  const C = W.chase; let n = 0;
+  C.gang.forEach((s, i) => { const m = s.cop; if (m.leg < 3) { _b.set(GX + (m.leg < 2 ? (i - 1) * 0.6 : 0), FOOT, m.leg === 0 ? DZ : m.leg === 1 ? HZ : J.z[1] - 1.3); walkTo(s, _b, WARDEN.run, dt); _b.sub(s.pos); if (_b.x * _b.x + _b.z * _b.z < 0.36) m.leg++; return; } n++; /* (near enough is there: they shoulder each other at a door) */
+    if (s === C.filmer) { m.film = true; walkTo(s, _b.set(GX + 0.9, FOOT, J.z[1] - 0.9), WARDEN.run, dt); } else if (beat) beatSpot(s, i + 1, me, dt); else walkTo(s, _b.set(GX - 0.9 + i * 0.9, FOOT, J.z[1] - 1.6), WARDEN.run, dt); });
+  return n === C.gang.length;
+}
+// his place in the ring round the beaten man, inside the cell
+function beatSpot(s, i, me, dt) { const a = i * 2.0944 + 0.6; _c.set(Math.max(J.x[0] + 0.45, Math.min(J.x[1] - 0.45, me.pos.x + dcos(a) * WARDEN.ring)), FOOT, Math.max(J.z[0] + 0.45, Math.min(J.z[1] - 0.45, me.pos.z + dsin(a) * WARDEN.ring))); walkTo(s, _c, WARDEN.run, dt); s.cop.beat = true; }
+// a rod comes down on him: thrown along it and up, his hands and feet gone for a moment; one of them takes his legs
+function blow(me, by) {
+  const C = W.chase; _a.subVectors(me.pos, by.pos).setY(0); if (_a.lengthSq() < 1e-6) _a.set(1, 0, 0); _a.normalize(); C.blows = (C.blows || 0) + 1; const legs = C.blows === WARDEN.legs && !me.fr.legs;
+  (C.fling || (C.fling = V3())).addScaledVector(_a, WARDEN.shove); me.vel.y += WARDEN.lift; me.stunT = Math.max(me.stunT, W.tick + 50); me.staggerT = Math.max(me.staggerT, W.time + 1); me.hitT = W.time; if (legs) me.fr.legs = true;
+  emit('chase', { what: 'blow', by: by.id, n: C.blows, legs, at: me.pos.toArray() });
+}
 // in the cell: the gate keeps him, the guard walks, and a rope on the guard has its answer
 function jailStep(dt, me) {
   const C = W.chase, g = C.guard, most = J.z[1] - R; if (me.pos.z > most) { me.pos.z = most; if (me.vel.z > 0) me.vel.z = 0; }
-  for (const s of C.cops) { const w = s.cop && s.cop.walk; if (!w || s === g || s.dormant) continue; if (w.via) { if (walkTo(s, w.via, w.v, dt)) w.via = null; } else if (walkTo(s, w.to, w.v, dt)) s.cop.walk = { to: w.to, v: 0 }; }
+  for (const s of C.cops) { const w = s.cop && s.cop.walk; if (!w || s === g || s.dormant || w.gang) continue; if (w.via) { if (walkTo(s, w.via, w.v, dt)) w.via = null; } else if (walkTo(s, w.to, w.v, dt)) s.cop.walk = { to: w.to, v: 0 }; }
   if (!g || g.full) return; const w = g.cop.walk;
-  for (const l of [me.line, me.line2]) if (l && l.body && l.body.cop) { const hit = l.body; releaseLine(me, false, l); if (hit === g && !C.angry && C.hands) { if (rand() < WARDEN.chance) { C.angry = 'in'; gate(true); emit('chase', { what: 'angry', id: g.id }); } else emit('chase', { what: 'warn', id: g.id }); } }
+  for (const l of [me.line, me.line2]) if (l && l.body && l.body.cop) { const hit = l.body; releaseLine(me, false, l); if (hit === g && !C.angry && C.hands) { if (rand() < WARDEN.chance) enrage(g); else emit('chase', { what: 'warn', id: g.id }); } }
   if (C.angry === 'in') {
-    // to the gate, through it, and to him
+    // to the gate, through it, and to him; the ones he called come running behind him
+    gangStep(dt, me, false);
     const inside = g.pos.z < J.z[1] - 0.2, atGate = Math.abs(g.pos.x - GX) < 0.15; if (!inside && !atGate) walkTo(g, _b.set(GX, FOOT, HZ), WARDEN.angry, dt); else if (!inside) walkTo(g, _b.set(GX, FOOT, J.z[1] - 1.3), WARDEN.angry, dt); else { _b.copy(me.pos); _b.y = FOOT; walkTo(g, _b, WARDEN.angry, dt); }
-    if (g.pos.distanceTo(me.pos) < WARDEN.grip) { C.hands = false; me.noHands = true; still(me); me.staggerT = Math.max(me.staggerT, W.time + 1.2); me.stunT = W.tick + 45; C.angry = 'out'; emit('chase', { what: 'hands', by: g.id }); }
-  } else if (C.angry === 'out') { const inside = g.pos.z < J.z[1] + 0.6; if (inside) walkTo(g, _b.set(GX, FOOT, HZ), WARDEN.pace * 1.5, dt); else { C.angry = null; gate(false); } }
+    if (g.pos.distanceTo(me.pos) < WARDEN.grip) { C.hands = false; me.noHands = true; still(me); me.staggerT = Math.max(me.staggerT, W.time + 1.2); me.stunT = W.tick + 45; C.angry = 'beat'; C.endT = W.time + WARDEN.most; C.nextBlow = W.time + WARDEN.every; emit('chase', { what: 'hands', by: g.id }); }
+  } else if (C.angry === 'beat') {
+    // the beating: the guard and the ones he called stand round him and their rods come down by turns; one of them only films. He is thrown about the cell and cannot leave it
+    const all = gangStep(dt, me, true); beatSpot(g, 0, me, dt); if (all && !C.allIn) { C.allIn = true; C.endT = Math.min(C.endT, W.time + WARDEN.all); }
+    if (C.due && W.time >= C.due.t) { blow(me, C.due.by); C.due = null; }
+    if (!C.due && W.time >= C.nextBlow) { const l = [g, ...C.gang].filter(s => s !== C.filmer && s.pos.distanceTo(me.pos) < WARDEN.reach); if (l.length) { const b = l[C.turn++ % l.length]; b.cop.swing = W.tick; C.due = { t: W.time + WARDEN.wind, by: b }; } C.nextBlow = W.time + WARDEN.every; }
+    /* (a stunned man on his feet stands where he is: a blow's throw is the rules' own, and dies away) */
+    if (C.fling) { me.pos.x += C.fling.x * dt; me.pos.z += C.fling.z * dt; C.fling.multiplyScalar(Math.max(0, 1 - 5 * dt)); }
+    me.pos.x = Math.max(J.x[0] + R, Math.min(J.x[1] - R, me.pos.x)); me.pos.z = Math.max(J.z[0] + R, Math.min(J.z[1] - R, me.pos.z));
+    if (W.time >= C.endT) { C.angry = 'out'; C.due = null; for (const s of [g, ...C.gang]) { s.cop.beat = false; s.cop.leg = 0; } emit('chase', { what: 'left' }); }
+  } else if (C.angry === 'out') {
+    // out again, the one who films last, and the gate shuts behind them; the called go back to the lobby
+    let inside = false; [g, ...C.gang].forEach((s, i) => { if (s === C.filmer && [g, ...C.gang].some(o => o !== s && o.pos.z < J.z[1] - 0.4)) { inside = true; return; } if (!s.cop.leg) { walkTo(s, _b.set(GX, FOOT, J.z[1] - 1.3), WARDEN.angry, dt); _b.sub(s.pos); if (_b.x * _b.x + _b.z * _b.z < 0.36) s.cop.leg = 1; } else walkTo(s, _b.set(GX + i * 1.1, FOOT, HZ), WARDEN.angry, dt); if (s.pos.z < J.z[1] + 0.6) inside = true; });
+    if (!inside) { C.angry = null; gate(false); C.gang.forEach((s, i) => { s.cop.film = false; s.cop.walk = { to: P3(J.lobby.x[0] + 2 + i * 2.2, J.lobby.z[1] - 2.5), via: P3(GX, DZ), v: ARREST.inside }; }); C.gang = []; C.filmer = null; }
+  }
   else if (walkTo(g, w.to, w.v, dt)) { w.turn = -w.turn; w.to.x = w.turn > 0 ? J.hall.x[1] - 2.5 : J.hall.x[0] + 2; }
 }
 // how fast they run now, a share of a sprint
 export const copPace = () => { const C = W.chase, k = Math.min(1, Math.max(0, (W.time - (C.t0 ?? W.time)) / CHASE.hot)); return CHASE.pace[0] + (CHASE.pace[1] - CHASE.pace[0]) * k; };
-export const chaseMix = (w, mix) => { const C = w.chase; mix(['run', 'caught', 'jail', 'free'].indexOf(C.phase)); mix(STAGES.indexOf(C.stage)); mix(C.grip); mix(C.hidden); mix(C.next); mix(C.strain); mix(C.gate ? 1 : 0); mix(C.hands ? 1 : 0); for (const s of C.cops) { mix(s.cop.rope); mix(s.cop.bestT); mix(s.cop.go ? 1 : 0); } if (C.car) { mix(C.car.pos.x); mix(C.car.pos.y); mix(C.car.pos.z); } if (C.at) { mix(C.at.x); mix(C.at.y); mix(C.at.z); } };
+export const chaseMix = (w, mix) => { const C = w.chase; mix(['run', 'caught', 'jail', 'free'].indexOf(C.phase)); mix(STAGES.indexOf(C.stage)); mix(C.grip); mix(C.hidden); mix(C.next); mix(C.strain); mix(C.gate ? 1 : 0); mix(C.hands ? 1 : 0); mix(C.blows | 0); if (C.fling) { mix(C.fling.x); mix(C.fling.z); } mix(['in', 'beat', 'out'].indexOf(C.angry)); for (const s of C.cops) { mix(s.cop.rope); mix(s.cop.bestT); mix(s.cop.go ? 1 : 0); } if (C.car) { mix(C.car.pos.x); mix(C.car.pos.y); mix(C.car.pos.z); } if (C.at) { mix(C.at.x); mix(C.at.y); mix(C.at.z); } };
