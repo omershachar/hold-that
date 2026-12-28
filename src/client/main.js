@@ -3366,6 +3366,8 @@ const SHARE = makeSharePage({ box: $('shareBox'), mine: () => shareNow(baseSetti
   heard: s => { if (takeEveryone(s)) { followKeys(); settingsTaken(); } }, goTo: id => { boardFrom = 'settings'; saveSettings(); state.mode = 'board'; showOnly('board'); board.goTo(id); } });
 // everyone's default as the host has it now: put on at once at the title, and after a battle or a menu that is open, the next time the page is
 function everyonesNow() { askEveryone().then(o => { if (!o) return; if (state.mode !== 'title') store.set('everyone', o.setup); else if (takeEveryone(o.setup)) { followKeys(); settingsTaken(); } }); } // (asked where there is a Board: the default is kept beside it)
+// the status page's link (server/status.html): Settings at Extras, where the host sees everyone's default. Once the title is up, and once: the address is put back, so a reload is the title
+if (location.hash === '#settings') { let n = 0; const t = setInterval(() => { if (state.mode === 'title' && bootDrawn) { clearInterval(t); history.replaceState(null, '', location.pathname + location.search); openSettings('title', 'extra'); } else if (++n > 200) clearInterval(t); }, 150); }
 /* a teaser in the menu (teaser.js): the hat opens its film at once, with sound and full screen; closed, the hat goes until Settings brings it back.
    The game's own sound is held down under the film and given back after */
 { let hushed = false;

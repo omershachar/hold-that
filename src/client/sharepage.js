@@ -21,8 +21,9 @@ export function makeSharePage({ box, mine, all, take, heard, goTo, sound }) {
     if (typed) return;
     box.innerHTML = `<h3>${esc(w.title)}</h3><div class="shr"><label for="shareName">${esc(w.name)}</label><input class="field" id="shareName" data-f="name" maxlength="20" autocomplete="off" spellcheck="false" value="${esc(store.get('netName', '') || '')}"></div>
       <p class="shl">${any ? says.map(s => `<span>${esc(s)}</span>`).join('') : esc(w.none)}</p>
-      <div class="shb">${board && any ? chip('share', w.share) : ''}${any ? chip('copy', w.copy) : ''}${chip('paste', w.paste, `aria-expanded="${sheet === 'in'}"`)}${host ? chip('all', w.all) : ''}${host && every ? chip('own', w.own) : ''}</div>
+      <div class="shb">${board && any ? chip('share', w.share) : ''}${any ? chip('copy', w.copy) : ''}${chip('paste', w.paste, `aria-expanded="${sheet === 'in'}"`)}</div>
       ${sheet ? `<textarea class="field" id="shareText" data-f="text" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="${esc(w.paste)}" placeholder="${esc(w.here)}" ${sheet === 'in' ? '' : 'readonly'}>${sheet === 'in' ? '' : esc(JSON.stringify(m, null, 1))}</textarea>` : ''}
+      ${host ? `<h3>${esc(w.every)}</h3><p class="shl" id="shareEvery">${every && countOf(every) ? shareSays(every, WORDS).map(s => `<span>${esc(s)}</span>`).join('') : esc(w.everyNone)}</p><div class="shb">${chip('all', w.all)}${every ? chip('own', w.own) : ''}</div>` : ''}
       <p class="shn" role="status">${esc(note)}${act ? chip('act', act.word) : ''}</p>`;
     const e = f && box.querySelector(`[data-f="${f}"]`); if (e) e.focus({ preventScroll: true });
   }

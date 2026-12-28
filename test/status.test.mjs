@@ -54,7 +54,7 @@ test('the right token opens both routes: once in the address, then by the cookie
   assert.match(cookie, /HttpOnly/); assert.match(cookie, /SameSite=Strict/); assert.ok(!cookie.includes(TOKEN), 'the cookie does not hold the token');
   const page = await get('/status', { cookie: cookie.split(';')[0] }), html = await page.text();
   assert.equal(page.status, 200); assert.match(html, /<title>Hold That: server status/);
-  assert.ok(!/(src|href)=/.test(html), 'the page asks for no other file');
+  assert.ok(!/(src|href)=/.test(html.replace('<a href="/#settings">', '')), 'the page asks for no other file (its one link, to the game, loads nothing)');
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'sha256-/);
   assert.equal((await get('/api/status', { cookie: cookie.split(';')[0] })).status, 200);
   assert.equal((await get('/api/status', { authorization: `Bearer ${TOKEN}` })).status, 200);
