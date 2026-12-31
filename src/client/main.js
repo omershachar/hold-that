@@ -79,6 +79,8 @@ import { esc, canRecord } from './util.js';
 import { sorryHeard, SORRY_WORDS } from './sorry.js';
 import { chaseEvent, policeEvent, chaseFrame, chaseRate, caughtAs, stareAt, PLEAD, rideFrame, noseAt, seatAt, RIDE, isHeld } from './chaseplay.js';
 import { gameEvent, gameFrame, gamesAt } from './gameplay.js';
+import { pingTo, pinged, pingFrame } from './ping.js';
+import { pingPlaces, nearDoor } from './pingway.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
 import { shiftPress, ringStep, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -261,7 +263,7 @@ function startBattle(n, opts = {}) {
   state.mode = 'intro'; state.intro = { t: 0, dur: noCard ? 0.01 : state.first ? FIRST_INTRO : state.training ? 2.4 : 3.4 }; // (noIntro: the drill the first flight ends in starts with no card)
   $('introEyebrow').textContent = state.training ? 'Training' : world.arena ? `${arenaEyebrow(def)} · ${ourArmy().name}${state.online ? ' · online' : ''}` : `${battleEyebrow(def)}${state.online ? ' · online' : ''}`; $('introName').textContent = def.name; $('introLine').textContent = gs(def.intro);
   $('introcard').hidden = noCard; $('hud').hidden = false; $('hud').classList.add('dim');
-  for (const id of ['cross', 'strikecue', 'gatemark', 'gamemark', 'gunmark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
+  for (const id of ['cross', 'strikecue', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'frozenbanner', 'prompt', 'lockhint', 'target', 'eta', 'whipchip']) $(id).hidden = true;
   $('mute').hidden = false;
   if (state.watching) { beginWatch(); return; }
   showOnly(null); Audio.whoosh(1); Music.setMode('battle'); Music.setTension(0.15);
@@ -330,7 +332,7 @@ function endBattle(how, byId) {
   if (state.watching) Music.setMode('end'); else { Music.sting(result === 'win'); Music.setMode(result === 'win' ? 'end' : 'low'); } // 'title' is the title alone: it has the far-away battle in it
   state.mode = 'outro'; state.outro = { t: 0, dur: 2.2, focus: (who || mySoldier() || world.soldiers[V.id] || world.soldiers[0]).pos.clone() };
   $('hud').classList.add('dim'); $('charge').classList.remove('on');
-  for (const id of ['cross', 'strikecue', 'gatemark', 'gamemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip', 'watchbar', 'watchlist']) $(id).hidden = true;
+  for (const id of ['cross', 'strikecue', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'prompt', 'target', 'eta', 'charge', 'turnhint', 'whipchip', 'watchbar', 'watchlist']) $(id).hidden = true;
   showPreview(null);
   lkEnd(); // the last freeze again, in place of the slow turn round the battle, where there is one to show
 }
@@ -1369,7 +1371,8 @@ const watchApps = (() => {
     room: () => [...ROOM_IDS.map(id => ({ id: 'room-' + id, label: MAPS[id], plan: planOf(id), now: fighting() ? world.map === id : chosenMap() === id, run: () => { const F = modeFacts(MSEL.mode); if ((F.room && F.room !== id) || (F.rooms && !F.rooms.includes(id))) { MSEL.mode = 'tdm'; store.set('modesPick', MSEL); } SET.map = id; saveSettings(); if (state.mode !== 'play') leaveMenu('title'); playChosen(); skipIntro(); } }))],
     /* the Sandbox: places, people, the world, you, the police (cops, above), and on our own network what is not released yet (tailnet.js) */
     places: () => DUO ? [] : [['cube', 'sandbox', 'cube'], ['dojo', 'duel-swing', 'dojo'], ['playground', 'playground', 'playground'], ['city', 'city3', 'city'], ...(UNRELEASED ? [['opencity', 'opencity', 'opencity'], ['rooftops', 'rooftops', 'rooftops']] : [])].map(([id, scene, map]) => ({ id: 'place-' + id, label: W.placed[id], now: fighting() && world.map === map, run: () => enter(scene) })),
-    try: () => DUO || !UNRELEASED ? [] : ['duel', 'team', 'flag', 'ride'].map(id => ({ id: 'try-' + id, label: W.tries[id], now: here() === 'open-' + id, run: () => enter('open-' + id) })),
+    // every place of the world he is in (pingway.js), and the way to it: he goes there himself
+    ping: () => { const s = fighting() && mySoldier(); return s ? pingPlaces(world).filter(p => pinged() === p.id || !p.there(s)).map(p => ({ id: 'ping-' + p.id, as: p.icon, label: W.pings[p.id] || p.name, mark: W.metres({ n: Math.round(nearDoor(p.at, s.pos).distanceTo(s.pos)) }), now: pinged() === p.id, run: () => { pingTo(world, s, p.id); } })) : []; },
     people: () => { const on = mine(), lv = v => { press('sDiff', v); SET.diff = v; saveSettings(); if (on) change({ op: 'rule', key: 'bots.0', value: v }, { op: 'rule', key: 'bots.1', value: v }); };
       return [sideRow('against', W.against, 1, 16), sideRow('with', W.with, 0, 11), { id: 'skill', label: W.skill, mark: WORDS.set.levels[SET.diff], level: SET.diff / 2, stay: true, nudge: d => lv(Math.max(0, Math.min(2, SET.diff + d))), run: () => lv((SET.diff + 1) % 3) }, bodyRow(on), ...(on && world.arena && !world.sv ? [{ id: 'clear', label: W.clear, stay: true, run: () => change({ op: 'clear', keep: [], all: true }) }] : [])]; },
     world: () => { if (!mine()) return []; const g = world.gravity, at = G.reduce((b, v, i) => Math.abs(v - g) < Math.abs(G[b] - g) ? i : b, 0), grav = i => change({ op: 'gravity', g: G[Math.max(0, Math.min(G.length - 1, i))] });
@@ -1410,7 +1413,7 @@ const watchApps = (() => {
     exp: () => EXPERIMENTS.map(({ id }) => { const is = on(id); return { id: 'exp-' + id, label: WORDS.exp.names[id], mark: onOff(is), on: is, stay: true, turn: v => expTurn(id, v), run: () => expTurn(id, !is) }; }),
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open({ ...m, ms: PHONE_MS }); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || UNDER[id] && UNDER[id] !== 'set' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : id === 'tell' ? BESIDE : id === 'go' ? menuBase() !== 'mp' : true, extra: () => wristHook.more ? wristHook.more() : [] });
+  return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open({ ...m, ms: PHONE_MS }); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || UNDER[id] && UNDER[id] !== 'set' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'ping' ? lists.ping().length > 0 : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : id === 'tell' ? BESIDE : id === 'go' ? menuBase() !== 'mp' : true, extra: () => wristHook.more ? wristHook.more() : [] });
 })();
 // over the title and the menus it is the same phone (phone.js), for everybody: the watch's key brings it, and puts it away. Not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
 const menuPhone = () => MENUS.includes(state.mode) && !state.watching;
@@ -2448,7 +2451,7 @@ function arenaMarkers(s) {
     em.hidden = mine.state === 'home'; if (!em.hidden) placeMarker(em, mine.carrier ? mine.carrier.pos : mine.pos, $('enemydist'), mine.carrier ? 'Thief' : 'Our flag');
     return;
   }
-  const games = world.games ? gamesAt(world, s) : []; gm.hidden = !games.length; if (games[0]) placeMarker(gm, games[0].pos, gd, games[0].name); // (a game waits on each of these roofs: gameplay.js)
+  const games = world.games ? gamesAt(world, s).filter(g => g.id !== pinged()) : []; gm.hidden = !games.length; if (games[0]) placeMarker(gm, games[0].pos, gd, games[0].name); // (a game waits on each of these roofs: gameplay.js)
   if (world.games) { em.classList.toggle('game', true); em.hidden = games.length < 2; if (games[1]) placeMarker(em, games[1].pos, $('enemydist'), games[1].name); const third = $('gamemark'); third.hidden = games.length < 3; if (games[2]) placeMarker(third, games[2].pos, $('gamedist'), games[2].name); return; }
   em.classList.remove('game');
   if (world.sv) {
@@ -2702,7 +2705,7 @@ function goThrough(to) {
   handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier; world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
   P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
   resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.charge = null; P.aimAt = null; P.lineAim = P.lineAim2 = null; P.markS = null; P.missAt = 0; freshView(s); for (const m of world.soldiers) { m.ppos = null; m.pturn = null; }
-  for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
+  for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
   CALLOUTS.reset(); OUTS.reset(); hideCallout(); renderToons(); Audio.whoosh(1); FX.fovKick = 1.2; dlog('hall', { in: !out, map: world.map });
 }
 function simStep(both) {
@@ -2826,6 +2829,7 @@ function frameBody(now) {
   if (state.mode === 'play') startGuns(); // (once: the gun models, if the title's battle never came in)
   airFrame(state.mode === 'play' ? world : null, !GH.on && mySoldier() || null, performance.now() / 1000); riverFrame(state.mode === 'play' ? world : null, camera.position, performance.now() / 1000); // (the river: riverplay.js)
   gameFrame(world, state.paused ? 0 : dt, state.mode === 'play'); // (the games on the roofs: gameplay.js)
+  { const s = world && mySoldier(), at = pingFrame(world, s, camera, now / 1000, dt), el = $('pingmark'), on = !!at && state.mode === 'play'; if (el.hidden === on) el.hidden = !on; if (on) placeMarker(el, at.pos, $('pingdist'), WORDS.watch.apps.pings[at.id] || at.name); } // (the way to the place he asked for on the phone: ping.js)
   peopleFrame(state.mode === 'play' ? world : null, camera.position, now, state.paused ? 0 : dt); // (the people in the streets: peopleplay.js)
   robotFrame(state.mode === 'play' ? world : null, camera, now, state.paused ? 0 : dt); // (the annoying robot companion: robotplay.js)
   chaseFrame(world, state.paused ? 0 : dt, now, state.mode === 'play', myPilot); // (the police: chaseplay.js)
@@ -3046,7 +3050,7 @@ function goFullscreen() {
 }
 function lockMouse() { if (input.pad) return; if (isTouch) { goFullscreen(); return; } if (!P.dragLook) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } } }
 // what a battle puts on the screen, put away as the menu comes back
-const BATTLE_SCREEN = ['hud', 'cross', 'strikecue', 'gatemark', 'gamemark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip'];
+const BATTLE_SCREEN = ['hud', 'cross', 'strikecue', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'touch', 'lockhint', 'frozenbanner', 'introcard', 'prompt', 'target', 'eta', 'wavebanner', 'whipchip'];
 function battleScreenOff() { for (const id of BATTLE_SCREEN) $(id).hidden = true; }
 function toTitle() {
   if (DUO && DUO.on) { DUO.leave(); return; }

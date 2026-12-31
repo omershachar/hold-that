@@ -30,7 +30,7 @@ test('freezing everyone, the sandbox, the rooms and the weapons are asked for in
   const on = things([{ ...list[0], items: [row('thaw', 'Let them go')] }], S), c = t => { did.length = 0; const r = understand(t, on, WORDS); if (r) r.run(); return did[0]; }; for (const t of ['let them go', 'unfreeze', 'unfreeze everyone', 'start time']) assert.equal(c(t), 'thaw', t);
 });
 test('with no button held only what begins with its name is for the watch', () => {
-  for (const [t, want] of [['watch freeze everyone', 'freeze everyone'], ['hey watch map off', 'map off'], ['[unk] watch more enemies', 'more enemies'], ['watch', ''], ['map off', null], ['i watch the map', null], ['', null], [null, null]]) assert.equal(woken(t), want, String(t));
+  for (const [t, want] of [['slab freeze everyone', 'freeze everyone'], ['hey slab', ''], ['watch freeze everyone', 'freeze everyone'], ['hey watch map off', 'map off'], ['[unk] watch more enemies', 'more enemies'], ['watch', ''], ['map off', null], ['i watch the map', null], ['', null], [null, null]]) assert.equal(woken(t), want, String(t));
 });
 test('friends: the ring is opened, a room is made and left by voice, "more friends" is still men beside you, and nobody\'s name is something to say', () => {
   const S = WORDS_ALL.watch.say, A = WORDS_ALL.watch.apps, row = (id, label, o = {}) => ({ id, label, run: () => did.push(id), ...o });

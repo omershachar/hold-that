@@ -223,6 +223,12 @@ async function watchChecks({ browser, url, check, watch }) {
   check('watch: B, Sandbox, World: gravity goes up and down again in the hand, which stays on it, and letting go changes nothing else', there && held.held && g0 === 0 && g1 > 0 && g2 === 0 && [more, down, let_].every(m => m && m.id === 'gravity') && !let_.held && await sb.evaluate(() => !!__holdthat.world.limits) && !wrong.length, { there, held, g0, g1, g2, more, down, let_, wrong });
   await press('b'); await press('b'); const went = await into('sand', 'places', 'place-opencity');
   check('watch: B, Sandbox, Places, Open City opens it', went && await until(sb, () => __holdthat.state.mode === 'play' && __holdthat.world.map === 'opencity' && __holdthat.sandbox.scene === 'opencity', 30000) && !wrong.length, { went, wrong });
+  // (Settings' Signs are off here, as they are for everybody: the way he asks for shows all the same)
+  { const where = () => sb.evaluate(() => { const b = __holdthat, m = document.getElementById('pingmark'), p = b.world.pilots[0].soldier.pos; b.__city ||= b.world; return { same: b.__city === b.world, at: p.toArray(), mark: !m.hidden && m.textContent.trim(), signs: b.SET ? b.SET.signs : null, menu: !!b.wrist.menu }; });
+  await sb.waitForTimeout(1500); const w0 = await where(); await press('b'); const asked = await into('ping', 'ping-duel'); await until(sb, () => !document.getElementById('pingmark').hidden, 10000); const w1 = await where(), gone = Math.hypot(...w1.at.map((v, i) => v - w0.at[i]));
+  check('watch: Ping, City duel shows the way and takes him nowhere', asked && w1.same && gone < 6 && /City duel \d+ m/i.test(w1.mark || '') && !w1.menu && !wrong.length, { asked, w0, w1, gone, wrong });
+  await sb.evaluate(() => { const w = __holdthat.world, S = w.games.spots[0], s = w.pilots[0].soldier; s.pos.set(S.at[0], S.at[1], S.at[2]); s.vel.set(0, 0, 0); });
+  check('watch: there, the sign is gone and the duel begins', await until(sb, () => document.getElementById('pingmark').hidden && __holdthat.world.games.phase !== 'wait', 10000) && !wrong.length, { wrong }); }
   await sb.context().close();
 }
 

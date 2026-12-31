@@ -45,3 +45,4 @@ export { COPS, CALL, copsNow, wantedNow, mayCall } from './police.js';
 export { gridOf } from './grid.js';
 export { SHOWREEL, REEL, reelRun, reelScore, reelStars, reelClips } from './showreel.js';
 export { setExtra, extraOf, resupply, LOOK_ID, EXTRA_SCALE } from './extras.js';
+export { stepCost } from './ways.js';

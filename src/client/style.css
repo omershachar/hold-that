@@ -1006,10 +1006,11 @@ body.watching #armschip,body.watching #cratemark{display:none}
 /* ---------- marks, flashes, banners ---------- */
 #dmg{position:fixed;left:50%;top:50%;width:180px;height:180px;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 #dmg i{position:absolute;left:50%;top:50%;width:60px;height:8px;margin-left:-30px;margin-top:-4px;border-radius:var(--r-soft);background:var(--enemy);opacity:0;transform-origin:50% 50%;transition:opacity .5s;box-shadow:0 0 10px var(--enemy)}
-#gatemark,#gamemark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 6px #000}
-#gatemark i,#gamemark i{display:block;width:12px;height:12px;border:2px solid var(--freeze);transform:rotate(45deg);box-shadow:0 0 8px var(--freeze-glow)}
+#gatemark,#gamemark,#pingmark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 6px #000}
+#gatemark i,#gamemark i,#pingmark i{display:block;width:12px;height:12px;border:2px solid var(--freeze);transform:rotate(45deg);box-shadow:0 0 8px var(--freeze-glow)}
 #enemymark.game{color:var(--freeze)}#enemymark.game i{border-color:var(--freeze);background:none;box-shadow:0 0 8px var(--freeze-glow)}
-#gatemark.edge i,#gamemark.edge i{border-radius:var(--r-round)}
+#gatemark.edge i,#gamemark.edge i,#pingmark.edge i{border-radius:var(--r-round)}
+#pingmark{color:#ffd76a}#pingmark i{width:18px;height:18px;border-color:#ffcf4d;box-shadow:0 0 8px #ffcf4d}
 /* the first flight's marks are large: the gate, the one star to aim at (the enemy's mark in the star's colour), the nearest ball; and the first battle's nearest enemy */
 #gatemark.big,#enemymark.big{font-size:var(--fs-body);gap:var(--sp-1);font-weight:600}
 #gatemark.big i{width:30px;height:30px;border-width:3px}
@@ -1907,7 +1908,7 @@ body.touch #pause .pause-acts>.btn{width:70px}
 /* Try it (livetry.js): the settings at the foot of the screen, the room over them. Only the plate takes the mouse */
 #settings .set-foot{background-color:#0d1114}#settings .set-foot>.btn:not(.ghost){background-color:var(--ours)} /* (what scrolls under it does not show through) */
 #tryLive{border-color:var(--sel-line);color:var(--ice)}#tryLive[hidden]{display:none}#liveBar{display:flex;align-items:center;gap:var(--sp-2)}#liveBar[hidden]{display:none}#liveBar .btn{padding:8px 20px}#liveBar .chip{min-height:38px}#liveSay{margin-left:auto;color:var(--dim);font-size:var(--fs-note)}
-body.live #hud,body.live #lockhint,body.live #frozenbanner,body.live #gatemark,body.live #gamemark,body.live #enemymark,body.live #target,body.live #eta,body.live #prompt,body.live #wavebanner,body.live #callout{display:none!important}
+body.live #hud,body.live #lockhint,body.live #frozenbanner,body.live #gatemark,body.live #gamemark,body.live #pingmark,body.live #enemymark,body.live #target,body.live #eta,body.live #prompt,body.live #wavebanner,body.live #callout{display:none!important}
 body.live #settings.overlay.open{inset:auto 0 0;height:auto;max-height:56vh;padding:0;justify-content:center;background:none;pointer-events:none}body.live #settings.overlay.open>.plate{pointer-events:auto;width:min(100%,1040px);min-height:0;margin:0 auto;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:rgba(12,16,19,.82);border:1px solid var(--hair);border-bottom:0;border-radius:16px 16px 0 0}
 body.live #settings .set-top,body.live #settings .set-foot,body.live #settings .set-tabs,body.live #settings #setDev,body.live #settings .set-pane[data-tab=keys]>.srow,body.live #settings .set-pane[data-tab=keys]>details:not(.free){display:none!important}body.live #keyboard .cap{height:40px}body.live #settings .say{margin:var(--sp-2) 0 4px;min-height:32px}body.live #settings #liveBar{position:sticky;top:0;z-index:3}
 body.live.touch #settings.overlay.open{inset:env(safe-area-inset-top,0px) 0 auto;max-height:none}body.live.touch #settings.overlay.open>.plate{width:auto;padding:var(--sp-2);border-radius:0 0 14px 14px;border:0}body.live.touch #settings .set-pane,body.live #tPause,body.live #turnhint,body.live #settings .srow:has(#sThird){display:none!important}

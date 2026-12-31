@@ -1,10 +1,10 @@
 // What the watch can do, as a list of apps: the map first, then everything else, each app a ring of its own. main.js gives the doing. One list for the wheel, the pointer, the keys and the voice (watchvoice.js). No DOM here.
 // my: { order: [ids], hide: [ids] }, the player's own arrangement, kept with the settings
-export const HOME = ['map', 'orders', 'play', 'freeze', 'room', 'sand', 'suit', 'friends', 'go', 'set', 'tell', 'screen', 'look', 'sound', 'exp'];
+export const HOME = ['map', 'ping', 'orders', 'play', 'freeze', 'room', 'sand', 'suit', 'friends', 'go', 'set', 'tell', 'screen', 'look', 'sound', 'exp'];
 // these live inside Settings, not on the first screen
 export const INSIDE = ['screen', 'look', 'sound', 'exp'];
 // the Sandbox is groups, a short screen each, and two of those have a list of their own one step further in: what is inside what. Back goes one level up
-export const SAND = ['places', 'people', 'world', 'me', 'cops', 'try'];
+export const SAND = ['places', 'people', 'world', 'me', 'cops'];
 export const UNDER = { ...Object.fromEntries(INSIDE.map(id => [id, 'set'])), ...Object.fromEntries(SAND.map(id => [id, 'sand'])), kit: 'me', whom: 'cops' };
 // one step over the first screen's grid: across it goes on to the next row, up and down it keeps its column and goes round; a short last row gives its last app
 export function gridStep(sel, n, cols, dx, dy) {

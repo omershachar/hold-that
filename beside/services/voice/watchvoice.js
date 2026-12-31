@@ -42,8 +42,8 @@ export function understand(heard, list, words = {}) {
   return as(null, kind === 'app' ? open : it.run);
 }
 
-// said with no button held, it is for the watch only when it is called first: what comes after its name ('' for the name alone), or null
-export function woken(heard) { const m = /^(?:\[unk\] )*(?:(?:hey|okay|the|my) )?watch\b(.*)$/.exec(String(heard ?? '').trim().toLowerCase()); return m ? m[1].trim() : null; }
+// said with no button held, it is for the Slab only when it is called first (its old name, watch, still wakes it): what comes after its name ('' for the name alone), or null
+export function woken(heard) { const m = /^(?:\[unk\] )*(?:(?:hey|okay|the|my) )?(?:slab|watch)\b(.*)$/.exec(String(heard ?? '').trim().toLowerCase()); return m ? m[1].trim() : null; }
 
 // the sentences the recogniser is told to expect, and every word of them alone, so that others made of the same words are heard too
 export function sentences(list) {
@@ -57,6 +57,6 @@ export function sentences(list) {
     else for (const s of [`${n} the game`, `${n} the battle`, `${n} please`]) say(s);
   }
   for (const w of new Set([...out].join(' ').split(' '))) out.add(w);
-  for (const w of ['watch', 'hey watch', 'please', 'everybody', 'everyone', 'make it', 'remove', 'bring back', 'higher', 'lower']) out.add(w);
+  for (const w of ['slab', 'hey slab', 'watch', 'hey watch', 'please', 'everybody', 'everyone', 'make it', 'remove', 'bring back', 'higher', 'lower']) out.add(w);
   return [...out];
 }
