@@ -9,7 +9,7 @@ import { GRADE_GLSL, GRADE_KEYS, gradeValues, comicValues } from './steellook.js
 
 // the glow alone: the pass's own blend over its input is left out (its last quad is skipped), and the last pass adds `glow` instead, through the same linear filter
 class GlowPass extends UnrealBloomPass {
-  constructor(...a) { super(...a); const quad = this.fsQuad, draw = quad.render.bind(quad); quad.render = r => { if (quad.material !== this.blendMaterial) draw(r); }; }
+  constructor(...a) { super(...a); const quad = this._fsQuad, draw = quad.render.bind(quad); quad.render = r => { if (quad.material !== this.blendMaterial) draw(r); }; }
   get glow() { return this.renderTargetsHorizontal[0].texture; }
 }
 // everyone stopped (src/sim/stop.js): cold spreads from the middle of the view as a ring (ice 0 to 1), and what it has passed is blue and white; what has a strong colour, an army's, keeps some of it

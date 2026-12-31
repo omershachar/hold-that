@@ -63,5 +63,12 @@ export function qSlerp(q, qb, t) {
   const sh = Math.sqrt(sq), ht = Math.atan2(sh, ch), ra = dsin((1 - t) * ht) / sh, rb = dsin(t * ht) / sh;
   return q.set(x * ra + bx * rb, y * ra + by * rb, z * ra + bz * rb, w * ra + bw * rb);
 }
+// q.setFromUnitVectors(a, b), as three r170 had it. It has no trigonometry in it, but three has since moved the line under which two opposite vectors get a turn of their own making
+// (1 + a.b under Number.EPSILON, now under 1e-8), so between the two lines the new one gives another quaternion, and a recording that passes there would part from its hashes
+export function qFromUnit(q, a, b) {
+  const r = a.x * b.x + a.y * b.y + a.z * b.z + 1;
+  if (r < Number.EPSILON) return (Math.abs(a.x) > Math.abs(a.z) ? q.set(-a.y, a.x, 0, 0) : q.set(0, -a.z, a.y, 0)).normalize();
+  return q.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, r).normalize();
+}
 // q.rotateTowards(qb, step): turn q at most `step` radians towards qb
 export function qTurnTowards(q, qb, step) { const d = q.x * qb.x + q.y * qb.y + q.z * qb.z + q.w * qb.w, angle = 2 * dacos(Math.abs(d < -1 ? -1 : d > 1 ? 1 : d)); if (angle === 0) return q; return qSlerp(q, qb, Math.min(1, step / angle)); }

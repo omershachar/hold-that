@@ -112,9 +112,20 @@ function water({ river, water: under, flow }, y0, mats) { const pos = [], uv = [
 export const CITY_MAT = { uUp: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() } };
 /* A flat face has one normal, so the sun, the sky and the shade fall on all of it alike: they are worked out at its corners and not again at every pixel, which on an integrated chip was half the price of the city.
    The sum is three's own (MeshLambertMaterial), so the picture is the same. A lamp near by (a flag's) is still lit pixel by pixel, and only where it reaches */
+// the lights a corner reads, declared as three declares them. Its whole list (lights_pars_begin) cannot be put in a vertex shader from three r188 on: one of its functions asks for dFdx, which only a pixel has
+const DAY_LIGHTS = `uniform vec3 ambientLightColor;
+#if NUM_DIR_LIGHTS > 0
+struct DirectionalLight { vec3 direction; vec3 color; };
+uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
+#endif
+#if NUM_HEMI_LIGHTS > 0
+struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; };
+uniform HemisphereLight hemisphereLights[ NUM_HEMI_LIGHTS ];
+vec3 getHemisphereLightIrradiance( const in HemisphereLight hemiLight, const in vec3 normal ) { return mix( hemiLight.groundColor, hemiLight.skyColor, 0.5 * dot( normal, hemiLight.direction ) + 0.5 ); }
+#endif`;
 const flatLit = (o, glass = false) => { const m = new THREE.MeshLambertMaterial(o); m.customProgramCacheKey = () => glass ? 'flatlit-glass' : 'flatlit'; m.onBeforeCompile = p => {
   if (glass) { p.uniforms.uUp = CITY_MAT.uUp; p.uniforms.uSun = CITY_MAT.uSun; }
-  p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\n#include <lights_pars_begin>\nvarying vec3 vDay;' + (glass ? '\nvarying vec3 vWorldN, vWorldP;' : '')).replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+  p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\n' + DAY_LIGHTS + '\nvarying vec3 vDay;' + (glass ? '\nvarying vec3 vWorldN, vWorldP;' : '')).replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
     ${glass ? 'vWorldN = normalize(mat3(modelMatrix) * objectNormal); vWorldP = (modelMatrix * vec4(position, 1.0)).xyz;' : ''}
     vec3 dayN = normalize(transformedNormal); vDay = ambientLightColor;
     #if NUM_DIR_LIGHTS > 0

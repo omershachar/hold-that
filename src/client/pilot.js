@@ -152,7 +152,7 @@ vec3 scarfAt(vec3 p, float t, inout vec3 n) {
   vec3 scarfP = position; if (aTail > 0.0) scarfP = scarfAt(position, aTail - 0.002, objectNormal);`)
       .replace('#include <begin_vertex>', 'vec3 transformed = scarfP;')
       .replace('#include <color_vertex>', `#include <color_vertex>
-  vColor = mix(mix(color, instanceColor, aAcc), instanceColor, iFx.y); vGauge = aGauge; vGas = iFx.x; vGlow = instanceColor * aAcc * (1.0 - iFx.y) * 0.4;`);
+  vColor.rgb = mix(mix(color, instanceColor, aAcc), instanceColor, iFx.y); vGauge = aGauge; vGas = iFx.x; vGlow = instanceColor * aAcc * (1.0 - iFx.y) * 0.4;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGauge; varying float vGas; varying vec3 vGlow;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   float gLit = vGauge > -0.5 ? step(vGauge, vGas) : 0.0; if (vGauge > -0.5) diffuseColor.rgb = mix(vec3(0.03, 0.035, 0.04), vec3(1.0, 0.72, 0.28), gLit);`)

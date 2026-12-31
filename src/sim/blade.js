@@ -6,7 +6,7 @@
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq, HEAVY, JETS, STAB, TOUCH, LONG } from './constants.js';
-import { dacos } from './dmath.js';
+import { dacos, qFromUnit } from './dmath.js';
 import { hitR } from './combat.js';
 import { cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
@@ -388,7 +388,7 @@ const _still = V3(); // (a surface: it does not move)
 // The longsword turns with the man who swings it: while it is on its way its arc goes round with his look, no faster than LONG.turn, so a cut followed onto a man who runs past still meets him
 const _tq = new THREE.Quaternion(), _tl = V3(), _ta2 = V3();
 function follows(s, a) {
-  _tl.fromArray(a.l || a.a); _ta2.subVectors(s.aim, _tl); const l = _ta2.length(); if (l < 1e-6) return; _ta2.multiplyScalar(Math.min(1, LONG.turn / l)).add(_tl).normalize(); _tq.setFromUnitVectors(_tl, _ta2);
+  _tl.fromArray(a.l || a.a); _ta2.subVectors(s.aim, _tl); const l = _ta2.length(); if (l < 1e-6) return; _ta2.multiplyScalar(Math.min(1, LONG.turn / l)).add(_tl).normalize(); qFromUnit(_tq, _tl, _ta2);
   a.l = [_ta2.x, _ta2.y, _ta2.z]; _tl.fromArray(a.a).applyQuaternion(_tq).normalize(); a.a = [_tl.x, _tl.y, _tl.z]; _ta2.fromArray(a.d).applyQuaternion(_tq).addScaledVector(_tl, -_tl.dot(_ta2)).normalize(); a.d = [_ta2.x, _ta2.y, _ta2.z];
 }
 export function arcsStep(dt) {

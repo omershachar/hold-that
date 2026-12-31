@@ -6,7 +6,7 @@
 //   setCommand(w, pilotId, cmd);  // any time; edge actions are kept until the next step consumes them
 //   step(w);                      // advances STEP seconds; w.events holds what happened
 import * as THREE from 'three';
-import { AMMO, TAKE } from './constants.js';
+import { AMMO, TAKE, qFromUnit } from './constants.js';
 import { GATE_Z, enemyGateZ, CORNERS, R, STEP, PUSH_MIN, PUSH_MAX, PILOT_CRAWL, CRAWL, HANDS, TRIM, FIRE_RATE, cleanFireRate, TAKEOVER_DELAY, TUNE, STAR, MASS, MAPS, DEFAULT_MAP, DEV_MAPS, BOX_MAPS, ARENAS, isArenaRoom, DUEL_START, GRAV, mapGravity, trimAccOf, mapGates, KICK_BUFFER, KICK_POWER, LINE, SWING, LEGS_THAW, ARMS, SPIN, HOLD, GUARD, H, V3, mulberry, quatFromUpFwd, dsin, dcos, dexp, sq, qAxisAngle, SBX, CROUCH, PRONE, STAB } from './constants.js';
 import { MOVES, giveMoves, gravityOf } from './moves.js';
 import { jumpKey, canJump, jumped, tooEarly } from './jump.js';
@@ -438,7 +438,7 @@ function crawlCarry(s, c, dir) {
   const same = held && h.a[0] * c.aim[0] + h.a[1] * c.aim[1] + h.a[2] * c.aim[2] > CRAWL_CARRY.look;
   if (feet && !same) { s.crawlHeld = null; return; }
   if (same) {
-    if (W.mv.wall) { const wl = was.length(); if (!feet && h.n.dot(n) < CRAWL_CARRY.corner && was.dot(n) < -CRAWL_CARRY.least * wl) { was.applyQuaternion(_cq.setFromUnitVectors(h.n, n)); h.round = true; } else if (feet || dir.dot(was) > CRAWL_CARRY.agree * wl * dir.length()) h.round = false; h.n.copy(n); }
+    if (W.mv.wall) { const wl = was.length(); if (!feet && h.n.dot(n) < CRAWL_CARRY.corner && was.dot(n) < -CRAWL_CARRY.least * wl) { was.applyQuaternion(qFromUnit(_cq, h.n, n)); h.round = true; } else if (feet || dir.dot(was) > CRAWL_CARRY.agree * wl * dir.length()) h.round = false; h.n.copy(n); }
     if (h.round || off < FACE_ON || dir.dot(was) < 0) { _v.copy(was).addScaledVector(n, -was.dot(n)); if (_v.length() > CRAWL_CARRY.least * was.length()) { const len = dir.length(); dir.copy(_v).setLength(len); return; } } // (into a concave corner nothing is left of the old way: the look decides)
   }
   // a look near straight into or out of the surface says little about a way along it, and a small turn of it there can say the opposite way: with the same keys held the hands
