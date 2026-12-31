@@ -178,7 +178,10 @@ function makeGate(z, colorHex, key) {
   // chevrons on the wall around the gate so it reads from across the room
   for (let i = 0; i < 4; i++) glows.push(new THREE.BoxGeometry(outer * 2 + 4 + i * 3, 0.25, 0.1).translate(0, (i % 2 ? -1 : 1) * (outer + 3 + Math.floor(i / 2) * 2), z - dir * 0.1));
   g.add(new THREE.Mesh(mergeGeometries(glows), glowMat));
-  const cor = new THREE.Mesh(new THREE.BoxGeometry(GATE_HALF * 2, GATE_HALF * 2, CORRIDOR), new THREE.MeshStandardMaterial({ color: 0x9aa4ac, map: starTex, roughness: 0.9, metalness: 0.2, side: THREE.BackSide }));
+  const corGeo = new THREE.BoxGeometry(GATE_HALF * 2, GATE_HALF * 2, CORRIDOR);
+  // remove the room-facing end cap so the gate corridor opens cleanly into the room instead of blocking the view until crossing z = +-H
+  const corIdx = Array.from(corGeo.index.array); corIdx.splice(dir > 0 ? 30 : 24, 6); corGeo.setIndex(corIdx); corGeo.clearGroups();
+  const cor = new THREE.Mesh(corGeo, new THREE.MeshStandardMaterial({ color: 0x9aa4ac, map: starTex, roughness: 0.9, metalness: 0.2, side: THREE.BackSide }));
   cor.position.set(0, 0, z + dir * CORRIDOR / 2); g.add(cor);
   const endLight = new THREE.Mesh(new THREE.PlaneGeometry(GATE_HALF * 1.6, GATE_HALF * 1.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.5), side: THREE.DoubleSide }));
   endLight.position.set(0, 0, z + dir * (CORRIDOR - 0.1)); g.add(endLight);
