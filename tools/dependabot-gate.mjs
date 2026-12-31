@@ -57,7 +57,7 @@ async function get(path, raw) {
   if (!r.ok) throw new Error(`GitHub answered ${r.status} to ${path}`); return r.json();
 }
 async function young(list) {
-  const out = []; for (const { name, version } of list) { const r = await fetch(REGISTRY + name.replace('/', '%2f')), t = r.ok ? (await r.json()).time?.[version] : null; if (!oldEnough(t)) out.push(`${name}@${version} is ${t ? `out since ${t.slice(0, 10)}, less than ${DAYS} days` : 'not dated by npm'}`); }
+  const out = []; for (const { name, version } of list) { const r = await fetch(REGISTRY + name.replaceAll('/', '%2f')), t = r.ok ? (await r.json()).time?.[version] : null; if (!oldEnough(t)) out.push(`${name}@${version} is ${t ? `out since ${t.slice(0, 10)}, less than ${DAYS} days` : 'not dated by npm'}`); }
   return out;
 }
 const allRuns = async sha => { const out = []; for (let p = 1; ; p++) { const r = await get(`commits/${sha}/check-runs?per_page=100&page=${p}`); out.push(...r.check_runs); if (!r.check_runs.length || out.length >= r.total_count) return out; } };
