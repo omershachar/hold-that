@@ -46,7 +46,7 @@ const FINAL = {
    each arena gets its own curated five-band palette & ink colour, far skyline outlines soften into room haze, close geometry gets fine interior pen lines so armor,
    visors and frozen suits keep crisp detail, and deepest shadows get subtle diagonal hatching */
 const COMIC = `#include <tonemapping_pars_fragment>
-  uniform sampler2D tScene, tDepth; uniform vec2 px, uClip; uniform float dotPx, uUpgrade, cVig, cFarFade, cFine;
+  uniform sampler2D tScene, tDepth; uniform vec2 px, uClip; uniform float dotPx, uUpgrade, cVig, cFarFade, cFine, cMist;
   uniform vec3 uPal0, uPal1, uPal2, uPal3, uPal4, uInkCol, uHazeCol;
   varying vec2 vUv;
   vec3 toned(){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb), 1.)).rgb; }
@@ -62,14 +62,14 @@ const COMIC = `#include <tonemapping_pars_fragment>
     vec3 c = toned(); float l = dot(c, vec3(.2126,.7152,.0722)), hi = max(c.r, max(c.g, c.b)), sat = hi > .02 ? (hi - min(c.r, min(c.g, c.b))) / hi : 0.;
     vec2 q = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / dotPx; float dots = (.5 - length(fract(q) - .5)) * .16 - .04;
     if (uUpgrade < .5) {
-      float ink = d >= 1. ? 0. : smoothstep(.03, .09, e);
+      float ink = d >= 1. ? 0. : smoothstep(.03, .09, e) * (1. - cMist * smoothstep(170., 240., linDepth(d)));
       float k = max(smoothstep(.5, .72, sat) * step(.12, hi), smoothstep(.2, .34, sat) * smoothstep(.5, .6, hi)); vec3 col = vec3(0.);
       if (k < 1.) col = ladderClassic(pow(l, .8) * 1.12 + dots) * (1. - k);
       if (k > 0.) { vec3 hue = c / max(hi, .02); col += clamp(mix(vec3(dot(hue, vec3(.333))), hue, 1.25), 0., 1.) * floor((hi + dots) * 4. + .5) * .25 * k; }
       gl_FragColor = vec4(mix(cold(col), vec3(.02,.028,.045), ink), 1.);
       return;
     }
-    float linD = linDepth(d), distFade = 1. - cFarFade * smoothstep(85., 250., linD);
+    float linD = linDepth(d), distFade = (1. - cFarFade * smoothstep(85., 250., linD)) * (1. - cMist * smoothstep(170., 240., linD)); // (cMist: what stands in the mist at the end of the Open City gets no ink, cityrim.js)
     float outerInk = d >= .9999 ? 0. : smoothstep(.03, .09, e) * distFade;
     float nearMask = d >= .9999 ? 0. : 1. - smoothstep(14., 44., linD), fineInk = 0.;
     if (nearMask > .01 && cFine > .01) {
@@ -90,7 +90,7 @@ export function makePost(renderer, scene, camera, samples) {
   const bloom = new GlowPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88);
   const mat = graded => new THREE.ShaderMaterial({ ...FINAL, defines: graded ? { GRADE: 1 } : {}, depthTest: false, depthWrite: false, toneMapped: false, uniforms });
   const def = comicValues('sphere'), v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
-  const cUniforms = { tDepth: { value: null }, dotPx: { value: 5 }, uUpgrade: { value: 0 }, uClip: { value: new THREE.Vector2(camera.near, camera.far) }, uPal0: { value: v3(def.pal[0]) }, uPal1: { value: v3(def.pal[1]) }, uPal2: { value: v3(def.pal[2]) }, uPal3: { value: v3(def.pal[3]) }, uPal4: { value: v3(def.pal[4]) }, uInkCol: { value: v3(def.ink) }, uHazeCol: { value: v3(def.haze) }, cVig: { value: def.vig }, cFarFade: { value: def.farFade }, cFine: { value: def.fine } };
+  const cUniforms = { cMist: { value: 0 }, tDepth: { value: null }, dotPx: { value: 5 }, uUpgrade: { value: 0 }, uClip: { value: new THREE.Vector2(camera.near, camera.far) }, uPal0: { value: v3(def.pal[0]) }, uPal1: { value: v3(def.pal[1]) }, uPal2: { value: v3(def.pal[2]) }, uPal3: { value: v3(def.pal[3]) }, uPal4: { value: v3(def.pal[4]) }, uInkCol: { value: v3(def.ink) }, uHazeCol: { value: v3(def.haze) }, cVig: { value: def.vig }, cFarFade: { value: def.farFade }, cFine: { value: def.fine } };
   const uniforms = { tScene: { value: target.texture }, tGlow: { value: null }, px: { value: new THREE.Vector2(1, 1) }, toneMappingExposure: { value: 1 }, ice: { value: 0 }, uPulse: { value: 0 }, t: { value: 0 }, ...Object.fromEntries(GRADE_KEYS.map(k => [k, { value: 0 }])) };
   let comicMat = null; const comicOf = () => comicMat || (comicMat = new THREE.ShaderMaterial({ vertexShader: FINAL.vertexShader, fragmentShader: COMIC, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...uniforms, ...cUniforms } }));
   const plain = mat(false), withGrade = mat(true), quad = new FullScreenQuad(plain);
@@ -102,6 +102,7 @@ export function makePost(renderer, scene, camera, samples) {
     setGrade(g) { const v = gradeValues(g); for (const k of GRADE_KEYS) uniforms[k].value = v[k]; this.graded = !!g; },
     setSamples(n) { wanted = n; if (this.comic) n = 0; if (target.samples !== n) { target.samples = n; target.dispose(); } }, // (the comic look cuts every edge itself: smoothing them first is paid for and thrown away)
     setIce(k) { uniforms.ice.value = k; },
+    setMist(k) { cUniforms.cMist.value = k; },
     setPulse(k) { uniforms.uPulse.value = k; },
     setPixelRatio(r) { ratio = r; },
     // w, h: css pixels. The glow is made at a third of them, whatever the pixel ratio

@@ -200,7 +200,7 @@ export function spreadDir(dir, deg, out) {
 export function freezePart(s, part, shooter) {
   if (W.chase && shooter && shooter.cop) return shock(s, shooter); // a policeman's rod freezes nobody (chase.js)
   if (W.chase && W.chase.calm) hitCop(s, shooter);
-  if (W.games && !(W.brawl && (s.sbxBot || shooter && shooter.sbxBot)) && spared(s, shooter)) return false; // (nobody is hurt before the count is over: games.js; but by who the sandbox put in to fight, and he: sandbox.js, brawl)
+  if (W.games && s.adrift == null && !(W.brawl && (s.sbxBot || shooter && shooter.sbxBot)) && spared(s, shooter)) return false; // (nobody is hurt before the count is over: games.js; but by the want of air past the city's edge, brink.js; but by who the sandbox put in to fight, and he: sandbox.js, brawl)
   if (s.nabbed || caught(s, shooter)) return false; // (somebody the police hold, or have just reached)
   if (shooter && shooter.police && rod(s, shooter)) return false; // (and one put into any other battle takes the sword out of a hand first: police.js)
   if (W.chase && W.chase.men && shooter && shooter !== s && shooter.pilot != null && s.pilot != null) return false; // (two who run together do not cut each other)

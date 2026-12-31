@@ -315,7 +315,7 @@ editMesh.count = 0; editMesh.visible = false; editMesh.frustumCulled = false; sc
 function cityShades(list, mesh, world) {
   let n = 0; const stars = gfxMat && world && world.stars;
   for (const s of list) {
-    if (s.dormant || n >= CITY_SHADES) continue;
+    if (s.dormant || s.adrift != null || n >= CITY_SHADES) continue;
     const p = s.rpos || s.pos; let gy = -HY;
     if (stars && p.y > -HY + 1.5) for (const b of stars) if (b.part !== 'gone' && b.max && b.max.y > gy && b.max.y <= p.y + 0.3 && p.x >= b.min.x - 0.35 && p.x <= b.max.x + 0.35 && p.z >= b.min.z - 0.35 && p.z <= b.max.z + 0.35) gy = b.max.y;
     const k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); mesh.setMatrixAt(n++, _shadeM);
@@ -328,8 +328,14 @@ function setCity(stars) {
   const key = roomMap + stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
   cityKey = key; cityNow = buildCityRoom(roomMap, stars, CITY_SUN, SKY_HAZE, SKY_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group); getEnv();
 }
+// the light at the end of the Open City (cityrim.js): it turns with the sky there, and is the day's again on the way back. Only numbers the city's materials read anyway: it costs nothing
+const EVE = { fog: 0xc98a68, ambient: [0xb39ab4, 0.95], sun: [0xff9448, 2.9], sun2: [0x8a86c0, 0.4], hemi: 0.42 }, NIGHT = { fog: 0x171322, ambient: [0x6d6f9c, 0.62], sun: [0xffa766, 3.1], sun2: [0x6a78b8, 0.3], hemi: 0.2 }, _eve = new THREE.Color(), _low = new THREE.Vector3(); let rimWas = 0;
+function rimLight({ dusk, mist, open, sun: low }) { composer.setMist(mist * (1 - open)); const D = ROOM_LOOK.city, to = (a, b, c) => a + (b - a) * dusk + (c - (a + (b - a) * dusk)) * open, hue = (c, a, b, n) => c.setHex(a).lerp(_eve.setHex(b), dusk).lerp(_eve.setHex(n), open); rimWas = dusk;
+  hue(cityFog.color, SKY_HAZE, EVE.fog, NIGHT.fog); for (const [l, k] of [[ambient, 'ambient'], [sun, 'sun'], [sun2, 'sun2']]) { hue(l.color, D[k][0], EVE[k][0], NIGHT[k][0]); l.intensity = to(D[k][1], EVE[k][1], NIGHT[k][1]); } hemi.intensity = to(D.hemi, EVE.hemi, NIGHT.hemi);
+  // (the shade in the streets is painted for the day's sun, so the light only leans toward the evening's)
+  sun.position.copy(CITY_SUN).lerp(_low.copy(low).setY(0.42).normalize(), dusk * 0.8).normalize().multiplyScalar(100); }
 let roomMap = '';
-export function setRoom(map, beads = null) {
+export function setRoom(map, beads = null) { rimWas = 0; composer.setMist(0); cityFog.color.setHex(SKY_HAZE);
   roomMap = map;
   const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : cityRoom(map) ? 'city' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
   const on = rm !== 'steel' && rm !== 'dojo' && rm !== 'city', lookKey = rm === 'hull' ? 'hull' : on ? 'sphere' : rm, k = ROOM_LOOK[lookKey]; lookKeyNow = lookKey; setRoomSize(map); cityOn = rm === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; scene.fog = cityOn ? cityFog : null; [cityFog.near, cityFog.far] = HAZE[map] || [130, 760];
@@ -2419,8 +2425,13 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
   const narrow = clamp(camera.aspect / 1.3, 0.5, 1); viewModel.scale.set(narrow, 1, 1); viewModel.position.set(0, narrow < 1 ? -0.04 : 0, 0); }
 // a room with no bloom (the City, the dojo) draws straight to the canvas: the composer would only copy the picture through a half-float
 // target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
-export function render() { if (cityOn && cityNow) cityNow.tick(camera); if (!composed()) return renderer.render(scene, camera);
-  const glow = glows(); composer.setSamples(glow || SMOOTH ? QUALITY[GFX.level].msaa : 4); composer.render(glow); } // (4: what the canvas would have had)
+// the end of the city has shaders of its own, and built when first seen each would be a hitch just there: they are built in the city's first seconds, one at a time with pictures between
+let coldFor = 0;
+// what is drawn over the finished picture, on a piece of the glass: the city's map (citymap.js). null: nothing
+let overlay = null; export const setOverlay = f => { overlay = f; };
+function warmRim() { if (++coldFor % 15) return; const o = cityNow.cold.shift(), was = renderer.getRenderTarget(); try { if (composed()) renderer.setRenderTarget(composer.target); renderer.compile({ traverse: f => f(o), traverseVisible() { } }, camera, scene); } catch { /* it is built when it is drawn */ } renderer.setRenderTarget(was); }
+export function render() { if (cityOn && cityNow) { cityNow.tick(camera); if (cityNow.cold.length) warmRim(); if (cityNow.rim && (cityNow.rim.dusk || rimWas)) rimLight(cityNow.rim); } if (!composed()) { renderer.render(scene, camera); if (overlay) overlay(renderer); return; }
+  const glow = glows(); composer.setSamples(glow || SMOOTH ? QUALITY[GFX.level].msaa : 4); composer.render(glow); if (overlay) overlay(renderer); } // (4: what the canvas would have had)
 
 // wipe transient effects between battles
 export function clearFx() { SIGNS.length = 0; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; for (const m of flyKnife) m.count = 0; fx.clear(); for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); ropeWorld = null; ropeGeo.setDrawRange(0, 0); }

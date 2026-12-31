@@ -64,7 +64,7 @@ test('with a hand on his weapon he holds less: the turn he stood before now thro
 
 test('he jumps off with the speed of the car, and a crash throws him on the way it went', () => {
   const o = crew(), { w, b, C } = o; both(w, 1.5, { move: [0, 1] }); both(w, 0.05, { move: [0, 1] }, { charge: 0.5 }); assert.equal(seatOf(C, b), null); assert.ok(b.vel.z < -20 && b.vel.y > HANG.jump * 0.6, `${b.vel.toArray()}`);
-  const q = crew(); q.C.pos.set(0, 60, -395); q.C.vel.set(0, 0, -38); const got = both(q.w, 1, { move: [0, 1], sprint: true }); assert.ok(got.some(e => e.what === 'thrown'), JSON.stringify(got));
+  const q = crew(), T = q.w.stars.reduce((m, s) => s.max.y > m.max.y && s.h.x > 6 ? s : m); q.C.pos.set(T.c.x, T.max.y - 4, T.max.z + 20); q.C.vel.set(0, 0, -38); /* (into the tallest tower: past the city's edge there is no wall) */ const got = both(q.w, 1, { move: [0, 1], sprint: true }); assert.ok(got.some(e => e.what === 'thrown'), JSON.stringify(got));
 });
 
 test('whoever comes down on its roof has hold of it, and one who is put Out has not', () => {

@@ -95,7 +95,7 @@ export const Audio = (() => {
   function hold(on) { held = on; pageShown(); }
   const soon = () => ctx.currentTime + leadOf(ctx.baseLatency);
   const ok = () => ctx && !muted && !document.hidden && !held;
-  const musicLevel = () => SET.musicOn && MUSIC_HERE.on ? SET.music / 100 : 0;
+  let vac = false; const musicLevel = () => !vac && SET.musicOn && MUSIC_HERE.on ? SET.music / 100 : 0;
   const jit = (r = 0.04) => 1 + (Math.random() * 2 - 1) * r;
 
   function setRoom(map) {
@@ -626,6 +626,10 @@ export const Audio = (() => {
     burst(t + 0.12, 0.92, 'highpass', 2600, 0.12 * vol, p);
   }
 
+  // no air round him (airplay.js): the city's sound and the music are gone at once, and what is left is his own blood, which goes round the stage as a menu's click does
+  function vacuum(on) { if (!ctx || on === vac) return; vac = on; glide(sfxOut.gain, on ? 0.015 : 1); glide(musicBus.gain, musicLevel()); }
+  function pulse(vol = 1) { if (!ok()) return; const t = soon(); for (const [at, f, v] of [[0, 58, 0.9], [0.13, 46, 0.6]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f, t + at); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + at + 0.14); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v * vol, t + at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.18); o.connect(g); g.connect(uiBus); o.start(t + at); o.stop(t + at + 0.2); } }
+
   // Dynamic wind & live tension rope hum (pitch climbs with swing speed and rope pull!)
   let windG = null, windF = null, humR = null, humRO1 = null, humRO2 = null, windSrc = [], windAt = -1, humAt = -1;
   function wind(level = 0, pull = 0, on = true) {
@@ -801,7 +805,7 @@ export const Audio = (() => {
   return {
     setRoom, setUnderwater, setDist, carHum, sgOpen, sgShell, sgClose, dryFire, swap, scopeIn,
     lineLatch, lineMiss, slip, trimJet, pushOff, parry, clash, glance, mineLay, nadeBounce,
-    splash, siren, dial, mumble, whistle, cellDoor, chirp, health, hear, hold, tap, untap,
+    splash, vacuum, pulse, siren, dial, mumble, whistle, cellDoor, chirp, health, hear, hold, tap, untap,
     init, wind, zap, pop, rifle, shotgun, mg, mgHit, jam, bolt, magOut, magIn, magReady,
     lob, tick, iceBurst, freeze, hurt, thud, cleave, bump, crawlTick, click, chime, radio,
     fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag,
