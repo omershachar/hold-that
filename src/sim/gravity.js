@@ -5,7 +5,7 @@
 // no more than GRAV.power over the speed along the rope. Two ropes add. The pull stalls where the turn is LINE.maxG, as the reel always has, and a taut rope breaks at GRAV.breakG.
 // Letting go changes nothing: you leave with the speed you have. Pulling burns the tank, and only footing fills it.
 import * as THREE from 'three';
-import { V3, EYE, GRAV, LINE, STEP, R, ABSORB, IMPACT_TIERS, sq, ropeRangeOf } from './constants.js';
+import { V3, EYE, GRAV, LINE, STEP, R, ABSORB, IMPACT_TIERS, DIVE, sq, ropeRangeOf } from './constants.js';
 import { W, emit } from './ctx.js';
 import { tether, anchored, crawlAxes, sweepEnv } from './physics.js';
 import { freezePart } from './combat.js';
@@ -213,6 +213,14 @@ const tierOf = v => W.mv.rope.safe ? 0 : v >= GRAV.hurtFull ? 3 : v >= GRAV.hurt
 // from physics.bounce, as a body meets a surface of normal n at `speed` into it. True: the body is in a roll and goes on along the surface, and the surface has nothing more to say
 export function landing(s, n, speed) {
   if (s.full || s.orb) return false; const G = GRAV;
+  if (s.dive && n.y >= G.footing) {
+    s.dive = false; s.prone = true; s.wantCrouch = true; s.crouched = true; s.noProne = true; s.tuckT = 0;
+    s.grab = false; s.absorb = null; s.run = null; s.swing = null; s.hit = null;
+    s.vel.y = 0; s.vel.x *= DIVE.landKeep; s.vel.z *= DIVE.landKeep;
+    s.crawl = V3().copy(s.vel);
+    emit('bump', { id: s.id, speed, caught: true });
+    return true;
+  }
   if (W.mv.land && n.y >= G.footing && !s.roll && weigh(s, n, speed)) return true;
   if (W.roll && s.tucked && !s.roll && speed >= G.rollFrom && tierOf(speed) <= 1 && landRoll(s, n, speed)) return true;
   // (moves.js, roll) a fast landing with speed along the ground rolls with no key, and goes on with just that speed

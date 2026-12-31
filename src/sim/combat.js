@@ -4,7 +4,7 @@ import { scare, EYES, personAlong, shootPerson } from './people.js';
 import { robotAlong, hitRobot } from './robot.js';
 import { rod, caught } from './police.js';
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, CROUCH, PRONE, TUNE, TUCK, SHOT, MG, SHOTGUN, MASS, GATE_Z, GUARD, GRAV, M24, RANGE, STAR, BRACE, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, CROUCH, PRONE, SLIDE, TUNE, TUCK, SHOT, MG, SHOTGUN, MASS, GATE_Z, GUARD, GRAV, M24, RANGE, STAR, BRACE, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { braceK } from './brace.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
@@ -112,7 +112,7 @@ export function castShot(shooter, origin, d, through = null, maxDist = Infinity)
   return { hit, t };
 }
 
-export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.prone ? EYE - PRONE.eye : s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched body's eye is lower, a prone one's is on the floor)
+export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.prone ? EYE - PRONE.eye : s.slide ? EYE - SLIDE.eye : s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched or sliding body's eye is lower, a prone one's is on the floor)
 
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 
