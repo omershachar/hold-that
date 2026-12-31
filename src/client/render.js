@@ -71,7 +71,7 @@ const hemi = new THREE.HemisphereLight(0xb6c3cf, 0x2a3138, 0.6); hemi.position.s
 export const composer = makePost(renderer, scene, camera, QUALITY[GFX.level].msaa);
 const bloom = composer.bloom; composer.setComic(COMIC); // (Settings, Display, Comic; or ?look=comic for one visit)
 let sharedEnv = null;
-function getEnv() { if (!sharedEnv) { const pm = new THREE.PMREMGenerator(renderer); sharedEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); setCarMatUp(true, sharedEnv); setStationMatUp(true, sharedEnv); } return sharedEnv; } // (making it draws, so never while the files load: the title's menu comes first. The car and the station get it when it is there)
+function getEnv() { if (!sharedEnv) { const pm = new THREE.PMREMGenerator(renderer); sharedEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); setCarMatUp(true, sharedEnv); setStationMatUp(true, sharedEnv); } return sharedEnv; } // (making it draws, so never while the files load: the title's menu comes first)
 let gfxUp = true, gfxMat = true, lookKeyNow = 'sphere'; composer.setUpgrade(true); composer.setComicLook(lookKeyNow); FIG_MAT.uUp.value = CITY_MAT.uUp.value = HULL_MAT.uUp.value = 1; setCarMatUp(true); setStationMatUp(true); if (typeof document !== 'undefined') document.body.classList.add('gfx-mat');
 export const gfxUpgradeOn = () => true;
 export const gfxMaterialsOn = () => true;
@@ -85,7 +85,7 @@ export function setGfxUpgrade() {
 export function setGfxMaterials() {
   gfxMat = true; SET.gfxMaterials = 1;
   FIG_MAT.uUp.value = CITY_MAT.uUp.value = HULL_MAT.uUp.value = 1;
-  setCarMatUp(true, getEnv()); setStationMatUp(true, getEnv());
+  setCarMatUp(true, sharedEnv); setStationMatUp(true, sharedEnv);
   if (typeof document !== 'undefined') document.body.classList.add('gfx-mat');
   vmGuardMat.roughness = 0.3; vmGuardMat.metalness = 0.58;
   vmLeatherMat.roughness = 0.9;
@@ -323,7 +323,7 @@ function cityShades(list, mesh, world) {
 const CITY_FLOOR = new THREE.Color(0x8a8172), cityFog = new THREE.Fog(SKY_HAZE, 130, 760), HAZE = { opencity: [230, 1150] }; let cityOn = false, cityNow = null, cityKey = '', cityShade = null;
 function setCity(stars) {
   const key = roomMap + stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
-  cityKey = key; cityNow = buildCityRoom(roomMap, stars, CITY_SUN, SKY_HAZE, SKY_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group);
+  cityKey = key; cityNow = buildCityRoom(roomMap, stars, CITY_SUN, SKY_HAZE, SKY_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group); getEnv();
 }
 let roomMap = '';
 export function setRoom(map, beads = null) {
