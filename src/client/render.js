@@ -2427,9 +2427,11 @@ export function resize() { GFX.lastDraw = 0; const w = window.innerWidth, h = wi
 // target and a dozen blur passes that add nothing at strength 0. The canvas has its own multisampling, and the renderer tones and encodes it as the output pass would
 // the end of the city has shaders of its own, and built when first seen each would be a hitch just there: they are built in the city's first seconds, one at a time with pictures between
 let coldFor = 0;
+// what is drawn over the finished picture, on a piece of the glass: the city's map (citymap.js). null: nothing
+let overlay = null; export const setOverlay = f => { overlay = f; };
 function warmRim() { if (++coldFor % 15) return; const o = cityNow.cold.shift(), was = renderer.getRenderTarget(); try { if (composed()) renderer.setRenderTarget(composer.target); renderer.compile({ traverse: f => f(o), traverseVisible() { } }, camera, scene); } catch { /* it is built when it is drawn */ } renderer.setRenderTarget(was); }
-export function render() { if (cityOn && cityNow) { cityNow.tick(camera); if (cityNow.cold.length) warmRim(); if (cityNow.rim && (cityNow.rim.dusk || rimWas)) rimLight(cityNow.rim); } if (!composed()) return renderer.render(scene, camera);
-  const glow = glows(); composer.setSamples(glow || SMOOTH ? QUALITY[GFX.level].msaa : 4); composer.render(glow); } // (4: what the canvas would have had)
+export function render() { if (cityOn && cityNow) { cityNow.tick(camera); if (cityNow.cold.length) warmRim(); if (cityNow.rim && (cityNow.rim.dusk || rimWas)) rimLight(cityNow.rim); } if (!composed()) { renderer.render(scene, camera); if (overlay) overlay(renderer); return; }
+  const glow = glows(); composer.setSamples(glow || SMOOTH ? QUALITY[GFX.level].msaa : 4); composer.render(glow); if (overlay) overlay(renderer); } // (4: what the canvas would have had)
 
 // wipe transient effects between battles
 export function clearFx() { SIGNS.length = 0; beams.length = 0; bursts.length = 0; nadeBody.count = nadeLamp.count = burstShell.count = 0; for (const m of flyKnife) m.count = 0; fx.clear(); for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) setCornerLit(g, i, false); showPreview(null); ropeWorld = null; ropeGeo.setDrawRange(0, 0); }

@@ -777,6 +777,11 @@ body.gfx-mat #cross{box-shadow:0 0 0 1px rgba(221,228,232,.42),0 0 0 2.5px rgba(
 body.gfx-mat #cross::before,body.gfx-mat #cross::after{box-shadow:0 0 0 1px rgba(5,9,14,.85)}
 body.gfx-mat.pale #cross{box-shadow:0 0 0 1px rgba(16,19,22,.65),0 0 0 2.5px rgba(255,255,255,.72);filter:drop-shadow(0 0 1.2px rgba(255,255,255,.88))}
 body.gfx-mat.pale #cross::before,body.gfx-mat.pale #cross::after{box-shadow:0 0 0 1px rgba(255,255,255,.75)}
+/* the Open City's map is a model drawn on the glass under this canvas (citymap.js): the canvas keeps its icons and nothing behind them. big: the whole city, beside the crosshair (the panels' places are written on them by hudlayout.js, so this has to say important) */
+#map.solid,body.gfx-mat #map.solid{background:none}
+#mapbox.big,body.watchup #mapbox.big{display:block!important;opacity:1;transition:none;position:fixed!important;left:16px!important;top:50%!important;right:auto!important;bottom:auto!important;transform:translateY(-50%)!important;z-index:3;pointer-events:none}
+#mapbox.big .k{display:none}
+#mapbox.big #map{width:min(82vh,calc(50vw - 40px));height:min(82vh,calc(50vw - 40px))}
 #mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin-top:1px;text-shadow:0 0 3px #000}
 #killfeed{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(300px,45vw)}
 #killfeed div{font-size:var(--fs-micro);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-right:2px solid var(--line);opacity:.95;transition:opacity .6s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}

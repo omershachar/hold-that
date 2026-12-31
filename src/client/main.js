@@ -62,7 +62,7 @@ import { Audio, Music, MUSIC_HERE } from './audio.js';
 import {
   canvas, renderer, camera, composer, QUALITY, GFX, applyQuality, setRoom, setStars, setGateColor, setCornerLit, addBeam, addRifleBeam, RIFLE_BEAM, SHOTGUN_BEAM, warmScene, addBurst, fx, vmFlare, setGfxUpgrade, gfxUpgradeOn, setGfxMaterials, gfxMaterialsOn, renderGrenades, beams, emit, ICE, frostBurst, addImpact, setHurtLook,
   updateFx, vmGun, vmLamp, kneeMat, knees, kneeShins, FROZEN_COLOR, renderSoldiers, showPreview, resize, render, clearFx,
-  setBlade, drawnBlade, UNSEEN, scene, renderEdits, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, stickBlade, throwBack, speedFx,
+  setBlade, drawnBlade, UNSEEN, scene, renderEdits, renderBlades, renderFlags, setFlags, setVents, pulseVents, updateViewModel, mover, wristWatch, watchUp, vmLeftShown, dialOnGlass, swayViewModel, vmSleeveMat, viewModel, renderLines, renderAimMark, addSign, setArcAlpha, slashFlash, stickBlade, throwBack, speedFx, setOverlay
 } from './render.js';
 import { makeMenuBack, menuShot } from './menuback.js';
 import { placeCrates } from './cratedraw.js';
@@ -82,7 +82,7 @@ import { gameEvent, gameFrame, gamesAt } from './gameplay.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
 import { shiftPress, ringStep, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
-import { drawMap, nextRange, RANGES } from './tacmap.js';
+import { drawMap, nextRange, RANGES } from './tacmap.js'; import { buildCityMap } from './citymap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
 import { pick as pickOf, parts as partsOf, clash, DOES, OVER } from './keyshare.js';
 import { stepWide } from './limbcap.js'; import { onHilt } from './gunside.js'; import { makeRunner, begunBy, bindTo, setupCode, readSetup, READY, stepOf, freeSlot, wallMoved, readyChord } from './combos.js'; import { WALL, newWall, wallAble, wallDown, wallStep, wallGoes } from './wallwalk.js'; import { newWallView, resetWallView, viewAble, viewDown, viewStep, viewWay, viewAhead } from './wallview.js'; import { atWall } from './groundpose.js'; import { weightWide, weightEye, landingDip } from './weightgait.js'; import { makeComboPage, makeSetup } from './combopage.js';
@@ -1355,7 +1355,7 @@ const watchApps = (() => {
   // (always there: dim where nobody floats about, and in a mode that has no choice of it)
   const bodyRow = on => { const mode = on ? world.battle : MSEL.mode; if (!bodiesRow(mode) || on && world.gravity > 0) return { id: 'bodies', label: WORDS.modes.bodies, level: 0, idle: true, nudge() { }, run() { } };
     const L = bodyStays(mode), s = L.includes(SET.bodies) ? SET.bodies : null; return steps('bodies', WORDS.modes.bodies, L.length, L.indexOf(s), WORDS.modes.bodiesOpts({ s, normal: bodiesNormal(mode) }), i => { SET.bodies = L[i]; saveSettings(); if (on) change({ op: 'bodies', s: L[i] }); }); };
-  const reachRow = () => steps('mapRange', W.reach, RANGES.length, Math.max(0, RANGES.indexOf(SET.mapRange)), W.reaches[RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid'], i => { SET.mapRange = RANGES[i]; saveSettings(); });
+  const reachRow = (big = false) => { const now = big ? CMAP.range : RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid'; return steps('mapRange', W.reach, RANGES.length, RANGES.indexOf(now), W.reaches[now], i => { if (big) CMAP.range = RANGES[i]; else { SET.mapRange = RANGES[i]; saveSettings(); } }); };
   // the scene he is in, and a place opened from wherever the watch is
   const here = () => fighting() && SBX.scene ? SBX.scene.id : null, enter = id => { Audio.init(); if (state.mode !== 'play') leaveMenu('title'); loadScene(id); lockMouse(); };
   const lists = {
@@ -1394,7 +1394,7 @@ const watchApps = (() => {
         dye('ours', W.ours, 'ours', SWATCH.army, army('ours'), c => { WARD.ours.color = c; put(); }), dye('theirs', W.theirs, 'theirs', SWATCH.army, army('theirs'), c => { WARD.theirs.color = c; put(); }), dye('cloth', W.cloth, 'ours', SWATCH.second, me0.second, c => all('ours', { second: c })), dye('accent', W.accent, 'ours', SWATCH.accent, me0.accent, c => all('ours', { accent: c })),
         { id: 'plain', label: W.plain, stay: true, run: () => { WARD = cleanWardrobe(null); put(); } }]; }, // (the game's own colours)
     // the map: how far it reaches (the picture is phone.js's)
-    map: () => [reachRow()],
+    map: () => [reachRow(roomForBig())],
     // the rest of Settings, from the phone's own
     set: () => [{ id: 'to-settings', label: W.allset, more: true, run: () => { const at = menuBase(); if (state.mode === 'play') togglePause(true); else leaveMenu(at); openSettings(at === 'play' ? 'pause' : at); } }],
     // the other screens: over a battle only those that give it back
@@ -2168,16 +2168,36 @@ function groundLayer() {
 }
 // (MAPF: the map's still layer and gradient (tacmap.js drawMap); when the last frames average over 20 ms the map is drawn every second frame, the view first)
 const MAPF = { cache: {}, at: 0, avg: 16.7, odd: false };
+/* the Open City's map is a model of the city (citymap.js) under the canvas. In the corner it stands round you; the phone's Map opens the whole of it beside the crosshair, for as long as it is open, and its row brings it
+   nearer (range: that map's own reach, the whole each time it opens). A screen with no room beside the phone, and the watch in the world, have the flat map: they show the canvas alone */
+const CMAP = { model: null, stars: null, range: 'room', F: null, rect: null, n: 0, me: V3() };
+const cityModel = () => (state.mode === 'play' || state.mode === 'pause') && world.map === 'opencity' && gravOn();
+const roomForBig = () => cityModel() && !isTouch && innerWidth >= 1000, modelBig = () => roomForBig() && mapOnWatch();
+const modelShown = () => modelBig() || cityModel() && !$('mapbox').hidden && mapShown && !mapOnWatch() && !watchInView();
+// what the canvas wears while a model is under it. Asked at every picture and not only when the map is painted: the map may be hidden, the battle left or the game paused before it is painted again
+function dressMap(solid, big) {
+  if (!big) CMAP.range = 'room'; if (!solid) CMAP.F = null; if (mapC.classList.contains('solid') === solid && $('mapbox').classList.contains('big') === big) return;
+  mapC.classList.toggle('solid', solid); $('mapbox').classList.toggle('big', big); mapC.width = mapC.height = big ? 1000 : 400; CMAP.rect = null; MAPF.cache.grad = MAPF.cache.key = null; }
+function drawModel(renderer) {
+  const on = modelShown(); if (!on) { dressMap(false, false); return; } if (!CMAP.F) return;
+  if (CMAP.stars !== world.stars) { if (CMAP.model) CMAP.model.dispose(); CMAP.model = buildCityMap(world.stars); CMAP.stars = world.stars; }
+  if (!CMAP.rect || CMAP.n++ % 10 === 0) CMAP.rect = getComputedStyle(mapC).visibility === 'hidden' ? { width: 0 } : mapC.getBoundingClientRect(); // (Inspect hides the HUD and leaves it its place)
+  CMAP.model.draw(renderer, CMAP.F, CMAP.rect, CMAP.me); }
+setOverlay(drawModel);
 function updateMap() {
-  if (($('mapbox').hidden || !mapShown) && !mapOnWatch() && !watchInView()) return; const s = mySoldier(); if (!s) return;
+  if (($('mapbox').hidden || !mapShown) && !mapOnWatch() && !watchInView()) { CMAP.F = null; return; } const s = mySoldier(); if (!s) return;
+  const solid = modelShown(), big = modelBig(); dressMap(solid, big);
   const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
   viewAxes();
   const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || world.noGates || (world.arena && grav);
-  drawMap(mapG, mapC.width, { world, me: GH.on ? ghostOnMap(s) : s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
-    fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
+  const F = drawMap(mapG, mapC.width, { solid, big, places: solid ? cityPlaces() : null, world, me: GH.on ? ghostOnMap(s) : s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: big ? CMAP.range : SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
+    fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav && !solid ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
     gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] }, MAPF.cache);
+  CMAP.F = solid ? F : null; CMAP.me.copy(GH.on ? ghostOnMap(s).pos : s.pos);
   const k = say(WORDS.hud.mapRange, { range: RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid' }); txt($('mapK'), k);
 }
+// the doors of the giant buildings, and the police's car where it stands
+const cityPlaces = () => [...(world.halls ? SIM_C.OPEN.halls.map(h => [{ x: h.at[0], y: SIM_C.OPEN.floor + 4, z: h.at[1] - h.side[1] }, '#9fdcff', 'gate']) : []), ...(world.car ? [[world.car.pos, '#f4f8ff', 'ball']] : [])];
 let mapShown = true; new ResizeObserver(l => { mapShown = l[0].contentRect.width > 0; }).observe(mapC);
 /* the rounds you have left (roundsview.js): the count large, a magazine drawn for each spare, filled to what is in it, and a change as it goes. The weapon in your hand's, or the firearm's you carry, dimmed */
 function updateRounds(s) {
@@ -2615,7 +2635,7 @@ function handsView(s, dt, shv) {
   const gx0 = s.hand === 'pistol' ? 0.22 : 0.26;
   vmGun.position.x = gx0 - 0.04 * braceK(world, s) + (SHIELD.fp.gun.x - gx0) * shv + Math.sin(performance.now() / 900) * 0.004 + (s.crawl ? Math.sin(performance.now() / 180) * 0.012 : 0);
   const flag = s.carry && world.flags ? world.flags.find(f => f.carrier === s) : null;
-  wristWatch.draw({ face: 'rest', menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: mapC, fresh: !(SET.watchUsed >= 3) }, performance.now());
+  wristWatch.draw({ face: 'rest', menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: modelBig() ? null : mapC, fresh: !(SET.watchUsed >= 3) }, performance.now());
   if (GH.on || DRV.inside) { updateViewModel({ worn: watchWorn(), watch: armUp(), mounted: false, draw: null, hand: null, blade: false, carry: false, flagSwing: 0, flagColor: null, zombie: false, frozen: false, out: false, grab: false, crawl: false, hold: false, free: true, guard: false, reach: GH.on && GH.hold ? 'on' : 'off', bolt: 0, grenades: 0, scoped: false, slashT: 0, throwT: 0, arc: null, me: s, shield: 0, aim: 0, move: null }, dt); return; }
   const cling = s.clings ? clingAt(world, s, camera.getWorldDirection(_v)) : null; // (on top of the car: a hand on its roof)
   updateViewModel({ worn: watchWorn(), watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
@@ -2734,7 +2754,7 @@ function frameBody(now) {
   if (wrist.menu && state.mode !== 'play' && !MW.up) wrist.close();
   earsOpen((!!SET.voice && voiceBy() === 'vosk' || !!PT && PT.on()) && !document.hidden && document.hasFocus()); hearFree();
   MW.draw(); /* a finger has no key for it: the tab at the edge (the test room has its own body to tap) */
-  PHONE.draw(state.mode === 'play' || MW.up ? { seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: ear ? ear.level() : Math.min(1, VOICE.level * 8), kept: tellKeeps(), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), map: mapOnWatch() && fighting() ? mapC : null, tab: phoneTab(), hint: isTouch || SET.watchUsed >= 3 ? '' : input.pad ? 'pad' : document.pointerLockElement ? 'key' : '' } : { face: 'rest', tab: phoneTab() }, performance.now());
+  PHONE.draw(state.mode === 'play' || MW.up ? { seconds: wrist.seconds, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, level: ear ? ear.level() : Math.min(1, VOICE.level * 8), kept: tellKeeps(), face: wrist.face, menu: wrist.menu, word: wrist.word, clock: hourNow(), map: mapOnWatch() && fighting() && !modelBig() ? mapC : null, tab: phoneTab(), hint: isTouch || SET.watchUsed >= 3 ? '' : input.pad ? 'pad' : document.pointerLockElement ? 'key' : '' } : { face: 'rest', tab: phoneTab() }, performance.now());
   document.body.classList.toggle('watchup', armUp()); document.body.classList.toggle('norings', !SET.preview); // (the screen's own map gives way to the watch)
   if (wrist.face !== wristHook.was) { if (wrist.face === 'sent') Audio.tick(0.6); else if (wrist.face === 'done') Audio.chime(2); wristHook.was = wrist.face; }
   const simRate = state.mode === 'outro' ? 0.18 : state.mode === 'play' ? chaseRate(world) : 1;
