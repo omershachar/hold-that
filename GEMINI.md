@@ -37,7 +37,7 @@ Newer direction: a street with gravity, parkour and rope swinging, where the pol
 | | |
 |---|---|
 | Language | Plain JavaScript, ES modules, Node 22+. **No TypeScript, no React, no Unity/Godot/Phaser** |
-| Drawing | three.js 0.187 (WebGL). Rooms and suits are built from code; only the weapons are models |
+| Drawing | three.js 0.188 (WebGL). Rooms and suits are built from code; only the weapons are models |
 | Physics | Our own, in `src/sim/`. No physics library |
 | Server | Node + `ws`, authoritative: steps at 60 Hz, sends snapshots at 20 Hz |
 | Build, tests | Vite; `node --test` for rules; Playwright for the page |
