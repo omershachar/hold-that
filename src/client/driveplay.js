@@ -20,7 +20,7 @@ export function driveFrame(world, me, dt, third) {
   // (who sits in it is drawn by the car, not as a body of his own; who is on it is his own body, lying on the roof: render.js, clings)
   for (const s of seated) s.aside = s.clings = false; seated.length = 0; if (C) for (const [k, id] of [['wheel', C.by], ['mate', C.mate], ['top', C.top]]) if (id != null) { const s = world.soldiers[id]; if (k === 'top') s.clings = true; else s.aside = true; seated.push(s); }
   DRV.t = DRV.on ? DRV.t + dt : 0; DRV.eyes = !third;
-  if (!C) { if (car) car.g.visible = false; return DRV; } if (!car) make(); if (was !== world) { was = world; yaw = C.yaw; roll = tip = 0; } car.g.visible = true;
+  if (!C) { if (car) car.g.visible = false; Audio.carHum(0, 0, false); return DRV; } if (!car) make(); if (was !== world) { was = world; yaw = C.yaw; roll = tip = 0; } car.g.visible = true;
   const d = turn(C.yaw - yaw) * Math.min(1, dt * 22), sp = Math.hypot(C.vel.x, C.vel.z), k = Math.min(1, dt * 4), now = performance.now(), by = C.by == null ? null : world.soldiers[C.by], one = DRV.on ? me : by || seated[0], inEyes = DRV.inside && DRV.eyes; yaw += d;
   roll += (Math.max(-0.3, Math.min(0.3, dt > 0 ? -d / dt * 0.16 : 0)) - roll) * k; tip += (Math.min(0.1, sp * 0.0026) - tip) * k;
   // (between two ticks of the rules it is where the body in it is drawn)
@@ -29,6 +29,7 @@ export function driveFrame(world, me, dt, third) {
   car.man.visible = !!by && !(inEyes && DRV.seat === 'wheel'); car.mate.visible = C.mate != null && !(inEyes && DRV.seat === 'mate'); car.glass.visible = !inEyes;
   for (const s of world.soldiers) for (const l of [s.line, s.line2]) if (l && l.car) carAt(l.car, l.rat || (l.rat = new THREE.Vector3())); // (a rope on it ends on the car as it is drawn: render.js, ropeEnd)
   const beat = Math.floor(now / 170) % 2; car.red.material.color.setRGB(beat ? 4 : 0.5, 0.05, 0.05); car.blue.material.color.setRGB(0.05, beat ? 0.1 : 0.5, beat ? 0.6 : 4); const f = (by ? 2.4 : 1.1) + 0.4 * Math.sin(now / 60); for (const p of car.pads) p.material.color.setRGB(0.4 * f, 0.9 * f, f);
+  const near = me ? Math.max(0, 1 - me.pos.distanceTo(DRV.at) / 70) : 0; Audio.carHum(sp, near, true);
   return DRV;
 }
 // where the free hand of the one on top has hold of the roof: ahead of him and to that hand's side, never past the roof's edge. null while both his hands are on something else
