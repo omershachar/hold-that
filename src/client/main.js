@@ -21,7 +21,7 @@ import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSet
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
 import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fightTeams, TEAM_MAX, bodyStays, bodiesRow, bodiesNormal, minesOpt, commandRoom, fireRateOf } from './setupscreen.js';
-import { riverEvent, riverFrame } from './riverplay.js';
+import { riverEvent, riverFrame } from './riverplay.js'; import { airFrame } from './airplay.js';
 import { peopleFrame, personEvent } from './peopleplay.js';
 import { robotFrame, robotEvent } from './robotplay.js';
 import { pairTalk } from './pairtalk.js';
@@ -2824,7 +2824,7 @@ function frameBody(now) {
   updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
   if (FR) FR.mark('effects');
   if (state.mode === 'play') startGuns(); // (once: the gun models, if the title's battle never came in)
-  riverFrame(state.mode === 'play' ? world : null, camera.position, performance.now() / 1000); // (the river: riverplay.js)
+  airFrame(state.mode === 'play' ? world : null, !GH.on && mySoldier() || null, performance.now() / 1000); riverFrame(state.mode === 'play' ? world : null, camera.position, performance.now() / 1000); // (the river: riverplay.js)
   gameFrame(world, state.paused ? 0 : dt, state.mode === 'play'); // (the games on the roofs: gameplay.js)
   peopleFrame(state.mode === 'play' ? world : null, camera.position, now, state.paused ? 0 : dt); // (the people in the streets: peopleplay.js)
   robotFrame(state.mode === 'play' ? world : null, camera, now, state.paused ? 0 : dt); // (the annoying robot companion: robotplay.js)
@@ -3639,6 +3639,7 @@ function updateHint(s) {
     const hs = !state.online && LK.rec.on ? LK.rec.struck.get(s.id) : null;
     if (hs && hs.full && world.tick - hs.tick < 210 && world.tick - hs.tick > 20) t = KEY.replay && !isExtra('replay') ? h(H.replay) : t; // (a key of its own for it; without one the pause menu has it. You have just put somebody out)
     else if (gun || mountable(world, s)) t = ''; // the machine gun has its own prompt and panel (updateGunHud), on whether or not the hints are
+    else if (s.adrift != null) t = ''; // (past the city's edge: nothing is said)
     else if (world.gravity > 0 && !s.heldBy && !s.block && !s.hold && !s.guard) t = wallCue(s) || (sword && (s.contact || twoHands(s)) && world.tick >= s.stunT && h(twoHands(s) ? H.swordTwo : H.swordOne)) || gravHint(s, world.tick < s.stunT, runsHere()); // a room with gravity has its own few moves
     else if (drift) t = h(H.letGo);
     else if (kneesUp(s) && s.contact && !s.heldBy && !s.block) t = h(H.kneesUp);

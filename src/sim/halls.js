@@ -30,7 +30,7 @@ const goesIn = s => { if (!free(s)) return -1; return OPEN.halls.findIndex(S => 
 const goesOut = s => free(s) && Math.abs(s.pos.z) > H + HALL.past && overGate(s.pos.x, s.pos.y);
 
 // nothing he had begun, and no rope or hand on him, waits in the world he leaves (W is that one)
-function letGoAll(s) {
+export function letGoAll(s) {
   for (const o of W.soldiers) for (const l of [o.line, o.line2]) if (l && (o === s || l.body === s)) releaseLine(o, false, l); if (s.hold) releaseBody(s); if (s.heldBy) releaseBody(s.heldBy); lowerGuard(s);
   s.arc = null; s.crawl = null; s.contact = null; s.grab = false; s.absorb = null; s.swing = null; s.block = null; s.burst = null; s.windup = null; s.windT = -1; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.whip = null; s.roll = null; s.run = null; s.glove = null; s.hop = undefined; s.hit = null; s.stunT = -1; s.prone = false; s.crouched = false; s.tucked = false; s.tuckT = 0; s.noProne = false;
   if (W.stance) { s.slide = null; s.dive = false; s.wantCrouch = false; s.crouchTap = false; } // (he comes out on his feet)

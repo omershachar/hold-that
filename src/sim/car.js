@@ -12,6 +12,7 @@ import { lowerGuard } from './combat.js';
 import { releaseLine, canLine } from './line.js';
 import { towed, straight } from './tow.js';
 import { overWater } from './river.js';
+import { BRINK, overEdge } from './brink.js';
 import { hitCop, inHands } from './chase.js';
 import { ROOFS } from './rooftops.js';
 import { OPEN } from './opencity.js';
@@ -96,7 +97,9 @@ export function carStep(dt) {
   const C = W.car, d = C.by == null ? null : W.soldiers[C.by], T = C.ctl, v = C.vel; if (d && (d.full || d.gone || d.dormant || d.pilot == null && C.bot !== d.id)) getOut(W, d); const by = C.by == null ? null : d;
   const wet = overWater(W, C.pos), under = Math.min(rayEnv(C.pos, DOWN), wet);
   if (!by) { T.x = T.z = 0; T.y = under > DRIVE.hover + 0.02 ? -Math.min(DRIVE.sink, (under - DRIVE.hover) * 3) : wet < DRIVE.hover - 0.02 ? Math.min(DRIVE.sink, (DRIVE.hover - wet) * 3) : 0; T.face = null; }
-  const going = T.x * T.x + T.y * T.y + T.z * T.z > 0.01, k = Math.min(1, (going ? DRIVE.gain : DRIVE.ease) * dt);
+  // past the city's edge there is no air for its engine: it goes on as it went, and some seconds later it stands in its place again
+  const out = overEdge(C.pos); if (out) { T.x = T.y = T.z = 0; T.face = null; C.lost = (C.lost || 0) + dt; if (C.lost > BRINK.car && C.by == null && C.mate == null && C.top == null) { const P = PARK[W.map]; C.pos.fromArray(P.at); v.set(0, 0, 0); C.yaw = P.yaw; C.lost = 0; } } else if (C.lost) C.lost = 0;
+  const going = T.x * T.x + T.y * T.y + T.z * T.z > 0.01, k = out ? 0 : Math.min(1, (going ? DRIVE.gain : DRIVE.ease) * dt);
   v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; v.y += (T.y - v.y) * Math.min(1, k * 1.5); if (!going && v.lengthSq() < 0.0025) v.set(0, 0, 0);
   if (T.face) { // (round to his look, the short way, no faster than it can)
     const s = dsin(C.yaw), c = dcos(C.yaw), cross = c * T.face[0] - s * T.face[1], dot = s * T.face[0] + c * T.face[1], off = Math.atan2(cross, dot); C.yaw += clamp(off * Math.min(1, 8 * dt), -DRIVE.turn * dt, DRIVE.turn * dt); if (C.yaw > Math.PI) C.yaw -= 2 * Math.PI; else if (C.yaw < -Math.PI) C.yaw += 2 * Math.PI;
@@ -119,6 +122,6 @@ export function carStep(dt) {
     if (rel > DRIVE.hit && comes > 1 && /* (one that stands throws nobody: who runs into it is only stopped) */ !towed(s)) { for (const l of [s.line2, s.line]) if (l) releaseLine(s, false, l); s.vel.y = Math.max(s.vel.y, DRIVE.up); s.contact = s.crawl = s.absorb = s.run = s.ledge = null; s.grab = false; s.stunT = Math.max(s.stunT, W.tick + Math.round(DRIVE.stun * 60)); emit('car', { what: 'hit', id: s.id, by: C.by ?? -1, speed: rel }); if (W.chase && by) hitCop(s, by); }
   }
 }
-export function carMix(w, mix) { const C = w.car; mix(-29); mix(C.by ?? -1); mix(C.yaw); for (const v of [C.pos, C.vel]) { mix(v.x); mix(v.y); mix(v.z); } if (shared(C)) { mix(C.mate ?? -1); mix(C.top ?? -1); mix(C.hang); } }
+export function carMix(w, mix) { const C = w.car; mix(-29); mix(C.by ?? -1); mix(C.yaw); if (C.lost) mix(C.lost); for (const v of [C.pos, C.vel]) { mix(v.x); mix(v.y); mix(v.z); } if (shared(C)) { mix(C.mate ?? -1); mix(C.top ?? -1); mix(C.hang); } }
 // a bot at the wheel of it (the op `wheel`)
 export function takeWheel(s) { const C = W.car; if (!C || !shared(C) || C.by != null) return false; C.bot = s.id; getIn(C, s); return true; }

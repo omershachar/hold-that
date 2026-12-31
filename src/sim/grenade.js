@@ -2,6 +2,7 @@
 import { V3, GRENADE, H, GATE_HALF, CORRIDOR } from './constants.js';
 import { W, emit } from './ctx.js';
 import { rayEnv, raySphere, nearestSurface, anchored } from './physics.js';
+import { overEdge } from './brink.js';
 import { eyeOf, hitR, zoneOf, freezePart } from './combat.js';
 import { afterLosing } from './weapons.js';
 import { chainMines } from './mine.js';
@@ -38,7 +39,7 @@ export function grenadesStep(dt) {
   for (let i = W.grenades.length - 1; i >= 0; i--) {
     const g = W.grenades[i], by = W.soldiers[g.owner], held = by ? by.hold : null; let left = dt, touched = false;
     if (hangs(g.owner)) { g.t += dt; continue; }
-    if (W.gravity) g.vel.y -= W.gravity * dt;
+    if (W.gravity && !overEdge(g.pos)) g.vel.y -= W.gravity * dt;
     for (let k = 0; k < MOST_BOUNCES && left > 1e-9 && !touched; k++) {
       const sp = g.vel.length(); if (sp < 1e-6) break;
       _d.copy(g.vel).divideScalar(sp);

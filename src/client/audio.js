@@ -45,7 +45,7 @@ export const Audio = (() => {
   function hold(on) { held = on; pageShown(); }
   const soon = () => ctx.currentTime + leadOf(ctx.baseLatency); // when a sound asked for now begins (soundgate.js)
   const ok = () => ctx && !muted && !document.hidden && !held;
-  const musicLevel = () => SET.musicOn && MUSIC_HERE.on ? SET.music / 100 : 0;
+  let vac = false; const musicLevel = () => !vac && SET.musicOn && MUSIC_HERE.on ? SET.music / 100 : 0;
   function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function out(pan, wet = 0.6) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); p.connect(sfxBus); if (wet > 0) { const w = ctx.createGain(); w.gain.value = wet; p.connect(w); w.connect(verb); } return p; }
   function burst(t, dur, filterType, freq, peak, dest, q = 1) { const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); env(g, t, 0.003, peak, dur); n.connect(f); f.connect(g); g.connect(dest); n.start(t, Math.random() * Math.max(0, noise.duration - dur - 0.05)); n.stop(t + dur + 0.05); }
@@ -106,6 +106,9 @@ export const Audio = (() => {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(150 - 45 * k, t); o.frequency.exponentialRampToValueAtTime(48 - 14 * k, t + 0.14 + 0.1 * k);
     const g = ctx.createGain(); env(g, t, 0.004, 0.42 * vol, 0.18 + 0.14 * k); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.45); }
   // into water: the slap, the rush of it closing, and drops coming down
+  // no air round him (airplay.js): the city's sound and the music are gone at once, and what is left is his own blood, which goes round the stage as a menu's click does
+  function vacuum(on) { if (!ctx || on === vac) return; vac = on; glide(sfxOut.gain, on ? 0.015 : 1); glide(musicBus.gain, musicLevel()); }
+  function pulse(vol = 1) { if (!ok()) return; const t = soon(); for (const [at, f, v] of [[0, 58, 0.9], [0.13, 46, 0.6]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f, t + at); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + at + 0.14); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v * vol, t + at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.18); o.connect(g); g.connect(uiBus); o.start(t + at); o.stop(t + at + 0.2); } }
   function splash(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(pan, 0.6); burst(t, 0.09, 'lowpass', 700, 0.4 * vol, p); burst(t + 0.02, 0.55, 'bandpass', 900, 0.32 * vol, p, 0.7); burst(t + 0.12, 0.9, 'highpass', 2600, 0.1 * vol, p); }
   function bump(vol = 1, pan = 0) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(pan, 0.7);
     burst(t, 0.12, 'lowpass', 500, 0.3 * vol, p);
@@ -282,6 +285,6 @@ export const Audio = (() => {
     else if (kind === 'dry') { o.frequency.setValueAtTime(520, t); o.frequency.setValueAtTime(360, t + 0.07); env(g, t, 0.004, 0.16 * vol, 0.15); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.19); }
     else { o.frequency.setValueAtTime(720, t); o.frequency.setValueAtTime(840, t + 0.05); env(g, t, 0.004, 0.15 * vol, 0.12); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.16); }
   }
-  return { get muted() { return muted; }, splash, siren, dial, mumble, whistle, cellDoor, chirp, health, hear, hold, tap, untap, init, wind, zap, pop, rifle, shotgun, mg, mgHit, jam, bolt, magOut, magIn, magReady, lob, tick, iceBurst, freeze, hurt, thud, cleave, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, airStart, air, airStop, breath, toggleMute, applyVolumes, pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut), get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
+  return { get muted() { return muted; }, splash, vacuum, pulse, siren, dial, mumble, whistle, cellDoor, chirp, health, hear, hold, tap, untap, init, wind, zap, pop, rifle, shotgun, mg, mgHit, jam, bolt, magOut, magIn, magReady, lob, tick, iceBurst, freeze, hurt, thud, cleave, bump, crawlTick, click, chime, radio, fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag, whip, whipLand, slam, handCatch, airStart, air, airStop, breath, toggleMute, applyVolumes, pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut), get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; }, get state() { return ctx ? ctx.state : null; } };
 })();
 export const Music = Audio.Music;

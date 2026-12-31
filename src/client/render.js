@@ -315,7 +315,7 @@ editMesh.count = 0; editMesh.visible = false; editMesh.frustumCulled = false; sc
 function cityShades(list, mesh, world) {
   let n = 0; const stars = gfxMat && world && world.stars;
   for (const s of list) {
-    if (s.dormant || n >= CITY_SHADES) continue;
+    if (s.dormant || s.adrift != null || n >= CITY_SHADES) continue;
     const p = s.rpos || s.pos; let gy = -HY;
     if (stars && p.y > -HY + 1.5) for (const b of stars) if (b.part !== 'gone' && b.max && b.max.y > gy && b.max.y <= p.y + 0.3 && p.x >= b.min.x - 0.35 && p.x <= b.max.x + 0.35 && p.z >= b.min.z - 0.35 && p.z <= b.max.z + 0.35) gy = b.max.y;
     const k = 0.45 + clamp((p.y - gy) / 60, 0, 1) * 0.9; _shadeM.compose(_shadeP.set(p.x, gy + 0.04, p.z), _shadeQ, _shadeS.set(k, 1, k)); mesh.setMatrixAt(n++, _shadeM);

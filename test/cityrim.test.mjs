@@ -1,6 +1,6 @@
 // The end of the Open City (roomedge.js: RIM; drawn by cityrim.js): when its sunset, its mist and its rock are there
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { RIM, rimAt, rimFollow, sideGap } from '../src/client/roomedge.js'; import { riverMouths } from '../src/client/cityrim.js'; import { OPEN } from '../src/sim/index.js';
+import { RIM, rimAt, rimFollow, sideGap } from '../src/client/roomedge.js'; import { OPEN, riverMouths } from '../src/sim/index.js';
 
 test('nothing of the end of the world is there until one is near a side wall, and the ceiling is no end of it', () => {
   assert.deepEqual(rimAt(RIM.dusk[0]), { dusk: 0, mist: 0, rock: false, open: 0 }); assert.equal(sideGap({ x: 10, y: OPEN.floor + OPEN.tall - 1, z: 0 }, OPEN.size), OPEN.size / 2 - 10); assert.equal(rimAt(sideGap({ x: OPEN.start.at[0], z: OPEN.start.at[2] }, OPEN.size)).dusk, 0);
