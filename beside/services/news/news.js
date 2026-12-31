@@ -3,7 +3,7 @@
 // before the bump. Each item is one plain sentence for a player: no PR numbers, no file names.
 // No DOM in this file: node --test loads it (test/news.test.mjs).
 // what a version touches, read from its own sentences: the parts of the game it names, the first named first, four at most. For the Board's history, where a change is a colour before it is a sentence
-export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bwatch\b(?! (them|the bots|the last|again))/i, tell: /\btell us\b/i, bots: /\bbots?\b|\bmind\b|\bsquads?\b|\bcommander\b/i, rooms: /\brooms?\b|\bcube\b|\bforest\b|\barena\b/i, ghost: /\bghost\b|\btime\b/i, lab: /\blab\b/i, touch: /\bphone\b|\bpad\b|\bfinger\b/i,
+export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bslab\b|\bwatch\b(?! (them|the bots|the last|again))/i, tell: /\btell us\b/i, bots: /\bbots?\b|\bmind\b|\bsquads?\b|\bcommander\b/i, rooms: /\brooms?\b|\bcube\b|\bforest\b|\barena\b/i, ghost: /\bghost\b|\btime\b/i, lab: /\blab\b/i, touch: /\bphone\b|\bpad\b|\bfinger\b/i,
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
