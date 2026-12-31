@@ -18,8 +18,8 @@ outputs = ["dist/index.html"]
 run = "npm run build"
 
 [tasks.check]
-description = "What must pass before shipping, in about a minute: unit tests, then the short browser check"
-run = ["npm test", "mise run e2e --smoke"]
+description = "What must pass before shipping, in about a minute: the fast unit tests, then the short browser check"
+run = ["npm run test:fast", "mise run e2e --smoke"]
 
 [tasks.check-full]
 description = "Unit tests, then every browser check: about twenty minutes. Before a release, or after touching input, ropes or watching"

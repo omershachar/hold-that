@@ -2,12 +2,18 @@ name: CI
 # On every pull request and every push to main, once the repository is public: Actions are free there. While it is private
 # every job is skipped (the `if` below), so nothing spends the private budget. The same four jobs run here with `mise run ci`,
 # the quick way before a merge; a step added to one is added to the other.
+# A change gets the fast unit tests, once, and the short browser check. Everything (every unit test, on Linux and on Windows, and the image) runs in the night, by hand, for a release and for
+# Dependabot's updates, which are merged with nobody looking (the owner, 2026-12-31: the same tests ran six times for one change).
 on:
   pull_request:
-  push: { branches: [main, release] }
+  push: { branches: [main] }
+  schedule: [{ cron: "23 1 * * *" }]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+env:
+  FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.base_ref == 'release' || github.event.pull_request.user.login == 'dependabot[bot]' }}
 
 jobs:
   # release is what players have: it takes a pull request from this repository's branch `main` and from nowhere else, and only with a version that is not out yet (release.yml publishes it at the merge)
@@ -54,10 +60,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # (what was touched is measured against the base)
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
+      - run: if [ "$FULL" = true ]; then npm test; else npm run test:fast -- --base "$BASE"; fi
+        env: { BASE: "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" }
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       # the short check only: every browser check is the "Browser checks, all of them" workflow, run by hand
@@ -70,6 +78,7 @@ jobs:
 
   other-systems:
     name: Tests on ${{ matrix.os }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.base_ref == 'release' || github.event.pull_request.user.login == 'dependabot[bot]' }}
     # the installers of a release are built on these, tests first: a failure here would otherwise show only at release time
     strategy:
       fail-fast: false
@@ -85,7 +94,7 @@ jobs:
 
   docker:
     name: Docker image builds (runs the tests inside)
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.base_ref == 'release' || github.event.pull_request.user.login == 'dependabot[bot]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

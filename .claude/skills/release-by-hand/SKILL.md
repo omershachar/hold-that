@@ -12,7 +12,7 @@ disable-model-invocation: true
 |---|---|---|---|
 | 1 | `main` is clean, pushed, and holds only what may go out | `git status --porcelain`, `git log origin/release..origin/main --oneline` | Nothing in it he has not seen or asked for |
 | 2 | What's new | The new version's entry at the top of `NEWS` in `beside/services/news/news.js` (sentences a player understands), pushed | `node tools/release-notes.mjs X.Y.Z` prints it |
-| 3 | The gates | `mise run ci` on `main` (on mamanruben with `CHROME` set) and the suites the change touches | Its four jobs passed, counts as printed |
+| 3 | The gates | `mise run ci --full` on `main` (on mamanruben with `CHROME` set), once: every test and every browser suite | Its four jobs passed, counts as printed |
 | 4 | The pull request | `mise run ship patch`, `minor` or `major` | `gh pr checks <number>`: all pass, about ten minutes |
 | 5 | **The merge: it goes out** | the `gh pr merge` line that `ship` printed, only on his word (it names the commit: work that landed on `main` since is not in it) | `gh run list --workflow release.yml -L 1`, then `gh run watch <id>` |
 | 6 | What went out | `gh release view vX.Y.Z` has the Windows installer; the workflow's last step says the website serves this build | Open `https://omershachar.com/hold-that/` and read the version on the title |

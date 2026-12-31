@@ -2,7 +2,7 @@
 #MISE description="CI, on this machine, in about four minutes: security (known flaws in the shipped packages, secrets committed since the last release), the unit tests and the short browser check, the Docker image, the desktop app. The release gate. On a branch, a commit or pr/<n>, in a checkout of its own. --full adds every browser check (15 minutes): only when asked"
 #USAGE arg "[ref]" help="A branch, a tag, a commit or pr/<number>; without it, this checkout as it is committed (HEAD)"
 #USAGE flag "--port <port>" help="Port for its own server; the container gets the next one" default="8827"
-#USAGE flag "--full" help="Every browser check instead of the short one: before a release (about 4 more minutes: every suite, three at once)"
+#USAGE flag "--full" help="Before a release: every unit test, in the image too, and every browser suite, three at once"
 #USAGE flag "--only <jobs>" help="Some of the jobs: security,test,docker,desktop" default="security,test,docker,desktop"
 set -uo pipefail
 main=$(git worktree list --porcelain | head -1 | cut -d' ' -f2-)
@@ -37,7 +37,7 @@ security() {
   timeout 120 gitleaks git --no-banner --redact --log-opts="$since..HEAD" . 2>&1 | tail -2; return "${PIPESTATUS[0]}"
 }
 tests() {
-  timeout 600 npm test 2>&1 | grep -E '^(not ok|# (tests|pass|fail))' ; [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  timeout 900 npm run $([ "${usage_full:-false}" = true ] && echo test || echo test:fast) 2>&1 | grep -E '^(not ok|# (tests|pass|fail))' ; [ "${PIPESTATUS[0]}" = 0 ] || return 1
   timeout 300 npm run build >build.log 2>&1 || { cat build.log; return 1; }
   HOST=127.0.0.1 PORT=$port node server/serve.mjs >server.log 2>&1 & server=$!
   for _ in $(seq 30); do curl -sf "http://127.0.0.1:$port/healthz" >/dev/null && break; sleep 1; done
@@ -46,7 +46,7 @@ tests() {
   kill "$server" 2>/dev/null; server=; return "$r"
 }
 image() {
-  timeout 1200 docker build --progress=plain -t "$tag" . >docker.log 2>&1 || { grep -aE '^#[0-9]+ [0-9.]+ +(not ok|# (pass|fail)|error:)' docker.log; tail -15 docker.log; return 1; } # which test failed, then how the build ended
+  timeout 1200 docker build --build-arg TESTS=$([ "${usage_full:-false}" = true ] && echo 1 || echo 0) --progress=plain -t "$tag" . >docker.log 2>&1 || { grep -aE '^#[0-9]+ [0-9.]+ +(not ok|# (pass|fail)|error:)' docker.log; tail -15 docker.log; return 1; } # which test failed, then how the build ended
   docker run -d --name "$box" -p "127.0.0.1:$cport:8790" "$tag" >/dev/null || return 1
   local up=1; for _ in $(seq 30); do curl -sf "http://127.0.0.1:$cport/api/info" && { up=0; echo; break; }; sleep 1; done; [ "$up" = 0 ] || { docker logs "$box" 2>&1 | tail -20; return 1; }
   curl -sf "http://127.0.0.1:$cport/" | grep -q '<title>Hold That</title>'

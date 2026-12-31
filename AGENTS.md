@@ -29,7 +29,8 @@ One line each. The flags, the timings and the caveats are in "Commands in full" 
 | Command | What it does |
 |---|---|
 | `npm ci` | Install. Once |
-| `npm test` | The unit tests, `test/*.test.mjs` and those beside the services: about 2000, two to four minutes |
+| `npm run test:fast` | **The unit tests a change needs**: all but the 230 slow ones (`test/slow.json`), and of those the ones for the part it touches. Use this while you work |
+| `npm test` | Every unit test, about 2200. GitHub runs them each night and for a release: not for each change |
 | `node --test test/view.test.mjs` | One file |
 | `node tools/check-comments.mjs [dirs]` | Finds code swallowed by a comment (a statement after `//` on the same line never runs); `npm test` runs it |
 | `node --test --test-name-pattern="wide cap" test/view.test.mjs` | One test |
@@ -43,7 +44,7 @@ One line each. The flags, the timings and the caveats are in "Commands in full" 
 | `mise run e2e [--smoke]` | The browser checks on a server it builds and starts itself, on `:8801` |
 | `mise run check` | Unit tests + the short browser check: about a minute. Run this before calling work done |
 | `mise run check-full` | Unit tests + every browser check; after touching input, ropes, watching or the HUD |
-| `mise run ci [ref\|pr/<n>]` | **The project's CI and the release gate**, here, four minutes. Run it on a pull request before it is merged and say its result in the PR. `--full` only when the owner asks |
+| `mise run ci [ref\|pr/<n>]` | **The project's CI and the release gate**, here, four minutes. `--full` is every test and every browser suite: once, before a release |
 | `npm run sim -- 10 1` | Balance run: every drill x commander strategies x seeds (`MAP=sphere\|steel\|deep`) |
 | `mise run reel` | Repairs the title's showreel after a rule change broke it. 3 to 5 minutes |
 | `node tools/render-probe.cjs --port <port>` | What a frame costs to draw, per situation and graphics level. About 6 minutes |
@@ -158,6 +159,8 @@ Settings has a switch ("Play moments", on); a browser that sends Do Not Track or
 
 ## Tests
 
+- **Run each check once, and only what the change can break** (the owner, 2026-12-31: "way too many tests"): `test:fast` and the browser suite it touches. Not every suite, and not again after a step that changed nothing they look at. Everything runs in the night on GitHub, and before a release.
+- A new test has to catch something a player would notice, or that would break a replay or a server; one that takes over a second says why it must. `node tools/fast-tests.mjs --learn <output of npm test>` measures the slow list again.
 - `test/` runs in plain Node: sim rules against real worlds, the room server over real sockets on port 0, the MCP server over the protocol. No mocks of the sim. Shared helpers (`sleep`, `run`, `wsClient`) are in `test/helpers.mjs`.
 - `tools/e2e.cjs` runs every `tools/e2e-*.cjs` suite in one browser; `tools/e2e-lib.cjs` holds what they share. They drive a real page through `window.__holdthat` (see "Debug hook" in the Developer guide). On a machine with a GPU render node the checks draw on it through the full Chromium (`tools/e2e-lib.cjs`: a duel in a room with gravity at 60 fps on an integrated Radeon, against 4.5 in software); a CI runner, or `GPU=0`, draws in software at a few fps, so checks still freeze real time with `setManual(true)` and advance with `step(n)` rather than waiting.
 - To judge how something looks or moves, record it: `mise run clip`, then read `clips/<name>-<shot>.jpg`. The checks cannot tell you how the game looks.
