@@ -15,7 +15,7 @@ import {
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
-import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
+import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
@@ -219,8 +219,8 @@ function startBattle(n, opts = {}) {
     const robot = opts.robot === true || !!SET.robot && !state.attract && !opts.duo && !(DUO && DUO.on) && (!state.training || state.practice);
     if (opts.world) { world = opts.world; state.field = null; } else {
     state.field = isArena(n) && !state.attract && roomOpt(opts.map) ? { map: opts.map, ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(Number.isInteger(opts.diff) ? { diff: opts.diff } : {}) } : null; // what Play again builds the same room with
-    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = makeOwn({ own: !state.attract, crouch: true, freeHands: true, handgun: true, ...GAME_GUNS, roll: true, mind: GAME_MIND, ...(HANDS_TRY && !state.attract ? { hands: HANDS_TRY } : {}), battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}), ...(robot ? { robot: true } : {}), ...(opts.duo || {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.diff: this battle's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
-    else world = makeOwn({ own: !state.attract, crouch: true, freeHands: true, handgun: true, ...GAME_GUNS, roll: true, mind: GAME_MIND, ...(HANDS_TRY && !state.attract ? { hands: HANDS_TRY } : {}), battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}), ...(robot ? { robot: true } : {}), ...(opts.duo || {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
+    if (isArena(n)) { state.side = opts.side ?? state.side ?? 0; world = makeOwn({ own: !state.attract, crouch: true, stance: true, freeHands: true, handgun: true, ...GAME_GUNS, roll: true, mind: GAME_MIND, ...(HANDS_TRY && !state.attract ? { hands: HANDS_TRY } : {}), battle: n, diff: Number.isInteger(opts.diff) ? opts.diff : SET.diff, seats: state.attract ? [] : [state.side], ...matchSetup(n), ...(roomOpt(opts.map) ? { map: opts.map } : {}), ...(Number.isInteger(opts.team) ? { team: opts.team } : {}), ...(typeof opts.arms === 'string' ? { arms: opts.arms } : {}), ...(typeof opts.lines === 'boolean' ? { lines: opts.lines } : {}), ...(opts.botRespawn != null ? { botRespawn: opts.botRespawn } : {}), ...(opts.grenades === true ? { grenades: true } : {}), ...(opts.mines === true ? { mines: true } : {}), ...(robot ? { robot: true } : {}), ...(opts.duo || {}) }); state.nades = opts.grenades === true; state.mines = opts.mines === true; } // (opts.botRespawn: Modes' Bodies stay; opts.diff: this battle's own bot level, not Settings'; opts.team: a side's size; opts.arms: what every suit carries; opts.lines: the ropes, whatever the menus say)
+    else world = makeOwn({ own: !state.attract, crouch: true, stance: true, freeHands: true, handgun: true, ...GAME_GUNS, roll: true, mind: GAME_MIND, ...(HANDS_TRY && !state.attract ? { hands: HANDS_TRY } : {}), battle: n, diff: SET.diff, pilots: state.attract ? 0 : 1, ...matchSetup(n), ...(n === 'command' ? { map: commandRoom(chosenMap()) } : {}), ...(n === 'train' && !opts.practice ? { arms: DEFAULT_ARMS, lines: true, swing: false } : {}), ...(robot ? { robot: true } : {}), ...(opts.duo || {}) }); // the tutorial teaches the whole kit, whatever the menu has picked: it could not be finished without it
     }
     myPilot = DUO && DUO.on && !opts.attract ? DUO.seat : 0; if (myPilot && world.pilots[myPilot]) state.side = world.pilots[myPilot].soldier.army.side; if (net && !opts.attract) leaveOnline();
   }
@@ -689,8 +689,8 @@ function buildCommand() {
     const gk = (held(keys, 'grab') && !GU.used) || touchGrab || padGrab || comboOn.has('tGrab') || P.pendingGrab; c.grab = gk || !!(P.charge && !P.charge.air && s && s.contact); if (runsHere()) c.sprint = gk; /* (one key: the rules say which of the two counts, run.js) */ P.pendingGrab = false; if (WL.S.on) { if (!s || !isActive(s)) Object.assign(WL.S, newWall()); else { wallStep(WL.S, { steep: wallHeld(s), hand: wallHeld(s) && !!s.grab, away: wallAway(c), dt: STEP }); if (WL.S.on) c.grab = true; } } c.both = gk && !!s && swordOut(s); // (with the sword out Grab is the other hand on it too: twohand.js) (GU.used: the sandbox's Shift went to Use for this press)
    c.sight = (P.aimK || 0) > 0.25; if ((P.aimK || 0) > 0.1 || (P.scopeK || 0) > 0.1) { /* (aiming slows him wherever he is, on foot, in the air and on a rope: Hillel's rule) */ c.move = [c.move[0] * 0.35, c.move[1] * 0.35]; c.sprint = false; }  behaveTick();
     if (state.online && s) s.wantGrab = c.grab; // the fold on the mirror runs down as the key says (protocol.js)
-    // (where Tuck is the roll a tap counts as held for a little over a quarter of a second, ROLLPOSE.press: let go just before the ground, it is still a roll)
-    c.tuck = P.tucked || (!!world.gravity && !!world.roll && pressCounts(performance.now(), P.rollAt)); c.charge = chargeLevel(); if (P.charge && world.mv.jump && world.gravity) c.charge = Math.max(c.charge, 0.01); /* (a jump goes on the press: the key is down from its first tick) */
+    // (where Tuck is the roll a tap counts as held for a little over a quarter of a second, ROLLPOSE.press: let go just before the ground, it is still a roll; on the ground in stance mode send the exact key state, plus any fast tap before the next tick)
+    c.tuck = P.tucked || !!P.tuckPending || (!!world.gravity && !!world.roll && !(world.stance && s && s.contact) && pressCounts(performance.now(), P.rollAt)); P.tuckPending = false; c.charge = chargeLevel(); if (P.charge && world.mv.jump && world.gravity) c.charge = Math.max(c.charge, 0.01); /* (a jump goes on the press: the key is down from its first tick) */
     c.line = LINE_WORD[lineKeys | P.pendingLine]; P.pendingLine = 0; answerLine(s, c.line);
     // (a click is one shot of a weapon in the hand; on the machine gun, and with the flash gun at a fire rate above Normal, the button held down keeps it firing, as a thumb on Fire and a pad's trigger do)
     c.fire = P.pendingFire || touchFiring || pad.fire || comboOn.has('tFire') || (mouseFire && (!!gunOf(world, s) || holdFires(world, s))); const pressed = P.pendingSlash || P.pendingFire || (c.fire && !P.fireWas); P.fireWas = c.fire; P.pendingFire = false;
@@ -829,7 +829,7 @@ function bladeThrow() { if (state.mode === 'play' && !state.paused && me() && is
 const TUCK_HOLD = 250;
 function tuckUp() { if (world && (world.gravity || (P.tuckT && performance.now() - P.tuckT >= TUCK_HOLD))) P.tucked = false; P.tuckT = 0; }
 // (twice quickly, on any device: the way back to a level view. The two presses undo each other, so your knees stay as they were)
-function toggleTuck(v) { if (v !== false && doubleTap(UP.tap, performance.now())) goLevel(); if (v === undefined && world && world.gravity) v = true; P.tuckT = performance.now(); if (v && world && world.gravity) P.rollAt = P.tuckT; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
+function toggleTuck(v) { if (v !== false && doubleTap(UP.tap, performance.now())) goLevel(); if (v === undefined && world && world.gravity) v = true; P.tuckT = performance.now(); if (v && world && world.gravity) P.rollAt = P.tuckT; const s = mySoldier(); if (!s || s.full) return; P.tucked = v === undefined ? !P.tucked : v; if (P.tucked) P.tuckPending = true; if (kneesUp(s)) P.charge = null; Audio.click(); } // tucking mid-coil cancels the charge
 function orderFromPlayer(kind) {
   if (!me()) return;
   let star = -1;
@@ -1016,6 +1016,8 @@ function handleEvents() {
       // a room with gravity: a landing that was too fast, a rope shot that caught nothing, a rope that broke. Yours get a flash and a word by the crosshair
       // the landing roll: drawn from here on a mirror (rollpose.js), and heard
       case 'roll': { const s = world.soldiers[e.id]; if (e.out != null) { s.fxRoll = world.tick; if (s === mine) Audio.whoosh(0.45); else sfx(Audio.bump, s.pos, 0.4); } break; }
+      case 'slide': { const s = world.soldiers[e.id]; if (s === mine) Audio.whoosh(0.4); else sfx(Audio.bump, s.pos, 0.3); break; }
+      case 'dive': { const s = world.soldiers[e.id]; if (s === mine) Audio.whoosh(0.5); else sfx(Audio.bump, s.pos, 0.35); break; }
       case 'impact': { const s = world.soldiers[e.id], hurt = IMPACT_TIERS.indexOf(e.tier); if (hurt > 0) s.fxStagger = performance.now(); /* a stumble, drawn */ if (e.tier === 'full') { downedBy.set(s.id, world.tick); downedAt.set(s.id, s.contact ? gravSurfaceKey(s.contact.kind, s.contact.star, s.contact.n.y) : null); } sfx(Audio.slam, s.pos, s === mine ? 1 : 0.6); emit(s.pos, V3(), ICE, 0.25, 0.3, 6 + hurt * 4, 2.5);
         if (live && s === mine) { FX.shake = Math.max(FX.shake, 0.2 + hurt * 0.15); if (hurt > 0) FX.knock = clamp(e.speed / 28, 0.4, 1); hitFlash(hurt > 0 ? 0.45 + hurt * 0.18 : 0.25, 140 + hurt * 60); hitLabel(gravImpact(e), hurt === 3, hurt < 3, 900 + hurt * 200); } break; }
       case 'linemiss': if (live && world.soldiers[e.id] === mine) hitLabel(WORDS.grav.miss, false, true, 600); break;
@@ -1556,7 +1558,7 @@ window.addEventListener('keydown', e => {
 });
 function keyDoes(act, e) {
   if (act === 'push') pushDown();
-  if (act === 'tuck') toggleTuck();
+  if (act === 'tuck' && !e.repeat) toggleTuck();
   if (act === 'nade') throwNade();
   if (act === 'stow') stowHands();
   if (act === 'throw') bladeThrow();
@@ -2544,15 +2546,16 @@ function updateCamera(dt) {
   if (VW.on || VW.busy) P.pitch = viewStep(VW, { q: P.bodyQ, pitch: P.pitch, n: isActive(s) && wallHeld(s) && !s.hold && !onFeetAtWall(s) ? s.contact.n : null, floor: !!s.contact && (s.contact.n.y >= GRAV.footing || onFeetAtWall(s)), dt }); if (VW.on && !isActive(s)) VW.on = false;
   const up = _v.set(0, 1, 0).applyQuaternion(P.bodyQ);
   P.crouchK = (P.crouchK || 0) + ((s.crouched ? 1 : 0) - (P.crouchK || 0)) * Math.min(1, dt * 14); // the eye goes down with a crouch and comes back
+  P.slideK = (P.slideK || 0) + ((s.slide ? 1 : 0) - (P.slideK || 0)) * Math.min(1, dt * 14); // crouch-slide dips slightly lower and tilts gently
   P.proneK = (P.proneK || 0) + ((s.prone ? 1 : s.clings ? 0.45 : 0) - (P.proneK || 0)) * Math.min(1, dt * 9); // lying flat: the eye on the floor, eased
-  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK - (PRONE.eye - CROUCH.eye) * (P.proneK || 0)); if (STARE.k > 0.01) camera.position.lerp(STARE.at, 0.5 * STARE.k); // (pulled up by the collar, face to face)
+  camera.position.copy(s.rpos || s.pos).addScaledVector(up, EYE - CROUCH.eye * P.crouchK - (SLIDE.eye - CROUCH.eye) * (P.slideK || 0) - (PRONE.eye - CROUCH.eye) * (P.proneK || 0)); if (STARE.k > 0.01) camera.position.lerp(STARE.at, 0.5 * STARE.k); // (pulled up by the collar, face to face)
   if (FX.knock > 0) { FX.knock = Math.max(0, FX.knock - dt * 5); if (SET.motion) camera.position.addScaledVector(up, -0.3 * FX.knock); }
   // the fold you feel on landing: the view dips toward the surface and comes back
   P.dip += ((s.absorb && !(runsHere() && s.absorb.n.y >= GRAV.footing) ? 0.32 : 0) - P.dip) * Math.min(1, dt * 12); if (P.dip > 0.005 && SET.motion && (world.gravity || s.contact)) camera.position.addScaledVector(world.gravity ? Y_AXIS : s.contact.n, -P.dip); // (where there is gravity the knees bend down, whatever he touches: a wall and a floor that take turns as the surface must not throw the eye between them)
   if (runsHere() || P.eyeY || P.eyeRoll || FX.run) legsView(s, dt);
   // the landing roll in your own eyes: nothing turns. The eye goes down toward the ground and comes back (less what a crouch already took), and the hands come in
   { const rp = rollNow(world, s), rl = rollLeft(world, s); P.rollK = rp >= 0 ? rollTuck(rp) * rl : 0; if (rp >= 0 && !(s.roll && s.roll.own && runsHere())) camera.position.addScaledVector(world.gravity ? Y_AXIS : up, -Math.max(0, rollEye(rp) * rl - CROUCH.eye * P.crouchK)); } /* (a roll that came by itself out of a run takes no more of his eye than a landing does: legsView) */
-  camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); if (P.eyeRoll) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, P.eyeRoll));
+  camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); if (P.eyeRoll) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, P.eyeRoll)); if (SET.motion && P.slideK > 0.005) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, -0.075 * P.slideK));
   FP_EYE.copy(camera.position).sub(s.rpos || s.pos).addScaledVector(up, -EYE); // (your own body is kept under it: render.js)
   gripView(s, dt);
   // speed under gravity: the view widens, thin lines stream past and the wind rises; a rope that starts to pull jolts the view. The motion setting off keeps only the wind

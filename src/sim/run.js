@@ -1,6 +1,6 @@
 // Running in a room whose row has it (moves.js, run): a soldier on footing goes from the speed he has toward the one he asks for along a curve, and stopping and turning take time and ground.
 // Nothing is kept here: every tick reads the speed he has, so a man who lands at 8 m/s goes on from 8.
-import { GRAV, MOVE_SPEED, STEP, V3 } from './constants.js';
+import { GRAV, MOVE_SPEED, PRONE, STEP, V3 } from './constants.js';
 import { W } from './ctx.js';
 
 const _n = V3(), _d = V3(), _u = V3(), _s = V3(), EPS = 1e-6, STANDS = 0.3;
@@ -11,7 +11,7 @@ export const carryPace = s => !W.pace || s.zombie ? 1 : MOVE_SPEED[s.stowed || !
 // before anything else reads the command: is a sprint in force (s.sprints)? The key, a way within run.ahead of the look, and legs free for it. On his feet Grab is then no hold on anything, and no second hand on the sword: one key sends both
 export function sprintKey(s, c) {
   const G = W.mv.run, [x, y] = c.move, l = Math.hypot(x, y);
-  s.sprints = !!c.sprint && l >= 0.05 && y >= G.ahead * l && !s.fr.legs && !s.crouched && !s.prone && !s.guard && !c.guard && !s.hold && !s.heldBy && !s.block && s.mount == null;
+  s.sprints = !!c.sprint && l >= 0.05 && y >= G.ahead * l && !s.fr.legs && !s.crouched && !s.prone && !s.slide && !s.guard && !c.guard && !s.hold && !s.heldBy && !s.block && s.mount == null;
   const asks = s.sprints; if (W.wind && asks && s.winded && !s.cop) s.sprints = false; // (out of breath: the key is still the sprint's, and does nothing)
   if (asks && onLegs(s)) c.grab = c.both = false;
 }
@@ -47,7 +47,7 @@ export function legsGo(s, dir, dt) {
   if (sin <= a * cos || sin < EPS) v.copy(_u); else v.addScaledVector(_s, a / sin).normalize();
   if (sp > want) sp = Math.max(want, sp - (turning ? Math.max(G.shed, G.ease) : s.sprints ? G.keep : G.ease) * dt); // (in a sprint what a swing, a drop or a slope gave him is kept a good while)
   else if (turning && sp > W.mv.walk) sp = Math.max(W.mv.walk, sp - G.shed * dt);
-  else sp = Math.min(want, sp + gain(sp) * dt);
+  else { const riseK = s.riseT > 0 ? PRONE.riseMin + (1 - PRONE.riseMin) * (1 - s.riseT / PRONE.rise) : 1; sp = Math.min(want, sp + gain(sp) * riseK * dt); }
   v.multiplyScalar(sp); return true;
 }
 // what the page may read: s.pace, 0 standing or off his feet, 1 running, 2 sprinting, and s.paceK, the speed he has as a share of the sprint

@@ -80,7 +80,7 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   { const a = s.arc, to = a ? a.stab ? a.out ? 1 : 0.1 : 0.45 : s.guard ? 0.4 : 0; r.lunge += (to - r.lunge) * (1 - Math.exp(-dt * (to > r.lunge ? 24 : 9))); }
   _nb.copy(r.n).applyQuaternion(_qi); const under = planted && _nb.y > -0.3; // a surface over the head is for the hands
   const wall = under ? ease(clamp((0.75 - _nb.y) / 0.45, 0, 1)) : 0, pace = under && s.crawl ? s.vel.length() : 0;
-  r.prone = prone; const sinkTo = under ? Math.max(r.crouch * LEG.sinkMax, prone * PRONE_LEGS.sink, (STAND.sink + STAND.run * Math.min(1, pace / 6) + 0.12 * r.lunge) * (1 - wall) + STAND.wall * wall) : 0; r.sk += (sinkTo - r.sk) * (sinkTo > r.sk ? 1 - Math.exp(-dt * (s.tucked && !land ? 16 : climb && climb.on ? 7 : 40)) : k);
+  r.prone = prone; const sinkTo = under ? Math.max(r.crouch * LEG.sinkMax, s.slide ? 0.46 : 0, prone * PRONE_LEGS.sink, (STAND.sink + STAND.run * Math.min(1, pace / 6) + 0.12 * r.lunge) * (1 - wall) + STAND.wall * wall) : 0; r.sk += (sinkTo - r.sk) * (sinkTo > r.sk ? 1 - Math.exp(-dt * (s.tucked && !land ? 16 : climb && climb.on ? 7 : 40)) : k);
   r.sink = r.sk + (pace > 0.3 ? STRIDE.bob * Math.cos(2 * r.phase) * Math.min(1, pace / 3) * (1 - wall) : 0);
   if (climb && climb.k > 0 && r.hasN && !climb.own) r.sink += (r.d - climbGap(climb) - r.sink) * climb.k; // climbing, the hips are close to the wall (his own eyes stay where the view is) // (the hips rise and fall twice a cycle)
   if (limp) { const e = r.init ? 1 - Math.exp(-dt * 6) : 1; for (let i = 0; i < 2; i++) { r.feet[i].lerp(SLUMP[i], e); kneeForward(r.poles[i], i, r.feet[i]); } r.init = true; return r; }
@@ -97,7 +97,13 @@ export function poseLegs(s, q, now, dt, limp = false, acc = null, step = 0, pron
   _vb.copy(s.vel).applyQuaternion(_qi); const sp = _vb.length(); if (sp > 1e-3) _vb.divideScalar(sp);
   const outright = [false, false]; // legs posed exactly this frame, not eased toward
   r.poles[0].set(0, 0, 0); r.poles[1].set(0, 0, 0); r.went = false;
-  if ((s.tucked || s.fxRollK > 0.25) && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
+  if (s.slide && under) {
+    // tactical crouch-slide: lead leg extended forward along the floor, trail knee tucked underneath
+    const dist = r.d - r.sink - LEG.sole;
+    _f[0].set(-0.22, -dist + 0.04, -0.18); r.poles[0].set(-0.7, 0.25, 0.65);
+    _f[1].set(0.16, -dist + 0.06, 0.56); r.poles[1].set(0.1, 0.85, 0.5);
+    r.stride = 0;
+  } else if ((s.tucked || s.fxRollK > 0.25) && !under) for (let i = 0; i < 2; i++) { _f[i].copy(TUCK[i]); r.poles[i].copy(TUCK_POLE[i]); }
   else if (under) {
     // on the plane under the body, in the frame of a torso that has sunk toward it
     const dist = r.d - r.sink - LEG.sole; _a.copy(_nb).multiplyScalar(-dist);
