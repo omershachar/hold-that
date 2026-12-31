@@ -10,7 +10,7 @@ const ROOT = path.join(import.meta.dirname, '..'), LIST = path.join(ROOT, 'test/
 export const AREAS = [
   [/^src\/sim\/(ai\.js|mind\/(?!cop|runner|wheel))/, /(mind|botlab|sim|games)\.test/],
   [/^src\/sim\/(chase|ways|police|mind\/cop)/, /(chase|police|cop|ways|arrest|cell)[\w-]*\.test/],
-  [/^src\/sim\/(opencity|river|people|far|car|tow|rooftops|games|mind\/(runner|wheel))/, /(city|people|games|car|river|tow|roof|far)[\w-]*\.test/],
+  [/^src\/sim\/(opencity|halls|river|people|far|car|tow|rooftops|games|mind\/(runner|wheel))/, /(city|halls|people|games|car|river|tow|roof|far)[\w-]*\.test/],
   [/^src\/sim\/(world|physics|contact|gravity|line|ctx|constants|combat|blade|weapons|dmath)\.js/, /(sim|contact|sphere|determinism|gravity|line|blade|sword)[\w-]*\.test/],
   [/^src\/client\/reel/, /showreel\.test/], [/^(src\/client\/(pair|lockstep)|server\/pair)/, /pair[\w-]*\.test/],
 ];

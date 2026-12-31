@@ -186,6 +186,10 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
   // drawn last, at the far end of the depth: only where nothing stands before it, not under the whole city
   mats.sky.onBeforeCompile = p => { p.vertexShader = p.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n\tgl_Position.z = gl_Position.w;'); };
   sky.frustumCulled = false; group.add(sky);
+  // the giant buildings' light (src/sim/halls.js): a ring on the wall over each door as wide as the room inside, and the dark of the room, with its stars, where the city ends in the tunnel
+  if (room.land && stars.some(s => s.part === 'hall')) { mats.hall = new THREE.MeshBasicMaterial({ color: 0x9fdcff, fog: false }); mats.sheet = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, map: canvasTex(256, 256, g => { const r = mulberry(163); g.fillStyle = '#050a18'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() < 0.3 ? '159,220,255' : '255,255,255'},${0.25 + r() * 0.75})`; const w = r() < 0.12 ? 2 : 1; g.fillRect(r() * 256, r() * 256, w, w); } g.strokeStyle = '#9fdcff'; g.lineWidth = 5; g.strokeRect(2, 2, 252, 252); }) });
+    for (const S of room.land.halls) for (const e of [-1, 1]) { const z = S.at[1] + e * S.side[1], ring = new THREE.Mesh(new THREE.TorusGeometry(26, 0.8, 8, 96), mats.hall); ring.position.set(S.at[0], y0 + 63, z + e * 0.3); group.add(ring);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(S.gate, S.gate), mats.sheet); sheet.position.set(S.at[0], y0 + S.gate / 2, S.at[1] + e * (S.half + 2.6)); group.add(sheet); } }
   const edge = edgeGrid(room); mats.edge = edge.mat; group.add(edge.mesh);
   return { group, tick: cam => { CITY_MAT.uTime.value = performance.now() / 1000; edge.tick(cam.getWorldPosition(sky.position)); if (river) river.tick(); }, dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
 }

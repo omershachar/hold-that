@@ -24,13 +24,15 @@ const moved = ([x, y, z]) => [x + P.roofs[0], y, z + P.roofs[1]];
 // tour: the round a bot at the wheel flies whoever rides with it (mind/wheel.js), points it passes: down to the river, along it under the bridges' towers, up round the Rooftops, over the old town, and home by the north bank
 const over = (x, h, z) => [x, P.floor + h, z];
 P.tour = [over(-140, 40, -140), over(-156, 24, -100), over(-156, 6, -40), over(-156, 6, 70), over(-156, 20, 120), over(-156, 24, 170), over(-176, 8, 226), over(-196, 10, 300), over(-196, 60, 370), over(-300, 110, 330), over(-392, 118, 200), over(-396, 100, 0), over(-370, 60, -140), over(-290, 64, -210), over(-200, 58, -298), over(-110, 40, -240), over(-60, 14, -160), over(30, 8, -156), over(90, 44, -158), over(100, 80, -90), over(0, 70, -70), over(-80, 50, -90)];
+// halls: the giant buildings an arena stands in (halls.js): the room and its battle, the building's middle, from there to the room's gate (half), its half sides, its height, and how wide and high its two doors are. The room fits in it at its true size
+P.halls = [{ map: 'sphere', battle: 'tdm', at: [-57, 220], half: 60, side: [69, 70], tall: 140, gate: 8 }];
 export const OPEN = { ...P, start: { h: 28, at: [-125.5, up(28), -107], face: unit([-0.62, -0.2, -0.76]) }, car: { at: [-119, P.floor + 28 + 1.1, -104], yaw: -Math.PI / 2 },
   spots: ROOFS.spots.map(S => ({ ...S, at: moved(S.at), ...(S.homes && { homes: S.homes.map(h => ({ ...h, at: moved(h.at) })) }) })) };
 export const wetAt = (x, z) => { for (const q of P.river) if (x >= q[0] && x < q[1] && z >= q[2] && z < q[3]) return q; return null; };
 
 // { boxes: [[x, y, z, sx, sy, sz, part]], starts, ground(x, z) }, as city.js gives them
-export function openLayout(seed) {
-  const boxes = [], y0 = P.floor, L = P.lip, dice = k => mulberry(Math.imul((seed >>> 0) ^ k, 0x9E3779B1)); let r = dice(0x0c17);
+export function openLayout(seed, halls = false) {
+  let boxes = []; const y0 = P.floor, L = P.lip, dice = k => mulberry(Math.imul((seed >>> 0) ^ k, 0x9E3779B1)); let r = dice(0x0c17);
   const pick = (a, b) => a + (b - a) * r(), whole = (a, b) => a + Math.floor(r() * (b - a + 1)), storeys = h => Math.round(h / P.storey) * P.storey;
   // from side to side, never past the room's walls; heights over the ground
   const box = (x0, x1, z0, z1, from, to, part) => { x0 = Math.max(-HALF, x0); x1 = Math.min(HALF, x1); z0 = Math.max(-HALF, z0); z1 = Math.min(HALF, z1); if (x1 - x0 > 0.05 && z1 - z0 > 0.05) boxes.push([(x0 + x1) / 2, y0 + (from + to) / 2, (z0 + z1) / 2, x1 - x0, to - from, z1 - z0, part]); };
@@ -98,5 +100,13 @@ export function openLayout(seed) {
   for (const z of [-40, 60, 180]) for (const [x, s] of [[-176, 1], [-136, -1]]) for (let k = 0; k < 4; k++) box(Math.min(x, x + s * (4 - k)), Math.max(x, x + s * (4 - k)), z - 4, z + 4, -P.deep + (k ? 2.6 + (k - 1) * 0.6 : 0), -P.deep + 2.6 + k * 0.6, 'wall');
   for (const x of [-330, -110, 40]) for (const [z, s] of [[-176, 1], [-136, -1]]) for (let k = 0; k < 4; k++) box(x - 4, x + 4, Math.min(z, z + s * (4 - k)), Math.max(z, z + s * (4 - k)), -P.deep + (k ? 2.6 + (k - 1) * 0.6 : 0), -P.deep + 2.6 + k * 0.6, 'wall');
 
+  // the giant buildings, over the streets that would stand there: one mass with a tunnel in from each end (they never meet: between them is the room, which is a world of its own), a frame round each door, ledges to run on, and a roof in steps.
+  // Put in last and with no dice, so the rest of the city is the same with them and without
+  if (halls) for (const S of P.halls) { const [cx, cz] = S.at, [hx, hz] = S.side, g = S.gate / 2, T = S.tall, end = S.half - 4; boxes = boxes.filter(b => b[6] === 'ground' || Math.abs(b[0] - cx) - b[3] / 2 > hx + 3 || Math.abs(b[2] - cz) - b[5] / 2 > hz + 3);
+    for (const e of [-1, 1]) at(cx + e * (hx + g) / 2, cz, hx - g, hz * 2, 0, T - 12, 'hall'); at(cx, cz, g * 2, hz * 2, S.gate, T - 12, 'hall'); at(cx, cz, g * 2, end * 2, 0, S.gate, 'hall');
+    for (const [d, a, b] of [[10, T - 12, T - 6], [22, T - 6, T]]) at(cx, cz, (hx - d) * 2, (hz - d) * 2, a, b, 'hall');
+    for (const h of [42, 84, T - 12]) at(cx, cz, hx * 2 + 3, hz * 2 + 3, h - 1.2, h, 'hallrim');
+    for (const e of [-1, 1]) for (let k = -3; k <= 3; k++) { const o = k * 19; if (Math.abs(o) > 30) at(cx + o, cz + e * (hz + 0.6), 3, 1.2, 0, T - 13.2, 'hallrib'); at(cx + e * (hx + 0.6), cz + o, 1.2, 3, 0, T - 13.2, 'hallrib'); } // (ribs up the walls, to climb between; none across the ring over a door: cityroom.js)
+    for (const e of [-1, 1]) { const z = cz + e * (hz + 0.75); for (const d of [-1, 1]) at(cx + d * (g + 1), z, 2, 1.5, 0, S.gate + 2, 'hallgate'); at(cx, z, g * 2, 1.5, S.gate, S.gate + 2, 'hallgate'); } }
   const [x, , z] = OPEN.start.at, row = 9.8; return { boxes, starts: [[x + row, y0 + P.lip[1] + 27, z], [row, y0, 0]], ground: (x, z) => wetAt(x, z) ? y0 - P.deep : y0 }; // (row: a duel's one soldier is the first of a row of eight, world.placeAtGateWall)
 }

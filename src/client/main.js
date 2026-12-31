@@ -14,6 +14,7 @@ import {
   flagsOn, carInReach, seatFor, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
+import { shownWorld, rootWorld } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
@@ -193,13 +194,30 @@ function dressAll() {
   for (const a of world.armies) { if (a.zombie || a.name === 'The Drift' || a.name === 'Targets') continue; const k = a.side === side ? 'ours' : 'theirs'; a.own ??= a.color; a.color = WARD[k].color ?? a.own;
     for (const s of a.soldiers) s.suit = suitFor(WARD, k, WORN); }
 }
+// the room, the gates and the colours as `world` has them: at the start of a battle, and when he goes from the city into a building and back (goThrough)
+function dressRoom() {
+  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setBlade(world); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars); setVents(world.vents);
+  const def = currentDef(), side = mySide(); setSide(side);
+  const foes = world.armies.filter(a => a.side !== side);
+  setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
+  setFlags(world, world.armies.slice(0, 2).map(a => a.color));
+  placeCrates(scene, world, [0, 1].map(k => k === side ? ourArmy().color : foes[0] ? foes[0].color : 0xc8431f)); // (each side's crate in its own colour, as its gate)
+  // endless: the Command Range, which no gate ends, so the HUD has no gate rule (style.css)
+  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('endless', !!world.def.endless); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('city', !!cityRoom(world.map)); document.body.classList.toggle('pale', world.map === 'dojo' || !!cityRoom(world.map)); // the dojo is white: style.css gives the loose words of the HUD a backing there
+  $('armyName').textContent = ourArmy().name;
+  // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
+  const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
+  if (state.online || world.arena || WARD.ours.color != null || WARD.theirs.color != null) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
+  $('cratemark').style.setProperty('--ours', css(ourArmy().color)); // (the crate's marker is outside the HUD: it takes your side's colour here, as your crate does)
+  return { def, foes };
+}
 function startBattle(n, opts = {}) {
   if (ALONE && !opts.attract) PT.began();
   if (LT.on) liveOff(); // (begun over somebody trying his keys, by a word said to the watch: he is given back first)
   if (state.mode === 'tell') closeTell(); // a battle begun over the form (the test room's keys): its microphone goes off with it
   lkStop(); // a replay of the last battle's last freeze gives its world back first
   if (PAST.B) { world = PAST.real; PAST.B = PAST.real = PAST.how = null; } PAST.wait = false; PAST.cfg = null; WAIT.on = false;
-  if (world && (world.sandbox || world.own) && world !== opts.world) sandboxReset(world); // the numbers a sandbox's rule ops wrote go back before anything else is built
+  if (world && (world.sandbox || world.own) && rootWorld(world) !== opts.world) sandboxReset(rootWorld(world)); // the numbers a sandbox's rule ops wrote go back before anything else is built
   if (!opts.world) { SBX.scene = null; SBX.rec = null; SBX.feed = null; } if (FR) FR.clear();
   if (!opts.attract && !opts.online && !opts.world) SBX.last = { n, opts }; // what Restart builds again: the same battle, the same settings
   OPS.length = 0;
@@ -228,19 +246,7 @@ function startBattle(n, opts = {}) {
   REEL.on = !!opts.attract && !!opts.world && Number.isInteger(opts.reel); REEL.next = null; REEL.shot = null; if (REEL.on) { REEL.i = opts.reel; REEL.start = world.tick; REEL.rig.fresh = true; } else reelLensOff();
   PAST.tale = PAST.cfg && !state.online && !state.attract && !state.training && !world.gravity ? makeTale(PAST.cfg) : null; PAST.cfg = null;
   lkBegin(opts);
-  if (!opts.world || opts.staged || !SBX.scene) dressAll(); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setBlade(world); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars); setVents(world.vents);
-  const def = currentDef(), side = mySide(); setSide(side);
-  const foes = world.armies.filter(a => a.side !== side);
-  setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
-  setFlags(world, world.armies.slice(0, 2).map(a => a.color));
-  placeCrates(scene, world, [0, 1].map(k => k === side ? ourArmy().color : foes[0] ? foes[0].color : 0xc8431f)); // (each side's crate in its own colour, as its gate)
-  // endless: the Command Range, which no gate ends, so the HUD has no gate rule (style.css)
-  document.body.classList.toggle('arena', !!world.arena); document.body.classList.toggle('endless', !!world.def.endless); document.body.classList.toggle('dojo', world.map === 'dojo'); document.body.classList.toggle('city', !!cityRoom(world.map)); document.body.classList.toggle('pale', world.map === 'dojo' || !!cityRoom(world.map)); // the dojo is white: style.css gives the loose words of the HUD a backing there
-  $('armyName').textContent = ourArmy().name;
-  // the HUD's "ours" and "enemy" colours follow the armies this player is actually in and against
-  const css = c => '#' + c.toString(16).padStart(6, '0'), hud = $('hud').style;
-  if (state.online || world.arena || WARD.ours.color != null || WARD.theirs.color != null) { hud.setProperty('--ours', css(ourArmy().color)); hud.setProperty('--enemy', css(foes[0] ? foes[0].color : 0xc8431f)); } else { hud.removeProperty('--ours'); hud.removeProperty('--enemy'); }
-  $('cratemark').style.setProperty('--ours', css(ourArmy().color)); // (the crate's marker is outside the HUD: it takes your side's colour here, as your crate does)
+  if (!opts.world || opts.staged || !SBX.scene) dressAll(); const { def, foes } = dressRoom();
   faceRoom();
   P.pitch = 0; resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.levels = 0; P.charge = null;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrders.length = 0; P.pendingTakeover = false;
@@ -2671,15 +2677,24 @@ let freecam = null; // debug only: hold the camera somewhere to look at the worl
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 // both: the commands of both players of one machine (duo.js), this page's own among them
+// He went through a gate of one of the city's buildings (halls.js): what is shown, heard and flown is the other world from this tick on. The keys he holds stay down and he goes on looking the way he looked, turned with the building's half turn
+function goThrough(to) {
+  handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier; world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
+  P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
+  resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.charge = null; P.aimAt = null; P.lineAim = P.lineAim2 = null; P.markS = null; P.missAt = 0; freshView(s); for (const m of world.soldiers) { m.ppos = null; m.pturn = null; }
+  for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
+  CALLOUTS.reset(); OUTS.reset(); hideCallout(); renderToons(); Audio.whoosh(1); FX.fovKick = 1.2; dlog('hall', { in: !out, map: world.map });
+}
 function simStep(both) {
-  const seat0 = world.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
-  if (SBX.feed && world.sandbox) SBX.feed(world); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
-  let asked = null; if (both) both.forEach((c, i) => setCommand(world, i, c)); else if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(world, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(world); else if (PAST.tale) tell(PAST.tale, world);
+  const root = rootWorld(world), seat0 = root.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
+  if (SBX.feed && root.sandbox) SBX.feed(root); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
+  let asked = null; if (both) both.forEach((c, i) => setCommand(root, i, c)); else if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(root, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(root); else if (PAST.tale) tell(PAST.tale, world);
   for (const m of world.soldiers) { (m.ppos || (m.ppos = V3())).copy(m.pos); if (m.pilot != null) { (m.pturn || (m.pturn = new THREE.Quaternion())).copy(m.q); (m.paim || (m.paim = V3())).copy(m.aim); } else m.pturn = null; }
-  const tp = world.pilots[seatWas ?? myPilot];
+  const tp = root.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
-  if (SBX.rec && world.sandbox && tp && !tp.consumed) TRY.logCommand(SBX.rec, world.tick, seatWas ?? myPilot, tp.cmd, held, asked);
-  if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(world); if (tap) tap(world, 1); if (SBX.rec && world.sandbox) TRY.logHash(SBX.rec, world, stateHash); if (FR) FR.tick();
+  if (SBX.rec && root.sandbox && tp && !tp.consumed) TRY.logCommand(SBX.rec, root.tick, seatWas ?? myPilot, tp.cmd, held, asked);
+  if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(root); if (tap) tap(world, 1); if (SBX.rec && root.sandbox) TRY.logHash(SBX.rec, root, stateHash); if (FR) FR.tick();
+  if (shownWorld(root) !== world) goThrough(shownWorld(root));
   handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
@@ -2829,13 +2844,13 @@ resize();
 // watch a battle of your own with the game's watching camera, and take your seat back. While you watch, your suit gets no command: it is as a watcher has it, no pilot on this page
 function spectateOwn(on) {
   on = !!on; if (!world || state.online || on === state.watching || (on && state.mode !== 'play')) return state.watching;
-  if (on) { const p = me(); if (p) setCommand(world, myPilot, { q: p.cmd.q, aim: p.cmd.aim }); seatWas = myPilot; myPilot = -1; if (document.pointerLockElement) document.exitPointerLock(); }
+  if (on) { const p = me(); if (p) setCommand(rootWorld(world), myPilot, { q: p.cmd.q, aim: p.cmd.aim }); seatWas = myPilot; myPilot = -1; if (document.pointerLockElement) document.exitPointerLock(); }
   else { myPilot = seatWas ?? 0; seatWas = null; $('touch').hidden = !isTouch; }
   state.watching = on; document.body.classList.toggle('watching', on); $('watchbar').hidden = !on; $('watchlist').hidden = true;
   if (on) beginWatch(); return on;
 }
 // (while the last freeze is shown again the battle's own world is put by: it is still the battle)
-const sbxWorld = () => LK.real || world, sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
+const sbxWorld = () => rootWorld(LK.real || world), sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
 
 /* ================= staged battles (scenes.js, cases.js) ================= */
 // A staged battle is a scene and the commands your seat was given in it: it is built, restarted and replayed by the rules' own replay, and this page never edits the world
@@ -3716,7 +3731,7 @@ if (import.meta.env.VITE_TRY && LAB_ASKS) import('./jumpin.js').then(({ makeJump
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); });
 // one half of a game for two (duoseat.js): the page round it holds the clock and starts the battle, once the first pictures are drawn
 if (DUO) { window.__noDock = true; if (DUO.seat && !DUO.far) MUSIC_HERE.on = false;
-  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(world), phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
+  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(rootWorld(world)), phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
     start({ scene, battle, opts }) { DUO.on = true; Audio.init(); setPadMode(false); /* (on, for a player with no mouse) */ if (scene) { enterScene(SCENE[scene], true, true); myPilot = DUO.seat; P.bodyQ.identity(); freshView(mySoldier()); } else { startBattle(battle, opts); skipIntro(); } /* (a battle has turned each to the room from their own gate already) */ SBX.rec = null; if (DUO.hands() === 'mouse') { waitFor(); lockMouse(); } else WAIT.on = false; if (PT && PT.on()) PT.began(); } };
   const when = () => { if (bootDrawn && titleFrames >= 2) DUO.join(api); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it, and not in the frame the Bot Lab opens to jump in, nor in a half of a game for two
