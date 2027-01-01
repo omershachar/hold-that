@@ -10,6 +10,7 @@ export function pingPlaces(w) {
   if (w.halls) for (const S of OPEN.halls) L.push({ id: S.map, name: MAPS[S.map], icon: 'room-' + S.map, at: [-1, 1].map(k => V3(S.at[0], OPEN.floor + R, S.at[1] + k * (S.side[1] + 4))), there: () => !!w.inner });
   if (w.car) L.push({ id: 'ride', at: [w.car.pos], live: true, there: s => !!s.drives });
   if (w.gorilla && w.gorilla.banana && w.gorilla.banana.by < 0 && w.tick >= w.gorilla.banana.back) { const at = w.gorilla.banana.at; L.push({ id: 'banana', at: [at], there: s => s.pos.distanceTo(at) < 4 }); } // (where it hangs: gorilla.js)
+  if (w.gorilla && w.gorilla.home) { const h = w.gorilla.home, at = V3(h.x - 9, OPEN.floor + R, h.z); L.push({ id: 'ape', at: [at], there: s => Math.hypot(s.pos.x - h.x, s.pos.z - h.z) < 14 }); } // (the foot of her tree)
   return L;
 }
 export const nearDoor = (at, p) => at.reduce((a, b) => b.distanceToSquared(p) < a.distanceToSquared(p) ? b : a);

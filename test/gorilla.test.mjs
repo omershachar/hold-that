@@ -39,3 +39,16 @@ test('with time stopped he stands still, whoever he holds stays in his hands and
   for (const when of [() => G.held >= 0 && G.mode === APE.wind, () => G.thrown && w.tick - G.thrown.arc.t0 > 30]) { go(w, 60 * 60, () => when()); still(true); const at = s.pos.clone(), his = G.pos.clone(), mode = G.mode; for (let i = 0; i < 300; i++) step(w); drainEvents(w); assert.ok(s.pos.distanceTo(at) < 0.01, 'he moved ' + s.pos.distanceTo(at)); assert.ok(G.pos.distanceTo(his) < 1e-9); assert.equal(G.mode, mode); still(false); const before = s.pos.clone(); step(w); assert.ok(s.pos.distanceTo(before) < 3, 'no jump to the end'); }
   go(w, 30 * 60, said('landed'));
 });
+
+test('let in with no place said she sits on her tree, and comes only after who touches it, and climbs up again when the police have him', () => {
+  const w = world(undefined, [0, 1]), G = w.gorilla, [s, o] = w.pilots.map(p => p.soldier), up = G.pos.clone(); assert.ok(G.perch && up.y > OPEN.floor + 90, 'high: ' + up.y); const put = (p, x) => { const z = G.home.z + 0.5; p.pos.set(G.home.x + x, topOf(w, G.home.x + x, z, 0.05) + R + 0.05, z); p.vel.set(0, 0, 0); };
+  put(s, -16); let calls = go(w, 20 * 60).map(e => e.what); assert.deepEqual(calls, [], 'near it is not on it'); assert.ok(G.pos.distanceTo(up) < 1e-9);
+  put(s, -3 - R - 0.1); calls = go(w, 150 * 60, said('gave')); assert.ok(calls.some(e => e.what === 'woke' && e.id === s.id)); assert.ok(!calls.some(e => e.what === 'grab' && e.id !== s.id), 'nobody but him'); assert.equal(calls.filter(e => e.what === 'throw').length, 2);
+  go(w, 90 * 60, () => G.perch); assert.ok(G.pos.distanceTo(up) < 1e-9); assert.ok(!o.full);
+  o.pos.set(up.x - 3, up.y + R + 0.05, up.z); o.vel.set(0, 0, 0); go(w, 5 * 60, said('grab')); assert.equal(G.held, o.id, 'on the crown beside her too');
+});
+
+test('somebody close against the foot of a tower, right under him on its roof, is not out of his reach', () => {
+  const w = world([-60, 0, -60], [0]), G = w.gorilla, s = w.pilots[0].soldier; let b = null; for (const o of w.stars) if (o.h.x > 8 && o.h.z > 8 && o.max.y > OPEN.floor + 30 && o.max.y < 20 && topOf(w, o.min.x - 1, o.c.z, 2.9) < OPEN.floor + 1 && (!b || o.i < b.i)) b = o; assert.ok(b);
+  s.pos.set(b.min.x - R - 0.05, OPEN.floor + R + 0.05, b.c.z); s.vel.set(0, 0, 0); G.pos.set(b.min.x + 2, topOf(w, b.min.x + 2, b.c.z), b.c.z); G.arc = null; go(w, 20 * 60, said('grab'));
+});

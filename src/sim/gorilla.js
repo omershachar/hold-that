@@ -1,5 +1,6 @@
 /* A giant gorilla loose in the Open City: he runs after a player over streets and roofs, climbs what is in his way and leaps the gaps. Whom he catches he lifts over his head and throws across the city, and runs at again; after THROWS of those he carries him
    to the police station and hands him over (chase.js, bringIn). On a tree of the wood hangs a banana: whoever takes it (Use) and gives it to him (Use, beside him) has him for a friend, and he beats whoever that one fights.
+   Let in with no place said, she has a home: the crown of one of the tallest trees of the wood, far from the streets. There she sits, and comes only after whoever touches her tree; when the police have him, or she has not caught him for `tire` seconds, she climbs up again.
    Put in and taken out by the sandbox's op `gorilla` and by nothing else, so a world without him hashes as it did.
    Where he stands is the highest top under his feet (topAt), never anything between, so he is never inside a box: under a roof you are out of his reach. Everything he keeps is a number, a vector or his own dice, and a soldier is a number too (keep.js, copy.js). A leap, his or that of whom he throws,
    is an arc laid beforehand and looked along, never the physics: it cannot miss */
@@ -18,9 +19,10 @@ import { scare, hitPerson, MOOD } from './people.js';
 
 // half: half his footprint; tall: to the top of his head, and arms: where he holds somebody, over his feet. run, far, rush: how fast he runs, runs when he is farther than `long`, and comes at you inside `close`; climb: up a wall. step: what he goes over without climbing
 // reach: how far he grabs, beside him and up. g: how a leap falls. gap: how far he leaps. lift, wind, beat: seconds he lifts you, looks where to throw, beats his chest. throws: how many before the police. flight: how far he throws at least; flap: g of it
+// home: where her tree stands, about. tire: seconds after which she lets him go whom she cannot catch
 // fed: seconds until the banana hangs again. pick: how near you take it or give it. keep: how near he stays to a friend. hit: how near he strikes, and how often
 export const GORILLA = { half: 1.8, tall: 6.5, arms: 7.4, run: 15, far: 30, long: 90, rush: 18, close: 22, climb: 11, step: 1.3, reach: [3.6, 8], g: 24, gap: 34, lift: 0.8, wind: 0.7, search: 4, beat: 3, throws: 2, flight: 250, flap: 20,
-  fed: 150, pick: 3.4, give: 8, keep: 9, hit: [4.6, 0.8], carry: 75, think: 20, look: 30, roof: 8, rest: 15 };
+  fed: 150, pick: 3.4, give: 8, keep: 9, hit: [4.6, 0.8], carry: 75, think: 20, look: 30, roof: 8, rest: 15, home: [369, -47], tire: 90 };
 export const APE = { run: 0, lift: 1, wind: 2, beat: 3, carry: 4, sit: 5, eat: 6, smash: 7 }; // (what he is about)
 export const GAIT = { stand: 0, run: 1, climb: 2, leap: 3, fall: 4 }; // (how he moves)
 const SKIP = new Set(['leaf', 'bough', 'gone']), _a = V3(), _b = V3(), _c = V3(), list = [], TURNS = [0, 0.5, -0.5, 1, -1, 1.57, -1.57], clampTo = (v, m) => Math.max(-m, Math.min(m, v));
@@ -48,10 +50,37 @@ const mode = m => { const G = W.gorilla; G.mode = m; G.t = W.tick; }, age = () =
 // after: the pilots he may run after, by number; null: everyone but who put him in
 export function putGorilla(w, at, after, by) {
   const G = w.gorilla; if (G) { G.after = after; if (after == null) G.but = by; return; }
-  const g = w.gorilla = { pos: V3(clampTo(at[0], HX - 6), 0, clampTo(at[2], H - 6)), dir: V3(0, 0, 1), way: V3(0, 0, 1), mode: APE.sit, t: w.tick, gait: GAIT.stand, vy: 0, arc: null, prey: -1, after, but: by, held: -1, thrown: null, count: w.pilots.map(() => 0), wait: w.pilots.map(() => 0), best: 1e9, bestT: w.tick, friend: -1, foes: [], away: false, turn: false, ate: false, foe: null, from: null, struck: 0, banana: null, rng: mulberry((w.seed ^ 0x474f52) >>> 0) };
-  g.pos.y = topAt(g.pos.x, g.pos.z); hangBanana(g); tell('come');
+  const home = at ? null : homeOf(), from = at || home.toArray(); const g = w.gorilla = { home, perch: !!home, roused: [], rousedT: 0, pos: V3(clampTo(from[0], HX - 6), 0, clampTo(from[2], H - 6)), dir: V3(0, 0, 1), way: V3(0, 0, 1), mode: APE.sit, t: w.tick, gait: GAIT.stand, vy: 0, arc: null, prey: -1, after, but: by, held: -1, thrown: null, count: w.pilots.map(() => 0), wait: w.pilots.map(() => 0), best: 1e9, bestT: w.tick, friend: -1, foes: [], away: false, turn: false, ate: false, foe: null, from: null, struck: 0, banana: null, rng: mulberry((w.seed ^ 0x474f52) >>> 0) };
+  g.pos.y = home ? home.y : topAt(g.pos.x, g.pos.z); if (home) g.dir.set(-1, 0, 0); hangBanana(g); tell(home ? 'home' : 'come');
 }
 export function dropGorilla(w) { const G = w.gorilla; if (!G) return false; letDown(G); if (G.thrown) land(G, true); tell('gone'); delete w.gorilla; return true; }
+// her tree: its boxes (the trunk, what grows out of it, the crown over it), once for a room, by the list of its boxes
+const TREES = new WeakMap();
+function herTree() {
+  let T = TREES.get(W.stars); if (T) return T; let t = null, bd = Infinity; for (const b of W.stars) { if (b.part !== 'trunk' || b.h.x < 2.5) continue; const x = b.c.x - GORILLA.home[0], z = b.c.z - GORILLA.home[1], d = x * x + z * z; if (d < bd) { bd = d; t = b; } }
+  const o = 0.3, on = b => b.min.x < t.max.x + o && b.max.x > t.min.x - o && b.min.z < t.max.z + o && b.max.z > t.min.z - o, parts = W.stars.filter(b => b === t || ['root', 'bough', 'leaf'].includes(b.part) && on(b)); T = { t, parts, top: parts.reduce((y, b) => Math.max(y, b.max.y), t.max.y) }; TREES.set(W.stars, T); return T;
+}
+const homeOf = () => { const T = herTree(); return V3(T.t.c.x, T.top, T.t.c.z); };
+// whoever touches it, with his body or with a rope that holds on to it
+function atTree(G, s) {
+  const T = herTree(), near = (p, m) => T.parts.some(b => p.x > b.min.x - m && p.x < b.max.x + m && p.y > b.min.y - m && p.y < b.max.y + m && p.z > b.min.z - m && p.z < b.max.z + m);
+  return flat(s.pos, G.home) < 40 && near(s.pos, R + 0.3) || [s.line, s.line2].some(l => l && l.at && !l.body && !l.car && flat(l.at, G.home) < 40 && near(l.at, 0.2));
+}
+function watchTree(G) {
+  if (G.roused.length && W.tick - G.rousedT > GORILLA.tire * 60 && G.held < 0 && !G.thrown) { G.roused = []; G.prey = -1; }
+  W.pilots.forEach((p, i) => { const s = p.soldier; if (!fair(s) || i === G.friend || (G.after ? !G.after.includes(i) : i === G.but) || W.tick < (G.wait[i] || 0) || !atTree(G, s)) return; if (!G.roused.includes(i)) { G.roused.push(i); tell('woke', { id: s.id }); } G.rousedT = W.tick; });
+}
+// down to somebody far below, beside him, from a roof's edge over his head or from her tree: an arc that begins level, as of one who steps off, so it clears the edge. Nothing free there: false
+function dropTo(G, s) {
+  const y = G.pos.y; _a.subVectors(s.pos, G.pos).setY(0); if (_a.lengthSq() < 0.01) _a.copy(G.dir); _a.normalize();
+  for (const l of [2.8, 5, 8, 12, 17]) for (const a of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) { const n = dsin(a), c = dcos(a), x = s.pos.x + (_a.x * c - _a.z * n) * l, z = s.pos.z + (_a.x * n + _a.z * c) * l, h = topAt(x, z); if (!inside(x, z) || h > s.pos.y + 3 || h > y - 4) continue; _b.set(x, h, z); const arc = arcOf(G.pos, _b, (y - h) / 4 + 2, GORILLA.g); if (!clearArc(arc, GORILLA.half, 40)) continue; G.arc = arc; G.gait = GAIT.leap; G.dir.set(x - G.pos.x, 0, z - G.pos.z); if (G.dir.lengthSq() < 0.01) G.dir.copy(_a); G.dir.normalize(); tell('leap'); return true; }
+  return false;
+}
+// home again: to the tree, up its trunk, and through the leaves on to the crown
+function goHome(G, dt) {
+  const q = GORILLA, P = G.pos, T = herTree(); if (!G.arc && flat(P, G.home) < 1.2 && P.y >= T.t.max.y - 0.05) { G.gait = GAIT.climb; P.x += (G.home.x - P.x) * 0.1; P.z += (G.home.z - P.z) * 0.1; P.y = Math.min(G.home.y, P.y + q.climb * dt); if (P.y < G.home.y) return; P.copy(G.home); G.perch = true; G.gait = GAIT.stand; G.dir.set(-1, 0, 0); mode(APE.sit); return; }
+  if (G.mode !== APE.run) mode(APE.run); go(G, G.home, flat(P, G.home) > q.long ? q.far : q.run, 1, dt);
+}
 // the banana's tree: one of the slimmer ones of the wood by the streets, no root about its foot; its place is the room's own
 function hangBanana(g) {
   let t = null, bd = Infinity; for (const b of W.stars) { if (b.part !== 'trunk' || b.h.x > 2 || b.h.x < 0.9) continue; const dx = b.c.x - 186, dz = b.c.z + 20, d = dx * dx + dz * dz; if (d < bd) { bd = d; t = b; } }
@@ -62,7 +91,7 @@ function hangBanana(g) {
 export function gorillaUse(s, p) {
   const G = W.gorilla, B = G.banana, i = W.pilots.indexOf(p); if (!B || s.full) return false; // (in his hands too: he puts him down for it)
   if (B.by === i) { if (flat(s.pos, G.pos) > GORILLA.give || Math.abs(s.pos.y - G.pos.y) > GORILLA.give) return false;
-    B.by = -1; B.back = W.tick + GORILLA.fed * 60; letDown(G); G.friend = i; G.foes = []; G.prey = -1; G.count.fill(0); if (G.arc) G.ate = true; else mode(APE.eat); tell('friend', { id: s.id }); return true; }
+    B.by = -1; B.back = W.tick + GORILLA.fed * 60; letDown(G); G.friend = i; G.roused = []; G.perch = false; G.foes = []; G.prey = -1; G.count.fill(0); if (G.arc) G.ate = true; else mode(APE.eat); tell('friend', { id: s.id }); return true; }
   if (B.by >= 0 || W.tick < B.back || s.pos.distanceTo(B.at) > GORILLA.pick) return false;
   B.by = i; tell('took', { id: s.id }); return true;
 }
@@ -71,7 +100,7 @@ function letDown(G) { const s = soldier(G.held); G.held = -1; if (!s) return; co
 
 /* ---- whom ---- */
 const fair = s => !!s && !s.gone && !s.full && !s.dormant && !s.drives && s.adrift == null && !inHands(s);
-const hunted = (G, i) => i !== G.friend && (G.after ? G.after.includes(i) : i !== G.but) && !(W.tick < (G.wait[i] || 0)) && !(G.thrown && G.thrown.id === pilotOf(i).id);
+const hunted = (G, i) => i !== G.friend && (!G.home || G.roused.includes(i)) && (G.after ? G.after.includes(i) : i !== G.but) && !(W.tick < (G.wait[i] || 0)) && !(G.thrown && G.thrown.id === pilotOf(i).id);
 function choose(G) {
   if (G.friend >= 0) { const me = pilotOf(G.friend); G.foes = G.foes.filter(f => W.tick < f.till && (f.person ? W.people && W.people.list.some(p => p.id === f.id && p.mood !== MOOD.dead && p.mood !== MOOD.down) : fair(soldier(f.id)) && isActive(soldier(f.id))));
     // (the police, while they are after his friend or have him)
@@ -123,7 +152,7 @@ function go(G, to, v, stop, dt) {
 
 /* ---- his hands ---- */
 function mayGrab(G, s) { const q = GORILLA, up = s.pos.y - G.pos.y; if (flat(s.pos, G.pos) > q.reach[0] || up < -1.5 || up > q.reach[1] + 1) return false; _a.set(G.pos.x, Math.max(G.pos.y + 2, Math.min(G.pos.y + q.tall, s.pos.y)), G.pos.z); return los(_a, s.pos); }
-function grab(G, s) { if (s.drives) getOut(W, s); if (s.sits != null) standUp(s); letGoAll(s); G.held = s.id; G.from = s.pos.clone(); mode(APE.lift); tell('grab', { id: s.id }); }
+function grab(G, s) { if (s.drives) getOut(W, s); if (s.sits != null) standUp(s); letGoAll(s); G.held = s.id; G.rousedT = W.tick; G.from = s.pos.clone(); mode(APE.lift); tell('grab', { id: s.id }); }
 function hold(G) {
   const s = soldier(G.held); if (!s) return null; if (!fair(s)) { G.held = -1; s.stunT = W.tick; return null; }
   const q = GORILLA; _a.set(G.pos.x + G.dir.x * 0.4, G.pos.y + q.arms, G.pos.z + G.dir.z * 0.4); if (G.mode === APE.lift) s.pos.lerpVectors(G.from, _a, Math.min(1, age() / q.lift)); else s.pos.copy(_a); s.vel.set(0, 0, 0); s.stunT = W.tick + 3; return s;
@@ -145,7 +174,7 @@ function smash(G, f) {
 
 // the battle stands still (stop.js): so does he, and whom he holds or has thrown stays where he is. All his times are moved on by the tick
 export function gorillaStill() {
-  const G = W.gorilla; G.t++; G.bestT++; if (G.struck) G.struck++; if (G.arc) G.arc.t0++; if (G.thrown) G.thrown.arc.t0++; if (G.banana && G.banana.back) G.banana.back++; for (let i = 0; i < G.wait.length; i++) if (G.wait[i]) G.wait[i]++; for (const f of G.foes) f.till++;
+  const G = W.gorilla; G.t++; G.bestT++; G.rousedT++; if (G.struck) G.struck++; if (G.arc) G.arc.t0++; if (G.thrown) G.thrown.arc.t0++; if (G.banana && G.banana.back) G.banana.back++; for (let i = 0; i < G.wait.length; i++) if (G.wait[i]) G.wait[i]++; for (const f of G.foes) f.till++;
   if (G.thrown) flight(G); hold(G);
 }
 /* ---- a tick of him, after the bodies have moved and before anybody thinks ---- */
@@ -153,29 +182,33 @@ export function gorillaStep(dt) {
   const G = W.gorilla, q = GORILLA, P = G.pos; if (G.thrown) flight(G); if (G.friend >= 0) watchFights(G);
   const B = G.banana; if (B && B.by >= 0) { const s = pilotOf(B.by); if (!s || s.gone || s.full || G.after && !G.after.includes(B.by) && B.by !== G.but) { B.by = -1; B.back = W.tick + 120; } }
   for (let i = 0; i < W.pilots.length; i++) if (inHands(pilotOf(i))) G.wait[i] = W.tick + q.rest * 60; // (out of the cell he has a start)
+  if (G.home) watchTree(G);
   const s = hold(G), t = age();
   if (G.held < 0 && (G.mode === APE.lift || G.mode === APE.wind || G.mode === APE.carry)) mode(APE.run);
   if (G.mode === APE.lift || G.mode === APE.wind || G.mode === APE.beat || G.mode === APE.eat) { const air = G.arc || P.y > topAt(P.x, P.z) + 0.01; if (air) { if (G.gait === GAIT.climb) G.gait = GAIT.fall; go(G, P, 0, 1, dt); } else G.gait = GAIT.stand; }
   switch (G.mode) {
     case APE.lift: if (t >= q.lift) mode(s.pilot != null && (G.count[s.pilot] || 0) >= q.throws && G.friend < 0 && W.chase ? APE.carry : APE.wind); return;
     case APE.wind: { if (t < q.wind || G.arc) return; const arc = aimThrow(G, s); if (arc) { fling(G, s, arc); return; } if (t > q.search) { if (s.pilot != null) G.count[s.pilot] = (G.count[s.pilot] || 0) + 1; const id = s.id; letDown(G); mode(APE.beat); tell('down', { id }); } return; }
-    case APE.carry: { _f.set(PLAY.jail.pad[0], 0, PLAY.jail.pad[1]); if (go(G, _f, q.run, 2, dt) && !G.arc) { const i = s.pilot, id = s.id; G.held = -1; s.stunT = W.tick; if (bringIn(s, G.after)) { G.count[i] = 0; G.wait[i] = W.tick + q.rest * 60; G.prey = -1; mode(APE.beat); tell('gave', { id }); } else { G.held = id; mode(APE.wind); } return; } hold(G); if (t > q.carry) mode(APE.wind); return; }
+    case APE.carry: { _f.set(PLAY.jail.pad[0], 0, PLAY.jail.pad[1]); if (go(G, _f, q.run, 2, dt) && !G.arc) { const i = s.pilot, id = s.id; G.held = -1; s.stunT = W.tick; if (bringIn(s, G.after)) { G.count[i] = 0; G.wait[i] = W.tick + q.rest * 60; G.prey = -1; G.roused = G.roused.filter(k => k !== i); mode(APE.beat); tell('gave', { id }); } else { G.held = id; mode(APE.wind); } return; } hold(G); if (t > q.carry) mode(APE.wind); return; }
     case APE.beat: if (t >= q.beat) mode(APE.run); return;
     case APE.eat: if (t >= 2.5) mode(APE.run); return;
   }
   if (G.ate && !G.arc) { G.ate = false; mode(APE.eat); return; }
   if (W.tick % 30 === 0 || G.prey >= 0 && !fair(soldier(G.prey))) choose(G);
-  if (W.tick % 30 === 15) scare(P.x, P.z, 26);
+  if (W.tick % 30 === 15 && !G.perch) scare(P.x, P.z, 26);
   const foe = G.friend >= 0 ? G.foe : null, prey = foe ? null : soldier(G.prey);
   if (foe) { const at = placeOf(foe), o = foe.person ? null : soldier(foe.id); if (!at) { G.foe = null; return; } _b.copy(at); const d = flat(_b, P), far = d > q.long;
     if (o && o.pilot != null) { if (mayGrab(G, o)) { G.foes = G.foes.filter(f => f.person || f.id !== o.id); G.foe = null; grab(G, o); return; } } else if (d < q.hit[0] && Math.abs(_b.y - P.y) < q.tall + 1 && W.tick - G.struck > q.hit[1] * 60) { smash(G, foe); G.foes = G.foes.filter(f => f.id !== foe.id || f.person !== foe.person); G.foe = null; W.tick % 30 && choose(G); return; }
     mode(APE.run); go(G, at, far ? q.far : q.rush, q.hit[0] - 1, dt); return; }
   if (G.friend >= 0) { const me = pilotOf(G.friend); if (!me || me.gone) { G.friend = -1; return; } const d = flat(me.pos, P); G.mode = APE.run; if (G.gait <= GAIT.run && d < 3.2) { if (d > 0.1) _a.subVectors(P, me.pos).setY(0).normalize(); else _a.copy(G.dir).negate(); _f.copy(P).addScaledVector(_a, 6); G.turn = true; go(G, _f, 5, 0.5, dt); return; } /* (he gives him room) */ if (G.arc || G.gait === GAIT.climb || d > q.keep + (G.gait === GAIT.stand ? 5 : 0) || P.y > topAt(P.x, P.z) + 0.01) go(G, me.pos, d > 60 ? q.far : q.run, q.keep, dt); else { G.gait = GAIT.stand; if (d > 1) { _a.subVectors(me.pos, P).setY(0).normalize(); G.dir.copy(_a); } } return; }
+  if (G.perch) { if (!prey) { P.copy(G.home); return; } G.perch = false; if (prey.pos.y < P.y - 12) dropTo(G, prey); }
+  if (!prey && G.home) { goHome(G, dt); return; }
   if (!prey) { if (G.mode !== APE.sit) mode(APE.sit); _f.set(PLAY.jail.pad[0], 0, PLAY.jail.pad[1]); const near = G.away || flat(P, _f) < 25; if (near) { _f.x -= 55; _f.z += 35; } /* (not before the station's door, where they let him out) */ G.away = near && !go(G, near ? _f : P, q.run, 2, dt); if (!near) go(G, P, 0, 1, dt); if (W.tick - G.t > 600 && !G.arc) mode(APE.beat); return; }
   if (G.mode !== APE.run) mode(APE.run);
   if (mayGrab(G, prey)) { grab(G, prey); return; }
   const d = flat(prey.pos, P), up = prey.pos.y - P.y;
   if (!G.arc && d < 3 && up > q.reach[1] && up < q.reach[1] + 14 && W.tick % 40 === 0 && P.y <= topAt(P.x, P.z) + 0.01 && hopAt(G, up - q.reach[1] + 3)) return;
+  if (!G.arc && d < 4 && up < -6 && W.tick % 20 === 0 && P.y <= topAt(P.x, P.z) + 0.01 && dropTo(G, prey)) return;
   go(G, prey.pos, d > q.long ? q.far : d < q.close ? q.rush : q.run, 1, dt);
 }
-export function gorillaMix(w, mix) { const G = w.gorilla; mix(-43); mix(G.pos.x); mix(G.pos.y); mix(G.pos.z); mix(G.way.x); mix(G.way.z); mix(G.mode); mix(G.gait); mix(G.t); mix(G.prey); mix(G.held); mix(G.friend); mix(G.foes.length); mix(G.thrown ? G.thrown.id + 1 : 0); if (G.arc) { mix(G.arc.t0); mix(G.arc.b.x); mix(G.arc.b.y); mix(G.arc.b.z); } if (G.banana) { mix(G.banana.by); mix(G.banana.back); } for (const n of G.count) mix(n || 0); }
+export function gorillaMix(w, mix) { const G = w.gorilla; mix(-43); mix(G.pos.x); mix(G.pos.y); mix(G.pos.z); mix(G.way.x); mix(G.way.z); mix(G.mode); mix(G.gait); mix(G.t); mix(G.prey); mix(G.held); mix(G.perch ? 1 : 0); mix(G.roused.length); mix(G.friend); mix(G.foes.length); mix(G.thrown ? G.thrown.id + 1 : 0); if (G.arc) { mix(G.arc.t0); mix(G.arc.b.x); mix(G.arc.b.y); mix(G.arc.b.z); } if (G.banana) { mix(G.banana.by); mix(G.banana.back); } for (const n of G.count) mix(n || 0); }

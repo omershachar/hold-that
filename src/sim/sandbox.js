@@ -21,7 +21,7 @@
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //     all: true                                                        the men of a city's games too, and the people in its streets: no game waits there any more, and nobody comes in again. Without it both stay, as they did in every recording made before it
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
-//   { op: 'gorilla', at, after: [pilots] } | { op: 'gorilla', off: true }   the gorilla let into the Open City, or taken out (gorilla.js). after: the only pilots he runs after, those who are playing (left out: everyone but who sent it; a cell kept for one who is not among them is given to whom he brings); sent again while he is there, only that list changes
+//   { op: 'gorilla', at, after: [pilots] } | { op: 'gorilla', off: true }   the gorilla let into the Open City, or taken out (gorilla.js). at left out: on top of her tree, until somebody touches it. after: the only pilots he runs after, those who are playing (left out: everyone but who sent it; a cell kept for one who is not among them is given to whom he brings); sent again while he is there, only that list changes
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
@@ -91,7 +91,7 @@ const OPS = {
   brace: o => typeof o.on === 'boolean' ? { op: 'brace', on: o.on } : null,
   crouch: o => typeof o.on === 'boolean' ? { op: 'crouch', on: o.on } : null,
   wheel: () => ({ op: 'wheel' }),
-  gorilla: o => { if (o.off === true) return { op: 'gorilla', off: true }; const at = place(o.at), after = Array.isArray(o.after) ? [...new Set(o.after.slice(0, 8).map(v => int(v, 0, 63)).filter(v => v != null))] : null; return at ? { op: 'gorilla', at, ...(after && { after }) } : null; },
+  gorilla: o => { if (o.off === true) return { op: 'gorilla', off: true }; const at = o.at == null ? null : place(o.at), after = Array.isArray(o.after) ? [...new Set(o.after.slice(0, 8).map(v => int(v, 0, 63)).filter(v => v != null))] : null; return at || o.at == null ? { op: 'gorilla', ...(at && { at }), ...(after && { after }) } : null; },
   still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
   kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; const n = int(o.mags, -1, AMMO.most); if (n != null) out.mags = n; return Object.keys(out).length > 1 ? out : null; },
   bodies: o => o.s === null || cleanBotRespawn(o.s) != null ? { op: 'bodies', s: o.s } : null,
@@ -268,7 +268,7 @@ function apply(p, o) {
   if (op === 'ghost') { const from = p.soldier.id, why = ghostOp(p, o.into, attach); return why ? no(p, op, why) : say(p, op, { into: o.into, from, home: p.home ?? null }); }
   if (op === 'hand') { const s = suit(o.id); return !s || s.gone || s.orb || s.dormant || s.pilot != null ? no(p, op, 'Nobody to take hold of') : handOp(s, o.to); } // (no word when it works: it is sent every tick)
   if (op === 'wheel') { if (!W.car || W.car.bot === undefined || W.car.by != null) return no(p, op, 'No car with a free wheel'); const s = addBot({ side: p.side, level: 0, at: W.car.pos.toArray() }); s.grab = false; takeWheel(s); return say(p, op, { id: s.id }); }
-  if (op === 'gorilla') { if (o.off) return dropGorilla(W) ? say(p, op, { on: false }) : no(p, op, 'No gorilla here'); if (W.map !== 'opencity' || !(W.gravity > 0)) return no(p, op, 'He lives in the Open City'); putGorilla(W, o.at, o.after || null, W.pilots.indexOf(p)); return say(p, op, { on: true }); }
+  if (op === 'gorilla') { if (o.off) return dropGorilla(W) ? say(p, op, { on: false }) : no(p, op, 'No gorilla here'); if (W.map !== 'opencity' || !(W.gravity > 0)) return no(p, op, 'He lives in the Open City'); putGorilla(W, o.at || null, o.after || null, W.pilots.indexOf(p)); return say(p, op, { on: true }); }
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
   if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) W.arms = o.arms;
     for (const k of ['grenades', 'mines']) if (o[k] != null) { if (o[k]) W[k + 'On'] = true; else delete W[k + 'On']; }

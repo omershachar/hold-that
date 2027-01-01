@@ -72,7 +72,7 @@ export function gorillaFrame(world, me, eye, now, dt) {
 // what the rules say of him, as loud as it is near. mine: the player's own soldier's id. Back: a word to show him, or null
 export function gorillaEvent(e, eye, mine) {
   const d = Math.hypot(e.pos[0] - eye.x, e.pos[1] - eye.y, e.pos[2] - eye.z), near = Math.max(0, 1 - d / NEAR), W = WORDS.gorilla, me = e.id === mine;
-  if (e.what === 'land' || e.what === 'smash') Audio.slam(0.8 * near ** 1.5); else if (e.what === 'leap') { if (d < 60) Audio.roar(0.35 * near, 0.5); } else if (['come', 'after', 'grab', 'throw', 'friend', 'gave', 'down'].includes(e.what)) Audio.roar(Math.max(near, me ? 0.5 : 0), e.what === 'friend' ? 0.7 : 1.4);
+  if (e.what === 'land' || e.what === 'smash') Audio.slam(0.8 * near ** 1.5); else if (e.what === 'leap') { if (d < 60) Audio.roar(0.35 * near, 0.5); } else if (['come', 'woke', 'after', 'grab', 'throw', 'friend', 'gave', 'down'].includes(e.what)) Audio.roar(Math.max(near, me ? 0.5 : 0), e.what === 'friend' ? 0.7 : 1.4);
   if (e.what === 'throw' && me) Audio.whoosh(1); if (e.what === 'landed' && me) Audio.slam(0.8);
-  return e.what === 'come' ? W.come : me && typeof W[e.what] === 'string' ? W[e.what] : null;
+  return e.what === 'come' || e.what === 'home' ? W[e.what] : me && typeof W[e.what] === 'string' ? W[e.what] : null;
 }
