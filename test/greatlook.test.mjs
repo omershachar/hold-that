@@ -1,7 +1,7 @@
 // The Great Tree as the page sees it (src/client/greatlook.js, roomedge.js): its cloud by the height of the eye, the end of the world round its land, and the way to it
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { CLOUD, cloudAt, roomEnds, onMapOf } from '../src/client/greatlook.js'; import { RIM, rimAt, sideGap, edgeGap, rimWay } from '../src/client/roomedge.js';
-import { GREAT, OPEN, HX, HY, playScene, pastCity } from '../src/sim/index.js'; import { pingPlaces, makeGround, makeField, routeTo } from '../src/client/pingway.js';
+import { GREAT, OPEN, HX, HY, playScene, pastCity } from '../src/sim/index.js'; import { fly, FLY } from '../src/client/ghost.js'; import { pingPlaces, makeGround, makeField, routeTo } from '../src/client/pingway.js';
 
 const at = h => cloudAt(GREAT.floor + h), gap = (x, z) => sideGap({ x, z }, OPEN.size, GREAT), city = playScene('sharedcity');
 test('what is under the cloud is changed for what is over it only where all is white, and a fall at sixty metres a second has whole white pictures between the two', () => {
@@ -20,6 +20,11 @@ test('in the city, far from the land, the end of the world is as near as without
 test('the evening sun stands off the side one is nearest to', () => { const way = (x, z) => { const [a, b] = rimWay({ x, z }, OPEN.size, GREAT), l = Math.hypot(a, b); return [a / l, b / l]; }; assert.ok(way(690, 0)[0] > 0.95); assert.ok(way(560, -150)[1] < -0.95); assert.ok(way(560, 125)[1] > 0.95); assert.ok(way(-410, 0)[0] < -0.95); });
 test('there is no grid of a ceiling over the city or the tree until one is under the top of the sky', () => { const room = { size: OPEN.size, floor: OPEN.floor, great: GREAT }; assert.ok(edgeGap({ x: 0, y: HY - 1, z: 0 }, room) > 200); assert.equal(edgeGap({ x: 560, y: GREAT.top - 3, z: 0 }, room), 3); });
 test('a view and a ghost may go over the land to its sides and up to its sky, and nowhere else farther than before', () => { const c = roomEnds({ x: 0, z: 300 }), l = roomEnds({ x: 500, z: 0 }); assert.deepEqual([c.lo[0], c.hi[0], c.lo[1]], [-HX, HX, -HY]); assert.deepEqual([l.hi[0], l.lo[2], l.hi[2], l.hi[1]], [GREAT.x[1], ...GREAT.z, GREAT.top]); });
+test('a ghost who stands still beside the land stays where he is, and flying he is never moved by more than he flies', () => {
+  const look = { r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, -1] }, go = (p, keys, n) => { const G = { p: [...p], v: [0, 0, 0], t: 0 }; for (let i = 0; i < n; i++) { const was = [...G.p]; fly(G, look, keys, true, 1 / 60, roomEnds({ x: G.p[0], z: G.p[2] }, FLY.out)); assert.ok(Math.hypot(...G.p.map((v, k) => v - was[k])) <= FLY.fast / 60 + 1e-6, `${was} to ${G.p}`); } return G.p; };
+  for (const p of [[HX + 1, 0, 300], [500, 0, GREAT.z[1] + 1], [500, 0, GREAT.z[1] + FLY.out], [HX + FLY.out, 0, 300], [HX + FLY.out, 0, GREAT.z[0] - FLY.out]]) assert.deepEqual(go(p, [0, 0, 0], 2), p);
+  for (const keys of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1]]) for (const p of [[300, 0, 300], [300, 0, 0], [600, 0, 100], [600, 0, -150], [HX + 20, 0, 200]]) go(p, keys, 500);
+});
 test('on the city map one who is up in the tree is at its east side', () => { const p = onMapOf({ x: 560, y: 300, z: -12 }); assert.ok(p.x < HX && p.y <= HY && p.z === -12); });
 test('the phone shows the way to the Great Tree from the city and from its land, and the way back, only where there is one', () => {
   const P = pingPlaces(city).find(p => p.id === 'great'), G = makeGround(city), F = makeField(G, P.at); F.go(); const me = city.pilots[0].soldier.pos.clone(); assert.ok(!P.there({ pos: me }));

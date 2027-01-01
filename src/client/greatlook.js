@@ -13,6 +13,7 @@ export const cloudAt = y => { const h = y - GREAT.floor, C = CLOUD; return { whi
 export const bulge = a => { a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return ease((0.75 - a) / 0.49); };
 export const BULGE = 190;
 // the ends of the world for a view at p, low and high: the city's, and over the land the land's
-export function roomEnds(p) { const east = p.z > GREAT.z[0] && p.z < GREAT.z[1], out = p.x > HX; return { lo: [-HX, -HY, out ? GREAT.z[0] : -H], hi: [east ? GREAT.x[1] : HX, GREAT.top, out ? GREAT.z[1] : H] }; }
+// (slack: metres past the ends that one may still go, a ghost: only past those is he over the land, or he would be put back from beside it)
+export function roomEnds(p, slack = 0) { const east = p.z >= GREAT.z[0] - slack && p.z <= GREAT.z[1] + slack, out = p.x > HX + slack; return { lo: [-HX, -HY, out ? GREAT.z[0] : -H], hi: [east ? GREAT.x[1] : HX, GREAT.top, out ? GREAT.z[1] : H] }; }
 // someone on the land, for the city's map, which ends where the city does: at its east side, and not over its roofs
 export const onMapOf = p => ({ x: Math.min(p.x, HX - 2), y: Math.min(p.y, HY), z: p.z });
