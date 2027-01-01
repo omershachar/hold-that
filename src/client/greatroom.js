@@ -90,14 +90,16 @@ function buildVines(mat, lit, ...parts) {
 export function buildGreat(boxes, flatLit, sun) {
   const field = cloudField(), u = { uField: { value: field }, uAir: { value: new THREE.Vector4() }, uSunTo: { value: sun.clone().normalize() } }, mats = {}, rd = mulberry(953);
   // the city's cloth, with the cloud in it. mossy: moss grows over it in patches, more of it low down
-  const clothed = (o, mossy) => { const m = flatLit(o), base = m.onBeforeCompile; m.customProgramCacheKey = () => 'great' + (mossy ? '-mossy' : ''); m.onBeforeCompile = (p, r) => { base(p, r); Object.assign(p.uniforms, u);
+  // (thin: a strip of leaves seen from its edge is not drawn. All there is of it then is its dark outline, a black line beside the hand that has the vine)
+  const clothed = (o, mossy, thin) => { const m = flatLit(o), base = m.onBeforeCompile; m.customProgramCacheKey = () => 'great' + (mossy ? '-mossy' : '') + (thin ? '-thin' : ''); m.onBeforeCompile = (p, r) => { base(p, r); Object.assign(p.uniforms, u);
+    if (thin) p.fragmentShader = p.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n\tif (abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))) < 0.1) discard;');
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTree;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTree = (modelMatrix * vec4(position, 1.)).xyz;');
     p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTree;\n${AIR}`).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uAir.y < .5 && vTree.y > BASE + 24. * uAir.x) discard;');
     if (mossy) p.fragmentShader = p.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 q = vec2(vTree.x * .83 + vTree.z, vTree.y * .55); float g = texture2D(uField, q / 74.).r * .7 + texture2D(uField, q / 19. + .2).r * .3, low = 1. - smoothstep(-64., 60., vTree.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .46, .09) * (.35 + 1.6 * diffuseColor.r), smoothstep(.70 - .10 * low, .80 - .06 * low, g) * .8); }`);
     p.fragmentShader = p.fragmentShader.replace('#include <dithering_fragment>', `{ vec3 to = vTree - cameraPosition; float far = length(to), soft = smoothstep(3., 34., far), k;
       if (uAir.y < .5) { k = smoothstep(BASE - 52., BASE - 4., vTree.y) * soft; if (k > 0.) gl_FragColor.rgb = mix(gl_FragColor.rgb, shown(under(cameraPosition, to / far)), k); }
       else { k = (1. - smoothstep(0., 15., vTree.y - sheetAt(vTree.xz))) * soft; if (k > 0.) gl_FragColor.rgb = mix(gl_FragColor.rgb, shown(sheet(vTree.xz, far)), k); } }\n#include <dithering_fragment>`); }; return m; };
-  mats.greatbark = clothed({ map: PAINT.bark(), vertexColors: true }, true); mats.greatmoss = clothed({ map: PAINT.moss(), vertexColors: true }); mats.greatleaf = clothed({ map: PAINT.leaf(), vertexColors: true }); mats.greathang = clothed({ map: PAINT.hang(), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
+  mats.greatbark = clothed({ map: PAINT.bark(), vertexColors: true }, true); mats.greatmoss = clothed({ map: PAINT.moss(), vertexColors: true }); mats.greatleaf = clothed({ map: PAINT.leaf(), vertexColors: true }); mats.greathang = clothed({ map: PAINT.hang(), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }, false, true);
   mats.greatfloor = flatLit({ map: forestFloor(boxes) });
 
   // the boxes with what this page adds to them (they are the world's own, and nothing is written there): dice, how light its bark is, and the green of its leaves, one for a pad and the one on it, now and then gold
