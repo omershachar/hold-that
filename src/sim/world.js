@@ -91,6 +91,7 @@ export const emptyCommand = () => ({
   arm: null,            // edge: a loadout id. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
   lay: false,           // edge, a battle with mines only: lay one on the surface you touch (mine.js). Nowhere else it is nothing
   detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
+  slab: false,          // held: the Slab is up in the left hand, where that hand is free (slabUp). It is seen and does nothing else
   sbx: null,            // edge, a world of your own only (createWorld's sandbox, or its own): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
 export const EDGES = ['push', 'kick', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
@@ -115,7 +116,7 @@ export function sanitizeCommand(raw) {
   c.kick = raw.kick === 1 || raw.kick === 2 ? raw.kick : 0; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.guardAt = Array.isArray(raw.guardAt) && Math.hypot(num(raw.guardAt[0]), num(raw.guardAt[1])) > 0.1 ? unit2(num(raw.guardAt[0]), num(raw.guardAt[1])) : null; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && Object.hasOwn(LOADOUTS, raw.arm)) c.arm = raw.arm;
-  if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
+  c.slab = raw.slab === true; if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -592,9 +593,11 @@ const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // which hand is his own (s.lefty): asked by the command, never while a blade is on its way, which ends in the hand it started in, nor while he is Out: a frozen body keeps its arms where they froze, whoever has left it, and the change comes when he is back in play. The side his guard was held against last turns over with him
 const takeHand = (s, left) => { if (left == null || left === s.lefty || s.arc || s.full) return; s.lefty = left; s.guardG[0] = 0 - s.guardG[0]; };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
+// whether the Slab is in his left hand: that hand has nothing else to do (a rope, a hold, a wall, a wheel, a flag, the second hand of a weapon held in both)
+const slabUp = (s, c) => !!c.slab && s.pilot != null && !s.full && !s.fr.arms && !s.zombie && !s.line && !s.line2 && !s.hold && !s.heldBy && !s.block && !s.swing && !s.carry && !s.ledge && !s.roll && !s.drives && !s.swim && s.mount == null && !s.guard && !s.arc && s.hand !== 'm24' && !(s.lefty && s.hand) && !(c.grab && s.contact && !W.gravity);
 function applyCommand(s, c, dt, p) {
   const legs = W.gravity > 0 && !!W.mv.run; if (legs) s.pace = s.paceK = 0;
-  takeHand(s, p ? c.left : false);
+  takeHand(s, p ? c.left : false); if (c.slab || s.slab) s.slab = slabUp(s, c);
   if (s.mount != null) gunCheck(s); // a gunner put Out is off the gun before anything else
   if (s.hand === 'grenade' || s.handWas === 'grenade') botHand(s);
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
@@ -942,6 +945,7 @@ export function stateHash(w) {
     if (s.guard) { mix(s.guardG[0]); mix(s.guardG[1]); } if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
     const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
   if (w.reelRope || w.moves || w.mv.rope.swing) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); if (l.car) { mix(l.car[0]); mix(l.car[1]); mix(l.car[2]); } if (w.tick - l.pay <= 1) mix(l.pay); } // (a rope running out behind him: only while it does) (the rope that winds: its length and its reel, only in a world that asked for its moves by name, or whose row has a rope to swing on)
+  for (const s of w.soldiers) if (s.slab) { mix(-23); mix(s.id); } // (the Slab in a hand: only while there is one)
   for (const s of w.soldiers) if (s.lefty) { mix(-19); mix(s.id); } // (a left-hander: only while there is one)
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.wind) for (const s of w.soldiers) if (s.wind < 1) { mix(s.wind); mix(s.windT); mix(s.winded ? 1 : 0); }

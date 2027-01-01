@@ -370,7 +370,7 @@ export const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${St
 // sin, cos, exp, log and the quaternion turns the same to the last bit in every engine (dmath.js); the rules use these, never Math's
 export * from './dmath.js';
 
-export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
+export function mulberry(seed) { let t = seed >>> 0; const f = () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; f.dice = v => v === undefined ? t : (t = v); return f; } // (dice: where the stream stands, read or set: keep.js)
 
 // local axes: X right, Y up (head), Z chest. right-handed: X = Y x Z
 const _a = V3(), _b = V3(), _m = new THREE.Matrix4();

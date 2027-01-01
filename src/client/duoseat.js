@@ -3,7 +3,7 @@
 // The right one may be a window of its own on another screen: the page that opened it is then the one that holds both (duo.js openSecond).
 // Or the other half is on another computer (far): the page round this one is then pair.js, and there is only this frame in it.
 // Imported first of all by main.js: the keyboard is one for both, and the keys of a player with no mouse must be taken out before the game hears them
-const asked = () => { try { const m = /^#seat([01])$/.exec(location.hash), hub = window.parent !== window ? window.parent.__duo : window.opener && window.opener.__duo; return m && hub ? { seat: +m[1], hub } : null; } catch { return null; } };
+const asked = () => { try { const m = /^#seat([0-3])$/.exec(location.hash), hub = window.parent !== window ? window.parent.__duo : window.opener && window.opener.__duo; return m && hub ? { seat: +m[1], hub } : null; } catch { return null; } };
 const A = asked();
 export const DUO = A && { seat: A.seat, far: !!A.hub.far, caught: mine => A.hub.far ? A.hub.caught(mine) : mine, get scene() { return A.hub.plan.scene; }, world: cfg => A.hub.world(A.seat, cfg), pads: () => A.hub.pads(A.seat), hands: () => A.hub.hands(A.seat), join: api => A.hub.join(A.seat, api), again: () => A.hub.again(), leave: () => A.hub.leave(), talk: () => !!A.hub.far && A.hub.talk(), https: () => A.hub.https, tell: text => A.hub.tell(text) };
 if (A) for (const t of ['keydown', 'keyup']) window.addEventListener(t, e => { if (A.hub.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); } else if (A.seat && window.parent === window && e.isTrusted && !A.hub.state.stopped) { e.preventDefault(); e.stopImmediatePropagation(); A.hub.pass(e); } }, true);
