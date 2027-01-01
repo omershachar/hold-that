@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PUSH_MIN, PUSH_MAX, H, HX, HY, GRAV, GATE_HALF, GATE_R, SPHERE_R, CORRIDOR, R, BODY_R, REACH, V3, INERTIA, ABSORB, LEGS, LINE, SWING, SPIN, HOLD, LEGS_DRIFT, GRID, dexp, sq, qAxisAngle, qSlerp, STEP } from './constants.js';
 import { W, emit } from './ctx.js';
-import { dsin, dcos, dacos } from './dmath.js';
+import { dsin, dcos, dacos, datan2 } from './dmath.js';
 import { gridOf, gridOfList, near, alongRay, coversAll } from './grid.js';
 import { freeHanded } from './twohand.js';
 import { blockStep, noteHit, noteBump, contactInvMass } from './formation.js';
@@ -567,7 +567,7 @@ function pairApply(h, Is, v, inv, out) {
 // the turn the holder asks for: climbing, if he climbs; otherwise his hand round to where he looks, no faster than HOLD.turn, and slowing in time to stop there with the torque he has (a)
 function holdAsk(s, h, a, dt, out) {
   if (h.climb.lengthSq() > 1e-6) return out.copy(h.climb);
-  _hn.copy(h.u); _a.copy(s.aim).normalize(); out.crossVectors(_hn, _a); const sn = out.length(), ang = Math.atan2(sn, _hn.dot(_a));
+  _hn.copy(h.u); _a.copy(s.aim).normalize(); out.crossVectors(_hn, _a); const sn = out.length(), ang = datan2(sn, _hn.dot(_a));
   const rate = Math.min(HOLD.turn, Math.sqrt(2 * a * ang), ang / dt);
   if (sn > 1e-6) return out.multiplyScalar(rate / sn);
   if (ang > 3) return out.copy(s.up).addScaledVector(_hn, -s.up.dot(_hn)).setLength(HOLD.turn);

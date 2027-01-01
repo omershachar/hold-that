@@ -5,7 +5,7 @@
    On top he hangs on with his hands (HANG): he can shoot and cut, with one hand then, jump off, rope off, or let go; a hard turn or a hard stop strains his grip until he is thrown, and a crash or a low bridge throws him at once, with the speed the car had.
    A bot may have the wheel (the op `wheel`, mind/wheel.js): it waits for a passenger and flies him round.
    Nobody but a player drives else, and not with a flag. The driver's own body is out of the physics (s.drives, physics.js): this file says where it is */
-import { V3, R, clamp, dsin, dcos } from './constants.js';
+import { V3, R, clamp, dsin, dcos, datan2 } from './constants.js';
 import { W, emit } from './ctx.js';
 import { nearestSurface, rayEnv } from './physics.js';
 import { lowerGuard } from './combat.js';
@@ -102,7 +102,7 @@ export function carStep(dt) {
   const going = T.x * T.x + T.y * T.y + T.z * T.z > 0.01, k = out ? 0 : Math.min(1, (going ? DRIVE.gain : DRIVE.ease) * dt);
   v.x += (T.x - v.x) * k; v.z += (T.z - v.z) * k; v.y += (T.y - v.y) * Math.min(1, k * 1.5); if (!going && v.lengthSq() < 0.0025) v.set(0, 0, 0);
   if (T.face) { // (round to his look, the short way, no faster than it can)
-    const s = dsin(C.yaw), c = dcos(C.yaw), cross = c * T.face[0] - s * T.face[1], dot = s * T.face[0] + c * T.face[1], off = Math.atan2(cross, dot); C.yaw += clamp(off * Math.min(1, 8 * dt), -DRIVE.turn * dt, DRIVE.turn * dt); if (C.yaw > Math.PI) C.yaw -= 2 * Math.PI; else if (C.yaw < -Math.PI) C.yaw += 2 * Math.PI;
+    const s = dsin(C.yaw), c = dcos(C.yaw), cross = c * T.face[0] - s * T.face[1], dot = s * T.face[0] + c * T.face[1], off = datan2(cross, dot); C.yaw += clamp(off * Math.min(1, 8 * dt), -DRIVE.turn * dt, DRIVE.turn * dt); if (C.yaw > Math.PI) C.yaw -= 2 * Math.PI; else if (C.yaw < -Math.PI) C.yaw += 2 * Math.PI;
   }
   if (shared(C)) for (const k of ['mate', 'top']) { const s = C[k] == null ? null : W.soldiers[C[k]]; if (s && (s.full || s.gone || s.dormant || s.pilot == null)) { if (k === 'top') offTop(C, s, 0, v); else getOut(W, s); } }
   C.pos.addScaledVector(v, dt); let hard = 0;

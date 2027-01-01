@@ -4,7 +4,7 @@
    They see the car coming, each after a moment of his own (EYES): with time enough he runs out of its way, with little he throws himself aside, and whoever is late is hit. They run from a fight too: from somebody put down, frozen or struck with a rod (scare), and from a blade swung beside them. With the car coming down their street they run aside from it, whatever it was that scared them, and wait by the wall they come to
    They are no soldiers: a person is a place, a way, a mood and a clock, so a crowd costs next to nothing and what a snapshot must carry of one is small. There are only ever people near a player (PEOPLE.near): farther off nobody is there, thinks or is drawn, and they come in where they are small in the distance.
    They walk on the ground and nowhere else: `walks` is a map of its squares with nothing on them, made once from the room's boxes. Dice of their own, so a crowd changes no other dice in the world */
-import { V3, R, BLADE, LONG, mulberry, dsin, dcos } from './constants.js';
+import { V3, R, BLADE, LONG, mulberry, dsin, dcos, datan2 } from './constants.js';
 import { W, emit } from './ctx.js';
 import { crime, inHands } from './chase.js';
 import { OPEN, wetAt } from './opencity.js';
@@ -79,14 +79,14 @@ function sees(P, p, dt) {
   if (!p.wake) p.wake = EYES.wake[0] + P.rng() * (EYES.wake[1] - EYES.wake[0]); p.seen = (p.seen || 0) + dt; if (p.seen < p.wake && p.mood !== MOOD.run) return; // (who runs already is awake)
   // (aside, to the side of its line he is on already; where that is a wall, the other)
   const o = aside(P, p); if (!o) return; const [ax, az] = o;
-  if (t < EYES.jump) { p.mood = MOOD.dive; p.t = EYES.lie; p.yaw = Math.atan2(ax, az); p.v = { x: ax * EYES.dive[0], y: EYES.dive[1], z: az * EYES.dive[0] }; p.rx = ax; p.rz = az; p.seen = 0; emit('person', { what: 'dive', id: p.id, pos: [p.x, p.y, p.z] }); } else if (p.mood !== MOOD.run || p.rx * ax + p.rz * az < 0.5) { runs(p, ax, az); p.wall = true; }
+  if (t < EYES.jump) { p.mood = MOOD.dive; p.t = EYES.lie; p.yaw = datan2(ax, az); p.v = { x: ax * EYES.dive[0], y: EYES.dive[1], z: az * EYES.dive[0] }; p.rx = ax; p.rz = az; p.seen = 0; emit('person', { what: 'dive', id: p.id, pos: [p.x, p.y, p.z] }); } else if (p.mood !== MOOD.run || p.rx * ax + p.rz * az < 0.5) { runs(p, ax, az); p.wall = true; }
 }
 // away, along the walls where there are any
-function running(P, p, dt) { p.t -= dt; const k = EYES.run * dt; p.yaw = Math.atan2(p.rx, p.rz); if (p.wall && !mayWalk(P, p.x + p.rx * 0.6, p.z + p.rz * 0.6)) { p.mood = MOOD.stand; return; } if (!step2(P, p, p.x + p.rx * k, p.z + p.rz * k)) { const [a, b] = WAYS[0 | (P.rng() * 4)]; if (a * p.rx + b * p.rz > -0.5) { p.rx = a; p.rz = b; } } if (p.t <= 0) { p.mood = MOOD.walk; turn(P, p); } }
+function running(P, p, dt) { p.t -= dt; const k = EYES.run * dt; p.yaw = datan2(p.rx, p.rz); if (p.wall && !mayWalk(P, p.x + p.rx * 0.6, p.z + p.rz * 0.6)) { p.mood = MOOD.stand; return; } if (!step2(P, p, p.x + p.rx * k, p.z + p.rz * k)) { const [a, b] = WAYS[0 | (P.rng() * 4)]; if (a * p.rx + b * p.rz > -0.5) { p.rx = a; p.rz = b; } } if (p.t <= 0) { p.mood = MOOD.walk; turn(P, p); } }
 const step2 = (P, p, x, z) => { if (mayWalk(P, x, z)) { p.x = x; p.z = z; return true; } if (mayWalk(P, x, p.z)) { p.x = x; return true; } if (mayWalk(P, p.x, z)) { p.z = z; return true; } return false; };
 function angry(P, p, dt) {
   const s = W.soldiers[p.who]; p.t -= dt; const d2 = s && !s.gone && !s.full && !inHands(s) ? flat2(p, s) : Infinity; if (p.t <= 0 || d2 > PEOPLE.lose * PEOPLE.lose) { p.mood = MOOD.walk; p.who = null; turn(P, p); emit('person', { what: 'calm', id: p.id, pos: [p.x, p.y, p.z] }); return; }
-  const d = Math.sqrt(d2), dx = (s.pos.x - p.x) / (d || 1), dz = (s.pos.z - p.z) / (d || 1); p.yaw = Math.atan2(dx, dz); const inCar = s.drives, there = inCar ? W.tick - (p.onCar ?? -9) < 3 : d <= PEOPLE.reach * 0.85; /* (at the car, wherever he meets it) */ p.wait = Math.max(0, (p.wait || 0) - dt);
+  const d = Math.sqrt(d2), dx = (s.pos.x - p.x) / (d || 1), dz = (s.pos.z - p.z) / (d || 1); p.yaw = datan2(dx, dz); const inCar = s.drives, there = inCar ? W.tick - (p.onCar ?? -9) < 3 : d <= PEOPLE.reach * 0.85; /* (at the car, wherever he meets it) */ p.wait = Math.max(0, (p.wait || 0) - dt);
   if (!there) { const k = PEOPLE.run * dt; step2(P, p, p.x + dx * k, p.z + dz * k); return; } const up = s.pos.y - R - p.y; if (Math.abs(up) > 1.6 || p.wait > 0) return; p.wait = PEOPLE.every;
   if (!inCar) { s.vel.x += dx * PEOPLE.shove; s.vel.z += dz * PEOPLE.shove; s.vel.y += 1; s.stunT = Math.max(s.stunT, W.tick + Math.round(PEOPLE.stun * 60)); } emit('person', { what: inCar ? 'bang' : 'blow', id: p.id, on: s.id, pos: [p.x, p.y, p.z] });
 }
@@ -104,7 +104,7 @@ function struck(P, p, all) {
 // too near another of them, and nearer with every step: he takes the way that leads off
 function spread(P, p) {
   const c = PEOPLE.cell, [i, j] = WAYS[p.way]; let ax = 0, az = 0; for (const o of P.list) { if (o === p || o.mood === MOOD.dead) continue; const x = p.x - o.x, z = p.z - o.z, d = x * x + z * z; if (d < PEOPLE.room * PEOPLE.room) { ax += x || 0.1; az += z; } }
-  if (!ax && !az || i * ax + j * az > 0) return; let best = -1, most = 0; for (let n = 0; n < 4; n++) { const [a, b] = WAYS[n], k = a * ax + b * az; if (k > most && mayWalk(P, p.x + a * c, p.z + b * c) && mayWalk(P, p.x + a * c * 2, p.z + b * c * 2)) { most = k; best = n; } } if (best >= 0) { p.way = best; p.yaw = Math.atan2(WAYS[best][0], WAYS[best][1]); p.t = Math.max(p.t, 4); }
+  if (!ax && !az || i * ax + j * az > 0) return; let best = -1, most = 0; for (let n = 0; n < 4; n++) { const [a, b] = WAYS[n], k = a * ax + b * az; if (k > most && mayWalk(P, p.x + a * c, p.z + b * c) && mayWalk(P, p.x + a * c * 2, p.z + b * c * 2)) { most = k; best = n; } } if (best >= 0) { p.way = best; p.yaw = datan2(WAYS[best][0], WAYS[best][1]); p.t = Math.max(p.t, 4); }
 }
 export function peopleStep(dt) {
   const P = W.people, all = heads(), far = PEOPLE.gone * PEOPLE.gone; let living = 0; for (const p of P.list) if (p.mood !== MOOD.dead) living++; if (living < P.most) comeIn(P, all); else P.full = true; let dead = 0;

@@ -1,6 +1,6 @@
 // A bot at the wheel of the police's flying car, for whoever rides with it (car.js, the op `wheel`): it waits until somebody is beside it or on top, then flies its map's round (OPEN.tour) for as long as he stays.
 // He lets go, or is thrown: it comes over to him, low, and waits again. It gives the same command a player at the wheel gives, and nothing else
-import { V3, clamp, dsin, dcos } from '../constants.js';
+import { V3, clamp, dsin, dcos, dacos } from '../constants.js';
 import { W } from '../ctx.js';
 import { rayEnv } from '../physics.js';
 import { OPEN } from '../opencity.js';
@@ -17,7 +17,7 @@ const aside = (d, a, out) => { const c = dcos(a), n = dsin(a); return out.set(d.
 const clearAhead = (C, d, far) => rayEnv(_r.copy(C.pos), d) > far;
 export function wheelThink(s, dt) {
   const C = W.car, c = s.ai.cmd, T = TOURS[W.map] || []; c.move[0] = c.move[1] = 0; c.charge = 0; c.tuck = c.sprint = c.fire = c.slash = c.guard = c.grab = c.use = false; c.line = 0; c.push = null;
-  const look = (turn, slew = WHEEL.slew) => { const a = s.aim, dot = clamp(a.dot(turn), -1, 1), off = Math.acos(dot), most = slew * dt; if (off > most) turn.sub(_r.copy(a).multiplyScalar(dot)).normalize().multiplyScalar(Math.sin(most)).addScaledVector(a, Math.cos(most)).normalize(); c.aim[0] = turn.x; c.aim[1] = turn.y; c.aim[2] = turn.z; return off; };
+  const look = (turn, slew = WHEEL.slew) => { const a = s.aim, dot = clamp(a.dot(turn), -1, 1), off = dacos(dot), most = slew * dt; if (off > most) turn.sub(_r.copy(a).multiplyScalar(dot)).normalize().multiplyScalar(dsin(most)).addScaledVector(a, dcos(most)).normalize(); c.aim[0] = turn.x; c.aim[1] = turn.y; c.aim[2] = turn.z; return off; };
   if (C.mate != null || C.top != null || W.pilots.some(p => p.soldier && towed(p.soldier))) { // (or hangs from it on a rope)
     C.rider = C.top ?? C.mate ?? W.pilots.find(p => p.soldier && towed(p.soldier)).soldier.id; C.waitT += dt; if (C.waitT < WHEEL.ready || !T.length) return; let P = T[C.lap % T.length]; if (C.pos.distanceTo(_t.fromArray(P)) < WHEEL.near) { C.lap = (C.lap + 1) % T.length; P = T[C.lap]; }
     const N = T[(C.lap + 1) % T.length]; _t.fromArray(P); _d.subVectors(_t, C.pos); const far = _d.length(); _d.divideScalar(far || 1); _r.fromArray(N).sub(_t).normalize(); const bend = _r.dot(_d), S = WHEEL, way = C.lap % 2 ? 1 : -1;

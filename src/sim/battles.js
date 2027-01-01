@@ -1,5 +1,5 @@
 // Drill definitions and star layouts. Pure data plus a seeded layout generator.
-import { mulberry, dsin, dcos } from './constants.js';
+import { mulberry, dsin, dcos, datan2 } from './constants.js';
 
 export const OUR_ARMY = { name: 'Kestrel Army', short: 'Kestrel', color: 0x4f9fd8 };
 // the side-1 army when it is commanded by people (versus)
@@ -151,7 +151,7 @@ export function deepLayout(kind, seed) {
   // the waist: one wall, three gaps in it, belonging to neither side
   const wall = []; for (const [rad, n, s] of [[0, 1, 8], [18, 8, 7.5], [36, 13, 7.5], [54, 19, 7.5], [72, 24, 7.5], [90, 30, 7]]) for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2 + rad * 0.01, x = dcos(a) * rad, y = dsin(a) * rad;
-    if (GAP_ANGLES.some(g => Math.abs(Math.atan2(dsin(a - g), dcos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
+    if (GAP_ANGLES.some(g => Math.abs(datan2(dsin(a - g), dcos(a - g))) < 0.3) && rad > 20 && rad < 80) continue;
     wall.push([x, y, 0, s]);
   }
   if (kind === 'hive') return [[0, 0, 0, 16], ...all, ...wall.filter(w => Math.hypot(w[0], w[1]) > 20)]; // Dead Orbit's fort, always first

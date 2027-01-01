@@ -1,6 +1,6 @@
 /* Maths the same to the last bit in every JavaScript engine. Math.sin, cos, pow (and so `**`) are not: Chrome 141 and Node 22 differ in the last bit for some inputs
    (tools/math-agree.cjs), and a world stepped in the page then parts from the same world stepped on a server or in a replay. Nor are three.js's setFromAxisAngle,
-   slerp and rotateTowards, which call them. Everything here uses only + - * /, Math.round, Math.sqrt and Math.atan2 (IEEE makes sqrt exact; atan2 agrees, math-agree.cjs):
+   slerp and rotateTowards, which call them. Nor is Math.atan2 any more (Node 26 and Chrome 156 differ). Everything here uses only + - * /, Math.round and Math.sqrt (IEEE makes sqrt exact):
    the argument brought into a small range and fdlibm's polynomials. Each is within a unit or two in the last place of Math's. The rules use these and never Math's
    (test/determinism.test.mjs holds all of src/sim to it) */
 
@@ -42,12 +42,22 @@ export const sq = x => x * x;
 // (tidy: keep dpow: the whole set stays, so that no rule reaches for Math.pow)
 export const dpow = (b, p) => { if (p === 2) return b * b; if (Number.isInteger(p) && Math.abs(p) <= 64) { let r = 1, n = Math.abs(p); for (let x = b; n; n >>= 1, x *= x) if (n & 1) r *= x; return p < 0 ? 1 / r : r; } return b === 0 ? (p > 0 ? 0 : Infinity) : dexp(p * dlog(b)); };
 
+// the arc tangent of y / x in all four quarters: fdlibm's atan and atan2 written out, which is what Math.atan2 was in every engine when the rules began with it, so old recordings play on
+const AT_HI = [4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00], AT_LO = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17],
+  AT = [3.33333333333329318027e-01, -1.99999999998764832476e-01, 1.42857142725034663711e-01, -1.11111104054623557880e-01, 9.09088713343650656196e-02, -7.69187620504482999495e-02, 6.66107313738753120669e-02, -5.83357013379057348645e-02, 4.97687799461593236017e-02, -3.65315727442169155270e-02, 1.62858201153657823623e-02], PI_LO = 1.2246467991473531772e-16;
+// of x >= 0
+const katan = x => {
+  let k = -1; if (x < 0.4375) { if (x < 7.450580596923828e-9) return x; } else if (x < 0.6875) { k = 0; x = (2 * x - 1) / (2 + x); } else if (x < 1.1875) { k = 1; x = (x - 1) / (x + 1); } else if (x < 2.4375) { k = 2; x = (x - 1.5) / (1 + 1.5 * x); } else { k = 3; x = -1 / x; }
+  const z = x * x, w = z * z, a = z * (AT[0] + w * (AT[2] + w * (AT[4] + w * (AT[6] + w * (AT[8] + w * AT[10]))))), b = w * (AT[1] + w * (AT[3] + w * (AT[5] + w * (AT[7] + w * AT[9])))); return k < 0 ? x - x * (a + b) : AT_HI[k] - ((x * (a + b) - AT_LO[k]) - x); };
+export const datan2 = (y, x) => {
+  const back = x < 0 || x === 0 && 1 / x < 0, neg = y < 0 || y === 0 && 1 / y < 0; if (y === 0) return back ? neg ? -Math.PI : Math.PI : y; if (x === 0) return neg ? -Math.PI / 2 : Math.PI / 2;
+  const z = katan(Math.abs(y / x)); return back ? neg ? (z - PI_LO) - Math.PI : Math.PI - (z - PI_LO) : neg ? -z : z; };
 // the inverse ones, from atan2 and sqrt; (1 - x)(1 + x) keeps the precision of 1 - x * x near 1
 // (tidy: keep datan: the whole set stays)
-export const datan = x => Math.atan2(x, 1);
-export const dacos = x => Math.atan2(Math.sqrt((1 - x) * (1 + x)), x);
+export const datan = x => datan2(x, 1);
+export const dacos = x => datan2(Math.sqrt((1 - x) * (1 + x)), x);
 // (tidy: keep dasin: the whole set stays)
-export const dasin = x => Math.atan2(x, Math.sqrt((1 - x) * (1 + x)));
+export const dasin = x => datan2(x, Math.sqrt((1 - x) * (1 + x)));
 
 /* three.js's quaternion helpers with these inside, line for line the same otherwise */
 // q.setFromAxisAngle(axis, angle); the axis is a unit vector
@@ -60,7 +70,7 @@ export function qSlerp(q, qb, t) {
   if (ch >= 1) return q;
   const sq = 1 - ch * ch;
   if (sq <= Number.EPSILON) { const s = 1 - t; return q.set(s * x + t * bx, s * y + t * by, s * z + t * bz, s * w + t * bw).normalize(); }
-  const sh = Math.sqrt(sq), ht = Math.atan2(sh, ch), ra = dsin((1 - t) * ht) / sh, rb = dsin(t * ht) / sh;
+  const sh = Math.sqrt(sq), ht = datan2(sh, ch), ra = dsin((1 - t) * ht) / sh, rb = dsin(t * ht) / sh;
   return q.set(x * ra + bx * rb, y * ra + by * rb, z * ra + bz * rb, w * ra + bw * rb);
 }
 // q.setFromUnitVectors(a, b), as three r170 had it. It has no trigonometry in it, but three has since moved the line under which two opposite vectors get a turn of their own making
