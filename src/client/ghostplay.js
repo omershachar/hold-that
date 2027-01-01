@@ -10,6 +10,7 @@ import { Audio } from './audio.js';
 import { camera, beams, knees, kneeShins, viewModel } from './render.js';
 import { BACK, startBack, runBack, endBack, stillTrue } from './timeback.js';
 import { shotCam, subjectOf, middle, SHOTS, SHOT } from './shots.js';
+import { roomEnds } from './greatlook.js';
 import { leave as ghostLeave, fly as ghostFly, pick as ghostPick, take as ghostTake, handAt, letGo as ghostLetGo, turnTime, TIMES, NORMAL, FLY } from './ghost.js';
 import { FP_OFF } from './render.js';
 import { $, isTouch } from './page.js';
@@ -97,7 +98,7 @@ export function ghostEvents(events) {
 export function ghostCamera(dt) {
   const L = ghostLook(), up = 0; let x = stickDir.x + pad.lx, f = -stickDir.y - pad.ly; if (held(keys, 'forward')) f++; if (held(keys, 'back')) f--; if (held(keys, 'right')) x++; if (held(keys, 'left')) x--;
   turnView(null, dt);
-  const R0 = world.round ? SPHERE_R : 0, half = world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H], was = [...GH.p]; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, half);
+  const R0 = world.round ? SPHERE_R : 0, half = world.round ? [R0, R0, R0] : [SIM_C.HX, SIM_C.HY, H], was = [...GH.p]; if (!state.paused && state.mode === 'play') ghostFly(GH, L, [clamp(x, -1, 1), up, clamp(f, -1, 1)], held(keys, 'grab') || touchGrab || padGrab, dt, world.great ? roomEnds({ x: GH.p[0], z: GH.p[2] }) : half);
   if (state.late && state.mode === 'play' && half.some((h, i) => Math.abs(GH.p[i]) > h + FLY.out - 0.5)) { flyNext(GH.p.map((p, i) => -Math.sign(p) * Math.min(Math.abs(p), half[i]) * 0.9)); return; } // out through the wall of a battle flown into from the title: the next one, coming in from the far side
   if (state.late && state.mode === 'play' && !state.paused && MB.crossed(was, GH.p, dt)) { flyToMenu(); return; } // through the back of the menu: the title
   if (GH.hold && !state.paused) handAt(GH, L.f, dt);

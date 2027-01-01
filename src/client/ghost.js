@@ -13,7 +13,7 @@ export function leave(G, at, up, power) { Object.assign(G, { on: true, p: [...at
 // fly: keys [right, up, forward] each -1 to 1, in the look's own frame (look: { r, u, f }). half: half the room's size
 export function fly(G, look, keys, fast, dt, half) {
   const want = [0, 1, 2].map(i => look.r[i] * keys[0] + look.u[i] * keys[1] + look.f[i] * keys[2]), l = len(want), sp = fast ? FLY.fast : FLY.steady, k = 1 - Math.exp(-dt * FLY.acc); G.t += dt;
-  for (let i = 0; i < 3; i++) { const to = l > 1 ? want[i] / l * sp : want[i] * sp; if (l > 0.01 || G.t > 0.8) G.v[i] += (to - G.v[i]) * k; G.p[i] += G.v[i] * dt; const m = half[i] + FLY.out; if (Math.abs(G.p[i]) > m) { G.p[i] = Math.sign(G.p[i]) * m; G.v[i] = 0; } }
+  for (let i = 0; i < 3; i++) { const to = l > 1 ? want[i] / l * sp : want[i] * sp; if (l > 0.01 || G.t > 0.8) G.v[i] += (to - G.v[i]) * k; G.p[i] += G.v[i] * dt; const hi = (half.hi ? half.hi[i] : half[i]) + FLY.out, lo = (half.lo ? half.lo[i] : -half[i]) - FLY.out; if (G.p[i] > hi || G.p[i] < lo) { G.p[i] = Math.max(lo, Math.min(hi, G.p[i])); G.v[i] = 0; } }
   return G;
 }
 // whom the crosshair means: the body nearest the line of the look, inside the cone or a body's width of it. bodies: [{ id, at: [x, y, z] }]

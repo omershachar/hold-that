@@ -46,7 +46,8 @@ const FINAL = {
    each arena gets its own curated five-band palette & ink colour, far skyline outlines soften into room haze, close geometry gets fine interior pen lines so armor,
    visors and frozen suits keep crisp detail, and deepest shadows get subtle diagonal hatching */
 const COMIC = `#include <tonemapping_pars_fragment>
-  uniform sampler2D tScene, tDepth; uniform vec2 px, uClip; uniform float dotPx, uUpgrade, cVig, cFarFade, cFine, cMist;
+  uniform sampler2D tScene, tDepth; uniform vec2 px, uClip; uniform float dotPx, uUpgrade, cVig, cFarFade, cFine, cMist, cAirOn;
+  uniform mat3 cTurn; uniform vec3 cEye, cAir, cTree; uniform vec2 cLens;
   uniform vec3 uPal0, uPal1, uPal2, uPal3, uPal4, uInkCol, uHazeCol;
   varying vec2 vUv;
   vec3 toned(){ return sRGBTransferOETF(vec4(ACESFilmicToneMapping(texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb), 1.)).rgb; }
@@ -54,6 +55,8 @@ const COMIC = `#include <tonemapping_pars_fragment>
   ${PULSE}
   float dep(vec2 o){ return texture2D(tDepth, vUv + o * px).r; }
   float linDepth(float d){ return (uClip.x * uClip.y) / max(uClip.y - d * (uClip.y - uClip.x), uClip.x); }
+  // the cloud of the Great Tree (greatroom.js): what goes into it gets no ink, looked at from under it or from over it, and in it nothing but what is at hand. cAir: how white it is round the eye, its edge's height (over 0 the eye is over it), cTree: the tree's place and how far about it
+  float clearAir(float lin){ if (cAirOn < .5) return 1.; vec3 p = cEye + cTurn * vec3((vUv * 2. - 1.) * cLens, -1.) * lin; float k = 1. - cAir.x * smoothstep(2., 8., lin), soft = smoothstep(3., 34., lin); if (cAir.z > .5) return k * mix(1., smoothstep(11., 26., p.y - cAir.y), soft); return k * (distance(p.xz, cTree.xy) < cTree.z ? 1. - smoothstep(cAir.y - 60., cAir.y - 26., p.y) * soft : 1.); }
   vec3 ladderClassic(float l){ return l < .30 ? l < .13 ? vec3(.035,.05,.075) : vec3(.09,.25,.29) : l < .52 ? vec3(.25,.50,.50) : l < .78 ? vec3(.56,.78,.70) : vec3(.96,.93,.80); }
   vec3 ladderUp(float l){ return l < .31 ? l < .14 ? uPal0 : uPal1 : l < .53 ? uPal2 : l < .80 ? uPal3 : uPal4; }
   void main(){
@@ -62,20 +65,20 @@ const COMIC = `#include <tonemapping_pars_fragment>
     vec3 c = toned(); float l = dot(c, vec3(.2126,.7152,.0722)), hi = max(c.r, max(c.g, c.b)), sat = hi > .02 ? (hi - min(c.r, min(c.g, c.b))) / hi : 0.;
     vec2 q = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / dotPx; float dots = (.5 - length(fract(q) - .5)) * .16 - .04;
     if (uUpgrade < .5) {
-      float ink = d >= 1. ? 0. : smoothstep(.03, .09, e) * (1. - cMist * smoothstep(170., 240., linDepth(d)));
+      float ink = d >= 1. ? 0. : smoothstep(.03, .09, e) * (1. - cMist * smoothstep(170., 240., linDepth(d))) * clearAir(linDepth(d));
       float k = max(smoothstep(.5, .72, sat) * step(.12, hi), smoothstep(.2, .34, sat) * smoothstep(.5, .6, hi)); vec3 col = vec3(0.);
       if (k < 1.) col = ladderClassic(pow(l, .8) * 1.12 + dots) * (1. - k);
       if (k > 0.) { vec3 hue = c / max(hi, .02); col += clamp(mix(vec3(dot(hue, vec3(.333))), hue, 1.25), 0., 1.) * floor((hi + dots) * 4. + .5) * .25 * k; }
       gl_FragColor = vec4(mix(cold(col), vec3(.02,.028,.045), ink), 1.);
       return;
     }
-    float linD = linDepth(d), distFade = (1. - cFarFade * smoothstep(85., 250., linD)) * (1. - cMist * smoothstep(170., 240., linD)); // (cMist: what stands in the mist at the end of the Open City gets no ink, cityrim.js)
+    float linD = linDepth(d), open = d >= .9999 ? 1. : clearAir(linD), distFade = (1. - cFarFade * smoothstep(85., 250., linD)) * (1. - cMist * smoothstep(170., 240., linD)) * open; // (cMist: what stands in the mist at the end of the Open City gets no ink, cityrim.js)
     float outerInk = d >= .9999 ? 0. : smoothstep(.03, .09, e) * distFade;
     float nearMask = d >= .9999 ? 0. : 1. - smoothstep(14., 44., linD), fineInk = 0.;
     if (nearMask > .01 && cFine > .01) {
       vec3 cR = sqrt(clamp(texture2D(tScene, vUv + vec2(px.x, 0.)).rgb, 0., 1.5)), cL = sqrt(clamp(texture2D(tScene, vUv - vec2(px.x, 0.)).rgb, 0., 1.5));
       vec3 cU = sqrt(clamp(texture2D(tScene, vUv + vec2(0., px.y)).rgb, 0., 1.5)), cD = sqrt(clamp(texture2D(tScene, vUv - vec2(0., px.y)).rgb, 0., 1.5));
-      fineInk = smoothstep(.24, .54, max(length(cR - cL), length(cU - cD))) * nearMask * cFine * .68;
+      fineInk = smoothstep(.24, .54, max(length(cR - cL), length(cU - cD))) * nearMask * cFine * .68 * open;
     }
     float lBand = pow(l, .88) * 1.05;
     float k = max(smoothstep(.45, .68, sat) * step(.11, hi), smoothstep(.15, .28, sat) * smoothstep(.42, .56, hi)); vec3 col = vec3(0.);
@@ -90,7 +93,7 @@ export function makePost(renderer, scene, camera, samples) {
   const bloom = new GlowPass(new THREE.Vector2(512, 512), 0.42, 0.4, 0.88);
   const mat = graded => new THREE.ShaderMaterial({ ...FINAL, defines: graded ? { GRADE: 1 } : {}, depthTest: false, depthWrite: false, toneMapped: false, uniforms });
   const def = comicValues('sphere'), v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
-  const cUniforms = { cMist: { value: 0 }, tDepth: { value: null }, dotPx: { value: 5 }, uUpgrade: { value: 0 }, uClip: { value: new THREE.Vector2(camera.near, camera.far) }, uPal0: { value: v3(def.pal[0]) }, uPal1: { value: v3(def.pal[1]) }, uPal2: { value: v3(def.pal[2]) }, uPal3: { value: v3(def.pal[3]) }, uPal4: { value: v3(def.pal[4]) }, uInkCol: { value: v3(def.ink) }, uHazeCol: { value: v3(def.haze) }, cVig: { value: def.vig }, cFarFade: { value: def.farFade }, cFine: { value: def.fine } };
+  const cUniforms = { cMist: { value: 0 }, cAirOn: { value: 0 }, cTurn: { value: new THREE.Matrix3() }, cEye: { value: new THREE.Vector3() }, cAir: { value: new THREE.Vector3() }, cTree: { value: new THREE.Vector3() }, cLens: { value: new THREE.Vector2() }, tDepth: { value: null }, dotPx: { value: 5 }, uUpgrade: { value: 0 }, uClip: { value: new THREE.Vector2(camera.near, camera.far) }, uPal0: { value: v3(def.pal[0]) }, uPal1: { value: v3(def.pal[1]) }, uPal2: { value: v3(def.pal[2]) }, uPal3: { value: v3(def.pal[3]) }, uPal4: { value: v3(def.pal[4]) }, uInkCol: { value: v3(def.ink) }, uHazeCol: { value: v3(def.haze) }, cVig: { value: def.vig }, cFarFade: { value: def.farFade }, cFine: { value: def.fine } };
   const uniforms = { tScene: { value: target.texture }, tGlow: { value: null }, px: { value: new THREE.Vector2(1, 1) }, toneMappingExposure: { value: 1 }, ice: { value: 0 }, uPulse: { value: 0 }, t: { value: 0 }, ...Object.fromEntries(GRADE_KEYS.map(k => [k, { value: 0 }])) };
   let comicMat = null; const comicOf = () => comicMat || (comicMat = new THREE.ShaderMaterial({ vertexShader: FINAL.vertexShader, fragmentShader: COMIC, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...uniforms, ...cUniforms } }));
   const plain = mat(false), withGrade = mat(true), quad = new FullScreenQuad(plain);
@@ -103,6 +106,8 @@ export function makePost(renderer, scene, camera, samples) {
     setSamples(n) { wanted = n; if (this.comic) n = 0; if (target.samples !== n) { target.samples = n; target.dispose(); } }, // (the comic look cuts every edge itself: smoothing them first is paid for and thrown away)
     setIce(k) { uniforms.ice.value = k; },
     setMist(k) { cUniforms.cMist.value = k; },
+    // air: { white, above, low, high, at, wide } of the cloud of the Great Tree, or null
+    setAir(a) { const C = cUniforms; C.cAirOn.value = a ? 1 : 0; if (!a) return; C.cTurn.value.setFromMatrix4(camera.matrixWorld); C.cEye.value.setFromMatrixPosition(camera.matrixWorld); C.cAir.value.set(a.white, a.above ? a.high : a.low, a.above ? 1 : 0); C.cTree.value.set(a.at[0], a.at[1], a.wide); const t = Math.tan(camera.fov * Math.PI / 360); C.cLens.value.set(t * camera.aspect, t); },
     setPulse(k) { uniforms.uPulse.value = k; },
     setPixelRatio(r) { ratio = r; },
     // w, h: css pixels. The glow is made at a third of them, whatever the pixel ratio

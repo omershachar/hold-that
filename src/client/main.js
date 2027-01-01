@@ -82,7 +82,7 @@ import { sorryHeard, SORRY_WORDS } from './sorry.js';
 import { chaseEvent, policeEvent, chaseFrame, chaseRate, caughtAs, stareAt, PLEAD, rideFrame, noseAt, seatAt, RIDE, isHeld } from './chaseplay.js';
 import { gameEvent, gameFrame, gamesAt } from './gameplay.js'; import { SEATED, seatGlide, seatGo, seatTurn, yawTo } from './seatpose.js';
 import { pingTo, pinged, pingFrame } from './ping.js';
-import { pingPlaces, nearDoor } from './pingway.js';
+import { pingPlaces, nearDoor } from './pingway.js'; import { roomEnds, onMapOf } from './greatlook.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
 import { shiftPress, ringStep, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
@@ -1379,7 +1379,7 @@ const watchApps = (() => {
     /* the Sandbox: places, people, the world, you, the police (cops, above), and on our own network what is not released yet (tailnet.js) */
     places: () => DUO ? [] : [['cube', 'sandbox', 'cube'], ['dojo', 'duel-swing', 'dojo'], ['playground', 'playground', 'playground'], ['city', 'city3', 'city'], ...(UNRELEASED ? [['opencity', 'opencity', 'opencity'], ['rooftops', 'rooftops', 'rooftops']] : [])].map(([id, scene, map]) => ({ id: 'place-' + id, label: W.placed[id], now: fighting() && world.map === map, run: () => enter(scene) })),
     // every place of the world he is in (pingway.js), and the way to it: he goes there himself
-    ping: () => { const s = fighting() && mySoldier(); return s ? pingPlaces(world).filter(p => pinged() === p.id || !p.there(s)).map(p => ({ id: 'ping-' + p.id, as: p.icon, label: W.pings[p.id] || p.name, mark: W.metres({ n: Math.round(nearDoor(p.at, s.pos).distanceTo(s.pos)) }), now: pinged() === p.id, run: () => { pingTo(world, s, p.id); } })) : []; },
+    ping: () => { const s = fighting() && mySoldier(); return s ? pingPlaces(world).filter(p => pinged() === p.id || !p.there(s)).map(p => ({ id: 'ping-' + p.id, as: p.icon, label: W.pings[p.id] || p.name, mark: W.metres({ n: Math.round(nearDoor(p.sign || p.at, s.pos).distanceTo(s.pos)) }), now: pinged() === p.id, run: () => { pingTo(world, s, p.id); } })) : []; },
     people: () => { const on = mine(), lv = v => { press('sDiff', v); SET.diff = v; saveSettings(); if (on) change({ op: 'rule', key: 'bots.0', value: v }, { op: 'rule', key: 'bots.1', value: v }); };
       return [sideRow('against', W.against, 1, 16), sideRow('with', W.with, 0, 11), { id: 'skill', label: W.skill, mark: WORDS.set.levels[SET.diff], level: SET.diff / 2, stay: true, nudge: d => lv(Math.max(0, Math.min(2, SET.diff + d))), run: () => lv((SET.diff + 1) % 3) }, bodyRow(on), ...(on && world.arena && !world.sv ? [{ id: 'clear', label: W.clear, stay: true, run: () => change({ op: 'clear', keep: [], all: true }) }] : [])]; },
     world: () => { if (!mine()) return []; const g = world.gravity, at = G.reduce((b, v, i) => Math.abs(v - g) < Math.abs(G[b] - g) ? i : b, 0), grav = i => change({ op: 'gravity', g: G[Math.max(0, Math.min(G.length - 1, i))] });
@@ -2172,7 +2172,7 @@ function groundLayer() {
   if (worldLayer.stars === world.stars) return worldLayer;
   const c = worldLayer.c || document.createElement('canvas'), half = Math.max(HX, H), k = LAYER_PX / (2 * half); c.width = c.height = LAYER_PX; const g = c.getContext('2d'); g.clearRect(0, 0, LAYER_PX, LAYER_PX);
   const box = st => g.fillRect((st.min.x + half) * k, (st.min.z + half) * k, (st.max.x - st.min.x) * k, (st.max.z - st.min.z) * k);
-  for (const st of world.stars) { g.fillStyle = PART_COL[st.part] || '#6d7a85'; if (st.min) box(st); }
+  for (const st of world.stars) { if (world.great && SIM_C.pastCity(st)) continue; g.fillStyle = PART_COL[st.part] || '#6d7a85'; if (st.min) box(st); }
   g.strokeStyle = '#8fa3b1'; g.lineWidth = Math.max(2, 2 * k * half / 150); g.strokeRect((half - HX) * k, 0, 2 * HX * k, LAYER_PX); // the map's edge
   return Object.assign(worldLayer, { stars: world.stars, c, half });
 }
@@ -2200,12 +2200,14 @@ function updateMap() {
   const t = performance.now(), dt = MAPF.at ? Math.min(t - MAPF.at, 200) : 16.7; MAPF.at = t; MAPF.avg += (dt - MAPF.avg) * 0.1; MAPF.odd = !MAPF.odd; if (MAPF.avg > 20 && MAPF.odd) return;
   viewAxes();
   const grav = gravOn(), foe = world.armies.find(a => a.side !== mySide()), mop = ourArmy().mopUp, noGates = world.flags || world.sv || world.noGates || (world.arena && grav);
-  const F = drawMap(mapG, mapC.width, { solid, big, places: solid ? cityPlaces() : null, world, me: GH.on ? ghostOnMap(s) : s, side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: big ? CMAP.range : SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
+  const F = drawMap(mapG, mapC.width, { solid, big, places: solid ? cityPlaces() : null, world, me: onTheMap(GH.on ? ghostOnMap(s) : s), side: mySide(), look: CMP.look, right: CMP.right, up: CMP.up, turn: !!SET.mapTurn, range: big ? CMAP.range : SET.mapRange, half: world.round ? SPHERE_R : Math.max(HX, H), ball: SPHERE_R, hy: HY, round: !!world.round, grav,
     fov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect), layer: grav && !solid ? groundLayer() : null, legs: grav ? '#f08a7c' : '#bfe4fa', mop: mop && isActive(mop.enemy) ? mop.enemy : null,
     gates: noGates ? [] : [[ENEMY_GATE, '#' + (foe ? foe.color : 0xc8431f).toString(16).padStart(6, '0')], [OWN_GATE, '#' + ourArmy().color.toString(16).padStart(6, '0')]] }, MAPF.cache);
-  CMAP.F = solid ? F : null; CMAP.me.copy(GH.on ? ghostOnMap(s).pos : s.pos);
+  CMAP.F = solid ? F : null; CMAP.me.copy(onTheMap(GH.on ? ghostOnMap(s) : s).pos);
   const k = say(WORDS.hud.mapRange, { range: RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid' }); txt($('mapK'), k);
 }
+// the city's map ends where the city does: one who is past that on the land of the Great Tree, or up in it, is shown at its edge (greatlook.js)
+const onTheMap = s => world.great && (s.pos.x > HX - 2 || s.pos.y > HY) ? Object.create(s, { pos: { value: V3().copy(onMapOf(s.pos)) }, rpos: { value: null } }) : s;
 // the doors of the giant buildings, and the police's car where it stands
 const cityPlaces = () => [...(world.halls ? SIM_C.OPEN.halls.map(h => [{ x: h.at[0], y: SIM_C.OPEN.floor + 4, z: h.at[1] - h.side[1] }, '#9fdcff', 'gate']) : []), ...(world.car ? [[world.car.pos, '#f4f8ff', 'ball']] : [])];
 let mapShown = true; new ResizeObserver(l => { mapShown = l[0].contentRect.width > 0; }).observe(mapC);
@@ -2500,7 +2502,7 @@ function gripView(s, dt) {
   }
   // out to the side sooner than back, so a view stepping past a suit behind you goes round him rather than through him
   const k = GRIP_CAM.k, e = k * k * (3 - 2 * k), f = GRIP_CAM.off; _gcv.set(f.right * Math.min(1, 2 * e), f.up * e, f.back * e).applyQuaternion(camera.quaternion); const want = _gcv.length(); _gcv.divideScalar(want);
-  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, [HX, HY, H], world.round ? SPHERE_R : 0));
+  camera.position.addScaledVector(_gcv, clearAlong(camera.position, _gcv, want, world.stars, world.great ? roomEnds(camera.position) : [HX, HY, H], world.round ? SPHERE_R : 0));
   FP_OFF.subVectors(camera.position, GRIP_CAM.eye);
   _gcv.copy(GRIP_CAM.eye).addScaledVector(_gcw, GRIP_CAM.ahead).sub(camera.position).normalize(); camera.quaternion.premultiply(_gcq.setFromUnitVectors(_gcw, _gcv));
 }
