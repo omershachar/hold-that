@@ -1,10 +1,11 @@
 // The unit tests a change needs: every test but the slow ones, and of those the ones for the part it touches. `npm test` is all of them: once a night on GitHub, and before a release.
-//   node tools/fast-tests.mjs [--base origin/release] [--none]      --none: no slow test, whatever was touched
+//   node tools/fast-tests.mjs [--base <commit>] [--none]      --none: no slow test, whatever was touched
 //   node tools/fast-tests.mjs --learn <the output of npm test>      writes the list again, test/slow.json: every test that took a second or more. Do it from a run on a quiet machine
 // A test that is new or was given another name is not on the list, so it runs: the list can only be too short, never hide a test nobody measured
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { released } from './released.mjs';
 const ROOT = path.join(import.meta.dirname, '..'), LIST = path.join(ROOT, 'test/slow.json'), SLOW = 1000, argv = process.argv.slice(2), opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 // [what a changed file matches, the test files whose slow tests it wants]
 export const AREAS = [
@@ -24,7 +25,7 @@ if (process.argv[1] === import.meta.filename) {
     fs.writeFileSync(LIST, JSON.stringify(out.sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)), null, 1) + '\n'); console.log(`${out.length} slow tests in test/slow.json`);
   } else {
     const slow = JSON.parse(fs.readFileSync(LIST, 'utf8')), git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); } catch { return []; } };
-    const changed = argv.includes('--none') ? [] : [...git('diff', '--name-only', `${opt('--base') || 'origin/release'}...HEAD`), ...git('diff', '--name-only', 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')];
+    const changed = argv.includes('--none') ? [] : [...git('diff', '--name-only', `${opt('--base') || released(ROOT)}...HEAD`), ...git('diff', '--name-only', 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')];
     const keep = new Set(wanted(changed, slow)), skip = slow.filter(t => !keep.has(t.name));
     console.log(`${skip.length} slow tests left for the night and the release, ${keep.size} run for what was touched`);
     spawn(process.execPath, ['--test', ...skip.map(t => `--test-skip-pattern=/^${esc(t.name)}$/`), ...files()], { cwd: ROOT, stdio: 'inherit' }).on('exit', c => { process.exitCode = c ?? 1; });

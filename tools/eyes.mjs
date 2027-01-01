@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { released } from './released.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ISSUES_SHOWN = 40, GH_MS = 20_000;
@@ -36,8 +37,8 @@ export function checksState(rollup) {
 
 async function build() {
   const pkg = parse(read('package.json')), proto = /export const PROTOCOL = (\d+)/.exec(read('src/net/protocol.js') || '');
-  const [commit, branch, dirty, lastTag] = await Promise.all([text('git', ['rev-parse', '--short', 'HEAD']), text('git', ['branch', '--show-current']), text('git', ['status', '--porcelain']), text('git', ['describe', '--tags', '--abbrev=0', 'main'])]);
-  const ahead = lastTag ? await text('git', ['rev-list', '--count', `${lastTag}..main`]) : null;
+  const [commit, branch, dirty, lastTag] = await Promise.all([text('git', ['rev-parse', '--short', 'HEAD']), text('git', ['branch', '--show-current']), text('git', ['status', '--porcelain']), text('git', ['for-each-ref', '--sort=-v:refname', '--count=1', '--format=%(refname:short)', 'refs/tags/v*'])]);
+  const ahead = lastTag ? await text('git', ['rev-list', '--count', `${released(ROOT)}..main`]) : null;
   return { version: pkg ? pkg.version : null, protocol: proto ? +proto[1] : null, commit: commit || null, branch: branch == null ? null : branch || '(no branch)', clean: dirty == null ? null : dirty === '',
     lastTag: lastTag || null, mainAhead: ahead == null || ahead === '' ? null : +ahead };
 }

@@ -16,7 +16,7 @@ env:
   FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.base_ref == 'release' || github.event.pull_request.user.login == 'dependabot[bot]' }}
 
 jobs:
-  # release is what players have: it takes a pull request from this repository's branch `main` and from nowhere else, and only with a version that is not out yet (release.yml publishes it at the merge)
+  # release is what players have: it takes one commit whose files are exactly those of a commit of `main` (mise run ship makes it, on the branch release-next of this repository), and only with a version that is not out yet (release.yml publishes it at the merge)
   from-main:
     name: A release comes from main
     if: ${{ github.event_name == 'pull_request' && github.base_ref == 'release' }}
@@ -25,9 +25,13 @@ jobs:
     steps:
       - name: The branch
         run: |
-          [ "$HEAD" = main ] && [ "$FROM" = "$GITHUB_REPOSITORY" ] || { echo "::error::release takes only the branch main. Open this pull request on main instead."; exit 1; }
+          [ "$HEAD" = release-next ] && [ "$FROM" = "$GITHUB_REPOSITORY" ] || { echo "::error::release takes only what mise run ship makes. Open this pull request on main instead."; exit 1; }
         env: { HEAD: "${{ github.head_ref }}", FROM: "${{ github.event.pull_request.head.repo.full_name }}" }
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: An exact copy of main # (what is checked out here is what the merge would make)
+        run: | # (written out here, never a script of the release itself: it would be judging itself)
+          tree=$(git rev-parse 'HEAD^{tree}'); git log --format=%T origin/main > "$RUNNER_TEMP/trees"; grep -qxF "$tree" "$RUNNER_TEMP/trees" || { echo "::error::this is not an exact copy of any commit of main: mise run ship makes a release"; exit 1; }
       - name: The version
         run: |
           v=$(node -p "require('./package.json').version")
@@ -50,7 +54,7 @@ jobs:
           (cd desktop && npm audit --omit=dev --audit-level=high --package-lock-only)
       - name: No secret committed since the last release
         run: |
-          since=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+          tree=$(git rev-parse 'origin/release^{tree}'); since=$(git log --format='%T %H' origin/main | grep "^$tree " | tail -1 | cut -d' ' -f2); since=${since:-$(git rev-list --max-parents=0 HEAD | tail -1)} # (the commit of main that the last release is a copy of)
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git --no-banner --redact --log-opts="$since..HEAD" /repo
 
   test:

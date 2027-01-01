@@ -1,4 +1,4 @@
-// The browser suites a change touches, and only those: node tools/e2e-affected.mjs <url> [--base origin/release] [--jobs n] [--dry] [--all]
+// The browser suites a change touches, and only those: node tools/e2e-affected.mjs <url> [--base <commit>] [--jobs n] [--dry] [--all]
 // The changed files (committed since --base, staged, unstaged, untracked) pick suites by the table below; a file no rule knows runs the short
 // smoke and the desktop checks. On the GPU (tools/e2e-lib.cjs) suites run --jobs at once (3 by default; 1 in software, where two starve each other).
 // The full run (npm run e2e) is for before a release; this is for every change. Each suite's log goes to clips/runs/affected-<suite>.log.
@@ -8,11 +8,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { released } from './released.mjs';
 
 const require = createRequire(import.meta.url), { GPU } = require('./e2e-lib.cjs');
 const argv = process.argv.slice(2), opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
-const url = argv.find(a => /^https?:/.test(a)), base = opt('--base') || 'origin/release', jobs = Number(opt('--jobs') || (GPU ? 3 : 1)), dry = argv.includes('--dry');
-if (!url && !dry) { console.error('usage: node tools/e2e-affected.mjs <url of a server of your own> [--base origin/release] [--jobs n] [--dry] [--all]'); process.exit(2); }
+const url = argv.find(a => /^https?:/.test(a)), base = opt('--base') || released(), jobs = Number(opt('--jobs') || (GPU ? 3 : 1)), dry = argv.includes('--dry');
+if (!url && !dry) { console.error('usage: node tools/e2e-affected.mjs <url of a server of your own> [--base <commit>] [--jobs n] [--dry] [--all]'); process.exit(2); }
 if (url && /:8790\b/.test(url)) { console.error(`refusing ${url}: port 8790 is the live game; start a server of your own`); process.exit(2); }
 
 const ALL = ['desktop', 'smoke', 'flow', 'pad', 'touch', 'line', 'grab', 'watch', 'render', 'view', 'dock', 'duo', 'pair', 'pairtalk', 'voice', 'board-editor', 'board-view', 'share'];

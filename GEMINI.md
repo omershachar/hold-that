@@ -22,7 +22,7 @@ GitHub then runs every check on the pull request. Green: merge it (`gh pr merge 
 | | |
 |---|---|
 | Safe, go ahead | Anything on your own branch. Any code in `src/`, `server/`, `test/`, `tools/`. A merged change can always be undone: `git revert` |
-| Goes to players | A merge of `release` into `main` puts the game on omershachar.com/hold-that at once (`mise run ship` opens that pull request). Agree on it with Omer first |
+| Goes to players | The merge of a release's pull request into `release` puts the game on omershachar.com/hold-that at once (`mise run ship` opens that pull request). Agree on it with Omer first |
 | Needs Omer's approval on GitHub | Changes to `.github/`, `.claude/`, `mise-tasks/` and `beside/shops/web/`: the checks, the release and the website's setup |
 | Never | A password, a token or a key in the code. A force push. A check switched off or a test deleted to get to green |
 

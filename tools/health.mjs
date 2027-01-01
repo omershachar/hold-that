@@ -14,6 +14,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { released } from './released.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), KEEP = path.join(ROOT, 'clips/health');
 const argv = process.argv.slice(2), opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; }, asJson = argv.includes('--json');
@@ -102,7 +103,7 @@ for (const a of secrets || []) add(1, `Secret scanning: a ${a.secret_type_displa
 // 7. what the test room has and players do not: files on main that release lacks, apart from those held on purpose. Left alone it becomes a second game (it did, by 0.81.0), so past two days it is at risk
 const HELD = /^(front\/|compose\.yaml$|server\/(app|serve)\.mjs$|test\/front\.test\.mjs$|AGENTS\.md$)/; // the file server in front of the game (#141), and what AGENTS.md says of it
 const apart = ((await run('git', ['diff', '--name-only', 'origin/release', 'origin/main'], 5000)) || '').split('\n').filter(f => f && !HELD.test(f));
-if (apart.length) { const since = ((await run('git', ['log', '--reverse', '--no-merges', '--format=%cI', 'origin/release..origin/main', '--', ...apart], 5000)) || '').split('\n')[0]; const game = apart.filter(f => /^(src|index\.html)/.test(f)).length;
+if (apart.length) { const since = ((await run('git', ['log', '--reverse', '--no-merges', '--format=%cI', `${released(ROOT)}..origin/main`, '--', ...apart], 5000)) || '').split('\n')[0]; const game = apart.filter(f => /^(src|index\.html)/.test(f)).length;
   add(days(since) > STALE_DAYS ? 2 : 3, `${apart.length} file(s) are only on main, ${game} of them the game: players do not have them`, `oldest ${ago(since)}: ${apart.slice(0, 8).join(', ')}${apart.length > 8 ? `, and ${apart.length - 8} more` : ''}`, 'release them (mise run ship, when the owner asks), or add them to HELD in tools/health.mjs with the reason'); }
 
 problems.sort((a, b) => a.rank - b.rank);

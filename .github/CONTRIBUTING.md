@@ -26,7 +26,7 @@ A command is the only way anything touches the world, and events are the only wa
 
 ## A pull request
 
-- Open it on `main`. `release` is what players have, and takes only `main`, at a release.
+- Open it on `main`. `release` is what players have, and takes only an exact copy of `main`, at a release.
 - One change, kept small. A rule gets a test in `test/`; something the page does gets a browser check in `tools/e2e-*.cjs`.
 - `npm test` passes, and so does the short browser check (`mise run check`, or `npm run smoke` against your own server). GitHub runs the full CI on every pull request.
 - Something a player sees or feels: a picture or a clip, before and after.

@@ -1,5 +1,5 @@
 name: Release
-# A merge of main into the branch `release` is a release, and this is all of it: the Windows installer is built, installed and launched on a real Windows, the GitHub release
+# A commit on the branch `release`, an exact copy of one of main (mise run ship), is a release, and this is all of it: the Windows installer is built, installed and launched on a real Windows, the GitHub release
 # is made with it (that makes the tag), and then the game at omershachar.com/hold-that, the one place people are sent to play, is replaced. In that order: the page offers the download.
 # A push to release whose version is released already does nothing. Started by hand on release it puts the website up again, and builds nothing that is out already.
 # The website needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, secrets of the environment `production`, which only release can use ("Releases" in the wiki's Developer guide).
@@ -18,6 +18,10 @@ jobs:
     outputs: { v: "${{ steps.v.outputs.v }}", new: "${{ steps.v.outputs.new }}" }
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: An exact copy of main # (nothing goes out that is not a commit of main, file for file)
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}'); git log --format=%T origin/main > "$RUNNER_TEMP/trees"; grep -qxF "$tree" "$RUNNER_TEMP/trees" || { echo "::error::this is not an exact copy of any commit of main: mise run ship makes a release"; exit 1; }
       - id: v
         run: |
           v=$(node -p "require('./package.json').version"); new=true
