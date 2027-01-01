@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { clipsOn,
   armsOf, hasCrates, crateAt, atCrate, handsFree,
   emptyCommand, bind, los, sweepEnv, pilotSpread, nearestSurface, pushExit, isKick, wallKick, pushSource, pickAnchor, canLine, probe, zoneAlong, isActive, countActive, canTakeover, takeoverCandidates, outcome, enemyGateZ,
-  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordOf,
+  ORDER_NAMES, MINE, GATE_Z, H, SPHERE_R, R, EYE, FLAG_STRIKE, PUSH_MIN, PUSH_MAX, KICK_POWER, TUNE, V3, battleDef, GUARD, swordFor,
 } from '../../src/sim/index.js';
 
 const X = V3(1, 0, 0), Y = V3(0, 1, 0), Z = V3(0, 0, 1);
@@ -110,7 +110,7 @@ export function observe(w, pilotId, view, { maxSoldiers = 24 } = {}) {
     // magazines, in a battle that has them: for each firearm, the rounds in it and in each spare, and a change under way
     ...(clipsOn(w) && s.am && { magazines: Object.fromEntries(Object.entries(s.am).map(([k, A]) => [k, { in_weapon: A.in, spares: w.ammo != null ? A.sp.slice() : 'endless' }])), ...(s.rl > 0 && { changing_magazine_s: +s.rl.toFixed(2) }) }),
     ...(s.arms && { arms: s.arms }), ...(s.mount != null && { at: 'the machine gun: fire fires it; use leaves it, and so does a push, or letting go of the hold that took it' }),
-    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash sweeps the sword through an arc (${round(swordOf(w), 2)} m from your shoulder to its point), throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no sword' : 'none: touch a loose sword or a frozen body that has one to take it',
+    blade: s.zombie ? 'claws (your trigger cuts)' : s.carry ? `the flag in both hands: slash swings it as a pole, landing ${FLAG_STRIKE.windup} s after the press${s.windup ? ' (raised now)' : ''}; it shoves and staggers, freezes only legs, puts nobody Out; a stagger, frozen arms or losing the flag on the way calls it off. throw_blade throws the flag` : s.blade ? `${s.hand === 'blade' ? 'in hand' : 'on your back'}: slash sweeps the sword through an arc (${round(swordFor(w, s), 2)} m from your shoulder to its point), throw_blade throws it (once)` : armsOf(w, s) === 'guns' ? 'none: your loadout carries no sword' : 'none: touch a loose sword or a frozen body that has one to take it',
     guard: s.guard ? 'up: stops shots, cuts and throws from where you look, nothing from behind' : view.guard ? `asked for, but down: no sword in a working hand, or it was just knocked down (${GUARD.knock} s)` : null,
     carrying_body: s.hold ? label(s.hold) : null,
     line: s.line ? { side: s.line.side < 0 ? 'left' : 'right', on: s.line.body ? label(s.line.body) : 'a surface', radius: round(s.pos.distanceTo(s.line.body ? s.line.body.pos : s.line.at)), reel: round(s.line.u) } : null,

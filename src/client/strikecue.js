@@ -4,7 +4,7 @@
 //   close is the closing speed (your velocity against theirs, less any part that draws the two apart along the line between you), as ARC.fly reads it.
 // In reach: a foe whose body, where its flight against yours carries it while the blade is out (after the wind-up, ARC.wind, at the sweep's start, middle and end), is within the knife's length (BLADE.knife, shoulder to point) of the grip and in front.
 // In front: within half the swing's sweep of the look (no more than square to it), since a swing sweeps round the aim.
-import { swordOf, STEP, ARC, LONG, EYE, TUNE, BLADE, hitR, mainHand } from '../sim/index.js';
+import { swordFor, slowness, STEP, ARC, LONG, EYE, TUNE, BLADE, hitR, mainHand } from '../sim/index.js';
 
 // cue.on: a swing now could decide; kind 'foe' (null: nothing in reach); close: m/s as above; bite: the two suits' speed against each other; need: what it needs; d: metres to it
 const cue = { on: false, kind: null, close: 0, bite: 0, need: 0, d: 0, who: null };
@@ -17,7 +17,7 @@ export const canStrike = (w, s) => !!(s && w && w.gravity > 0 && s.blade && s.ha
 export function strikeCue(w, s) {
   off(); if (!canStrike(w, s)) return cue;
   const st = w.longsword && !s.cop ? { wind: LONG.fresh[0], ticks: LONG.fresh[1], angle: LONG.angle } : ARC, // the one swing, everyone's
-    len = swordOf(w), front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
+    len = swordFor(w, s), slow = slowness(w, s), front = Math.cos(Math.min(Math.PI / 2, st.angle * Math.PI / 360));
   const ax = s.aim.x, ay = s.aim.y, az = s.aim.z, gu = EYE - ARC.drop;
   // the grip as blade.js poseAt puts it, the pivot of the swing: the sword shoulder, ARC.drop under the eye and ARC.side to the right of the look (aim x up), to the left for a left-hander (no exported helper for a suit not swinging)
   let rx0 = ay * s.up.z - az * s.up.y, ry0 = az * s.up.x - ax * s.up.z, rz0 = ax * s.up.y - ay * s.up.x, rl = Math.hypot(rx0, ry0, rz0);
@@ -32,7 +32,7 @@ export function strikeCue(w, s) {
     const rx = s.vel.x - o.vel.x, ry = s.vel.y - o.vel.y, rz = s.vel.z - o.vel.z, raw = Math.hypot(rx, ry, rz), along = (rx * cx + ry * cy + rz * cz) / cl;
     const close = Math.sqrt(Math.max(0, raw * raw - (along < 0 ? along * along : 0))), hr = hitR(w, o);
     // where it will be against the grip while the blade is out (the wind-up first: a foe passed before the blade leaves is not in reach), at the sweep's start, middle and end
-    let gap = Infinity; for (const k of [0, 0.5, 1]) { const T = ((st.wind || 0) + k * st.ticks) * STEP, px = dx - rx * T, py = dy - ry * T, pz = dz - rz * T, pl = Math.hypot(px, py, pz) || 1e-6;
+    let gap = Infinity; for (const k of [0, 0.5, 1]) { const T = ((st.wind || 0) + k * st.ticks) * slow * STEP, px = dx - rx * T, py = dy - ry * T, pz = dz - rz * T, pl = Math.hypot(px, py, pz) || 1e-6;
       if ((px * ax + py * ay + pz * az) / pl >= front) gap = Math.min(gap, pl - hr); }
     if (gap > len || gap >= bd) continue;
     best = o; bd = gap; bc = close; braw = raw;

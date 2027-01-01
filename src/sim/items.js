@@ -6,8 +6,8 @@ import { ARC, TOUCH, bladeOf, swordOf, clamp } from './constants.js';
 export const PIECES = ['cut', 'stab', 'block'];
 // length: metres, hand to point (the usual sword: 1). weight: kg of the sword alone (the usual: 1). most: how many a world's table holds
 export const ITEM = { length: [0.4, 2.2], weight: [0.3, 5], version: [1, 9999], most: 200 };
-// what it looks like, in metres: [least, most, left out]. taper: how much of its width is gone at the point (1: all). curve: metres the point lies off the straight line, toward the edge or (under 0) the back
-const LOOK = { width: [0.015, 0.16, 0.07], taper: [0, 1, 0.5], curve: [-0.35, 0.35, 0] };
+// what it looks like, in metres: [least, most, left out]. taper: how much of its width is gone at the point (1: all). curve: metres the middle of it stands off the straight line from hand to point, toward the edge or (under 0) the back: both its ends are where the rules have them
+const LOOK = { width: [0.015, 0.16, 0.07], taper: [0, 1, 0.5], curve: [-0.25, 0.25, 0] };
 const PARTS = { guard: { width: [0, 0.5, 0.2], color: '#2a3136' }, grip: { length: [0.1, 0.45, 0.2], color: '#2a3136' }, pommel: { size: [0, 0.09, 0.03], color: '#2a3136' } };
 const COLOR = /^#[0-9a-f]{6}$/i, NAME = /^[a-z][a-z0-9-]{1,19}:[a-z][a-z0-9_]{1,39}$/, isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
