@@ -267,7 +267,7 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon (a suit: its radius, R)
 // box: a box op's ball, at most r m; a laid box's sides, [least, most] m; the most boxes one op takes out; the most a world may be given in all; what a laid box may be.
 export const SBX = { most: 8, far: 1000, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol', 'shotgun'], keep: 16, clear: { weapon: 0.3 },
-  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, parts: ['rock', 'log', 'wall', 'bridge'] } };
+  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, ever: 40000 /* (one taken out again still has its place in the list) */, parts: ['rock', 'log', 'wall', 'bridge'] } };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)

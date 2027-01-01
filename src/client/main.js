@@ -153,7 +153,7 @@ if (isTouch) {
 // data-w0 is for an element with a child to keep: its words are the bare text in front (a span there would take the clicks of the line above)
 { const word = p => p.split('.').reduce((o, k) => o[k], WORDS); for (const e of document.querySelectorAll('[data-w]')) e.textContent = word(e.dataset.w); for (const e of document.querySelectorAll('[data-w0]')) { const t = e.firstChild; if (t && t.nodeType === 3) t.nodeValue = word(e.dataset.w0); else e.prepend(word(e.dataset.w0)); } }
 settingWords();
-const NAMES = {}; /* soldier id -> a name of his own, where people know each other: the page round the game fills it in (__holdthat.names) */ const label = s => s ? NAMES[s.id] || `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
+const NAMES = {}; /* soldier id -> a name of his own, where people know each other: the page round the game fills it in (__holdthat.names) */ const label = s => s ? (NAMES[s.id] && String(NAMES[s.id]).replace(/[<>&"'`]/g, '').slice(0, 24)) || `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
 const GH = makeGhost(); // the ghost (ghost.js): on while you are out of your body
 const MB = makeMenuBack(scene); // the back of the menu, in a battle flown into from the title (menuback.js)
