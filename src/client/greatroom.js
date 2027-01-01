@@ -3,7 +3,7 @@
 // Where tree and cloud meet no edge is hidden by chance: the tree's own shader turns into the very colour the cloud has behind it there. Comic's ink is taken off the same places (post.js, setAir)
 import * as THREE from 'three';
 import { mulberry, GREAT } from '../sim/index.js';
-import { CLOUD, cloudAt } from './greatlook.js';
+import { CLOUD, cloudAt } from './greatlook.js'; import { VINELOOK, newVine, stepVine, vineRows } from './vinelook.js';
 import { canvasTex } from './sphere.js';
 
 const Y = h => GREAT.floor + h, [TX, TZ] = GREAT.tree.at, ease = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }, f1 = v => v.toFixed(2);
@@ -50,7 +50,7 @@ const PAINT = {
     for (let k = 0; k < 9; k++) dot(r() * N, r() * N, 20 + r() * 34, 10 + r() * 16, r() * 3, 'rgba(112,84,56,0.5)'); for (let k = 0; k < 2400; k++) { const x = r() * N, y = r() * N, a = 3 + r() * r() * 9, v = 0.66 + r() * 0.44; dot(x + 1, y + 2, a, a * 0.8, 0, 'rgba(34,58,22,0.3)'); dot(x, y, a * 0.9, a * 0.7, 0, rgb([150, 184, 84], v)); dot(x - a * 0.2, y - a * 0.2, a * 0.45, a * 0.32, 0, 'rgba(226,240,140,0.22)'); }
     for (let k = 0; k < 2600; k++) { g.fillStyle = r() < 0.5 ? 'rgba(40,70,26,0.35)' : 'rgba(224,240,150,0.3)'; g.fillRect(r() * N, r() * N, 2, 3 + r() * 4); } }),
   leaf: () => tiled(512, 512, (g, N) => { const r = mulberry(929); g.fillStyle = '#2f4a26'; g.fillRect(0, 0, N, N); for (let k = 0; k < 1500; k++) { const u = k / 1500, x = r() * N, y = r() * N, l = 13 + r() * 13, a = r() * 7, c = rgb([206, 232, 168], 0.34 + u * 0.55 + r() * 0.16); for (const ox of [0, N, -N]) for (const oy of [0, N, -N]) { if (x + ox < -30 || x + ox > N + 30 || y + oy < -30 || y + oy > N + 30) continue; leafAt(g, x + ox, y + oy, l, a, c); } } }),
-  // what hangs: leaves about an edge (the upper half), moss off a bough, and a vine, which runs along the picture
+  // what hangs: leaves about an edge (the upper half), moss off a bough, and a vine (buildVines), which runs along the picture
   hang: () => { const t = canvasTex(1024, 1024, g => { const r = mulberry(937), N = 1024, twice = (x, f) => { for (const o of [0, N, -N]) if (x + o > -80 && x + o < N + 80) f(x + o); };
     for (let k = 0; k < 1500; k++) { const u = r(), x = r() * N, tuft = 0.5 + 0.5 * Math.sin(x / N * Math.PI * 2 * 5 + 1) * Math.sin(x / N * Math.PI * 2 * 3), y = 190 + (u < 0.3 ? -Math.pow(r(), 1.6) * 165 * (0.5 + tuft * 0.5) : Math.pow(r(), 1.25) * 280 * (0.35 + tuft * 0.65)), l = 17 + r() * 15, a = r() * 7, c = rgb([206, 232, 168], 0.42 + k / 1500 * 0.5 + r() * 0.14); twice(x, q => leafAt(g, q, Math.max(28, Math.min(480, y)), l, a, c)); }
     for (let k = 0; k < 560; k++) { const x = r() * N, l = 40 + Math.pow(r(), 2) * 190, w = 3 + r() * 6; g.fillStyle = rgb([158, 190, 92], 0.5 + r() * 0.6); twice(x, q => { g.beginPath(); g.moveTo(q - w, 528); g.quadraticCurveTo(q - w * 0.5, 528 + l * 0.7, q, 528 + l); g.quadraticCurveTo(q + w * 0.8, 528 + l * 0.6, q + w, 528); g.fill(); }); } g.fillStyle = '#7f9a4c'; g.fillRect(0, 524, N, 22);
@@ -71,7 +71,22 @@ function forestFloor(boxes) { const [x0, x1] = GREAT.x, [z0, z1] = GREAT.z, px =
     // fallen leaves, and small white flowers where it is light
     for (let i = 0; i < 26000; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), d = Math.hypot(x - TX, z - TZ), u = r(); g.fillStyle = u < 0.42 ? 'rgba(46,78,30,0.5)' : u < 0.7 ? 'rgba(176,204,92,0.42)' : d < 120 && x > x0 + 18 ? u < 0.86 ? 'rgba(206,140,54,0.55)' : 'rgba(150,84,36,0.55)' : u < 0.97 ? 'rgba(206,224,128,0.35)' : 'rgba(255,252,236,0.9)'; g.save(); g.translate(X(x), Z(z)); g.rotate(u * 90); g.fillRect(-1.6, -1, 3.4, 2); g.restore(); } }); }
 
-// { under, over: what is drawn with the eye under the cloud and over it, mats, air: { white, above }, tick(eye, rim), dispose() }. flatLit: the city's own cloth (cityroom.js). boxes: the tree's
+// The vines one swings on (sim/greattree.js vinesOf: nothing else of the tree hangs so long), each two ribbons through one another; how one hangs is vinelook.js's. Both halves are one set of numbers, and only what moves is written again.
+// set(list): the world's vines. begin(), then hold(i, hand) for each hand on one (false: another has it already, and his is drawn as a rope), then end(dt)
+const _vt = new THREE.Vector3(), _va = new THREE.Vector3(), _vb = new THREE.Vector3();
+function buildVines(mat, lit, ...parts) {
+  const N = VINELOOK.rows, EACH = N * 4, mesh = () => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.frustumCulled = false; return m; }, under = mesh(), over = mesh(), P = new Float32Array(N * 3); let list = null, all = [], hands = [], pos = null, uv = null;
+  const write = i => { const v = list[i], V = all[i], t = i * 2.4, near = []; let n = i * EACH; vineRows(V, (k, x, y, z, s, d) => { P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z; near[k] = [s, d]; });
+    for (let k = 0; k < N; k++) { const a = Math.max(0, k - 1) * 3, b = Math.min(N - 1, k + 1) * 3, [s, d] = near[k], w = 0.75 * (0.34 + 0.66 * ease(d / 2.2)); _vt.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]).normalize(); _va.set(Math.cos(t), 0, Math.sin(t)).addScaledVector(_vt, -_vt.x * Math.cos(t) - _vt.z * Math.sin(t)).normalize(); _vb.crossVectors(_vt, _va);
+      for (const c of [_va, _vb]) for (const e of [-1, 1]) { pos.setXYZ(n, v.x + P[k * 3] + c.x * e * w, v.y + P[k * 3 + 1] + c.y * e * w, v.z + P[k * 3 + 2] + c.z * e * w); uv.setXY(n++, s / 6 + i * 0.37, e < 0 ? 0.01 : 0.24); } } };
+  return { under, over, set(L) { if (L === list) return; list = L; all = L.map(v => newVine(v.y - v.end)); hands = L.map(() => null); pos = new THREE.Float32BufferAttribute(L.length * EACH * 3, 3); uv = new THREE.Float32BufferAttribute(L.length * EACH * 2, 2); pos.setUsage(THREE.DynamicDrawUsage); uv.setUsage(THREE.DynamicDrawUsage); const nor = [], col = [];
+      L.forEach((v, i) => { write(i); for (let k = 0; k < N; k++) { const c = lit([0.8, 1.18, 0.53], v.y - (v.y - v.end) * k / (N - 1)); for (let j = 0; j < 4; j++) { nor.push(0, 0.9, 0.44); col.push(...c); } } }); const n = new THREE.Float32BufferAttribute(nor, 3), c = new THREE.Float32BufferAttribute(col, 3);
+      [under, over].forEach((m, h) => { const [lo, hi] = parts[h], idx = [], g = new THREE.BufferGeometry(); L.forEach((v, i) => { if (v.y < lo || v.end > hi) return; for (let k = 0; k + 1 < N; k++) for (const j of [0, 2]) { const a = i * EACH + k * 4 + j; idx.push(a, a + 1, a + 5, a, a + 5, a + 4); } }); g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('normal', n); g.setAttribute('color', c); g.setIndex(idx); m.geometry.dispose(); m.geometry = g; }); },
+    begin() { hands.fill(null); }, hold(i, at) { const v = list && list[i]; if (!v || hands[i]) return false; hands[i] = [at.x - v.x, at.y - v.y, at.z - v.z]; return true; },
+    end(dt) { let some = false; for (let i = 0; i < all.length; i++) if (stepVine(all[i], hands[i], dt)) { write(i); some = true; } if (some) pos.needsUpdate = uv.needsUpdate = true; } };
+}
+
+// { under, over: what is drawn with the eye under the cloud and over it, vines: see buildVines, mats, air: { white, above }, tick(eye, rim), dispose() }. flatLit: the city's own cloth (cityroom.js). boxes: the tree's
 export function buildGreat(boxes, flatLit, sun) {
   const field = cloudField(), u = { uField: { value: field }, uAir: { value: new THREE.Vector4() }, uSunTo: { value: sun.clone().normalize() } }, mats = {}, rd = mulberry(953);
   // the city's cloth, with the cloud in it. mossy: moss grows over it in patches, more of it low down
@@ -89,16 +104,14 @@ export function buildGreat(boxes, flatLit, sun) {
   const GREENS = [[0.50, 0.98, 0.26], [0.40, 0.86, 0.24], [0.62, 1.0, 0.24], [0.44, 0.92, 0.34], [0.94, 0.90, 0.20]]; let hue = GREENS[0], pad = 0;
   const own = boxes.map(({ part, min, max, c, h }) => { if (part === 'greatleaf' && pad++ % 2 === 0) hue = GREENS[Math.floor(Math.pow(rd(), 1.4) * GREENS.length)]; return { part, min, max, c, h, hue, tone: 0.94 + rd() * 0.14, dice: Array.from({ length: 7 }, rd) }; });
 
+  // (in the shade of its own crown it is dark down at the roots, and light toward the top)
+  const light = y => 0.46 + 0.54 * ease((y - GREAT.floor - 4) / 190), lit = (c, y, k = 1) => { const l = light(y) * k; return c.map(v => v * l); };
   // one half of the tree, from lo to hi metres: every face of its boxes, and what hangs from them. One mesh a cloth
   const half = (lo, hi) => { const bk = {}, quad = (look, pts, nor, uvs, cols) => { const b = bk[look] ||= { pos: [], nor: [], uv: [], col: [], idx: [] }, n = b.pos.length / 3; pts.forEach((p, i) => { b.pos.push(...p); b.nor.push(...nor); b.uv.push(...uvs[i]); b.col.push(...cols[i]); }); b.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
-    // (in the shade of its own crown it is dark down at the roots, and light toward the top)
-    const light = y => 0.46 + 0.54 * ease((y - GREAT.floor - 4) / 190), lit = (c, y, k = 1) => { const l = light(y) * k; return c.map(v => v * l); };
     const strip = (a, b, up, y0, y1, [v0, v1], out, c, m) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (a[1] - b[1]) / l, nz = (b[0] - a[0]) / l, q = (a[0] * nz - a[1] * nx) / m; /* the top edge stands on the face, the lower one away from it */
       quad('greathang', [[a[0] + nx * out, y0, a[1] + nz * out], [b[0] + nx * out, y0, b[1] + nz * out], [b[0] + nx * up, y1, b[1] + nz * up], [a[0] + nx * up, y1, a[1] + nz * up]], [nx * 0.6, 0.8, nz * 0.6], [[q, v0], [q + l / m, v0], [q + l / m, v1], [q, v1]], [lit(c, y0, 0.86), lit(c, y0, 0.86), lit(c, y1), lit(c, y1)]); };
     const round = (a, b) => [[[a.x, b.z], [b.x, b.z]], [[b.x, b.z], [b.x, a.z]], [[b.x, a.z], [a.x, a.z]], [[a.x, a.z], [a.x, b.z]]];
     for (const s of own) { const r = s.dice, a = { x: s.min.x, y: Math.max(s.min.y, Y(lo)), z: s.min.z }, b = { x: s.max.x, y: Math.min(s.max.y, Y(hi)), z: s.max.z };
-      // a vine under a bough, now and then two. (both halves have those that reach into both: in the cloud one may hang at his hand)
-      if (s.part === 'greatbough' && s.min.y > GREAT.floor + 22) for (let i = 0; i < 2; i++) if (r[1 + i] < 0.42) { const l = Math.min(s.min.y - GREAT.floor - 12, 5 + r[3 + i] * r[3 + i] * 26), t = r[5 + i] * 7, x = s.c.x + (r[3 + i] - 0.5) * s.h.x * 1.4, z = s.c.z + (r[5 + i] - 0.5) * s.h.z * 1.4, dx = Math.cos(t) * 0.75, dz = Math.sin(t) * 0.75, y1 = s.min.y + 0.1, y0 = y1 - l, c0 = lit([0.9, 1.3, 0.6], y0), c1 = lit([0.7, 1.05, 0.46], y1); if (y1 < Y(lo) || y0 > Y(hi)) continue; quad('greathang', [[x - dx, y0, z - dz], [x + dx, y0, z + dz], [x + dx, y1, z + dz], [x - dx, y1, z - dz]], [0, 0.9, 0.44], [[0, 0.01], [0, 0.24], [l / 6, 0.24], [l / 6, 0.01]], [c0, c0, c1, c1]); }
       if (b.y - a.y < 0.05) continue;
       const leaf = s.part === 'greatleaf', moss = s.part === 'mound', look = leaf ? 'greatleaf' : moss ? 'greatmoss' : 'greatbark', [tw, th] = leaf ? [8, 8] : moss ? [9, 9] : s.h.x > 9 ? [16, 32] : [9, 18], skin = leaf ? s.hue : moss ? [0.62, 0.95, 0.36] : [0.98 * s.tone, 0.66 * s.tone, 0.38 * s.tone], green = [0.66 * s.tone, 1.0 * s.tone, 0.36 * s.tone];
       const cut = [a.y]; for (let y = Y(20); y < Y(hi); y += 40) if (y > a.y + 0.1 && y < b.y - 0.1) cut.push(y); cut.push(b.y);
@@ -112,6 +125,7 @@ export function buildGreat(boxes, flatLit, sun) {
         if (s.part === 'greatbough' && far > 24 && s.max.y < Y(GREAT.tree.tall) && r[4] < 0.8) for (const [p, q] of round(a, b)) strip(p, q, -0.1, s.max.y - 2.6 - r[6] * 3.4, s.max.y + 0.5, [0.52, 0.86], 0.5 + r[5], s.hue, 9); for (const [p, q] of round(a, b)) strip(p, q, 0.04, s.max.y - Math.min(d, moss ? 1.1 : s.h.y * 2 + 0.6), s.max.y + 0.03, [0.27, 0.49], 0.12, green, 7); } }
     return Object.entries(bk).map(([k, b]) => { const g = new THREE.BufferGeometry(); for (const [n, l, w] of [['position', b.pos, 3], ['normal', b.nor, 3], ['uv', b.uv, 2], ['color', b.col, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, w)); g.setIndex(b.idx); return new THREE.Mesh(g, mats[k]); }); };
   const under = half(0, CLOUD.swap + 24), over = half(CLOUD.base - 20, GREAT.tree.tall + 20), floor = new THREE.Mesh(new THREE.PlaneGeometry(GREAT.x[1] - GREAT.x[0], GREAT.z[1] - GREAT.z[0]).rotateX(-Math.PI / 2), mats.greatfloor); floor.position.set((GREAT.x[0] + GREAT.x[1]) / 2, GREAT.floor, (GREAT.z[0] + GREAT.z[1]) / 2); under.push(floor);
+  const vines = buildVines(mats.greathang, lit, [-Infinity, Y(CLOUD.swap + 24)], [Y(CLOUD.base - 20), Infinity]); under.push(vines.under); over.push(vines.over);
 
   const SEEN = 'varying vec3 vAt; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }', air = (name, geo, order, opt) => { const m = new THREE.Mesh(geo, mats[name] = new THREE.ShaderMaterial({ uniforms: u, ...opt })); m.renderOrder = order; m.frustumCulled = false; return m; };
   // from below: the overcast, whole about the tree and torn at its ends, and a few rags of it that hang lower, so that it has depth. (edge on, from a roof as high as it, a sheet is a line: there the bank on it does the work)
@@ -141,5 +155,5 @@ export function buildGreat(boxes, flatLit, sun) {
   const shell = air('greatshell', shellG, 60, { side: THREE.BackSide, transparent: true, depthWrite: false, vertexShader: 'attribute float aThick; varying float vK; void main(){ vK = aThick; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }', fragmentShader: `${AIR} varying float vK; void main(){ gl_FragColor = vec4(shown(WHITE), uAir.x * uAir.x * vK); }` }); shell.visible = false;
 
   const now = { white: 0, above: false, low: Y(CLOUD.base), high: Y(CLOUD.sheet[0]), at: GREAT.tree.at, wide: 130 }; for (const m of over) m.visible = false;
-  return { under, over, shell, mats, air: now, tick(eye, rim) { Object.assign(now, cloudAt(eye.y)); u.uAir.value.set(now.white, now.above ? 1 : 0, rim ? rim.dusk : 0, rim ? rim.open : 0); for (const m of under) m.visible = !now.above; for (const m of over) m.visible = now.above; shell.visible = now.white > 0; if (!now.above) sortPuffs(eye); }, dispose() { field.dispose(); } };
+  return { under, over, shell, mats, vines, air: now, tick(eye, rim) { Object.assign(now, cloudAt(eye.y)); u.uAir.value.set(now.white, now.above ? 1 : 0, rim ? rim.dusk : 0, rim ? rim.open : 0); for (const m of under) m.visible = !now.above; for (const m of over) m.visible = now.above; shell.visible = now.white > 0; if (!now.above) sortPuffs(eye); }, dispose() { field.dispose(); } };
 }

@@ -2,12 +2,12 @@
    Only in a world made with `great: true` (and `brink`). The room is not made larger for it: the city's size is in every way, map and hash, so this is an island of boxes joined on to its east side, and brink.js alone says where the ground ends and space begins.
    The boxes come last in the city's list and have dice of their own, so the city is the same with it and without. Their names are their own too: what picks a tree of the wood by `trunk` never finds this one.
    How it is drawn: src/client/greatroom.js */
-import { mulberry, R } from './constants.js';
+import { mulberry } from './constants.js';
 
 // x, z: the land, side to side. floor: the city's ground. sky: how high the world goes over it, for everybody in it. wall: the low quay wall round its three outer sides, as the city's.
 // tree: where it stands, how tall, its trunk at the ground and at the top, each storey of it. boughs: from, to, how far up from one to the next (a rope reaches 60), the lowest one's length and the highest's, how wide, one piece's length, how much each piece climbs
 export const GREAT = { x: [416, 701], z: [-155, 130], floor: -70, sky: 480, deep: 5, wall: 0.8,
-  tree: { at: [562, -12], tall: 400, wide: [36, 12], storey: 20 }, boughs: { from: 30, to: 384, gap: 13, long: [104, 30], wide: [8, 3.4], piece: 8, rise: 0.55 } };
+  tree: { at: [562, -12], tall: 400, wide: [36, 12], storey: 20 }, boughs: { from: 30, to: 384, gap: 9, long: [104, 30], wide: [8, 3.4], piece: 8, rise: 0.55 } };
 GREAT.top = GREAT.floor + GREAT.sky;
 // on that land, or m past its edge (the side it shares with the city has none)
 export const onGreat = (x, z, m = 0) => x >= GREAT.x[0] - 1 && x <= GREAT.x[1] + m && z >= GREAT.z[0] - m && z <= GREAT.z[1] + m;
@@ -27,7 +27,7 @@ export function greatBoxes(seed) {
   // the roots: eight of them, down in steps a body goes up
   WAYS.forEach(([a, b], i) => { const slant = i % 2, n = slant ? 9 : 12; for (let k = 0; k < n; k++) { const d = T.wide[0] * (slant ? 0.46 : 0.5) + 2 + k * 3.6, w = 7.5 - k * 0.35; at(cx + a * d, cz + b * d, slant || a ? 5.4 : w, slant || b ? 5.4 : w, 0, (n - k) * 1.4, 'greatroot'); } });
   // a bough: pieces end to end, each a step higher, out from the trunk; two arms off it, leaves at every end and over it
-  const bough = (h, way, long, wide) => { const [a, b] = WAYS[way], slant = way % 2, step = slant ? wide * 0.62 : B.piece, d0 = thick(h) * 0.4, n = Math.max(3, Math.round((long - d0) / step)), deep = w => w * 0.42; let up = h, x = cx, z = cz;
+  const bough = (h, way, long, wide) => { const [a, b] = WAYS[way], slant = way % 2, step = slant ? wide * 0.4 : B.piece, d0 = thick(h) * 0.4, n = Math.max(3, Math.round((long - d0) / step)), deep = w => w * 0.42; let up = h, x = cx, z = cz;
     for (let k = 0; k < n; k++) { const q = k / (n - 1), w = wide * (1 - q * 0.45), d = d0 + (k + 0.5) * step; x = cx + a * d; z = cz + b * d; up = h + k * B.rise * (slant ? step / B.piece : 1); at(x, z, slant || a ? Math.max(step + 0.3, slant ? w : 0) : w, slant || b ? Math.max(step + 0.3, slant ? w : 0) : w, up - deep(w), up, 'greatbough');
       for (const [j, e] of [[Math.floor(n * 0.45), 1], [Math.floor(n * 0.72), -1]]) if (k === j) { const [c, f] = WAYS[(way + (slant ? 1 : 2) * e + 8) % 8], l = Math.max(8, long * 0.24) * pick(0.8, 1.1), v = w * 0.55, o = w / 2 + l / 2 - 0.5; at(x + c * o, z + f * o, c ? l : v, f ? l : v, up - v * 0.5, up - 0.05, 'greatbough'); leaves(x + c * (o + l / 2), z + f * (o + l / 2), pick(9, 13), up + 3.4); } }
     leaves(x + a * 3, z + b * 3, pick(13, 19), up + 3.6); };
@@ -40,9 +40,6 @@ export function greatBoxes(seed) {
     if (tree) { at(x, z, 1.8, 1.8, 0, t, 'greattrunk'); leaves(x, z, pick(7, 11), t - 1); } else { const e = Math.min(w / 2, x - G.x[0] - 1, G.x[1] - x - 1, z - G.z[0] - 1, G.z[1] - z - 1); at(x, z, e * 2, e * 2, 0, 1.3, 'mound'); at(x, z, e * 1.2, e * 1.2, 1.3, 2.6, 'mound'); } }
   return out;
 }
-// where one is put down who is brought there: on the land, where it joins the city
-export const GREAT_AT = [GREAT.x[0] + 30, GREAT.floor + R + 0.02, GREAT.tree.at[1]];
-
 /* The vines: they hang from the edges of the boughs, free all the way down. A rope key pressed with one in reach takes it, whatever he looks at, and it is an ordinary rope from then on (line.js fireLine), hung from the bough: he swings on it, W climbs it, and letting the key go lets it go.
    They are no state of the world: where they hang comes out of its seed, and who is on which is on his rope (l.vine). { x, y, z: where it hangs from, end: how low it comes }
    one: the share of the boughs' pieces that have one. long: metres. low: metres over what is under it. off: metres out from the bough's edge. clear: metres round it with nothing in them. trunk: metres from the trunk's side. reach: metres from a body's middle to the vine that takes it */
