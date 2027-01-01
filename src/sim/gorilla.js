@@ -46,7 +46,7 @@ const mode = m => { const G = W.gorilla; G.mode = m; G.t = W.tick; }, age = () =
 // after: the pilots he may run after, by number; null: everyone but who put him in
 export function putGorilla(w, at, after, by) {
   const G = w.gorilla; if (G) { G.after = after; if (after == null) G.but = by; return; }
-  const g = w.gorilla = { pos: V3(clampTo(at[0], HX - 6), 0, clampTo(at[2], H - 6)), dir: V3(0, 0, 1), way: V3(0, 0, 1), mode: APE.sit, t: w.tick, gait: GAIT.stand, vy: 0, arc: null, prey: -1, after, but: by, held: -1, thrown: null, count: w.pilots.map(() => 0), wait: w.pilots.map(() => 0), best: 1e9, bestT: w.tick, friend: -1, foes: [], hitT: 0, struck: 0, banana: null, rng: mulberry((w.seed ^ 0x474f52) >>> 0) };
+  const g = w.gorilla = { pos: V3(clampTo(at[0], HX - 6), 0, clampTo(at[2], H - 6)), dir: V3(0, 0, 1), way: V3(0, 0, 1), mode: APE.sit, t: w.tick, gait: GAIT.stand, vy: 0, arc: null, prey: -1, after, but: by, held: -1, thrown: null, count: w.pilots.map(() => 0), wait: w.pilots.map(() => 0), best: 1e9, bestT: w.tick, friend: -1, foes: [], away: false, turn: false, ate: false, foe: null, from: null, struck: 0, banana: null, rng: mulberry((w.seed ^ 0x474f52) >>> 0) };
   g.pos.y = topAt(g.pos.x, g.pos.z); hangBanana(g); tell('come');
 }
 export function dropGorilla(w) { const G = w.gorilla; if (!G) return false; letDown(G); if (G.thrown) land(G, true); tell('gone'); delete w.gorilla; return true; }
@@ -58,14 +58,14 @@ function hangBanana(g) {
 
 /* ---- the banana: Use takes it, Use beside him gives it. True: the key has been used ---- */
 export function gorillaUse(s, p) {
-  const G = W.gorilla, B = G.banana, i = W.pilots.indexOf(p); if (!B || s.full || s.id === G.held) return false;
+  const G = W.gorilla, B = G.banana, i = W.pilots.indexOf(p); if (!B || s.full) return false; // (in his hands too: he puts him down for it)
   if (B.by === i) { if (flat(s.pos, G.pos) > GORILLA.give || Math.abs(s.pos.y - G.pos.y) > GORILLA.give) return false;
     B.by = -1; B.back = W.tick + GORILLA.fed * 60; letDown(G); G.friend = i; G.foes = []; G.prey = -1; G.count.fill(0); if (G.arc) G.ate = true; else mode(APE.eat); tell('friend', { id: s.id }); return true; }
   if (B.by >= 0 || W.tick < B.back || s.pos.distanceTo(B.at) > GORILLA.pick) return false;
   B.by = i; tell('took', { id: s.id }); return true;
 }
 // whoever he has, let down beside him
-function letDown(G) { const s = soldier(G.held); G.held = -1; if (!s) return; s.pos.set(G.pos.x, G.pos.y + R + 0.3, G.pos.z); s.vel.set(0, 0, 0); s.stunT = W.tick; }
+function letDown(G) { const s = soldier(G.held); G.held = -1; if (!s) return; const x = G.pos.x + G.dir.x * 3.4, z = G.pos.z + G.dir.z * 3.4, h = topAt(x, z, R), y = G.pos.y + 0.3; if (h <= y && h > y - 3 && inside(x, z)) s.pos.set(x, h + R + 0.1, z); else s.pos.set(G.pos.x, y + R, G.pos.z); s.vel.set(0, 0, 0); s.stunT = W.tick; }
 
 /* ---- whom ---- */
 const fair = s => !!s && !s.gone && !s.full && !s.dormant && !s.drives && s.adrift == null && !inHands(s);
@@ -145,6 +145,7 @@ function smash(G, f) {
 export function gorillaStep(dt) {
   const G = W.gorilla, q = GORILLA, P = G.pos; if (G.thrown) flight(G); if (G.friend >= 0) watchFights(G);
   const B = G.banana; if (B && B.by >= 0) { const s = pilotOf(B.by); if (!s || s.gone || s.full || G.after && !G.after.includes(B.by) && B.by !== G.but) { B.by = -1; B.back = W.tick + 120; } }
+  for (let i = 0; i < W.pilots.length; i++) if (inHands(pilotOf(i))) G.wait[i] = W.tick + q.rest * 60; // (out of the cell he has a start)
   const s = hold(G), t = age();
   if (G.held < 0 && (G.mode === APE.lift || G.mode === APE.wind || G.mode === APE.carry)) mode(APE.run);
   if (G.mode === APE.lift || G.mode === APE.wind || G.mode === APE.beat || G.mode === APE.eat) { const air = G.arc || P.y > topAt(P.x, P.z) + 0.01; if (air) { if (G.gait === GAIT.climb) G.gait = GAIT.fall; go(G, P, 0, 1, dt); } else G.gait = GAIT.stand; }
@@ -162,8 +163,8 @@ export function gorillaStep(dt) {
   if (foe) { const at = placeOf(foe), o = foe.person ? null : soldier(foe.id); if (!at) { G.foe = null; return; } _b.copy(at); const d = flat(_b, P), far = d > q.long;
     if (o && o.pilot != null) { if (mayGrab(G, o)) { G.foes = G.foes.filter(f => f.person || f.id !== o.id); G.foe = null; grab(G, o); return; } } else if (d < q.hit[0] && Math.abs(_b.y - P.y) < q.tall + 1 && W.tick - G.struck > q.hit[1] * 60) { smash(G, foe); G.foes = G.foes.filter(f => f.id !== foe.id || f.person !== foe.person); G.foe = null; W.tick % 30 && choose(G); return; }
     mode(APE.run); go(G, at, far ? q.far : q.rush, q.hit[0] - 1, dt); return; }
-  if (G.friend >= 0) { const me = pilotOf(G.friend); if (!me || me.gone) { G.friend = -1; return; } const d = flat(me.pos, P); G.mode = APE.run; if (G.arc || G.gait === GAIT.climb || d > q.keep + (G.gait === GAIT.stand ? 5 : 0) || P.y > topAt(P.x, P.z) + 0.01) go(G, me.pos, d > 60 ? q.far : q.run, q.keep, dt); else { G.gait = GAIT.stand; if (d > 1) { _a.subVectors(me.pos, P).setY(0).normalize(); G.dir.copy(_a); } } return; }
-  if (!prey) { if (G.mode !== APE.sit) mode(APE.sit); go(G, P, 0, 1, dt); if (W.tick - G.t > 600 && !G.arc) mode(APE.beat); return; }
+  if (G.friend >= 0) { const me = pilotOf(G.friend); if (!me || me.gone) { G.friend = -1; return; } const d = flat(me.pos, P); G.mode = APE.run; if (G.gait <= GAIT.run && d < 3.2) { if (d > 0.1) _a.subVectors(P, me.pos).setY(0).normalize(); else _a.copy(G.dir).negate(); _f.copy(P).addScaledVector(_a, 6); G.turn = true; go(G, _f, 5, 0.5, dt); return; } /* (he gives him room) */ if (G.arc || G.gait === GAIT.climb || d > q.keep + (G.gait === GAIT.stand ? 5 : 0) || P.y > topAt(P.x, P.z) + 0.01) go(G, me.pos, d > 60 ? q.far : q.run, q.keep, dt); else { G.gait = GAIT.stand; if (d > 1) { _a.subVectors(me.pos, P).setY(0).normalize(); G.dir.copy(_a); } } return; }
+  if (!prey) { if (G.mode !== APE.sit) mode(APE.sit); _f.set(PLAY.jail.pad[0], 0, PLAY.jail.pad[1]); const near = G.away || flat(P, _f) < 25; if (near) { _f.x -= 55; _f.z += 35; } /* (not before the station's door, where they let him out) */ G.away = near && !go(G, near ? _f : P, q.run, 2, dt); if (!near) go(G, P, 0, 1, dt); if (W.tick - G.t > 600 && !G.arc) mode(APE.beat); return; }
   if (G.mode !== APE.run) mode(APE.run);
   if (mayGrab(G, prey)) { grab(G, prey); return; }
   const d = flat(prey.pos, P), up = prey.pos.y - P.y;

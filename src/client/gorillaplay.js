@@ -66,7 +66,8 @@ export function gorillaFrame(world, me, eye, now, dt) {
   A.shade.visible = G.gait === GAIT.stand || G.gait === GAIT.run;
   if (G.mode === APE.beat && G.gait === GAIT.stand && d < 120 && Math.floor(t * 17 / Math.PI) !== A.beats) { A.beats = Math.floor(t * 17 / Math.PI); Audio.thud(0.8 * (1 - d / 120)); }
   const B = G.banana; if (!fruit) fruit = makeFruit(); fruit.root.visible = !!B && (B.by >= 0 || world.tick >= B.back);
-  if (fruit.root.visible) { const s = B.by >= 0 && world.pilots[B.by] ? world.pilots[B.by].soldier : null, mine = !!s && s === me; if (s) { const q = s.rpos || s.pos; if (mine) { _e.setFromQuaternion(s.q); fruit.root.position.copy(q).add(_p.set(0, 0.35, 0)).addScaledVector(s.aim, 0.9).add(_p.set(-s.aim.z, 0, s.aim.x).multiplyScalar(-0.45)); } else fruit.root.position.copy(q).add(_p.set(0, 1.25, 0)); } else fruit.root.position.copy(B.at).add(_p.set(0, Math.sin(t * 2) * 0.08, 0)); fruit.g.rotation.y = s ? 0.6 : t * 1.4; fruit.root.scale.setScalar(mine ? 0.42 : s ? 0.8 : 1.5); fruit.halo.visible = !mine; }
+  if (fruit.root.visible) { const s = B.by >= 0 && world.pilots[B.by] ? world.pilots[B.by].soldier : null, mine = !!s && s === me; if (s) { const q = s.rpos || s.pos; if (mine) { _e.setFromQuaternion(s.q); fruit.root.position.copy(q).add(_p.set(0, 0.35, 0)).addScaledVector(s.aim, 0.9).add(_p.set(-s.aim.z, 0, s.aim.x).multiplyScalar(-0.45)); } else fruit.root.position.copy(q).add(_p.set(0, 1.25, 0)); } else fruit.root.position.copy(B.at).add(_p.set(0, Math.sin(t * 2) * 0.08, 0)); fruit.g.rotation.y = s ? 0.6 : t * 1.4; fruit.root.scale.setScalar(mine ? 0.42 : s ? 0.8 : 1.5); fruit.halo.visible = !s && fruit.root.position.distanceTo(eye) > 12; // (near, the fruit itself is what is seen)
+  }
 }
 // what the rules say of him, as loud as it is near. mine: the player's own soldier's id. Back: a word to show him, or null
 export function gorillaEvent(e, eye, mine) {

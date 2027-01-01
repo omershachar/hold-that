@@ -14,7 +14,7 @@ test('he catches a player on a roof, throws him across the city twice, and the t
   const w = world([-60, 0, -60], [0]), s = w.pilots[0].soldier, G = w.gorilla, calls = [], cops = []; let above = true;
   const each = ev => { for (const e of ev) if (e.type === 'gorilla' && !['leap', 'land'].includes(e.what)) { calls.push(e.what); if (e.what === 'landed') { assert.ok(!s.full); assert.ok(Math.abs(s.pos.y - R - topAt(s.pos.x, s.pos.z, 1)) < 1.2, 'just over the ground'); assert.equal(wetAt(s.pos.x, s.pos.z), null); assert.ok(s.pos.y < OPEN.floor + 3); } } if (!G.arc && G.pos.y < topAt(G.pos.x, G.pos.z) - 0.01) above = false; };
   for (let round = 0; round < 2; round++) { calls.length = 0; go(w, 150 * 60, said('gave'), each); assert.deepEqual(calls.filter(c => c !== 'after' && c !== 'come'), ['grab', 'throw', 'landed', 'grab', 'throw', 'landed', 'grab', 'gave']); assert.equal(w.chase.phase, 'jail'); cops.push(w.chase.cops.length);
-    let n = 0; go(w, 60 * 60, () => w.chase.phase === 'free', () => { const c = emptyCommand(); c.use = n++ % 70 === 0; setCommand(w, 0, c); }); setCommand(w, 0, emptyCommand()); }
+    let n = 0; go(w, 60 * 60, () => w.chase.phase === 'free', () => { const c = emptyCommand(); c.use = n++ % 70 === 0; setCommand(w, 0, c); }); setCommand(w, 0, emptyCommand()); assert.ok(G.pos.distanceTo(s.pos) > 20, 'not at the door'); const had = go(w, 14 * 60, null, each).map(e => e.what); assert.ok(!had.includes('grab'), 'let out of the cell he has a start: ' + had); }
   assert.ok(above, 'never inside a box'); assert.equal(cops[1], cops[0]);
 });
 test('a world read while he holds somebody, while somebody flies and while he leaps goes on as the one it was written from, and so does a copy', () => {
@@ -25,7 +25,7 @@ test('the banana from its tree makes him a friend, who leaves him alone and beat
   const w = world([150, 0, -20]), G = w.gorilla, p = w.pilots[0], s = p.soldier, use = () => { const c = emptyCommand(); c.use = true; setCommand(w, 0, c); step(w); setCommand(w, 0, emptyCommand()); return drainEvents(w); };
   const B = G.banana; assert.ok(B && B.at.y < OPEN.floor + 9, 'it hangs where a hand can reach'); s.pos.set(B.at.x - 1, topAt(B.at.x - 1, B.at.z, 0.5) + R + 0.05, B.at.z); s.vel.set(0, 0, 0); assert.ok(s.pos.distanceTo(B.at) < 3.4);
   assert.ok(said('took')(use())); assert.equal(B.by, 0); G.pos.set(s.pos.x - 5, topAt(s.pos.x - 5, s.pos.z), s.pos.z); assert.ok(said('friend')(use())); assert.equal(G.friend, 0); assert.equal(G.held, -1);
-  const calls = go(w, 20 * 60).map(e => e.what); assert.ok(!calls.includes('grab'), calls.join());
+  const calls = go(w, 20 * 60).map(e => e.what); assert.ok(!calls.includes('grab'), calls.join()); const d = Math.hypot(G.pos.x - s.pos.x, G.pos.z - s.pos.z); assert.ok(d > 3 && d < 20, 'beside him, not over him: ' + d);
   setCommand(w, 0, op({ op: 'bot', at: [s.pos.x - 4, s.pos.y, s.pos.z], side: 1, level: 0 })); step(w); setCommand(w, 0, emptyCommand()); const id = drainEvents(w).find(e => e.type === 'sbx' && e.op === 'bot').id, o = w.soldiers[id];
   w.events.push({ t: w.time + 1 / 60, type: 'cut', by: s.id, id }); go(w, 20 * 60, said('smash')); assert.ok(o.vel.length() > 5, 'he flies');
 });

@@ -583,7 +583,7 @@ export const WORDS = {
       byTip: 'Your own: your dictation types it. Voice Access and Voice Control can also press the order keys.', say: 'Say' },
   },
   // the gorilla of the Open City (src/sim/gorilla.js, src/client/gorillaplay.js), by what the rules say of him
-  gorilla: { come: 'A gorilla is loose in the city', after: 'The gorilla is after you', grab: 'He has you', landed: 'He is coming again', took: 'Give the banana to the gorilla', friend: 'The gorilla is your friend now', take: all(() => `${kbd('use')} take the banana`), give: all(() => `${kbd('use')} give him the banana`) },
+  gorilla: { come: 'A gorilla is loose in the city', after: 'The gorilla is after you', grab: 'He has you', landed: 'He is coming again', took: 'Give the banana to the gorilla', friend: 'The gorilla is your friend now', take: all(() => `${kbd('use')} take the banana`), give: all(() => `${kbd('use')} give him the banana`), btn: { take: ['Take', 'banana'], give: ['Give', 'banana'] } },
   // the annoying companion robot (src/sim/robot.js, src/client/robotplay.js): short, dry, polite remarks
   robot: {
     name: 'Unit 7',
