@@ -1088,6 +1088,7 @@ body.touch #gunhud .ctl{display:none}
 body.arena #roster,body.arena #orders,body.arena #ritual,body.arena #tOrders{display:none}
 body.endless #ritual{display:none}
 body.city:not(.roofgame) #gatehud, body.city #objective{display:none} /* the city: nobody to beat and no clock */
+body.indoors #compass,body.indoors #mapbox,body.indoors #hint,body.indoors #status,body.indoors #suit,body.indoors #rounds,body.indoors #killfeed,body.indoors #lastk{display:none} /* at home: nothing to find, to beat or to run out of */
 body:not(.arena) #status div:nth-child(5){display:none}
 /* ---------- watching ---------- */
 /* watching: no suit, no orders, no aim. The clock, the score and the feeds stay */

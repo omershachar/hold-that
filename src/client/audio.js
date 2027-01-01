@@ -16,8 +16,9 @@ const ROOMS = {
   hull:     { dur: 0.9, decay: 5.2, damp: 2400, wet: 0.14, f1: 41, f2: 43.1, lp: 110, airF: 320,  airQ: 0.7,  airG: 0.008, hum: 0.045 },
   dojo:     { dur: 1.7, decay: 3.2, damp: 4600, wet: 0.24, f1: 55, f2: 55.6, lp: 120, airF: 850,  airQ: 0.5,  airG: 0.007, hum: 0.025 },
   city:     { dur: 1.4, decay: 3.8, damp: 4200, wet: 0.18, f1: 52, f2: 54.0, lp: 115, airF: 920,  airQ: 0.35, airG: 0.018, hum: 0.032 },
+  home:     { dur: 0.5, decay: 6.0, damp: 5200, wet: 0.08, f1: 52, f2: 52.6, lp: 90,  airF: 360,  airQ: 0.3,  airG: 0.005, hum: 0.010 }, // (the penthouse: a room with the city far under it)
 };
-const roomKey = map => map === 'sphere' ? 'sphere' : map === 'deep' ? 'deep' : map === 'hull' ? 'hull' : map === 'dojo' ? 'dojo' : (map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') ? 'city' : 'steel';
+const roomKey = map => map === 'sphere' ? 'sphere' : map === 'deep' ? 'deep' : map === 'hull' ? 'hull' : map === 'dojo' ? 'dojo' : (map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') ? 'city' : map === 'penthouse' ? 'home' : 'steel';
 
 export const Audio = (() => {
   let ctx = null, master = null, sfxBus = null, uiBus = null, sfxOut = null, subF = null, stageG = null, stageF = null, stageW = null;

@@ -1,5 +1,5 @@
 // What the rooms with a street are made of, for cityroom.js to draw: which rooms they are, and for every box of theirs its cloth, its colour and which of its faces are seen. No DOM and no WebGL here, so node --test can read it.
-import { CITY, PLAY, ROOFS, OPEN } from '../sim/index.js';
+import { CITY, PLAY, ROOFS, OPEN, HOME } from '../sim/index.js';
 
 const STONES = [[1, 0.95, 0.86], [0.93, 0.86, 0.78], [0.86, 0.9, 0.94], [1, 0.98, 0.95]], BRICKS = [[0.78, 0.42, 0.33], [0.68, 0.36, 0.3], [0.86, 0.62, 0.44], [0.62, 0.5, 0.46], [0.9, 0.8, 0.66]], GLASS = [[1, 1, 1], [0.82, 1, 0.98], [0.9, 0.94, 1.05]];
 const SLAB = { look: 'trim', top: 'roof', under: 'trim', col: [1, 0.98, 0.94] }, bits = col => ({ look: 'trim', top: 'trim', under: 'trim', col }), MAST = bits([0.5, 0.53, 0.57]), HUT = bits([0.74, 0.76, 0.78]);
@@ -45,6 +45,7 @@ function openSkins(rd) {
     if (isSlab(s)) return SLAB; if (isSmall(s)) return s.part === 'tower' ? MAST : HUT;
     return once(at, () => { const k = rd(), look = s.part === 'tower' ? k < 0.45 ? 'glass' : k < 0.8 ? 'stone' : 'brick' : k < 0.7 ? 'brick' : 'stone'; return { look, col: pick(look === 'glass' ? GLASS : look === 'stone' ? STONES : BRICKS) }; }); };
 }
+// indoors: a home, drawn by homeroom.js and lit by its own lamps (the page treats it as the city's rooms: a ground, no gates, no foe)
 // tile: a large room is drawn in squares this wide, so what is behind you is not drawn. fine: pixels across its ground's picture. land: its ground is the tops of its slabs, not one plane, and there is water between them
-const ROOMS = { opencity: { size: OPEN.size, floor: OPEN.floor, skins: openSkins, plain: true, tile: 208, fine: 4096, land: OPEN }, city: { size: CITY.size, floor: CITY.floor, skins: citySkins }, playground: { size: PLAY.size, floor: PLAY.floor, skins: playSkins, plain: true }, rooftops: { size: ROOFS.size, floor: ROOFS.floor, skins: roofSkins, plain: true } };
+const ROOMS = { opencity: { size: OPEN.size, floor: OPEN.floor, skins: openSkins, plain: true, tile: 208, fine: 4096, land: OPEN }, city: { size: CITY.size, floor: CITY.floor, skins: citySkins }, playground: { size: PLAY.size, floor: PLAY.floor, skins: playSkins, plain: true }, rooftops: { size: ROOFS.size, floor: ROOFS.floor, skins: roofSkins, plain: true }, penthouse: { size: HOME.size, floor: 0, indoors: true } };
 export const cityRoom = map => Object.hasOwn(ROOMS, map) ? ROOMS[map] : null;

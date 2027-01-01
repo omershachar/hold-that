@@ -108,6 +108,7 @@ export function themeFor(world) {
   const { map, chase } = world;
   if (chase && (chase.phase === 'run' || chase.phase === 'caught')) return 'chase';
   if (map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') return 'city';
+  if (map === 'penthouse') return 'sphere'; // (the calm one, the title's)
   if (world.arena === 'survival') return 'orbit';
   if (map === 'dojo' || (world.arena === 'duel' && world.arms === 'blades')) return 'dojo';
   if (map === 'steel' || map === 'cube') return 'steel';

@@ -37,7 +37,7 @@ function edgeAhead(s, d, look, floor, least, high, reach) {
   const p = s.pos, m = R + reach + 0.1, keys = W.mv.ledge.keys, wide = R * 0.6, f = _found, list = near(gridOf(W), p.x - m, p.z - m, p.x + m, p.z + m, _l); let past = -9;
   for (let tries = 0; tries < 4; tries++) { // (the nearest with room on it; of two as near, the higher)
     let first = Infinity; f.st = null;
-    for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]], up = st.max.y - floor; if (st.s || up < least || up > high) continue;
+    for (let j = 0; j < list.length; j++) { const st = W.stars[list[j]], up = st.max.y - floor; if (st.s || up < least || up > high || st.piece && !inJump(s)) continue; // (the penthouse's furniture is walked round, not over: only a jump takes him up on it)
       // the side the way d meets, seen from above, the box taken a little longer than it is
       let t0 = -1, axis = 0, sg = 0;
       for (let a = 0; a < 3; a += 2) { const da = a ? d.z : d.x, db = a ? d.x : d.z; if (Math.abs(da) < 1e-6) continue; const t = ((a ? (da > 0 ? st.min.z : st.max.z) - p.z : (da > 0 ? st.min.x : st.max.x) - p.x)) / da, q = (a ? p.x : p.z) + db * t;
