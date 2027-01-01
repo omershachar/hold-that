@@ -91,7 +91,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     const c = caseById(id); if (!c) return;
     // a newer build waits: the page takes it on the way, and opens on the moment he pressed
     if (S.stale) { location.replace(pageAt(id)); return; }
-    tried(c);
+    tried(c); if (new URLSearchParams(location.search).get('case') === 'list') history.replaceState(null, '', pageAt(null)); // (the list was asked for once)
     const going = on && away() && !waiting(); closeWhy(); S.bad = null; if (S.asked === c) S.asked = null; list.hidden = true; S.at = c; S.ready = false; b.wrist.close(); service(true); drawStrip('Getting it ready…');
     // (after a picture of the line above: staging a long fight takes a moment)
     requestAnimationFrame(() => requestAnimationFrame(() => { b.sandbox.load(c.scene); waitFor(going); frames.clear(); S.at = c; S.ready = true; drawStrip(); askLock(); }));
@@ -184,7 +184,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     let s = null; try { const r = await fetch('/try/state', { cache: 'no-store' }); if (r.ok) s = await r.json(); } catch { } if (!s) return;
     const first = !S.state.build, mine = first ? s.build : S.state.build; S.stale = s.build !== mine; S.state = { ...s, build: mine };
     if (S.stale && !list.hidden && !b.wrist.busy) { location.replace(pageAt('list')); return; } // (never in the middle of a battle, and back at the list: a link's moment is not opened twice by itself)
-    if (first) { S.order = s.order ? s.order.n : 0; const want = new URLSearchParams(location.search).get('case') || OPENS_ON; if (CASES.some(c => c.id === want)) play(want); else openList(); if (want === 'list') history.replaceState(null, '', pageAt(null)); } /* (?case=<id>: a link straight into one moment; list: the list) */ 
+    if (first) { S.order = s.order ? s.order.n : 0; const want = new URLSearchParams(location.search).get('case') || OPENS_ON; if (CASES.some(c => c.id === want)) play(want); else openList(); } /* (?case=<id>: a link straight into one moment; list: the list) */ 
     // an agent's "try this one" is an offer, first on the list and on the watch: going there is his own press
     else if (s.order && s.order.n > S.order) { S.order = s.order.n; S.asked = caseById(s.order.id); if (S.asked && !list.hidden) { drawList(); list.querySelector('button.next').focus(); } else if (S.asked) tell(`Next to try: ${S.asked.name}`, { sub: isTouch ? 'Press Change to go there.' : `${KEYS.remote} to go there.`, ms: 6000 }); }
   }
