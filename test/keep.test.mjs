@@ -12,5 +12,5 @@ test('the city for three, read into a new one ten seconds in, is the same city t
 });
 
 test('a kept world that names what every object has is refused', () => {
-  for (const row of ['[["o",[["__proto__",["u"]]]]]', '[["a",[],[["__proto__",["u"]]]]]', '[["o",[["constructor",1]]]]']) assert.throws(() => readWorld(row[3] === 'a' ? [] : {}, row), /no world has that/);
+  for (const row of ['[["o",[["__proto__",["u"]]]]]', '[["a",[],[["__proto__",["u"]]]]]', '[["o",[["constructor",1]]]]', '[["o",[["a",["__proto__"]],["a",[1]]]],["o",[["b",1]]]]']) assert.throws(() => readWorld(row[3] === 'a' ? [] : {}, row), /no world has that/);
 });

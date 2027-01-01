@@ -6,7 +6,7 @@ import { mulberry } from './constants.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 // a value in place: a number, a text, true, false and null as they are; [n] an object, by its number; the rest by a letter
-const ODD = { u: undefined, n: NaN, i: Infinity, j: -Infinity, z: -0 };
+const ODD = new Map([['u', undefined], ['n', NaN], ['i', Infinity], ['j', -Infinity], ['z', -0]]);
 const plain = v => v === undefined ? ['u'] : typeof v !== 'number' ? v : v !== v ? ['n'] : v === Infinity ? ['i'] : v === -Infinity ? ['j'] : Object.is(v, -0) ? ['z'] : v;
 
 export function writeWorld(w) {
@@ -25,8 +25,8 @@ export function writeWorld(w) {
 export function readWorld(w, text) {
   const rows = JSON.parse(text), made = new Array(rows.length), used = new Set(), VIEWS = { Uint8Array, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array }, todo = [];
   const like = (r, o) => { if (!o || typeof o !== 'object' || used.has(o)) return false; switch (r[0]) { case 'v': return o instanceof V; case 'q': return o instanceof Q; case 'a': return Array.isArray(o); case 'b': return o.constructor.name === r[1] && o.length === r[2].length; case 'm': return o instanceof Map; case 's': return o instanceof Set; default: return !Array.isArray(o) && !(o instanceof V) && !(o instanceof Q) && !ArrayBuffer.isView(o) && !(o instanceof Map) && !(o instanceof Set); } };
-  const fresh = r => { switch (r[0]) { case 'v': return new V(); case 'q': return new Q(); case 'a': return []; case 'b': return new VIEWS[r[1]](r[2].length); case 'm': return new Map(); case 's': return new Set(); default: return {}; } };
-  const get = (x, old) => { if (!Array.isArray(x)) return x; const k = x[0]; if (typeof k === 'number') { if (made[k] === undefined) { const o = like(rows[k], old) ? old : fresh(rows[k]); used.add(o); made[k] = o; todo.push(k); } return made[k]; } if (k === 'r') { const f = typeof old === 'function' && old.dice ? old : mulberry(0); f.dice(x[1]); return f; } return k === 'f' ? old : ODD[k]; };
+  const fresh = r => { switch (r[0]) { case 'v': return new V(); case 'q': return new Q(); case 'a': return []; case 'b': return new (Object.hasOwn(VIEWS, r[1]) ? VIEWS[r[1]] : Array)(r[2].length); case 'm': return new Map(); case 's': return new Set(); default: return {}; } };
+  const get = (x, old) => { if (!Array.isArray(x)) return x; const k = x[0]; if (typeof k === 'number') { if (made[k] === undefined) { const o = like(rows[k], old) ? old : fresh(rows[k]); used.add(o); made[k] = o; todo.push(k); } return made[k]; } if (k === 'r') { const f = typeof old === 'function' && old.dice ? old : mulberry(0); f.dice(x[1]); return f; } if (k === 'f') return typeof old === 'function' ? old : undefined; if (!ODD.has(k)) throw new Error('no world has that'); return ODD.get(k); };
   const key = n => { if (typeof n !== 'string' || n === '__proto__' || n === 'constructor' || n === 'prototype') throw new Error('no world has that'); return n; }, own = (o, n) => Object.hasOwn(o, n) ? o[n] : undefined;
   get([0], w);
   while (todo.length) { const k = todo.pop(), r = rows[k], o = made[k]; switch (r[0]) {
