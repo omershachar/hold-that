@@ -13,7 +13,7 @@ export function openServices({ extras = null, ...set }, game) {
     info: () => ({ inbox: !!inbox, board: !!board, journey: !!counts, extras: !!extras, ...(extras && extras.entries.length ? { entries: extras.entries } : {}) }),
     handle: (req, res, url, ip) => doors.some(d => d.handle(req, res, url, ip)),
     board: !!board, watched: !!status, hear: line => { if (status) status.hear(line); }, host: (req, url) => !!status && status.host(req, url),
-    close() { if (inbox) inbox.close(); if (board) board.release(); },
+    close() { if (inbox) inbox.close(); return board ? board.close() : undefined; },
   };
 }
 export const startLines = env => statusLine(env.STATUS_TOKEN);

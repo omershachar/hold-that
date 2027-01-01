@@ -221,8 +221,8 @@ export function createGameServer({
     listen(port = 0, host = '0.0.0.0') { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server.address())); }); },
     close() {
       return new Promise(resolve => {
-        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (pairs) pairs.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); } beside.close();
-        server.close(() => resolve()); server.closeAllConnections?.();
+        for (const c of sseClients) c.end(); if (rooms) rooms.close(); if (pairs) pairs.close(); if (writeTxt) { writeTxt.end(); writeRaw.end(); } const done = beside.close();
+        server.close(() => resolve(done)); server.closeAllConnections?.();
       });
     },
   };

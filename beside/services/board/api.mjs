@@ -54,7 +54,7 @@ export function openBoard({ board = '', changesMax = 150, voicesMax = 30, boardR
   }
 
   return {
-    release: () => notes.release(),
+    close: () => notes.close(),
     handle(req, res, url, ip) {
       const at = url.pathname, reads = req.method === 'GET' || req.method === 'HEAD', none = () => { res.writeHead(404, SECURITY); res.end(); return true; };
       if (at.startsWith('/api/board/pic/')) { const name = at.slice(15), f = isPic(name) && notes.picFile(name); if (!f || !reads) return none();
