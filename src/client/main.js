@@ -11,7 +11,7 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import { readWorld,
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart, eyeOf,
-  flagsOn, carInReach, seatFor, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
+  flagsOn, carInReach, seatFor, seatNear, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import { shownWorld, rootWorld, hallTurns } from '../sim/index.js';
@@ -79,7 +79,7 @@ import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
 import { sorryHeard, SORRY_WORDS } from './sorry.js';
 import { chaseEvent, policeEvent, chaseFrame, chaseRate, caughtAs, stareAt, PLEAD, rideFrame, noseAt, seatAt, RIDE, isHeld } from './chaseplay.js';
-import { gameEvent, gameFrame, gamesAt } from './gameplay.js';
+import { gameEvent, gameFrame, gamesAt } from './gameplay.js'; import { SEATED, seatGlide, seatTurn, yawTo } from './seatpose.js';
 import { pingTo, pinged, pingFrame } from './ping.js';
 import { pingPlaces, nearDoor } from './pingway.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
@@ -960,7 +960,7 @@ function handleEvents() {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e); if (e.type === 'sbx' && e.op === 'cop' && !e.ok) flashStatus(e.why);
-    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
+    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'seat' && e.what === 'sit' && live && e.id === mine.id) sitView(mine); if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
     if (e.type === 'chase' && live && !(e.what === 'shock' && !world.chase && e.id !== mine.id)) { chaseEvent(e, world.chase && world.chase.men ? mine.id : null); if (e.what === 'jail' && e.put && mine !== NOBODY && isHeld(world, myPilot)) { P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI); freshView(mine); } } // (one who begins in the cell looks at its gate; thrown in, he looks where he looked)
     switch (e.type) {
       // your own beam leaves the muzzle of the gun you see, wherever the view model holds it: at the side, or in the middle between the knees of a frozen-leg shield
@@ -1593,7 +1593,7 @@ function keyDoes(act, e) {
 }
 // the moments a shared key asks about
 function keyMoment(when) { const s = mySoldier(); if (when === 'ghost') return GH.on; if (when === 'out') return GH.on || !!s && !isActive(s); if (!s) return false; if (when === 'near' && PLEAD.on) return true; /* (the guard at the cell: Use is what he says to him) */ bind(world);
-  return when === 'near' ? s.mount != null || usableHere(s) || !!s.drives || carInReach(world, s) : when === 'surface' ? !!world.minesOn && !!s.contact && s.mines > 0 : when === 'laid' ? !!world.minesOn && world.mines.some(m => m.owner === s.id) : when === 'blade' ? !s.stowed && s.hand === 'blade' : when === 'gun' ? !s.stowed && !!s.hand && s.hand !== 'blade' && s.hand !== 'grenade' : false; }
+  return when === 'near' ? s.mount != null || usableHere(s) || !!s.drives || carInReach(world, s) || s.sits != null || seatNear(world, s) != null : when === 'surface' ? !!world.minesOn && !!s.contact && s.mines > 0 : when === 'laid' ? !!world.minesOn && world.mines.some(m => m.owner === s.id) : when === 'blade' ? !s.stowed && s.hand === 'blade' : when === 'gun' ? !s.stowed && !!s.hand && s.hand !== 'blade' && s.hand !== 'grenade' : false; }
 window.addEventListener('keyup', e => { if (comboKeys.has(e.code)) { CB.release(comboKeys.get(e.code)); comboKeys.delete(e.code); return; } keys.delete(e.code); behaveKeyUp(e); if (e.code === 'F5' || e.code === KEY.watch) wrist.release(); if (e.code === KEY.talk) talkUp(); if (means(e.code, 'cops')) copsUp(); if (e.code === KEY.help && cardUp() && e.timeStamp - helpDownT > CARD_HOLD) closeHelp(); // held to look, let go to put it away; a tap leaves it up
   if (KL.on) for (const id of MOUSE_ACTIONS) if (means(e.code, id)) { if (KEY_LOOKS[id]) KL.K.release(KEY_LOOKS[id], e.timeStamp); else if (id in KEY_BUTTON) buttonUp(KEY_BUTTON[id], e.timeStamp); }
   if (means(e.code, 'lineL')) lineUp(-1); if (means(e.code, 'lineR')) lineUp(1); if (means(e.code, 'tuck')) tuckUp(); if (means(e.code, 'push')) { pushUp(); if (state.mode === 'play') e.preventDefault(); } });
@@ -2377,7 +2377,7 @@ function updateStrikeCue(s) {
 const _gunAt = V3();
 function updateGunHud(s) {
   const play = state.mode === 'play' && !state.watching && isActive(s), gun = play ? gunOf(world, s) : null, near = play && !gun ? mountable(world, s) : null;
-  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.car && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
+  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
   const gh = $('gunhud'); gh.hidden = !gun;
   if (gun) { const st = gunState(gun), w = st.jam ? say(WORDS.arm.mg.jammed, st) : `${WORDS.arm.mg.heat} ${st.pct}%`, c = `${say(WORDS.arm.mg.fire)} · ${say(WORDS.arm.mg.leave)}`, wd = $('gunWord'), ctl = $('gunCtl');
     sty($('gunHeat'), 'width', `${st.pct}%`); gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }
@@ -2592,7 +2592,7 @@ function stepPlayerAimAssist(s, dt) {
     if (TP.on && P.assist.id >= 0) { const lm = world.soldiers[P.assist.id]; if (lm) TP.d = Math.max(0.7, lm.pos.distanceTo(_ae2)); }
   }
 }
-function updateCamera(dt) {
+function updateCamera(dt) { if (P.sit) turnSeat(dt);
   const s = mySoldier(); if (!s) return;
   heldView(s); rideView(dt); stareView(dt);
   turnView(s, dt);
@@ -2631,6 +2631,9 @@ function updateCamera(dt) {
   kneeMat.color.copy(s.fr.legs ? FROZEN_COLOR : suitColor(s.army));
   handsView(s, dt, shv); thirdView(dt); rideCamera();
 }
+// sitting down he comes round to face the way the seat does, and his view with him (seatpose.js); from there on it is his own again
+function sitView(s) { _v.set(0, 0, -1).applyQuaternion(P.bodyQ); P.sit = { t: SEATED.glide, turn: yawTo(Math.atan2(_v.x, _v.z), Math.atan2(s.fwd.x, s.fwd.z)) }; if (!SET.motion || REDUCED.matches) turnSeat(SEATED.glide); }
+function turnSeat(dt) { const V = P.sit; if (!V) return; const a = seatTurn(V, dt); P.bodyQ.multiply(_q.setFromAxisAngle(Y_AXIS, a)); P.pitch += (SEATED.level - P.pitch) * Math.min(1, dt * 9); if (!(V.t > 0)) P.sit = null; }
 /* your own hands and what is in them, from your soldier as the rules have it. The intro draws them too (introCamera): before this they were left as the page had last drawn them
    until play began, so every intro showed the flash gun in hand, whatever you carried */
 // the draw (drawin.js): it begins DRAW.dur before the intro ends, so the weapon is up as control begins, or as play begins when there was no intro to see
@@ -2806,7 +2809,8 @@ function frameBody(now) {
     const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
     for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; m.rturn = m.raim = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha);
       // a player's body turns with the mouse, a step a tick: drawn between the two as well, or his hands and his weapon tremble on a display that is no multiple of 60 Hz (tools/pose-rate.cjs)
-      if (m.pilot != null && m.pturn) { (m.rturn || (m.rturn = new THREE.Quaternion())).slerpQuaternions(m.pturn, m.q, alpha); (m.raim || (m.raim = V3())).lerpVectors(m.paim, m.aim, alpha).normalize(); } else m.rturn = m.raim = null; }
+      if (m.pilot != null && m.pturn) { (m.rturn || (m.rturn = new THREE.Quaternion())).slerpQuaternions(m.pturn, m.q, alpha); (m.raim || (m.raim = V3())).lerpVectors(m.paim, m.aim, alpha).normalize(); } else m.rturn = m.raim = null;
+      if (m.sits != null || m.glide) seatGlide(m, dt, SET.motion && !REDUCED.matches); } // (down on to a seat and up from it: seatpose.js)
   }
   if (PAST.B) { backFrame(gap); if (PAST.B) setArcAlpha(world.age || 0); }
   if (LK.due) lkDue(); if (LK.play) lkFrame(gap); // the last freeze again: begun here, between two frames' ticks, and moved on by the time that has really passed
@@ -3664,7 +3668,7 @@ function updateHeld(s) {
 function updateHint(s) {
   const h = $('hint'); let t = '';
   // one line at a time: a lesson's prompt and the held bar each say what matters more, so the hint gives way to them
-  if (SET.hints && $('prompt').hidden && isActive(s) && !s.drives) { // (at the wheel his hands do none of it: the car has its own line)
+  if (SET.hints && $('prompt').hidden && isActive(s) && !s.drives && s.sits == null) { // (at the wheel his hands do none of it: the car has its own line)
     const reach = !s.contact && world.soldiers.some(o => o !== s && !o.dormant && o.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH);
     const drift = canLetGo(s);
     const a = { contact: !!s.contact, bladeOut: s.hand === 'blade', blade: !!s.blade, claws: !!s.zombie, clip: !!s.stowed, noCut: !!(s.fr.arms || s.carry), trim: !!SET.trim, rope: s.lines > 0 && world.lines !== false && !s.block && !input.touch }, H = WORDS.hints, h = e => say(e, a), sword = swordOut(s) && !a.noCut && !s.line && !s.line2 && !s.heldBy && !s.hold && !s.block && !s.swing && !s.absorb && !s.guard && (!world.gravity || !s.contact || s.contact.n.y >= 0.7); // (sword: both hands could close on it now)

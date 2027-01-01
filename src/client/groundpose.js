@@ -35,7 +35,7 @@ export const atWall = (s, gravity, below) => !!gravity && !!s.contact && s.conta
 // which of the two this body is in, or null for neither: 'ground' on its feet, 'air' falling or jumping free. A rope, a roll, a wall, a kick, a hold and a body that is down are somebody else's
 // (runs: the room's row has a run, and G.W below is his body with weight, weightgait.js: there Grab held is the sprint, and a jump out of one is a jump)
 export function groundMode(s, gravity, stands = false, runs = false) {
-  if (!gravity || s.zombie || s.full || s.fr.legs || s.hold || s.heldBy || s.block || s.orb || s.prone || s.roll || s.swing || s.kp) return null;
+  if (!gravity || s.zombie || s.full || s.fr.legs || s.hold || s.heldBy || s.block || s.orb || s.sits != null || s.prone || s.roll || s.swing || s.kp) return null;
   if (s.contact) return s.contact.n.dot(s.up) > 0.6 || stands && s.up.y > 0.6 ? 'ground' : null;
   return s.line || s.line2 || s.tucked || s.wantGrab && !runs ? null : 'air';
 }
