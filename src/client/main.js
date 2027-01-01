@@ -16,7 +16,7 @@ import { readWorld,
 } from '../sim/index.js';
 import { shownWorld, rootWorld, hallTurns } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
-import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
+import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree, aimAssistConfig, aimAssistHand, newAimAssistState, stepAimAssist, cleanAimAssist } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
 import { myPick, picksFor, armToSend, kitLine } from './arms.js';
 import { weaponIcon, ROOM_IDS, ARMS_IDS, planSvg } from './chooser.js';
@@ -133,7 +133,7 @@ const FLICK_BUF = flickBuffer(); // the look's last movements: a flick as the bl
 const GUARD_SIDE = { 1: [1, 0], '-1': [-1, 0] }; // the side a guard faces until he flicks: his sword's (mainHand)
 const P = { guardAt: null, dip: 0, bodyQ: new THREE.Quaternion(), pitch: 0, tucked: false, selected: 'all', dragLook: false, lookAcc: 0, crawled: 0, levels: 0,
   charge: null, pendingFire: false, pendingPush: null, pendingOrders: [], pendingTakeover: false, crawlTick: 0,
-  lineAim: null, lineAim2: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, fireWas: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingSoft: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0 };
+  lineAim: null, lineAim2: null, markS: null, bladeHold: null, pendingGuard: false, pendingSlash: false, fireWas: false, pendingThrow: false, slashT: 0, missAt: 0, throwT: 0, pendingStow: false, pendingUse: false, pendingSlot: 0, pendingLast: false, pendingNade: false, pendingSoft: false, pendingLay: false, pendingDet: false, nadeBack: null, atCrate: false, armsAt: null, pendingLine: 0, lineSide: 0, lineOffT: -9, markT: 0, assist: newAimAssistState(), manualLook: 0 };
 const FX = { run: 0, fovKick: 0, shake: 0, shakeSeed: 0, knock: 0, speed: 0, wind: 0, pull: 0, pulled: false, pauseUntil: 0, vmKickT: -1e9, vmPullT: -1e9 }; // pauseUntil: a hit-pause holds the camera still till then (performance.now); vmKickT, vmPullT: when your hands last kicked on a hit and pulled in for a rope // speed: degrees the view has widened with speed (a room with gravity); wind, pull: what the wind and a rope's hum are at this frame
 const me = () => world && world.pilots[myPilot];
 const mySoldier = () => { const p = me(); return p ? p.soldier : null; };
@@ -251,7 +251,7 @@ function startBattle(n, opts = {}) {
   lkBegin(opts);
   if (!opts.world || opts.staged || !SBX.scene) dressAll(); const { def, foes } = dressRoom();
   faceRoom();
-  P.pitch = 0; resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.levels = 0; P.charge = null;
+  P.pitch = 0; resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.lookAcc = 0; P.crawled = 0; P.levels = 0; P.charge = null; P.assist = newAimAssistState(); P.manualLook = 0;
   P.pendingFire = false; P.pendingPush = null; P.pendingOrders.length = 0; P.pendingTakeover = false;
   P.drawT = null; P.bladeHold = null; P.scope = false; P.scopeK = 0; P.aimAt = null; P.aimK = 0; P.boltT = -1e9; $('scope').hidden = true; $('bolt').classList.remove('on'); P.pendingGuard = false; P.pendingSlash = P.pendingThrow = P.pendingSwap = false; P.slashT = P.throwT = 0; P.pendingStow = false; P.pendingUse = P.pendingLast = false; P.pendingSlot = 0; P.pendingNade = P.pendingSoft = false; P.pendingLay = P.pendingDet = false; P.nadeBack = null; P.atCrate = false; P.armsAt = null; P.pendingLine = 0; P.lineSide = 0; P.markT = 0; P.lineAim = P.lineAim2 = null; P.markS = null; $('cross').classList.remove('line');
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); DB.T = makeTally(); DB.done = null; hideCallout(); airOff();
@@ -290,14 +290,14 @@ const HANDS_TRY = ['a', 'b', 'c', 'd'].find(k => k === new URLSearchParams(locat
 const braceOn = () => on('brace'); // the brace draft (src/sim/brace.js): the watch's Experiments; a world of your own only, a room on a server never has it
 // (the fire rate and the magazines: a battle he plays, not a lesson or the one behind the menu; and a room made in the lobby (no n), which has that battle behind it while it is made)
 const picksGuns = n => n === undefined || n !== 'train' && !state.attract;
-const matchSetup = n => ({ ...(fireRateOf(SET.fireRate) && picksGuns(n) ? { fireRate: SET.fireRate } : {}), ...(magsOf(SET.mags) && picksGuns(n) ? { ammo: magsOf(SET.mags) - 1 } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}), ...(on('prone') ? { prone: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
+const matchSetup = n => ({ ...(fireRateOf(SET.fireRate) && picksGuns(n) ? { fireRate: SET.fireRate } : {}), ...(magsOf(SET.mags) && picksGuns(n) ? { ammo: magsOf(SET.mags) - 1 } : {}), ...(picksGuns(n) && SET.aimReach > 0 ? { aimAssist: { reach: SET.aimReach, hold: SET.aimHold } } : {}), map: chosenMap(), arms: Object.hasOwn(LOADOUTS, SET.arms) ? SET.arms : DEFAULT_ARMS, lines: ropesOf(SET.lines), team: n !== undefined ? fightTeams(n, state.side, SET.teams) : SET.teams[0] == null && SET.teams[1] == null ? undefined : SET.teams.slice(), ...(SET.swing ? { swing: true } : {}), ...(braceOn() ? { brace: true } : {}), ...(on('prone') ? { prone: true } : {}) }); // (the real swing, an experiment: asked for only when the setting is on)
 // the real swing in this battle: the world's own (the setting alone, or the room's host online), or the development override
 { const m = new URLSearchParams(location.search).get('map'); if (Object.hasOwn(MAPS, m)) { SET.map = m; saveSettings(); } }
 // your own sleeves and knees, in the suit the room's soldiers wear
 const _suitC = new THREE.Color(), SUIT_SLATE = new THREE.Color(0x667a8e);
 const suitColor = a => { _suitC.setHex(a.color); return world.round ? _suitC.lerp(SUIT_SLATE, 0.68) : _suitC; };
 function faceRoom() {
-  const s = mySoldier(); freshView(s);
+  const s = mySoldier(); freshView(s); P.assist = newAimAssistState(); P.manualLook = 0;
   if (s && s.zombie) { quatFromUpFwdCam(P.bodyQ, s.up, V3(0, 0, 0).sub(s.pos).normalize()); return; }
   P.bodyQ.identity(); if (mySide() === 1) P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI);
 }
@@ -616,7 +616,7 @@ function look(dx, dy, scale = SET.sens, turn = undefined, hand = null) {
   const sens = LOOK_RAD * scale * (hand ? 1 : scopeLook(P.scopeK, P.aimK, P.aimZ)); if (SET.invert && !hand) dy = -dy;
   P.bodyQ.multiply(_q.setFromAxisAngle(Y_AXIS, -dx * sens));
   P.pitch = clamp(P.pitch - dy * sens, -1.9, 1.45);
-  P.lookAcc += Math.abs(dx) + Math.abs(dy);
+  P.lookAcc += Math.abs(dx) + Math.abs(dy); P.manualLook += Math.hypot(dx, dy);
 }
 /* your up is the surface you are on (surfaceview.js), a setting, off in every room unless turned on: a view that turns by itself made people sick, however gently it turned (Natural Selection's makers built the same and left it out). The way back to a level view, Tuck twice, works either way.
    UP.shotT: the last shot or cut asked for, which the view holds still for */
@@ -717,8 +717,8 @@ function buildCommand() {
     if (P.pendingSoft) { c.fire = c.soft = true; P.pendingSoft = false; } // the right button with a grenade in the hand: a short throw
     if (P.pendingNade) { c.slot = NADE_SLOT; c.fire = true; P.pendingNade = false; } else if (P.nadeBack != null && performance.now() / 1000 > P.nadeBack) { c.last = true; P.nadeBack = null; } // a grenade on its own key (throwNade)
     c.guard = (P.bladeHold != null || P.pendingGuard) && guardable(s) && ((!c.fire && !c.slash) || c.thrust) && !c.throw && !c.swap && !c.last; if (c.guard) c.guardAt = P.guardAt || GUARD_SIDE[mainHand(s)]; P.pendingGuard = false; // (a cut or a throw lowers the guard for itself, and the rules lower it for the stab, which only a raised guard gives; and a tap that goes back to the last weapon must not draw the blade again)
-    if ((isTouch || input.pad) && (c.fire || c.slash || c.throw)) assistAim(c);
-    else if (KL.on && SET.keyAim && KL.at > KL.mouseAt && (c.fire || c.slash || c.throw) && s && !s.carry && !c.soft && s.hand !== 'grenade' && c.slot !== NADE_SLOT) assistAim(c, true); // (not what is thrown in an arc, or through a ring: there the player aims off on purpose)
+    if ((isTouch || input.pad) && (c.fire || c.slash || c.throw) && !aimAssistHand(s)) assistAim(c);
+    else if (KL.on && SET.keyAim && KL.at > KL.mouseAt && (c.fire || c.slash || c.throw) && s && !aimAssistHand(s) && !s.carry && !c.soft && s.hand !== 'grenade' && c.slot !== NADE_SLOT) assistAim(c, true); // (not what is thrown in an arc, or through a ring: there the player aims off on purpose; firearms use sight-fix aim assist instead of bending shots)
     if (P.pendingOrders.length) c.order = P.pendingOrders.shift(); // (one a command, in the order given: two given inside one slow frame both go)
     if (s && s.crawl && s.contact) { P.crawled += s.crawl.length() * STEP; P.crawlTick += runsHere() && s.contact.n.y >= GRAV.footing ? 0 : STEP; /* (on legs with weight each foot is heard as it comes down: footSounds) */ if (P.crawlTick > 0.42) { P.crawlTick = 0; Audio.crawlTick(0.8); } }
   }
@@ -2539,7 +2539,7 @@ function thirdCross(s, c) {
   if (on) { camera.updateMatrixWorld(); _tp.copy(_aim).multiplyScalar(c.t).add(_eye).sub(s.pos).add(s.rpos || s.pos).applyMatrix4(_m4.copy(camera.matrixWorld).invert()); on = strays(_tp); }
   if (el.hidden === on) el.hidden = !on; if (on) { const k = innerHeight / 2 * camera.projectionMatrix.elements[5] / -_tp.z; el.style.translate = `${(_tp.x * k).toFixed(1)}px ${(-_tp.y * k).toFixed(1)}px`; }
 }
-function thirdSwitch() { if (LT.on) { LT.third = !thirdOn(); liveBar(); Audio.click(); return; } SET.third = SET.third ? 0 : 1; saveSettings(); syncSettingsUI(); Audio.click(); }
+function thirdSwitch() { if (LT.on && LT.dock) { SET.third = thirdOn() ? 0 : 1; LT.third = !!SET.third; saveSettings(); syncSettingsUI(); liveBar(); Audio.click(); return; } if (LT.on) { LT.third = !thirdOn(); liveBar(); Audio.click(); return; } SET.third = SET.third ? 0 : 1; saveSettings(); syncSettingsUI(); Audio.click(); }
 /* the steps of legs with weight in his own eyes (weightgait.js), and heard: the eye goes up and down with each foot and rolls a hint, goes down a little as he lands, and the view is wider in a sprint. Nothing here turns or tips the view, and the aim is not read from it.
    Motion off (Settings, or the system's own wish) leaves the sounds and nothing else */
 const _legEye = { y: 0, roll: 0 };
@@ -2575,6 +2575,23 @@ function rideCamera() {
   if (!RIDE.on && !DRV.on) return; if (DRV.on ? DRV.eyes : RIDE.eyes) { if (DRV.seat === 'top') return; if (DRV.on) driverEye(camera.position); else seatAt(camera.position); return; } NEAR.value.w = 0; thirdAxes(); _tq.copy(DRV.on ? DRV.at : RIDE.at); _tq.y += 1.3;
   for (let k = 1; k > 0.2; k *= 0.8) { camera.position.copy(_tq).addScaledVector(TAX.b, 9.5 * k).addScaledVector(TAX.u, 1.9 * k); if (thirdGap(camera.position) > 0.2) break; }
 }
+const _al = V3(), _ae2 = V3(), _aq = new THREE.Quaternion();
+function stepPlayerAimAssist(s, dt) {
+  if (state.mode !== 'play' || state.paused || state.watching || GH.on || !s || !isActive(s) || !world) { P.manualLook = 0; P.assist = newAimAssistState(); return; }
+  const moved = P.manualLook > 1.5 || Math.hypot(pad.rx, pad.ry) > 0.02; P.manualLook = 0;
+  const cfg = state.online ? (world.aimAssist ? aimAssistConfig(world.aimAssist.reach, world.aimAssist.hold) : null) : aimAssistConfig(SET.aimReach, SET.aimHold);
+  eyeOf(s, _ae2); lookForward(_aa);
+  if (!cfg || !cfg.on) { stepAimAssist(P.assist, { w: world, s, eye: _ae2, losEye: _ae2, aim: _aa, inSight: false, moved, dt, cfg: null }, _at); return; }
+  if (TP.on) { const o = TP.T.off; _tp.set(o.x, o.y, 0).applyQuaternion(aimQ); _ae.copy(_ae2).add(_tp); } else _ae.copy(_ae2);
+  const inSight = (P.aimAt != null && canAim(s) && !armUp()) || (!!P.scope && canScope(s));
+  if (stepAimAssist(P.assist, { w: world, s, eye: _ae, losEye: _ae2, aim: _aa, inSight, moved, dt, cfg }, _at)) {
+    _al.copy(_at).applyQuaternion(_aq.copy(P.bodyQ).invert());
+    const horiz = Math.hypot(_al.x, _al.z);
+    if (horiz > 0.05) P.bodyQ.multiply(_aq.setFromAxisAngle(Y_AXIS, Math.atan2(-_al.x, -_al.z)));
+    P.pitch = clamp(Math.atan2(_al.y, horiz), -1.9, 1.45);
+    if (TP.on && P.assist.id >= 0) { const lm = world.soldiers[P.assist.id]; if (lm) TP.d = Math.max(0.7, lm.pos.distanceTo(_ae2)); }
+  }
+}
 function updateCamera(dt) {
   const s = mySoldier(); if (!s) return;
   heldView(s); rideView(dt); stareView(dt);
@@ -2591,6 +2608,7 @@ function updateCamera(dt) {
   if (runsHere() || P.eyeY || P.eyeRoll || FX.run) legsView(s, dt);
   // the landing roll in your own eyes: nothing turns. The eye goes down toward the ground and comes back (less what a crouch already took), and the hands come in
   { const rp = rollNow(world, s), rl = rollLeft(world, s); P.rollK = rp >= 0 ? rollTuck(rp) * rl : 0; if (rp >= 0 && !(s.roll && s.roll.own && runsHere())) camera.position.addScaledVector(world.gravity ? Y_AXIS : up, -Math.max(0, rollEye(rp) * rl - CROUCH.eye * P.crouchK)); } /* (a roll that came by itself out of a run takes no more of his eye than a landing does: legsView) */
+  stepPlayerAimAssist(s, dt);
   camera.quaternion.copy(P.bodyQ).multiply(_q.setFromAxisAngle(X_AXIS, P.pitch)); if (P.eyeRoll) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, P.eyeRoll)); if (SET.motion && P.slideK > 0.005) camera.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, -0.075 * P.slideK));
   FP_EYE.copy(camera.position).sub(s.rpos || s.pos).addScaledVector(up, -EYE); // (your own body is kept under it: render.js)
   gripView(s, dt);
@@ -2971,7 +2989,7 @@ function togglePause(force) {
   if (state.mode !== 'play' && state.mode !== 'pause') return;
   disarmPause(); pausedAt = performance.now();
   state.paused = force === undefined ? !state.paused : force; releaseTouch();
-  state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = P.lineAim2 = null; P.markS = null; // the rope's mark is looked up afresh on resume
+  state.mode = state.paused ? 'pause' : 'play'; P.charge = null; P.bladeHold = null; keys.clear(); tuckUp(); P.lineAim = P.lineAim2 = null; P.markS = null; P.assist = newAimAssistState(); P.manualLook = 0; // the rope's mark is looked up afresh on resume
   { const eye = document.querySelector('#pause .eyebrow'), w = state.watching; eye.textContent = w ? WORDS.pause.eyebrowWatching : WORDS.pause.eyebrow; eye.hidden = !eye.textContent; document.querySelector('#pause h2').textContent = w ? WORDS.pause.headingWatching : WORDS.pause.heading; }
   pauseWatch(); $('pauseReplay').hidden = !lkHas(); $('pauseTell').hidden = !tellOn() || state.watching; $('restartBtn').textContent = JUMP ? WORDS.jump.again : WORDS.pause.restart; $('quitBtn').textContent = JUMP ? WORDS.jump.leave : state.watching || state.online ? WORDS.pause.leaveRoom : WORDS.pause.leave;
   copsLabel(); $('restartBtn').hidden = state.online || (state.watching && seatWas == null); // restart: a battle of your own only
@@ -3174,6 +3192,7 @@ function showTab(tab, dev) {
   for (const b of $('settings').querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $('settings').querySelectorAll('.set-pane')) p.hidden = p.dataset.tab !== tab;
   if (tab === 'extra') SHARE.open();
+  requestAnimationFrame(fitSettings);
 }
 $('settings').addEventListener('click', e => { const r = e.target.closest('.srow,.info'); for (const o of $('settings').querySelectorAll('.tipon')) if (o !== r) o.classList.remove('tipon'); if (r && r.querySelector('.tip')) r.classList.add('tipon'); });
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; showTab(b.dataset.tab); Audio.click(); });
@@ -3236,7 +3255,7 @@ function renderPicks() { const S = WORDS.set;
 document.addEventListener('click', e => { const b = e.target.closest('.pick'); if (!b) return; const from = screens.find(n => !$(n).hidden); if (!from) return; Audio.init(); Audio.click(); if (b.dataset.tab) openSettings(from, b.dataset.tab); else openModes(); });
 function syncSettingsUI() {
   renderHudPick(); applyHud(); keysOn();
-  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sTurn').value = SET.turnSpeed; $('sTurnV').textContent = SET.turnSpeed; $('sTouchSens').value = SET.touchSens; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sPolice').value = SET.police; $('sPoliceV').textContent = SET.police; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
+  $('sSens').value = SET.sens; $('sSensV').textContent = SET.sens.toFixed(1); $('sPadLook').value = SET.padLook; $('sPadLookV').textContent = SET.padLook.toFixed(1); $('sTurn').value = SET.turnSpeed; $('sTurnV').textContent = SET.turnSpeed; $('sTouchSens').value = SET.touchSens; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); $('sAimReach').value = SET.aimReach; $('sAimReachV').textContent = SET.aimReach === 0 ? WORDS.set.share.off : `${SET.aimReach}°`; $('sAimHold').value = SET.aimHold; $('sAimHoldV').textContent = `${SET.aimHold}%`; syncOwnAimAssist(); $('sFov').value = SET.fov; $('sFovV').textContent = SET.fov; $('sMusic').value = SET.music; $('sMusicV').textContent = SET.music; $('sPolice').value = SET.police; $('sPoliceV').textContent = SET.police; $('sSfx').value = SET.sfx; $('sSfxV').textContent = SET.sfx;
   for (const [id, key] of SEGS) for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.v === (key === 'surface' ? +!!SET.surface : SET[key])));
   $('teaserBtn').hidden = !teaserShown(SET); $('mouseIn').hidden = !SET.lefty; // (which hand has the mouse: asked of a left-hander only)
   for (const b of $('sMapRange').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === (RANGES.includes(SET.mapRange) ? SET.mapRange : 'mid')));
@@ -3318,6 +3337,9 @@ function applyChosenQuality() { GFX.auto = SET.quality < 0; GFX.lowStreak = GFX.
 const SEGS = [['sInvert', 'invert'], ['sKeyAim', 'keyAim'], ['sAutoGrab', 'autoCatch'], ['sLefty', 'lefty'], ['sStickSwap', 'stickSwap'], ['sMouseLeft', 'mouseLeft'], ['sDiff', 'diff'], ['sQuality', 'quality'], ['sComic', 'comic'], ['sRobot', 'robot'], ['sSigns', 'signs'], ['sShotLines', 'shotLines'], ['sThird', 'third'], ['sSurface', 'surface'], ['sPreview', 'preview'], ['sHints', 'hints'], ['sMusicOn', 'musicOn'], ['sMapTurn', 'mapTurn'], ['sOrdersOpen', 'ordersOpen'], ['sWatch', 'watchOn'], ['sJourney', 'journey'], ['sTeaser', 'teaser']];
 $('sSens').addEventListener('input', e => { SET.sens = +e.target.value; $('sSensV').textContent = SET.sens.toFixed(1); });
 $('sTurn').addEventListener('input', e => { SET.turnSpeed = +e.target.value; $('sTurnV').textContent = SET.turnSpeed; });
+const syncOwnAimAssist = () => { if (world && world.own && !state.online) world.aimAssist = SET.aimReach > 0 ? cleanAimAssist({ reach: SET.aimReach, hold: SET.aimHold }) : null; };
+$('sAimReach').addEventListener('input', e => { SET.aimReach = +e.target.value; $('sAimReachV').textContent = SET.aimReach === 0 ? WORDS.set.share.off : `${SET.aimReach}°`; saveSettings(); syncOwnAimAssist(); });
+$('sAimHold').addEventListener('input', e => { SET.aimHold = +e.target.value; $('sAimHoldV').textContent = `${SET.aimHold}%`; saveSettings(); syncOwnAimAssist(); });
 $('sPadLook').addEventListener('input', e => { SET.padLook = +e.target.value; $('sPadLookV').textContent = SET.padLook.toFixed(1); });
 $('sTouchSens').addEventListener('input', e => { SET.touchSens = +e.target.value; $('sTouchSensV').textContent = SET.touchSens.toFixed(1); });
 $('sFov').addEventListener('input', e => { SET.fov = +e.target.value; $('sFovV').textContent = SET.fov; camera.fov = fitFov(); camera.updateProjectionMatrix(); });
@@ -3326,7 +3348,7 @@ $('sPolice').addEventListener('input', e => { SET.police = +e.target.value; $('s
 $('sSfx').addEventListener('input', e => { SET.sfx = +e.target.value; $('sSfxV').textContent = SET.sfx; Audio.applyVolumes(); Audio.click(); });
 $('sJourney').addEventListener('click', () => store.set('journeyChosen', true)); // the player's own choice from now on, whatever the browser's Do Not Track says
 $('sMapRange').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET.mapRange = b.dataset.v; saveSettings(); syncSettingsUI(); Audio.click(); });
-for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'swing') renderKeymap(); if (key === 'diff') renderPicks(); if (key === 'lefty' || key === 'mouseLeft') { keySaid = ''; readyKeys(); } syncSettingsUI(); if (key === 'lefty' && SET.lefty) $('mouseIn').scrollIntoView({ block: 'center' }); /* (the question that follows, in sight on a short window too) */ Audio.click(); });
+for (const [id, key] of SEGS) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; if (key === 'musicOn') Audio.applyVolumes(); if (key === 'quality') applyChosenQuality(); if (key === 'comic') composer.setComic(!!SET.comic); if (key === 'third' && LT.on) { LT.third = !!SET.third; liveBar(); } if (key === 'swing') renderKeymap(); if (key === 'diff') renderPicks(); if (key === 'lefty' || key === 'mouseLeft') { keySaid = ''; readyKeys(); } syncSettingsUI(); if (key === 'lefty' && SET.lefty) $('mouseIn').scrollIntoView({ block: 'center' }); /* (the question that follows, in sight on a short window too) */ Audio.click(); });
 /* Settings > Keys, Voice: the switch (turning it on is the one place the browser asks for the microphone, and fetches the model the first time), what it is doing,
    and a field for each order's words (saved as the keys are; empty gives the order's name back) */
 const orderWords = () => settleWords(store.get('voiceWords', {}), WORDS.set.voice.orders);
@@ -3362,15 +3384,15 @@ $('voiceWords').addEventListener('change', e => { const f = e.target.closest('in
 renderVoice();
 // on at the last visit: ready again with no question asked, the model from the cache. If that fails (the microphone no longer allowed, no network) it says so in Settings and stays on, to try again
 if (SET.voice && voiceBy() === 'vosk') voiceOn(orderWords(), { ask: false });
-$('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openLive('title'); });
-$('pauseSettings').addEventListener('click', () => { Audio.click(); openLive('pause'); });
+$('settingsBtn').addEventListener('click', () => { Audio.init(); Audio.click(); openSettings('title'); });
+$('pauseSettings').addEventListener('click', () => { Audio.click(); openSettings('pause'); });
 $('settingsClose').addEventListener('click', () => { Audio.click(); closeSettings(); });
 $('sMute').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (+b.dataset.v !== (Audio.muted ? 1 : 0)) toggleMute(); syncSettingsUI(); Audio.click(); });
 /* Reset to defaults: two clicks rather than a browser dialog, which would block input. Everything it changes takes effect here, not at the next reload */
 let resetTimer = 0;
 function disarmReset() { clearTimeout(resetTimer); resetTimer = 0; const b = $('resetSettings'); b.textContent = WORDS.set.reset; b.classList.remove('armed'); }
 // what each tab's Reset puts back: the settings its own controls show (SEGS, the sliders and the pickers in that pane); Keys, those of the one of its four on show
-const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTurn', 'turnSpeed'], ['sTouchSens', 'touchSens'], ['sFov', 'fov'], ['sMusic', 'music'], ['sSfx', 'sfx'], ['sPolice', 'police'], ['sTouchLook', 'touchLook'], ['tkeysOpen', 'touchKeys'], ['sHud', 'hud'], ['sMapRange', 'mapRange'], ['sVoice', 'voice'], ['sVoiceBy', 'voiceBy']];
+const RESETS = () => [...SEGS, ['sSens', 'sens'], ['sPadLook', 'padLook'], ['sTurn', 'turnSpeed'], ['sAimReach', 'aimReach'], ['sAimHold', 'aimHold'], ['sTouchSens', 'touchSens'], ['sFov', 'fov'], ['sMusic', 'music'], ['sSfx', 'sfx'], ['sPolice', 'police'], ['sTouchLook', 'touchLook'], ['tkeysOpen', 'touchKeys'], ['sHud', 'hud'], ['sMapRange', 'mapRange'], ['sVoice', 'voice'], ['sVoiceBy', 'voiceBy']];
 function resetTab(tab) {
   const keys = RESETS().filter(([id]) => $(id) && $(id).closest('.set-pane')?.dataset.tab === tab && !$(id).closest('.devoff')).map(([, k]) => k);
   if (tab === 'play' || (!keys.length && tab !== 'keys')) return resetToDefaults();

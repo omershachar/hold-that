@@ -33,7 +33,7 @@ export const DEFAULTS = Object.freeze({ nades: false, mines: false, mags: 3, fir
   teaser: 1,
   // lefty: gun and sword in the left hand. mouseLeft: and the mouse too, so the keys lie under the right one (keys.js LEFT_MOUSE); means nothing while lefty is off, and is remembered
   // noMouse: playing with the keyboard alone, the name of a ready keyboard (keys.js KEYBOARDS), or null, with a mouse. turnSpeed: how fast a held look key turns you, degrees a second (60 to 300). keyAim: the aim help for the look keys (nomouse.js HELP)
-  noMouse: null, turnSpeed: 140, keyAim: 1 });
+  noMouse: null, turnSpeed: 140, keyAim: 1, aimReach: 6, aimHold: 50 });
 // Everyone's default (src/net/share.js): what the host of this server set, as it was last heard (/api/setup), or the release's own (everyone.js). BASE is the game's defaults with it on: what every setting is until the player changes it.
 // Only what the player changed is stored, so a new default reaches whoever left that setting alone (it was the whole object until 2026-12-27, and no default ever reached anybody who had played)
 const heard = () => { const h = store.get('everyone', undefined); return h === undefined ? EVERYONE : h && cleanShare(h); };
@@ -44,6 +44,7 @@ const copy = v => v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v
 const had = store.get('settings', null), whole = !!had && store.get('settingsV', 1) < 2; // (one from before: every setting, or a page seeded by a tool)
 export const SET = Object.assign(whole ? { ...DEFAULTS, teams: [...DEFAULTS.teams] } : fresh(), had || {});
 SET.motion = 1; SET.gfxUpgrade = 1; SET.gfxMaterials = 1; // permanently on: Motion, New look (Pack A), and Graphic material upgrade (Pack C + D)
+if (SET.aimReach > 9) SET.aimReach = 9; // cap saved aim assist reach to max 9 deg
 delete SET.bloom; delete SET.rollKeys; // (settings that are gone)
 // Rings were two settings, preview (where you land) and lineHint (where a rope catches), always turned together until 2026-12-21: one now, preview. Moved in once (either on is on), and
 // the hologram (holo) is gone with its switch

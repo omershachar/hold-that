@@ -34,6 +34,7 @@ import { launch, leaveBlock } from './formation.js';
 import { W, bind, rand, emit, log } from './ctx.js';
 import { physicsStep, leavesFeet, lifted, loose, nearestSurface, isKick, wallKick, runsWalls, handsBrake, push, jumpUp, letGo, pushOffBody, kickTarget, kickOff, kickThrough, surfaceInReach, bodyInReach, nearestStar, grabBody, releaseBody, pushShare, overGate, crawlAxes, FACE_ON } from './physics.js';
 import { isActive, freezePart, thawLegs, thawArms, castShot, eyeOf, lowerGuard } from './combat.js';
+import { cleanAimAssist, aimAssistConfig, aimAssistHand, newAimAssistState, stepAimAssist } from './aimassist.js';
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { signStep, signOrder } from './signs.js';
@@ -52,7 +53,7 @@ import { startAct, startKick, windupsStep, ACT_NAMES } from './windup.js';
 import { sanitizeSbx, applySandbox, sandboxStep } from './sandbox.js';
 import { stillBefore, stillAfter, stopped, setStill } from './stop.js';
 
-const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _q = new THREE.Quaternion();
+const _v = V3(), _v2 = V3(), _v3 = V3(), _f = V3(), _r = V3(), _u = V3(), _n = V3(), _ae = V3(), _ad = V3(), _q = new THREE.Quaternion();
 const wallFold = s => !!W.mv.wall && !!s.absorb && s.absorb.n.y < GRAV.footing; // (moves.js, wall) folded on a wall under gravity: the push out of it is as hard as it was charged, where a floating room's kick has no time to coil
 const Y_FLIP = qAxisAngle(new THREE.Quaternion(), V3(0, 1, 0), Math.PI);
 // a new world's bots stand as they will fight from the first tick (a cover army on The Deep feet first): faceBody only writes the command, which no tick has applied yet
@@ -212,7 +213,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, blade } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, blade, aimAssist = null } = {}) {
   const def = battleDef(battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map)))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if ((map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') && battle !== 'duel') map = DEFAULT_MAP; // the city and the playground too: they are for moving about in
@@ -239,6 +240,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (ranges === true) w.ranges = true;
   if (pace === true) w.pace = true;
   if (sights === true) w.sights = true;
+  if (aimAssist) { const aa = cleanAimAssist(aimAssist); if (aa) w.aimAssist = aa; }
   if (clips === true) w.clips = true;
   if (longsword === true) w.longsword = true; // the longsword (constants.LONG)
   if (roll === true) w.roll = true; // the landing roll (gravity.landRoll): Tuck held at a fast landing under gravity. Everything the game makes asks for it by name; a world that does not say lands as it always did, so every recording made before plays on
@@ -745,6 +747,13 @@ function applyCommand(s, c, dt, p) {
   ammoStep(s, c.reload && !s.zombie, dt);
   if (s.guard) { if (c.thrust && (c.slash || c.fire) && startArc(s, s.aim, c.move, null, true, true)) lowerGuard(s); c.fire = c.slash = c.throw = false; } // the blade is busy: all it does from there is the stab, and that opens it
   s.sight = !!W.sights && !!c.sight && !!s.hand && !s.stowed && !s.fr.arms && !s.zombie;
+  if (s.pilot == null && W.aimAssist && W.aimAssist.reach > 0 && aimAssistHand(s)) {
+    const st = s.assist || (s.assist = newAimAssistState());
+    const moved = !!s.ai.aimChanged; s.ai.aimChanged = false;
+    if (stepAimAssist(st, { w: W, s, eye: eyeOf(s, _ae), aim: s.aim, inSight: s.sight, moved, dt, cfg: aimAssistConfig(W.aimAssist.reach, W.aimAssist.hold) }, _ad)) {
+      s.aim.copy(_ad); c.aim[0] = _ad.x; c.aim[1] = _ad.y; c.aim[2] = _ad.z;
+    }
+  }
   if (s.burst > 0) burstStep(s, dt); // (a handgun's burst goes on by itself)
   if (s.zombie || s.hand === 'blade') { if (c.fire) c.slash = true; }
   // weightless and hand over hand along a surface, the hands are busy: no shot until they stop (a hold is one hand, and shoots)
@@ -1017,6 +1026,7 @@ export function stateHash(w) {
   // magazines (ammo.js): every one a suit has and what is in it, and a change under way; only in a world made with them
   if (clipsOn(w)) for (const s of w.soldiers) if (s.am) { mix(s.rl); if (s.rlD) mix(-3); if (s.sgStage) mix(s.sgStage === 'open' ? 11 : s.sgStage === 'shell' ? 12 : 13); for (const k of AMMO_KINDS) { const A = s.am[k]; if (A) { if (A.no) mix(-2); if (A.nx != null) mix(-4 - A.nx); mix(A.in + 1); mix(A.sp.length); for (const n of A.sp) mix(n); } } }
   for (const s of w.soldiers) if (s.sight) { mix(-23); mix(s.id); } // (a sight at the eye: only while there is one)
+  if (w.aimAssist) { mix(-29); mix(w.aimAssist.reach); mix(w.aimAssist.hold); for (const s of w.soldiers) if (s.assist && s.assist.id >= 0) { mix(s.id); mix(s.assist.id); mix(s.assist.mode === 'ads' ? 1 : 2); mix(s.assist.t); } }
   if (w.halls) hallsMix(w, mix, stateHash); if (w.brink) brinkMix(w, mix);
   mix(w.time); mix(1); /* (every world swings now: folded in as when the swing was a world's own, so those hashes hold) */ if (w.fireRate) mix(w.fireRate); if (w.gravity) mix(w.gravity); // (folded in only where there is some: a world without gravity hashes as it always did)
   return h.toString(16).padStart(8, '0');

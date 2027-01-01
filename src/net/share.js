@@ -6,7 +6,7 @@ const between = (lo, hi) => v => Number.isFinite(v) && v >= lo && v <= hi, one =
 const plain = (v, depth = 4) => v === null || typeof v === 'boolean' || Number.isFinite(v) || typeof v === 'string' && v.length <= 40 || depth > 0 && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 40 && Object.entries(v).every(([k, x]) => /^[A-Za-z][A-Za-z0-9]{0,23}$/.test(k) && !(k in {}) && plain(x, depth - 1));
 const object = v => v === null || typeof v === 'object' && plain(v);
 export const SHARED = {
-  sens: between(0.3, 2.5), padLook: between(0.3, 2.5), touchSens: between(0.3, 2.5), turnSpeed: between(60, 300), fov: between(60, 110), music: between(0, 100), sfx: between(0, 100), police: between(0, 100),
+  sens: between(0.3, 2.5), padLook: between(0.3, 2.5), touchSens: between(0.3, 2.5), turnSpeed: between(60, 300), aimReach: between(0, 9), aimHold: between(0, 100), fov: between(60, 110), music: between(0, 100), sfx: between(0, 100), police: between(0, 100),
   ...Object.fromEntries(['invert', 'keyAim', 'autoCatch', 'lefty', 'stickSwap', 'mouseLeft', 'musicOn', 'preview', 'hints', 'mapTurn', 'ordersOpen', 'watchOn', 'signs', 'shotLines', 'third', 'surface', 'comic', 'robot', 'nades', 'mines'].map(k => [k, flag])),
   mapRange: one('near', 'mid', 'room'), touchLook: one('classic', 'a', 'b'), noMouse: one(null, 'arrows'), lines: one('off', 'on', 'endless'), diff: one(0, 1, 2), mags: one(0, 2, 3, 4), fireRate: between(0.25, 4), arms: v => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9]{0,19}$/.test(v),
   hud: object, exp: v => object(v) && v !== null && Object.values(v).every(x => x === true || x === false),
