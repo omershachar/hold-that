@@ -53,7 +53,8 @@ export function onRock(p, r, n) {
 // nobody but a player goes over by his own will: a policeman after him stops at the wall. One who was thrown (his hands are gone, or he is faster than any legs) goes as he was thrown
 function holdBack(s) {
   if (s.full || s.heldBy || s.drives || W.tick < s.stunT) return; const p = s.pos, v = s.vel; if (v.x * v.x + v.z * v.z > BRINK.legs * BRINK.legs) return;
-  for (const u of [v, s.crawl]) if (u) { if (Math.abs(p.x) > HX - BRINK.stop && u.x * p.x > 0) u.x = 0; if (Math.abs(p.z) > H - BRINK.stop && u.z * p.z > 0) u.z = 0; } // (a walk is his crawl: physics.js)
+  const open = W.great && p.x > 0 && onGreat(Math.max(p.x, GREAT.x[0]), p.z), land = open && p.x > HX, x1 = open ? GREAT.x[1] : HX, z0 = land ? GREAT.z[0] : -H, z1 = land ? GREAT.z[1] : H, m = BRINK.stop; // (the land of the Great Tree goes on from the city's east side, and has edges of its own)
+  for (const u of [v, s.crawl]) if (u) { if (p.x > x1 - m && u.x > 0 || p.x < m - HX && u.x < 0) u.x = 0; if (p.z > z1 - m && u.z > 0 || p.z < z0 + m && u.z < 0) u.z = 0; } // (a walk is his crawl: physics.js)
 }
 
 // once a tick, before the bodies move

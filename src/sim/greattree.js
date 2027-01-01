@@ -41,23 +41,27 @@ export function greatBoxes(seed) {
   return out;
 }
 /* The vines: they hang from the edges of the boughs, free all the way down. A rope key pressed with one in reach takes it, whatever he looks at, and it is an ordinary rope from then on (line.js fireLine), hung from the bough: he swings on it, W climbs it, and letting the key go lets it go.
-   They are no state of the world: where they hang comes out of its seed, and who is on which is on his rope (l.vine). { x, y, z: where it hangs from, end: how low it comes }
+   They are no state of the world: where they hang comes out of its seed, and who is on which is on his rope (l.vine). { x, y, z: where it hangs from, end: how low it comes, box: which of greatBoxes its bough is }
    one: the share of the boughs' pieces that have one. long: metres. low: metres over what is under it. off: metres out from the bough's edge. clear: metres round it with nothing in them. trunk: metres from the trunk's side. reach: metres from a body's middle to the vine that takes it */
 export const VINE = { one: 0.6, long: [24, 48], least: 15, low: 1.6, off: 0.5, clear: 0.45, trunk: 7, reach: 2.4 };
 const hung = new Map();
 export function vinesOf(w) {
   if (!w.great) return NONE; let L = hung.get(w.seed); if (L) return L; L = []; const all = greatBoxes(w.seed), r = mulberry(Math.imul((w.seed >>> 0) ^ 0x51e5, 0x9E3779B1)), [cx, cz] = GREAT.tree.at, C = VINE.clear;
-  for (const [x, y, z, sx, sy, sz, part] of all) { if (part !== 'greatbough') continue; const go = r() < VINE.one, side = r() < 0.5 ? -1 : 1, k = r(), long = VINE.long[0] + (VINE.long[1] - VINE.long[0]) * r(), dx = x - cx, dz = z - cz; if (!go) continue;
+  for (const [box, [x, y, z, sx, sy, sz, part]] of all.entries()) { if (part !== 'greatbough') continue; const go = r() < VINE.one, side = r() < 0.5 ? -1 : 1, k = r(), long = VINE.long[0] + (VINE.long[1] - VINE.long[0]) * r(), dx = x - cx, dz = z - cz; if (!go) continue;
     // (off the side of it, not its end: across the way the bough goes)
     const along = Math.abs(dx) > Math.abs(dz), vx = along ? x + (k - 0.5) * sx * 0.6 : x + side * (sx / 2 + VINE.off), vz = along ? z + side * (sz / 2 + VINE.off) : z + (k - 0.5) * sz * 0.6, far = Math.max(Math.abs(vx - cx), Math.abs(vz - cz)); if (far < GREAT.tree.wide[0] / 2 + VINE.trunk) continue;
     let end = y - long, free = true; for (const b of all) { if (b[0] - b[3] / 2 > vx + C || b[0] + b[3] / 2 < vx - C || b[2] - b[5] / 2 > vz + C || b[2] + b[5] / 2 < vz - C) continue; const top = b[1] + b[4] / 2, foot = b[1] - b[4] / 2; if (top >= y && foot <= y) { free = false; break; } if (top < y && top + VINE.low > end) end = top + VINE.low; }
-    if (free && y - end >= VINE.least) L.push(Object.freeze({ x: vx, y, z: vz, end })); }
+    if (free && y - end >= VINE.least) L.push(Object.freeze({ x: vx, y, z: vz, end, box })); }
   hung.set(w.seed, L); if (hung.size > 8) hung.delete(hung.keys().next().value); return L;
 }
 const NONE = Object.freeze([]);
-// the number of the vine he can take, the nearest, or -1. Never one that hangs from no higher than he is
+// its bough is still there (the sandbox can take a box away). w.greatAt: where the tree's boxes begin in the world's
+export const vineHangs = (w, v) => { const b = w.stars[w.greatAt + v.box]; return !!b && b.part === 'greatbough'; };
+// how long a vine is, from its bough down
+export const vineLong = (w, i) => { const v = vinesOf(w)[i]; return v ? v.y - v.end : 0; };
+// the number of the vine he can take, the nearest, or -1. Never one that hangs from no higher than he is, nor one he has in his other hand: that hand is for the next
 export function vineNear(w, s) {
-  if (!w.great || s.pilot == null) return -1; const L = vinesOf(w), p = s.pos; let best = -1, bd = VINE.reach * VINE.reach; if (p.x < GREAT.x[0]) return -1;
-  for (let i = 0; i < L.length; i++) { const v = L[i], x = p.x - v.x, z = p.z - v.z; let d = x * x + z * z; if (d >= bd || p.y > v.y - 5) continue; const under = v.end - p.y; if (under > 0) d += under * under; if (d < bd) { bd = d; best = i; } }
+  if (!w.great || s.pilot == null) return -1; const L = vinesOf(w), p = s.pos; let best = -1, bd = VINE.reach * VINE.reach; if (p.x < GREAT.x[0]) return -1; const a = s.line ? s.line.vine : undefined, c = s.line2 ? s.line2.vine : undefined;
+  for (let i = 0; i < L.length; i++) { const v = L[i], x = p.x - v.x, z = p.z - v.z; let d = x * x + z * z; if (d >= bd || p.y > v.y - 5 || i === a || i === c || !vineHangs(w, v)) continue; const under = v.end - p.y; if (under > 0) d += under * under; if (d < bd) { bd = d; best = i; } }
   return best;
 }

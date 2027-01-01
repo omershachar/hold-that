@@ -38,7 +38,7 @@ import { takeWheel } from './car.js';
 import { standUp } from './seat.js';
 import { putGorilla, dropGorilla } from './gorilla.js';
 import { Quaternion } from 'three';
-import { GREAT, onGreat } from './greattree.js';
+import { GREAT, VINE, onGreat } from './greattree.js';
 import { V3, GRAV, LINE, TRIM, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R, qFromUnit } from './constants.js';
 import { clipsOn, freshAmmo } from './ammo.js';
 import { OUR_ARMY, RIVAL_ARMY, BOT_RESPAWN, cleanBotRespawn } from './battles.js';
@@ -171,7 +171,7 @@ const takeable = b => b.part !== 'gone';
 const inside = (b, p, m) => Math.max(b.min.x - p.x, p.x - b.max.x, b.min.y - p.y, p.y - b.max.y, b.min.z - p.z, p.z - b.max.z) < m;
 function letFall(b) {
   for (const o of W.soldiers) {
-    for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
+    for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, l.vine !== undefined ? VINE.off + 0.1 : 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
     if (o.sits === b.i) standUp(o);
     if (o.contact && o.contact.star === b) { o.contact = null; o.grab = false; o.crawl = null; o.absorb = null; o.swing = null; }
   }

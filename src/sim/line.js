@@ -19,7 +19,7 @@ const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
 // grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
 export function pickAnchor(s, w = W, grace = 0, side = 0) {
-  if (w.great) { const i = vineNear(w, s); if (i >= 0) { const v = vinesOf(w)[i]; return { at: V3(v.x, v.y, v.z), body: null, vine: i }; } } // (a vine in reach is what his hand closes on, wherever he looks: greattree.js)
+  if (w.great) { const i = vineNear(w, s); if (i >= 0) { const v = vinesOf(w)[i], at = V3(v.x, v.y, v.z); return { at, body: null, star: null, dist: eye(s, _e).distanceTo(at), vine: i }; } } // (a vine in reach is what his hand closes on, wherever he looks: greattree.js)
   const find = w.mv.rope.find, aimed = !!find && !!find.aim && !!w.mv.rope.swing; if (aimed && grace) { const a = pickAnchor(s, w, 0, side); if (a) return a; } // (what the mark shows is what the rope catches: the grace is only for a look that has nothing without it)
   eye(s, _e); _d.copy(s.aim); const range = ropeRangeOf(w) + grace, bodyRange = LINE.bodyRange + grace;
   let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);

@@ -150,11 +150,11 @@ const flatLit = (o, glass = false) => { const m = new THREE.MeshLambertMaterial(
     if (uUp > 0.5) { vec3 gV = normalize(cameraPosition - vWorldP), gN = normalize(vWorldN), gH = normalize(uSun + gV); float gF = pow(1.0 - max(dot(gN, gV), 0.0), 3.0), gS = pow(max(dot(gN, gH), 0.0), 42.0), gP = smoothstep(0.32, 0.62, diffuseColor.b); reflectedLight.directDiffuse += (vec3(0.72, 0.88, 1.0) * gF * 0.36 + vec3(1.0, 0.96, 0.84) * gS * 0.85) * gP * uUp; }` : ''}`); }; return m; };
 
 // the room for these boxes (map: which of citylook.js's): { group, tick(camera), dispose() }
-// (the land of the Great Tree, where a world has it, is drawn with the city's stone; what stands on it is greatroom.js's, and takes none of the city's dice: every house keeps its colour)
+// (the land of the Great Tree, where a world has it, is drawn with the city's stone; what stands on it is greatroom.js's, and takes none of the city's dice, nor do the pieces more its land's own wall has: every house keeps its colour)
 export function buildCityRoom(map, all, sun, haze, zenith) {
   const great = all.some(s => s.part === 'land') ? GREAT : null, stars = great ? all.filter(s => !ofTree(s) && s.part !== 'land') : all;
   CITY_MAT.uSun.value.copy(sun).normalize();
-  const group = new THREE.Group(), bk = {}, room = { ...cityRoom(map), great }, size = room.size, y0 = room.floor, rd = mulberry(stars.length * 7 + 5); let bin = '';
+  const group = new THREE.Group(), bk = {}, room = { ...cityRoom(map), great }, size = room.size, y0 = room.floor, walls = great => quayWall({ size, floor: y0, river: room.land ? room.land.river : [], great }), rd = mulberry((stars.length - (great ? walls(true).filter(b => !b[6]).length - walls(false).filter(b => !b[6]).length : 0)) * 7 + 5); let bin = '';
   const quad = (look, pts, nor, uvs, cols) => { const b = bk[look + bin] || (bk[look + bin] = { look, pos: [], nor: [], uv: [], col: [], idx: [] }), n = b.pos.length / 3; pts.forEach((p, i) => { b.pos.push(...p); b.nor.push(...nor); b.uv.push(...uvs[i]); b.col.push(...cols[i]); }); b.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
   // a wall in strips: darker toward the street, where the sky is narrow
   const dim = y => 0.6 + 0.4 * Math.min(1, Math.max(0, (y - y0) / 26));
@@ -183,7 +183,7 @@ export function buildCityRoom(map, all, sun, haze, zenith) {
   const sea = new THREE.Mesh(new THREE.CircleGeometry(great ? 1900 : 860 + out, 48).rotateX(-Math.PI / 2), seaMat); sea.position.y = room.land ? y0 - room.land.deep - 0.2 : y0 - 1.5; group.add(sea);
   mats.quay = flatLit({ color: 0xd8d0c0 }); const dams = [];
   // (where the river runs out under it, that piece is a mesh of its own: it goes down as the mist opens, and the water falls)
-  for (const [x, y, z, sx, sy, sz, dam] of quayWall({ size, floor: y0, river: room.land ? room.land.river : [], great: !!great })) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mats.quay); m.position.set(x, y, z); group.add(m); if (dam) dams.push(m); }
+  for (const [x, y, z, sx, sy, sz, dam] of walls(!!great)) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mats.quay); m.position.set(x, y, z); group.add(m); if (dam) dams.push(m); }
   const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.far = flatLit({ color: 0xffffff }), 150), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color(); for (let i = 0; i < 150; i++) { const a = i / 150 * Math.PI * 2 + rd() * 0.05, d = 400 + out * 1.3 + rd() * 170, h = 25 + Math.pow(rd(), 2) * 150, w = 18 + rd() * 26; m4.compose(new THREE.Vector3(Math.cos(a) * d, y0 + h / 2 - 2, Math.sin(a) * d), q, great && bulge(a) > 0.1 ? NONE : new THREE.Vector3(w, h, w)); /* (past the land of the Great Tree there is only the sea) */ far.setMatrixAt(i, m4); far.setColorAt(i, tint.setRGB(0.62 + rd() * 0.2, 0.66 + rd() * 0.16, 0.72 + rd() * 0.14)); } far.frustumCulled = false; group.add(far);
   const dome = new THREE.SphereGeometry(300, 32, 20), sp = dome.attributes.position, sc = [], lo = new THREE.Color(haze), hi = new THREE.Color(zenith), warm = new THREE.Color(0xfff1d6), d = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(sun)); c.copy(lo).lerp(hi, Math.min(1, Math.pow(Math.max(0, d.y), 0.7) * 1.25)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.5 + Math.pow(sd, 80) * 0.6)); sc.push(c.r, c.g, c.b); } dome.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));

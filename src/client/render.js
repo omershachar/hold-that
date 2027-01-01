@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSlots } from './drawslots.js';
 import { carries, L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE, GUARD, mainHand, swordSide, twoHands, bladeOf, LONG, handsFree, ropeOn, bind, bound, PLAY, mulberry } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { rayEnv, sweepEnv, guardLine, RECOIL, swingPose, swingAngle, arcAngle, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed, vinesOf } from '../sim/index.js';
+import { rayEnv, sweepEnv, guardLine, RECOIL, swingPose, swingAngle, arcAngle, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed, vinesOf, vineHangs } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
@@ -2215,7 +2215,7 @@ function ropeHand(s, l, own, out) {
   out.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos); return 0;
 }
 function heldRope(s, l, own, dt, g) {
-  const seat = ropeHand(s, l, own, _la), tail = seat === 1, end = ropeEnd(l), near = s === own || _la.distanceToSquared(_cw) < ROPE_LOOK.far * ROPE_LOOK.far; _la.toArray(_ha); if (l.vine !== undefined && ropeVines && ropeVines.hold(l.vine, _la)) return; /* (a vine in the hand is the vine itself, no rope: greatroom.js) */ _ha.length = 3; end.toArray(_en); ropeColour(s); if (seat === 2 && near) ropeStrip(_coil, COIL.n, 1, -3, 1);
+  const seat = ropeHand(s, l, own, _la), tail = seat === 1, end = ropeEnd(l), near = s === own || _la.distanceToSquared(_cw) < ROPE_LOOK.far * ROPE_LOOK.far; _la.toArray(_ha); if (l.vine !== undefined && ropeVines && ropeVines.hold(l.vine, _la, s.id, l.wraps)) { const S = ropeSlots.get(s.id * 2 + (l.side > 0 ? 1 : 0)); if (S && S.on) S.on = S.near = S.tail.on = false; return; } /* (a vine in the hand is the vine itself, no rope: greatroom.js. The rope he had for it while another was on it is gone, not dropped) */ _ha.length = 3; end.toArray(_en); ropeColour(s); if (seat === 2 && near) ropeStrip(_coil, COIL.n, 1, -3, 1);
   const key = s.id * 2 + (l.side > 0 ? 1 : 0); let S = ropeSlots.get(key); if (!S) ropeSlots.set(key, S = { r: ropeSpare.pop() || newRope(), tail: newTail(), on: false, near: false, seen: 0, at: V3(), body: null, vel: V3(), path: [], len: 0, s, eye: false });
   if (S.on && (S.body !== l.body || (!l.body && !(l.car && S.car === l.car) && S.at.distanceToSquared(l.at) > 2.25))) dropRope(S, g); // (that hand has thrown another)
   const fresh = !S.on; S.on = true; S.seen = ropeFrame; S.body = l.body; S.car = l.car; S.at.copy(l.at); S.vel.copy(s.vel); S.s = s; S.arm = tail && s !== own && !pilotOn ? _seat.arm : -1; const d = _la.distanceTo(end);
@@ -2242,7 +2242,7 @@ function ropeNear(x, y, z, n) { const h = nearestSurface(_np.set(x, y, z), _nn, 
 export function renderLines(world, own, dt = 0) {
   let n = 0; ropeN = 0; ropeFrame++; camera.updateMatrixWorld(); camera.getWorldPosition(_cw); const g = world.gravity || 0;
   if (world !== ropeWorld) { ropeWorld = world; for (const S of ropeSlots.values()) S.on = S.near = false; while (ropeLoose.length) ropeSpare.push(ropeLoose.pop().r); }
-  ropeVines = world.great && cityOn && cityNow && cityNow.vines || null; if (ropeVines) { ropeVines.set(vinesOf(world)); ropeVines.begin(); }
+  ropeVines = world.great && cityOn && cityNow && cityNow.vines || null; if (ropeVines) { ropeVines.set(vinesOf(world), v => vineHangs(world, v)); ropeVines.begin(); }
   for (const s of world.soldiers) { if (s.dormant) continue; if (s.line) { heldRope(s, s.line, own, dt, g); n++; } if (s.line2) { heldRope(s, s.line2, own, dt, g); n++; } }
   if (ropeVines) ropeVines.end(Math.min(dt, 0.1));
   for (const S of ropeSlots.values()) if (S.on && S.seen !== ropeFrame) dropRope(S, S.s.dormant ? 0 : g);

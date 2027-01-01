@@ -18,3 +18,8 @@ test('a vine taken or let go never jumps, and it swings itself to rest', () => {
   for (let i = 0; i < 90; i++) { const a = -0.06 + i * 0.008; stepVine(V, [Math.sin(a) * 20, -Math.cos(a) * 20, 0], 1 / 60); see(); } assert.ok(most < 1.6, `taken: ${most} m in a frame`); most = 0;
   let n = 0; while (stepVine(V, null, 1 / 60)) { see(); assert.ok(++n < 3000, 'it comes to rest'); } assert.ok(n > 60); assert.ok(most < 2, `let go: ${most} m in a frame`); assert.ok(gap(rows(V).at(-1), [0, -40, 0]) < 1e-6);
 });
+
+test('a vine that lies round a bough goes through every bend and the hand, and hangs on under it', () => {
+  const V = newVine(40), way = [[3, -6, 0], [3, -7, 1]], hand = [-4, -16, 2]; for (let i = 0; i < 30; i++) stepVine(V, hand, 1 / 60, way); const L = rows(V); assert.equal(L.length, VINELOOK.rows); [[0, 0, 0], ...way, hand].forEach((p, i) => assert.ok(gap(L[i], p) < 1e-6, `row ${i}`)); assert.ok(L.flat().every(Number.isFinite)); assert.ok(Math.abs(long(L) - 40) < 0.6, String(long(L))); assert.ok(L.at(-1)[1] < hand[1] - 10);
+  stepVine(V, null, 1 / 60); assert.ok(rows(V).flat().every(Number.isFinite), 'let go'); for (let i = 0; i < 5; i++) stepVine(V, hand, 1 / 60, Array.from({ length: 6 }, (_, i) => [i, -i - 1, 0])); assert.ok(rows(V).length === VINELOOK.rows && rows(V).flat().every(Number.isFinite), 'the most bends there are');
+});
