@@ -14,7 +14,7 @@ import {
   flagsOn, carInReach, seatFor, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
-import { shownWorld, rootWorld } from '../sim/index.js';
+import { shownWorld, rootWorld, hallTurns } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
@@ -2707,10 +2707,10 @@ let freecam = null; // debug only: hold the camera somewhere to look at the worl
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 // both: the commands of both players of one machine (duo.js), this page's own among them
-// He went through a gate of one of the city's buildings (halls.js): what is shown, heard and flown is the other world from this tick on. The keys he holds stay down and he goes on looking the way he looked, turned with the building's half turn
+// He went through a gate of one of the city's buildings (halls.js): what is shown, heard and flown is the other world from this tick on. The keys he holds stay down and he goes on looking the way he looked, turned where the building turns him
 function goThrough(to) {
-  handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier; world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
-  P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
+  handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier, turns = hallTurns(SIM_C.OPEN.halls.find(S => S.map === (out ? world : to).map)); world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
+  if (turns) P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
   resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.charge = null; P.aimAt = null; P.lineAim = P.lineAim2 = null; P.markS = null; P.missAt = 0; freshView(s); for (const m of world.soldiers) { m.ppos = null; m.pturn = null; }
   for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
   CALLOUTS.reset(); OUTS.reset(); hideCallout(); renderToons(); Audio.whoosh(1); FX.fovKick = 1.2; dlog('hall', { in: !out, map: world.map });

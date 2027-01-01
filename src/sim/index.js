@@ -37,7 +37,7 @@ export { TOW } from './tow.js';
 export { DRIVE, SEATS, HANG, seatOf, seatFor, carInReach } from './car.js';
 export { GAMES, flagsOn } from './games.js';
 export { REST } from './far.js';
-export { HALL, shownWorld, rootWorld } from './halls.js';
+export { HALL, hallTurns, shownWorld, rootWorld } from './halls.js';
 export { PEOPLE, EYES, MOOD } from './people.js';
 export { ROBOT, ROBOT_MOOD, ROBOT_LINES } from './robot.js';
 export { CHASE, WITNESS, PAIR, POLICE, CAR, ARREST, TAKE, WARDEN } from './chase.js';
