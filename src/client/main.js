@@ -11,7 +11,7 @@ import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
 import { readWorld,
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart, eyeOf,
-  flagsOn, carInReach, seatFor, seatNear, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
+  flagsOn, carInReach, seatFor, seatNear, vineNear, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
 import { shownWorld, rootWorld, hallTurns } from '../sim/index.js';
@@ -2380,7 +2380,7 @@ function updateStrikeCue(s) {
 const _gunAt = V3();
 function updateGunHud(s) {
   const play = state.mode === 'play' && !state.watching && isActive(s), gun = play ? gunOf(world, s) : null, near = play && !gun ? mountable(world, s) : null;
-  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.gorilla && gorillaUseWord(world, s) ? say(gorillaUseWord(world, s)) : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && s.sits == null && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
+  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.gorilla && gorillaUseWord(world, s) ? say(gorillaUseWord(world, s)) : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && s.sits == null && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : play && world.great && !s.line && canLine(s) && vineNear(world, s) >= 0 ? say(WORDS.vine) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
   const gh = $('gunhud'); gh.hidden = !gun;
   if (gun) { const st = gunState(gun), w = st.jam ? say(WORDS.arm.mg.jammed, st) : `${WORDS.arm.mg.heat} ${st.pct}%`, c = `${say(WORDS.arm.mg.fire)} · ${say(WORDS.arm.mg.leave)}`, wd = $('gunWord'), ctl = $('gunCtl');
     sty($('gunHeat'), 'width', `${st.pct}%`); gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }

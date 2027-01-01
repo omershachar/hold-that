@@ -52,6 +52,7 @@ export const WORDS = {
   // the games that wait on a roof (gameplay.js): the name by its marker and as it begins, what it is played to, and how it ends
   games: { name: { duel: 'Duel', team: 'Team Deathmatch', flag: 'Capture the Flag' }, to: n => 'First to ' + n, go: 'Fight', won: 'You won', lost: 'You lost', left: 'You left' },
   // by a seat (src/sim/seat.js)
+  vine: all(() => `${kbd('lineR')} Hold to take the vine`),
   sit: all(() => `${kbd('use')} Sit`), sitBtn: { down: ['Sit', 'down'], up: ['Stand', 'up'] },
   // the police's car, driven by you (driveplay.js)
   car: { take: { wheel: all(() => `${kbd('use')} Drive`), mate: all(() => `${kbd('use')} Ride`), top: all(() => `${kbd('use')} Hang on`) },

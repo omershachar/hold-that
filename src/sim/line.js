@@ -19,6 +19,7 @@ const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
 // grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
 export function pickAnchor(s, w = W, grace = 0, side = 0) {
+  if (w.great) { const i = vineNear(w, s); if (i >= 0) { const v = vinesOf(w)[i]; return { at: V3(v.x, v.y, v.z), body: null, vine: i }; } } // (a vine in reach is what his hand closes on, wherever he looks: greattree.js)
   const find = w.mv.rope.find, aimed = !!find && !!find.aim && !!w.mv.rope.swing; if (aimed && grace) { const a = pickAnchor(s, w, 0, side); if (a) return a; } // (what the mark shows is what the rope catches: the grace is only for a look that has nothing without it)
   eye(s, _e); _d.copy(s.aim); const range = ropeRangeOf(w) + grace, bodyRange = LINE.bodyRange + grace;
   let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);
@@ -90,12 +91,11 @@ const AROUND = [[0, 1], [0.2588, 0.9659], [0.5, 0.866], [0.7071, 0.7071], [0.866
 export const canLine = s => W.lines !== false && !s.noHands && !s.full && !s.fr.arms && (!s.carry || !!W.games) && !s.block && !s.heldBy && !s.hold && !s.zombie && (W.gravity ? W.tick >= s.stunT : s.lines > 0); // (under gravity there is no count: a hand's wait and the tank are the limits, world.js and gravity.js)
 // an endless battle (createWorld's lines: 'endless'): a rope fired uses none up, so a soldier in flight is never out of them. Everything else about a rope is the same
 export const endlessLines = w => w.lines === 'endless';
-const hangs = i => { const v = vinesOf(W)[i]; return V3(v.x, v.y, v.z); };
 export function fireLine(s, side) {
   if (!canLine(s)) return false;
-  const vine = W.great ? vineNear(W, s) : -1, a = vine >= 0 ? { at: hangs(vine), body: null } : pickAnchor(s, W, LINE.grace, side); if (!a) return false; // (a vine in reach is what his hand closes on: greattree.js)
+  const a = pickAnchor(s, W, LINE.grace, side); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
-  const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (a.car) l.car = a.car; if (vine >= 0) l.vine = vine; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
+  const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (a.car) l.car = a.car; if (a.vine !== undefined) l.vine = a.vine; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
   if (W.gravity) { if (!W.mv.rope.reel) ropeKick(s, l); /* (a rope that winds catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
   s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;
