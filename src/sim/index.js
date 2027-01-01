@@ -32,6 +32,7 @@ export { SCENES, SCENE, sceneOf, playScene, recordScene, replayScene, isSceneRec
 export { CITY, cityLayout } from './city.js';
 export { PLAY, playgroundLayout } from './playground.js';
 export { ROOFS, rooftopsLayout } from './rooftops.js';
+export { HOME, FURNITURE, pieceBox, homePieces, penthouseLayout } from './penthouse.js';
 export { GREAT, onGreat, pastCity, VINE, vinesOf, vineNear, vineHangs, vineLong } from './greattree.js';
 export { OPEN, openLayout, wetAt, riverMouths, quayWall } from './opencity.js';
 export { BRINK, ROCK, rockRows, rockTop } from './brink.js';

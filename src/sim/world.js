@@ -18,6 +18,7 @@ import { LOADOUTS, STAR_LOADOUTS, GRAVITY_ARMS, DEFAULT_ARMS, WEAPONS, SLOTS, bu
 import { cityLayout } from './city.js';
 import { playgroundLayout } from './playground.js';
 import { rooftopsLayout } from './rooftops.js';
+import { penthouseLayout, FURNITURE } from './penthouse.js';
 import { openLayout } from './opencity.js';
 import { riverOn, riverStep } from './river.js';
 import { towStep } from './tow.js';
@@ -216,10 +217,11 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, items = null, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, great = false, blade, aimAssist = null } = {}) {
+// home: the Penthouse only (penthouse.js): a list of the pieces that stand in it, by name. Unset: the room is empty
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, items = null, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, great = false, home = null, blade, aimAssist = null } = {}) {
   const def = battleDef(battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map)))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
-  if ((map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') && battle !== 'duel') map = DEFAULT_MAP; // the city and the playground too: they are for moving about in
+  if ((map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity' || map === 'penthouse') && battle !== 'duel') map = DEFAULT_MAP; // the city and the playground too: they are for moving about in
   // a room with gravity issues blades only (GRAVITY_ARMS), unless it is told its arms
   const heavy = mapGravity(map) > 0; if (typeof arms !== 'string' || !Object.hasOwn(LOADOUTS, arms)) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS;
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && sandbox === true) arms = heavy ? GRAVITY_ARMS : DEFAULT_ARMS; // a sandbox changes the world's one loadout (rearm): no mixed battle there
@@ -263,7 +265,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (cleanFireRate(fireRate) !== 1) w.fireRate = fireRate;
   if (Number.isInteger(ammo) && ammo >= 0 && ammo <= AMMO.most && !heavy) w.ammo = ammo; // magazines (ammo.js): the spares a suit is issued. Anything else: endless, and nothing of it in the hash or on the wire
   if (LOADOUTS[arms] && LOADOUTS[arms].mixed && !seats.length && (star === true || (star && typeof star === 'object'))) w.byPlace = true; // a mixed world made for a star (the showreel's): arms by place, as recorded (weapons.MIXED.place)
-  const wl = map === 'city' ? cityLayout(w.seed) : map === 'playground' ? playgroundLayout(w.seed, !!chase) : map === 'rooftops' ? rooftopsLayout(w.seed) : map === 'opencity' ? openLayout(w.seed, halls === true && seats.length === 1, brink === true && w.gravity > 0, great === true && brink === true && w.gravity > 0) : null; if (brink === true && map === 'opencity' && w.gravity > 0) { w.brink = true; if (great === true) w.great = true; } if (restsOn(map)) w.rests = true; if (!mapGates(map)) w.noGates = true; // (no opening in the room's walls)
+  const wl = map === 'city' ? cityLayout(w.seed) : map === 'playground' ? playgroundLayout(w.seed, !!chase) : map === 'rooftops' ? rooftopsLayout(w.seed) : map === 'opencity' ? openLayout(w.seed, halls === true && seats.length === 1, brink === true && w.gravity > 0, great === true && brink === true && w.gravity > 0) : map === 'penthouse' ? penthouseLayout(home) : null; if (brink === true && map === 'opencity' && w.gravity > 0) { w.brink = true; if (great === true) w.great = true; } if (restsOn(map)) w.rests = true; if (!mapGates(map)) w.noGates = true; // (no opening in the room's walls)
   if (wl) { w.starts = wl.starts; Object.defineProperty(w, 'groundAt', { value: wl.ground, enumerable: false, configurable: true }); }
   if (w.great) Object.defineProperty(w, 'greatAt', { value: wl.boxes.findIndex(b => b[6] === 'land'), enumerable: false, configurable: true }); // (where greattree.js's boxes begin)
   const octa = ([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; };
@@ -271,7 +273,8 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   else if (map === 'hull') { const hl = hullLayout(), n = hl.stars.length; w.stars = hl.stars.map(octa).concat(hl.pieces.map(([x, y, z, sx, sy, sz, part], j) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: n + j, c, h, min: c.clone().sub(h), max: c.clone().add(h), part }; if (HULL.deck.includes(part)) st.minor = true; return st; })); }
   else w.stars = w.round
     ? (map === 'deep' ? deepLayout : sphereLayout)(def.stars, def.seed).map(([x, y, z, s], i) => { const c = V3(x, y, z), h = V3(s, s, s); return { i, c, h, min: c.clone().sub(h), max: c.clone().add(h), s, minor: s < MINOR_STAR }; })
-    : (wl ? wl.boxes : (map === 'dojo' ? dojoLayout : map === 'cube' ? cubeLayout : isArenaRoom(map) ? () => ARENAS[map].pieces : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'quay') st.minor = true; return st; });
+    : (wl ? wl.boxes : (map === 'dojo' ? dojoLayout : map === 'cube' ? cubeLayout : isArenaRoom(map) ? () => ARENAS[map].pieces : starLayout)(def.stars, def.seed)).map(([x, y, z, sx, sy, sz, part, seat], i) => { const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i, c, h, min: c.clone().sub(h), max: c.clone().add(h) }; if (part) st.part = part; if (part === 'ground' || part === 'quay') st.minor = true; if (seat !== undefined) st.seat = seat; if (Object.hasOwn(FURNITURE, part)) st.piece = true; return st; });
+  if (wl && wl.boxes.some(b => b[7] !== undefined)) w.seats = w.stars.filter(st => st.seat !== undefined).map(st => st.i); // (a room with a place to sit in it from the start: the penthouse's couch)
   if (chase && (map === 'playground' || map === 'opencity') && w.gravity > 0) startChase(w, chase, seats.length, games === true && gamesOn(map)); // the police are after the player (chase.js); a world that does not ask has none of it
   w.cover = w.stars.filter(st => !st.minor); // what an army can hold; the rest are handholds
   if (map === 'hull' && HULL.guns.length) w.guns = makeGuns(HULL.guns); // the machine guns (mg.js): only a map that places some has the list
@@ -282,6 +285,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
     const br = cleanBotRespawn(botRespawn), out = br ?? (w.gravity > 0 || def.team === 1 ? null : BOT_RESPAWN.out); if (def.respawn != null && out != null) { w.botOut = out; if (br != null) w.botRespawn = br; }
     setupArena(w, def, seats, team);
     for (const side of seats) addPilot(w, side, { atGate: arena !== 'survival' });
+    if (map === 'penthouse') for (const s of w.soldiers) { (w.ownArms || (w.ownArms = {}))[s.id] = { arms: BARE, hand: null }; issueLoadout(s, w); } // (at home nobody has a weapon, nor is issued one)
     castStar(w, star);
     if ((car === true || car === 'shared') && carOn(map) && w.gravity > 0) startCar(w, car === 'shared'); // the police's flying car stands there empty, for a player to drive (car.js); a world that does not ask has none
     if (people === true && map === 'opencity' && w.gravity > 0) startPeople(w, wl.boxes); // people walk its streets (people.js); a world that does not ask has none

@@ -2913,6 +2913,7 @@ function spectateOwn(on) {
 // (while the last freeze is shown again the battle's own world is put by: it is still the battle)
 const sbxWorld = () => rootWorld(LK.real || world), sbxOn = () => !!SBX.scene && !!sbxWorld() && sbxWorld().sandbox && !state.online;
 
+const HOME_LINK = '#penthouse';
 /* ================= staged battles (scenes.js, cases.js) ================= */
 // A staged battle is a scene and the commands your seat was given in it: it is built, restarted and replayed by the rules' own replay, and this page never edits the world
 // seat: the player takes his seat even where the scene holds it out of the way (a page module's play(id, { seat: true }), extras.js); left out, such a scene is watched
@@ -2921,12 +2922,12 @@ function enterScene(scene, soon = true, seat = false) {
   const w = playScene(scene, [], { old: sbxWorld() && sbxWorld().sandbox ? sbxWorld() : null }); drainEvents(w); // (what happened before you came in is over: not ten seconds of shots and sounds in your first frame)
  
   startBattle(scene.world.battle ?? 0, { world: w, staged: scene.id.startsWith('case-') }); SBX.scene = scene; SBX.seat = seat === true; SBX.rec = TRY && TRY.makeRec(); SBX.feed = sceneFeeder(scene); if (soon) skipIntro();
-  if (SBX.kit && !DUO && !w.sv && !scene.id.startsWith('case-') && !(w.chase && w.chase.phase === 'jail')) { OPS.push({ op: 'kit', ...SBX.kit }); if (SBX.kit.arms) document.body.dataset.arms = SBX.kit.arms; }
+  if (SBX.kit && w.map !== 'penthouse' && !DUO && !w.sv && !scene.id.startsWith('case-') && !(w.chase && w.chase.phase === 'jail')) { OPS.push({ op: 'kit', ...SBX.kit }); if (SBX.kit.arms) document.body.dataset.arms = SBX.kit.arms; }
   const s = mySoldier(); faceScene(scene, s); if (soon && !seat && s && s.pos.lengthSq() > 250 * 250 && !(cityRoom(world.map) && s.pos.lengthSq() < 600 * 600)) spectateOwn(true); // a scene that holds your seat out of the way is watched
 }
-// a test moment, or one of the Open City's, that says which way he faces (its first `set` of your seat) opens with him looking that way: once, as it opens, and never again
+// a test moment, or one of the Open City's, or the Penthouse, that says which way he faces (its first `set` of your seat) opens with him looking that way: once, as it opens, and never again
 function faceScene(scene, s) {
-  if (!s || !/^(case|open)-/.test(scene.id)) return; let f = null; for (const t of Object.keys(scene.ops || {}).sort((a, b) => a - b)) { const o = scene.ops[t].find(q => q.op === 'set' && q.id === s.id && q.face); if (o) { f = o.face; break; } }
+  if (!s || !/^(?:(?:case|open)-|penthouse$)/.test(scene.id)) return; let f = null; for (const t of Object.keys(scene.ops || {}).sort((a, b) => a - b)) { const o = scene.ops[t].find(q => q.op === 'set' && q.id === s.id && q.face); if (o) { f = o.face; break; } }
   if (!f || Math.hypot(f[0], f[2]) < 1e-3) return; P.bodyQ.setFromAxisAngle(Y_AXIS, Math.atan2(-f[0], -f[2])); freshView(s);
 }
 function loadScene(id, seat = false) { if (DUO && id !== DUO.scene) return; const sc = typeof id === 'string' ? SCENE[id] : id; if (!sc || state.online) return; if (state.watching) spectateOwn(false); enterScene(sc, true, seat === true); }
@@ -3449,6 +3450,8 @@ const SHARE = makeSharePage({ box: $('shareBox'), mine: () => shareNow(baseSetti
 function everyonesNow() { askEveryone().then(o => { if (!o) return; if (state.mode !== 'title') store.set('everyone', o.setup); else if (takeEveryone(o.setup)) { followKeys(); settingsTaken(); } }); } // (asked where there is a Board: the default is kept beside it)
 // the status page's link (beside/services/status/status.html): Settings at Extras, where the host sees everyone's default. Once the title is up, and once: the address is put back, so a reload is the title
 if (location.hash === '#settings') { let n = 0; const t = setInterval(() => { if (state.mode === 'title' && bootDrawn) { clearInterval(t); history.replaceState(null, '', location.pathname + location.search); openSettings('title', 'extra'); } else if (++n > 200) clearInterval(t); }, 150); }
+// the Penthouse (src/sim/penthouse.js) is opened by its address alone, `#penthouse`, in place of the title: no button, list or word of the page leads to it yet. The address stays, so a reload is at home again
+if (!DUO && location.hash === HOME_LINK) { document.body.classList.add('homeward'); let n = 0; const t = setInterval(() => { if (state.mode === 'title' && bootDrawn) { clearInterval(t); document.body.classList.remove('homeward'); loadScene('penthouse'); } else if (++n > 400) { clearInterval(t); document.body.classList.remove('homeward'); } }, 50); }
 /* a teaser in the menu (teaser.js): the hat opens its film at once, with sound and full screen; closed, the hat goes until Settings brings it back.
    The game's own sound is held down under the film and given back after */
 { let hushed = false;
