@@ -24,6 +24,7 @@ import { MODE_IDS, modeFacts, modePic, startPlan, swordDuel, sizes, stepTeam, fi
 import { riverEvent, riverFrame } from './riverplay.js'; import { airFrame } from './airplay.js';
 import { peopleFrame, personEvent } from './peopleplay.js';
 import { robotFrame, robotEvent } from './robotplay.js';
+import { gorillaFrame, gorillaEvent, gorillaUseWord } from './gorillaplay.js';
 import { pairTalk } from './pairtalk.js';
 import { viewFov, startsAtOnce } from './view.js'; import { cityRoom } from './citylook.js';
 import { turnSince, withoutRoll, heldSide, GRIP_VIEW, clearAlong, gripEase, gripOffset, HIDE_AT } from './heldview.js';
@@ -960,7 +961,7 @@ function handleEvents() {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e); if (e.type === 'sbx' && e.op === 'cop' && !e.ok) flashStatus(e.why);
-    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'seat' && live && e.id === mine.id) { if (e.what === 'sit') sitView(mine); else P.sit = null; } if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
+    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'gorilla' && live) { const m = mySoldier(), t = gorillaEvent(e, camera.position, m ? m.id : -1); if (t) flashStatus(t); } if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'seat' && live && e.id === mine.id) { if (e.what === 'sit') sitView(mine); else P.sit = null; } if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
     if (e.type === 'chase' && live && !(e.what === 'shock' && !world.chase && e.id !== mine.id)) { chaseEvent(e, world.chase && world.chase.men ? mine.id : null); if (e.what === 'jail' && e.put && mine !== NOBODY && isHeld(world, myPilot)) { P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI); freshView(mine); } } // (one who begins in the cell looks at its gate; thrown in, he looks where he looked)
     switch (e.type) {
       // your own beam leaves the muzzle of the gun you see, wherever the view model holds it: at the side, or in the middle between the knees of a frozen-leg shield
@@ -2377,7 +2378,7 @@ function updateStrikeCue(s) {
 const _gunAt = V3();
 function updateGunHud(s) {
   const play = state.mode === 'play' && !state.watching && isActive(s), gun = play ? gunOf(world, s) : null, near = play && !gun ? mountable(world, s) : null;
-  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && s.sits == null && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
+  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.gorilla && gorillaUseWord(world, s) ? say(gorillaUseWord(world, s)) : play && world.seats && s.sits == null && seatNear (world, s) != null ? say(WORDS.sit) : play && world.car && s.sits == null && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
   const gh = $('gunhud'); gh.hidden = !gun;
   if (gun) { const st = gunState(gun), w = st.jam ? say(WORDS.arm.mg.jammed, st) : `${WORDS.arm.mg.heat} ${st.pct}%`, c = `${say(WORDS.arm.mg.fire)} · ${say(WORDS.arm.mg.leave)}`, wd = $('gunWord'), ctl = $('gunCtl');
     sty($('gunHeat'), 'width', `${st.pct}%`); gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }
@@ -2864,6 +2865,7 @@ function frameBody(now) {
   gameFrame(world, state.paused ? 0 : dt, state.mode === 'play'); // (the games on the roofs: gameplay.js)
   { const s = world && mySoldier(), at = pingFrame(world, s, camera, now / 1000, dt), el = $('pingmark'), on = !!at && state.mode === 'play'; if (el.hidden === on) el.hidden = !on; if (on) placeMarker(el, at.pos, $('pingdist'), WORDS.watch.apps.pings[at.id] || at.name); } // (the way to the place he asked for on the phone: ping.js)
   peopleFrame(state.mode === 'play' ? world : null, camera.position, now, state.paused ? 0 : dt); // (the people in the streets: peopleplay.js)
+  gorillaFrame(state.mode === 'play' ? world : null, world && mySoldier(), camera.position, now, state.paused ? 0 : dt); // (the gorilla: gorillaplay.js)
   robotFrame(state.mode === 'play' ? world : null, camera, now, state.paused ? 0 : dt); // (the annoying robot companion: robotplay.js)
   chaseFrame(world, state.paused ? 0 : dt, now, state.mode === 'play', myPilot); // (the police: chaseplay.js)
   if (drawHook && world && !skip) drawHook(world); // a tool's own hook, just before the picture is drawn

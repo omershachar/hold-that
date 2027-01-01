@@ -42,6 +42,7 @@ export { REST } from './far.js';
 export { HALL, hallTurns, shownWorld, rootWorld } from './halls.js';
 export { PEOPLE, EYES, MOOD } from './people.js';
 export { ROBOT, ROBOT_MOOD, ROBOT_LINES } from './robot.js';
+export { GORILLA, APE, GAIT, topAt } from './gorilla.js';
 export { CHASE, WITNESS, PAIR, POLICE, CAR, ARREST, TAKE, WARDEN } from './chase.js';
 export { COPS, CALL, copsNow, wantedNow, mayCall } from './police.js';
 export { gridOf } from './grid.js';

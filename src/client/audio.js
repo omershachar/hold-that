@@ -761,6 +761,11 @@ export const Audio = (() => {
     const lfo = ctx.createOscillator(); lfo.frequency.value = 25; const lg = ctx.createGain(); lg.gain.value = 20; lfo.connect(lg); lg.connect(o.frequency);
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 620; const g = ctx.createGain(); env(g, t, 0.14, 0.16 * vol, 0.72);
     o.connect(f); f.connect(g); g.connect(p); o.start(t); lfo.start(t); o.stop(t + 1); lfo.stop(t + 1); burst(t, 0.5, 'bandpass', 290, 0.07 * vol, p, 1); }
+  // the gorilla: a roar out of a big chest, long seconds of it
+  function roar(vol = 1, long = 1.4) { if (!ok() || vol < 0.02) return; const t = soon(), p = out(0, 0.9);
+    for (const [hz, v] of [[74, 0.3], [111, 0.16], [151, 0.1]]) { const o = ctx.createOscillator(), l = ctx.createOscillator(), lg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.8, t); o.frequency.linearRampToValueAtTime(hz * 1.5, t + long * 0.25); o.frequency.linearRampToValueAtTime(hz * 0.6, t + long); l.frequency.value = 31; lg.gain.value = hz * 0.3; l.connect(lg); lg.connect(o.frequency);
+      f.type = 'lowpass'; f.frequency.setValueAtTime(350, t); f.frequency.linearRampToValueAtTime(1300, t + long * 0.3); f.frequency.linearRampToValueAtTime(260, t + long); f.Q.value = 3; env(g, t, 0.08, v * vol, long); o.connect(f); f.connect(g); g.connect(p); o.start(t); l.start(t); o.stop(t + long + 0.3); l.stop(t + long + 0.3); }
+    burst(t, long * 0.8, 'bandpass', 420, 0.16 * vol, p, 0.8); }
   // the wave horn: two detuned low brass tones
   function horn() { if (!ok()) return; const t = soon(), p = out(0, 0.95); duck(0.28, 1.4);
     for (const f of [55, 73.4, 110, 110.9]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(260, t); lp.frequency.linearRampToValueAtTime(1150, t + 0.55);
@@ -858,7 +863,7 @@ export const Audio = (() => {
     splash, vacuum, pulse, siren, dial, mumble, whistle, cellDoor, chirp, health, hear, hold, tap, untap,
     init, wind, zap, pop, rifle, shotgun, mg, mgHit, jam, bolt, magOut, magIn, magReady,
     lob, tick, iceBurst, freeze, hurt, thud, cleave, bump, crawlTick, click, chime, radio,
-    fanfare, whoosh, slash, clink, shatter, growl, horn, lineFire, lineOff, ropeCut, snag,
+    fanfare, whoosh, slash, clink, shatter, growl, roar, horn, lineFire, lineOff, ropeCut, snag,
     whip, whipLand, slam, handCatch, airStart, air, airStop, breath, toggleMute, applyVolumes,
     pageShown, far, Music, sfxLevel: () => levelOf(sfxBus), outLevel: () => levelOf(sfxOut),
     get farStage() { return farStage; }, get muted() { return muted; }, get ready() { return !!ctx; },

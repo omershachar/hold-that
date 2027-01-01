@@ -1,0 +1,35 @@
+// The gorilla of the Open City (src/sim/gorilla.js): what he does to whom he catches, in the order he does it, that he is never inside anything, and that a world with him in it replays, is written down and is copied as any other
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { playScene, step, setCommand, emptyCommand, drainEvents, stateHash, topAt, APE, OPEN, R } from '../src/sim/index.js';
+import { writeWorld, readWorld } from '../src/sim/keep.js';
+import { copyWorld, twins } from '../src/sim/copy.js';
+import { wetAt } from '../src/sim/opencity.js';
+
+const op = o => ({ ...emptyCommand(), sbx: [o] }), world = (at, after) => { const w = playScene('sharedcity'); for (let i = 0; i < 90; i++) step(w); setCommand(w, 2, op({ op: 'gorilla', at, ...(after && { after }) })); step(w); drainEvents(w); for (let p = 0; p < 3; p++) setCommand(w, p, emptyCommand()); return w; };
+const go = (w, most, until = null, each = () => {}) => { const seen = []; for (let i = 0; i < most; i++) { step(w); const ev = drainEvents(w); seen.push(...ev.filter(e => e.type === 'gorilla')); each(ev); if (until && until(ev)) return seen; } return until ? assert.fail(`not in ${most} ticks: ${seen.map(e => e.what).join(' ')}`) : seen; };
+const said = what => ev => ev.some(e => e.type === 'gorilla' && e.what === what);
+
+test('he catches a player on a roof, throws him across the city twice, and the third time gives him to the police; twice over, and they are no more men for it', () => {
+  const w = world([-60, 0, -60], [0]), s = w.pilots[0].soldier, G = w.gorilla, calls = [], cops = []; let above = true;
+  const each = ev => { for (const e of ev) if (e.type === 'gorilla' && !['leap', 'land'].includes(e.what)) { calls.push(e.what); if (e.what === 'landed') { assert.ok(!s.full); assert.ok(Math.abs(s.pos.y - R - topAt(s.pos.x, s.pos.z, 1)) < 1.2, 'just over the ground'); assert.equal(wetAt(s.pos.x, s.pos.z), null); assert.ok(s.pos.y < OPEN.floor + 3); } } if (!G.arc && G.pos.y < topAt(G.pos.x, G.pos.z) - 0.01) above = false; };
+  for (let round = 0; round < 2; round++) { calls.length = 0; go(w, 150 * 60, said('gave'), each); assert.deepEqual(calls.filter(c => c !== 'after' && c !== 'come'), ['grab', 'throw', 'landed', 'grab', 'throw', 'landed', 'grab', 'gave']); assert.equal(w.chase.phase, 'jail'); cops.push(w.chase.cops.length);
+    let n = 0; go(w, 60 * 60, () => w.chase.phase === 'free', () => { const c = emptyCommand(); c.use = n++ % 70 === 0; setCommand(w, 0, c); }); setCommand(w, 0, emptyCommand()); }
+  assert.ok(above, 'never inside a box'); assert.equal(cops[1], cops[0]);
+});
+test('a world read while he holds somebody, while somebody flies and while he leaps goes on as the one it was written from, and so does a copy', () => {
+  const a = world([-60, 0, -60], [0]), b = playScene('sharedcity'), c = playScene('sharedcity'), T = twins(a, c); // (b: through the text, c: copied)
+  for (const when of [() => a.gorilla.arc, () => a.gorilla.mode === APE.wind, () => a.gorilla.thrown]) { go(a, 60 * 60, () => when()); delete a.ways; delete b.ways; readWorld(b, writeWorld(a)); copyWorld(a, c, T); assert.equal(stateHash(b), stateHash(a)); assert.equal(stateHash(c), stateHash(a)); for (let i = 0; i < 240; i++) for (const w of [a, b, c]) { step(w); drainEvents(w); } assert.equal(stateHash(b), stateHash(a)); assert.equal(stateHash(c), stateHash(a)); }
+});
+test('the banana from its tree makes him a friend, who leaves him alone and beats the one he strikes', () => {
+  const w = world([150, 0, -20]), G = w.gorilla, p = w.pilots[0], s = p.soldier, use = () => { const c = emptyCommand(); c.use = true; setCommand(w, 0, c); step(w); setCommand(w, 0, emptyCommand()); return drainEvents(w); };
+  const B = G.banana; assert.ok(B && B.at.y < OPEN.floor + 9, 'it hangs where a hand can reach'); s.pos.set(B.at.x - 1, topAt(B.at.x - 1, B.at.z, 0.5) + R + 0.05, B.at.z); s.vel.set(0, 0, 0); assert.ok(s.pos.distanceTo(B.at) < 3.4);
+  assert.ok(said('took')(use())); assert.equal(B.by, 0); G.pos.set(s.pos.x - 5, topAt(s.pos.x - 5, s.pos.z), s.pos.z); assert.ok(said('friend')(use())); assert.equal(G.friend, 0); assert.equal(G.held, -1);
+  const calls = go(w, 20 * 60).map(e => e.what); assert.ok(!calls.includes('grab'), calls.join());
+  setCommand(w, 0, op({ op: 'bot', at: [s.pos.x - 4, s.pos.y, s.pos.z], side: 1, level: 0 })); step(w); setCommand(w, 0, emptyCommand()); const id = drainEvents(w).find(e => e.type === 'sbx' && e.op === 'bot').id, o = w.soldiers[id];
+  w.events.push({ t: w.time + 1 / 60, type: 'cut', by: s.id, id }); go(w, 20 * 60, said('smash')); assert.ok(o.vel.length() > 5, 'he flies');
+});
+test('whom he holds is let go when the gorilla is taken out of the city, and a list without him spares him', () => {
+  const w = world([-60, 0, -60], [0]), s = w.pilots[0].soldier; go(w, 60 * 60, said('grab')); setCommand(w, 2, op({ op: 'gorilla', off: true })); step(w); drainEvents(w); assert.equal(w.gorilla, undefined); setCommand(w, 2, emptyCommand()); for (let i = 0; i < 120; i++) step(w); assert.ok(w.tick >= s.stunT && !s.full);
+  const v = world([-60, 0, -60], [1]); v.pilots[1].soldier.pos.set(300, OPEN.floor + R, 100); go(v, 10 * 60); assert.equal(v.gorilla.prey, v.pilots[1].soldier.id);
+});

@@ -9,6 +9,7 @@ export function pingPlaces(w) {
   if (w.games) for (const S of w.games.spots) L.push({ id: S.id, at: [V3().fromArray(S.at)], there: s => Math.hypot(s.pos.x - S.at[0], s.pos.z - S.at[2]) < S.ring && Math.abs(s.pos.y - S.at[1]) < 3 });
   if (w.halls) for (const S of OPEN.halls) L.push({ id: S.map, name: MAPS[S.map], icon: 'room-' + S.map, at: [-1, 1].map(k => V3(S.at[0], OPEN.floor + R, S.at[1] + k * (S.side[1] + 4))), there: () => !!w.inner });
   if (w.car) L.push({ id: 'ride', at: [w.car.pos], live: true, there: s => !!s.drives });
+  if (w.gorilla && w.gorilla.banana && w.gorilla.banana.by < 0 && w.tick >= w.gorilla.banana.back) { const at = w.gorilla.banana.at; L.push({ id: 'banana', at: [at], there: s => s.pos.distanceTo(at) < 4 }); } // (where it hangs: gorilla.js)
   return L;
 }
 export const nearDoor = (at, p) => at.reduce((a, b) => b.distanceToSquared(p) < a.distanceToSquared(p) ? b : a);

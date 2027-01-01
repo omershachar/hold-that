@@ -379,6 +379,20 @@ function jail(me, put) {
   C.cops.forEach((s, i) => { if (s === g) return; still(s); s.vel.set(0, 0, 0); const h = C.holders.indexOf(s); if (h < 0 || put) { s.dormant = true; s.cop.walk = null; return; } s.cop.walk = { to: P3(J.lobby.x[0] + 2 + h * 2.2, J.lobby.z[1] - 2.5), via: P3(GX, DZ), v: ARREST.inside }; });
   emit('chase', { what: 'jail', at: J.at, put });
 }
+/* Brought to them by somebody else (gorilla.js), and put in the cell at once: false, they will not have him now (nothing has begun, or they are busy with another). here: the players who are there, by number, null for all; a cell kept for one who has left the game is given to him.
+   One of those they have already is the guard: without that each of these would post a new man */
+export function bringIn(me, here = null) {
+  const C = W.chase; if (!C || C.t0 == null || me.pilot == null || me.gone || me.full || !C.men && runner(W) !== me) return false;
+  if (C.phase === 'caught') return false; if (C.phase === 'jail') { if (!here || here.includes(C.who) || C.who === me.pilot) return false; letOut(runner(W)); }
+  if (C.men) { C.men[C.who].cuffed = false; C.who = me.pilot; } if (me.drives) getOut(W, me); if (me.sits != null) standUp(me); still(me); me.vel.set(0, 0, 0);
+  Object.assign(C, { out: null, angry: null, sorry: 0, says: false, landed: false, due: null, fling: null, hands: true, breaks: 0, grip: 0 }); C.gang = []; C.filmer = null;
+  C.holders = C.cops.filter(s => !s.full && !s.gone).sort((p, q) => p.dormant - q.dormant || p.id - q.id).slice(0, 3); for (const s of C.cops) if (s.cop.downT) { s.cop.downT = 0; s.prone = false; }
+  jail(me, true); return true;
+}
+// he who had the cell is not there any more: out of it, before the station's door, with his own things, and nobody is after him
+function letOut(me) {
+  const C = W.chase; still(me); me.pos.set(PLAY.east.x - 3, FOOT, DZ); me.vel.set(0, 0, 0); me.prone = me.noHands = false; me.stunT = W.tick; if (W.ownArms) delete W.ownArms[me.id]; issueLoadout(me, W); gate(false); C.phase = 'free'; if (C.men) C.men[C.who].wanted = false;
+}
 // the guard has had enough: the gate opens, he comes in, and he calls more of them in (the ones in the lobby, and as many again as are missing). The last of them films it
 function enrage(g) {
   const C = W.chase; if (C.angry || C.out || !g) return; C.angry = 'in'; C.sorry = 0; C.allIn = false; C.due = null; C.turn = 0; gate(true);
