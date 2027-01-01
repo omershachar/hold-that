@@ -35,9 +35,10 @@ async function session(fresh) {
 
 const [cmd, arg = '{}'] = process.argv.slice(2);
 if (!cmd || cmd === '--help') { console.error('usage: mcp-call.mjs <tool> [json-args] | --list | --new, such as: mcp-call.mjs battle_start \'{"battle":"duel"}\''); process.exit(2); }
+let args; if (cmd !== '--list' && cmd !== '--new') try { args = JSON.parse(arg); } catch (e) { console.error(`bad JSON argument (${e.message.replace(/\s+/g, ' ')}); pass a JSON object, such as: mcp-call.mjs battle_start '{"battle":"duel"}'`); process.exit(2); }
 let sid = await session(cmd === '--new');
 if (cmd === '--new') { console.log(`new session ${sid}`); process.exit(0); }
-const call = s => cmd === '--list' ? rpc('tools/list', {}, s) : rpc('tools/call', { name: cmd, arguments: JSON.parse(arg) }, s);
+const call = s => cmd === '--list' ? rpc('tools/list', {}, s) : rpc('tools/call', { name: cmd, arguments: args }, s);
 let r = await call(sid);
 if (r.stale) { sid = await session(true); r = await call(sid); }
 if (r.msg.error) { console.error(JSON.stringify(r.msg.error)); process.exit(1); }
