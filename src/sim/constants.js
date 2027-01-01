@@ -186,7 +186,7 @@ export const CROUCH = { eye: 0.4, walk: 0.5 };
 export const PRONE = { hold: 0.5, r: 0.35, drop: 0.7, eye: 1.32, walk: 0.12, notice: 0.4, rise: 0.65, riseMin: 0.3 };
 // Crouch-slide (a world made with `stance: true`): pressing Tuck while sprinting on a floor with gravity slides low along the ground; pressing Tuck without sprint brakes rapidly into a crouch.
 // minSpeed: m/s along the floor needed to start a slide; boost: m/s added at the start (capped at maxSpeed); endSpeed: m/s where the slide finishes; drag: m/s2 deceleration; steer: m/s2 lateral control; cd: s between slides; grace: s window before stop where releasing Tuck stays crouched; eye: m eye drop while sliding; brakeDamp/brakeDrag: rapid crouch-brake deceleration when not sprinting
-export const SLIDE = { minSpeed: 5.5, boost: 1.5, maxSpeed: 17.5, endSpeed: 2.4, drag: 22, steer: 3.5, cd: 0.35, grace: 0.25, eye: 0.58, brakeDamp: 8, brakeDrag: 30 };
+export const SLIDE = { minSpeed: 5.5, boost: 2.0, maxSpeed: 18.5, endSpeed: 2.4, drag: 14.5, steer: 3.5, cd: 0.35, grace: 0.25, eye: 0.58, brakeDamp: 8, brakeDrag: 30 };
 // Dolphin dive (a world made with `stance: true`): jumping while running and holding Tuck long in the air dives horizontally into full prone on landing.
 // minSpeed: horizontal m/s needed; hold: seconds Tuck is held in the air (> ROLLPOSE.press so quick taps still roll); boost/maxSpeed: forward lunge m/s; lift: minimum upward m/s on launch; landKeep: share of horizontal speed kept as a brief chest-skid on landing
 export const DIVE = { minSpeed: 5.5, hold: 0.28, boost: 2.5, maxSpeed: 19, lift: 1.5, landKeep: 0.4 };

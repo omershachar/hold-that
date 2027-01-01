@@ -95,7 +95,7 @@ test('pressing C while sprinting starts a controlled crouch-slide with lowered e
   assert.ok(Math.abs((eyeOf(s, V3()).y - s.pos.y) - (EYE - SLIDE.eye)) < 1e-6, 'lowered slide eye height');
   for (let i = 0; i < 120 && s.slide; i++) tick(1, { ...FAST, tuck: false });
   const dist = Math.abs(s.pos.z - startZ);
-  assert.ok(dist > 3 && dist < 8.5, `controlled sprint slide distance: ${dist.toFixed(2)} m`);
+  assert.ok(dist > 8 && dist < 13, `controlled sprint slide distance: ${dist.toFixed(2)} m`);
 });
 
 test('holding C through the whole slide ends lying down (prone) even if still holding Shift+W', () => {

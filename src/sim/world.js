@@ -401,6 +401,17 @@ function proneRule(s, c) {
 //   - Standing + press Tuck slow/still: toggle crouch; keep holding PRONE.hold -> prone.
 //   - Crouched + short press Tuck: stand up; hold PRONE.hold -> prone; try to run (sprint) or jump -> stand up.
 //   - Prone + press Tuck: back to crouch; try to run (sprint) -> cancel prone with get-up slowdown (PRONE.rise); jump -> stand up.
+// Rapid exponential + linear floor brake used for non-sprint crouch-braking and dolphin-dive chest-skid. Returns true while still braking.
+function brakeFloor(s, dt, handoffSp = 0) {
+  const n = s.contact.n;
+  _v.copy(s.vel).addScaledVector(n, -s.vel.dot(n));
+  const curSp = _v.length();
+  if (curSp <= Math.max(0.1, handoffSp)) return false;
+  const nextSp = Math.max(0, curSp * dexp(-SLIDE.brakeDamp * dt) - SLIDE.brakeDrag * dt);
+  if (nextSp <= 0.1) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; return false; }
+  _v.multiplyScalar(nextSp / curSp); s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false;
+  return !(handoffSp > 0 && nextSp <= handoffSp);
+}
 function stanceRule(s, c, dt) {
   if (s.riseT > 0) s.riseT = Math.max(0, s.riseT - dt);
   const was = s.tuckWas, held = !!c.tuck, pressed = held && !was, released = !held && was;
@@ -475,14 +486,7 @@ function stanceRule(s, c, dt) {
   // Lying down (prone)
   if (s.prone) {
     if (!onFloor) { s.prone = false; s.wantCrouch = false; s.crouched = false; s.braking = false; s.tucked = false; return; }
-    const pn = s.contact.n;
-    _v.copy(s.vel).addScaledVector(pn, -s.vel.dot(pn));
-    const pSp = _v.length(), pWalk = (W.mv.walk || GRAV.walk) * PRONE.walk;
-    if (pSp > pWalk + 0.25) {
-      const nextSp = Math.max(0, pSp * dexp(-SLIDE.brakeDamp * dt) - SLIDE.brakeDrag * dt);
-      if (nextSp <= 0.1) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; s.braking = false; }
-      else { _v.multiplyScalar(nextSp / pSp); s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false; s.braking = true; }
-    } else s.braking = false;
+    s.braking = brakeFloor(s, dt, (W.mv.walk || GRAV.walk) * PRONE.walk + 0.25);
     if (wantRun && !s.braking && Math.hypot(s.vel.x, s.vel.z) <= 1.5) {
       s.prone = false; s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.braking = false; s.tuckT = 0; s.noProne = false; s.riseT = PRONE.rise;
     } else if (wantJump) {
@@ -507,15 +511,7 @@ function stanceRule(s, c, dt) {
       }
       if (s.braking) {
         if (!onFloor || s.roll || s.hold || s.heldBy || s.block || s.mount != null) s.braking = false;
-        else {
-          const n = s.contact.n;
-          _v.copy(s.vel).addScaledVector(n, -s.vel.dot(n));
-          const curSp = _v.length(), nextSp = Math.max(0, curSp * dexp(-SLIDE.brakeDamp * dt) - SLIDE.brakeDrag * dt);
-          const crouchWalk = (W.mv.walk || GRAV.walk) * CROUCH.walk;
-          if (nextSp <= 0.1) { s.braking = false; s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; }
-          else if (ml >= 0.05 && nextSp <= crouchWalk) { s.braking = false; _v.multiplyScalar(nextSp / curSp); s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false; }
-          else { _v.multiplyScalar(nextSp / curSp); s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false; }
-        }
+        else s.braking = brakeFloor(s, dt, ml >= 0.05 ? (W.mv.walk || GRAV.walk) * CROUCH.walk : 0);
       }
     }
     s.crouched = !!s.wantCrouch || !!s.prone; s.tucked = s.crouched || s.prone;
