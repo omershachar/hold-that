@@ -2,7 +2,7 @@
 // and the battle in the verdict replays to the same hashes in plain Node. One row a moment; exits 1 when one fails. [--only army,spin] [--cpu 2] [--seconds 8] [--size 1920x1080] [--parts] (where a frame's time went) [--shots <folder>] (pictures of the page)
 const path = require('path'), fs = require('fs'), { ARGS, launch, flownPlayers, wait } = require('./e2e-lib.cjs');
 ARGS.push('--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'); // a microphone that beeps, for the watch
-const url = process.argv[2], arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, only = arg('--only', null), cpu = +arg('--cpu', 1), secs = +arg('--seconds', 8), [width, height] = arg('--size', '1920x1080').split('x').map(Number);
+const url = new URL('?case=list', process.argv[2]).href, arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, only = arg('--only', null), cpu = +arg('--cpu', 1), secs = +arg('--seconds', 8), [width, height] = arg('--size', '1920x1080').split('x').map(Number);
 (async () => {
   const { CASES } = await import('../beside/testroom/cases.js'), S = await import('../src/sim/index.js'), browser = await launch(); flownPlayers(browser); let bad = 0;
   const ctx = await browser.newContext({ viewport: { width, height }, permissions: ['microphone'] }), page = await ctx.newPage(), errors = []; page.setDefaultTimeout(60000); await page.addInitScript(() => { try { localStorage.setItem('hold-that.tryAll', 'true'); } catch { } }); /* (every day of the list open) */ page.on('pageerror', e => errors.push(e.message));

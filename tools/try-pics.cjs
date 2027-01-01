@@ -2,7 +2,7 @@
 // The small pictures on the test room's list, beside/testroom/pics/<id>.webp, taken from the moments themselves: node tools/try-pics.cjs <url of a test room> [--only new-sword,talk] [--missing] [--jobs 2] [--seconds 2.5]
 // Look at them after (a moment may be caught facing a wall: take it again with other --seconds). Needs ImageMagick's convert.
 const path = require('node:path'), fs = require('node:fs'), { execFileSync } = require('node:child_process'), { launch, flownPlayers, wait } = require('./e2e-lib.cjs');
-const url = process.argv[2], arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, only = arg('--only', '').split(',').filter(Boolean), OUT = path.join(__dirname, '../beside/testroom/pics');
+const url = new URL('?case=list', process.argv[2]).href, arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, only = arg('--only', '').split(',').filter(Boolean), OUT = path.join(__dirname, '../beside/testroom/pics');
 const save = (id, png) => execFileSync('convert', ['png:-', '-resize', '320x180^', '-gravity', 'center', '-extent', '320x180', '-quality', '72', path.join(OUT, id + '.webp')], { input: png });
 (async () => {
   const { CASES, NEW } = await import('../beside/testroom/cases.js'), fits = c => only.length ? only.includes(c.id) : !process.argv.includes('--missing') || !fs.existsSync(path.join(OUT, c.id + '.webp')); fs.mkdirSync(OUT, { recursive: true });

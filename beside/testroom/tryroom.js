@@ -3,7 +3,7 @@
 // Only a build made with VITE_TRY=1 has this file (main.js): a released game holds none of it. What is measured and written down is trylog.js's; the moments are beside/testroom/cases.js.
 // The server's end is tools/try.mjs: GET /try/state (the build, the verdicts so far, a moment an agent asks for), POST /try/report, POST /try/why (what was wrong, added to a Bad already saved).
 import './tryroom.css';
-import { CASES, caseById, NEW, byDay, dayOf, stampOf, untried, firstSeen } from './cases.js';
+import { CASES, OPENS_ON, caseById, NEW, byDay, dayOf, stampOf, untried, firstSeen } from './cases.js';
 // a picture of each thing on the list, by its id (node tools/try-pics.cjs makes them)
 const PICS = Object.fromEntries(Object.entries(import.meta.glob('./pics/*.webp', { eager: true, query: '?url', import: 'default' })).map(([p, u]) => [p.slice(7, -5), u]));
 import { KEY } from '../../src/client/keys.js';
@@ -68,7 +68,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
   list.addEventListener('toggle', e => { const d = e.target.dataset && e.target.dataset.day; if (!d || !e.target.isConnected) return; if (d === topDay()) shutTop = !e.target.open; else if (e.target.open) unfolded.add(d); else unfolded.delete(d); }, true);
   // what is new and no staged moment: the game itself, opened at it
   function openNew(id) {
-    const to = NEW.find(n => n.id === id); if (!to) return; if (S.stale) { location.replace(pageAt(null)); return; }
+    const to = NEW.find(n => n.id === id); if (!to) return; if (S.stale) { location.replace(pageAt('list')); return; }
     tried(to);
     if (to.opens === 'talk') { if (!canRecord() && S.state.secure) { location.href = S.state.secure + '?case=play-ground'; return; } b.Audio.init(); play('play-ground'); return; }
     list.hidden = true; S.at = null; S.bad = null; service(true); drawStrip(); document.getElementById(to.opens === 'two' ? 'pairBtn' : 'sandboxBtn').click();
@@ -183,8 +183,8 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
   async function poll() {
     let s = null; try { const r = await fetch('/try/state', { cache: 'no-store' }); if (r.ok) s = await r.json(); } catch { } if (!s) return;
     const first = !S.state.build, mine = first ? s.build : S.state.build; S.stale = s.build !== mine; S.state = { ...s, build: mine };
-    if (S.stale && !list.hidden && !b.wrist.busy) { location.replace(pageAt(null)); return; } // (never in the middle of a battle, and back at the list: a link's moment is not opened twice by itself)
-    if (first) { S.order = s.order ? s.order.n : 0; const want = new URLSearchParams(location.search).get('case'); if (want && CASES.some(c => c.id === want)) play(want); else openList(); } /* (?case=<id>: a link straight into one moment) */ 
+    if (S.stale && !list.hidden && !b.wrist.busy) { location.replace(pageAt('list')); return; } // (never in the middle of a battle, and back at the list: a link's moment is not opened twice by itself)
+    if (first) { S.order = s.order ? s.order.n : 0; const want = new URLSearchParams(location.search).get('case') || OPENS_ON; if (CASES.some(c => c.id === want)) play(want); else openList(); if (want === 'list') history.replaceState(null, '', pageAt(null)); } /* (?case=<id>: a link straight into one moment; list: the list) */ 
     // an agent's "try this one" is an offer, first on the list and on the watch: going there is his own press
     else if (s.order && s.order.n > S.order) { S.order = s.order.n; S.asked = caseById(s.order.id); if (S.asked && !list.hidden) { drawList(); list.querySelector('button.next').focus(); } else if (S.asked) tell(`Next to try: ${S.asked.name}`, { sub: isTouch ? 'Press Change to go there.' : `${KEYS.remote} to go there.`, ms: 6000 }); }
   }
