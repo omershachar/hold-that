@@ -10,3 +10,7 @@ test('the city for three, read into a new one ten seconds in, is the same city t
   const a = playScene('sharedcity'); assert.equal(a.pilots.length, 3); run(a, 0, 600); const b = playScene('sharedcity'); readWorld(b, writeWorld(a)); assert.equal(stateHash(b), stateHash(a)); assert.equal(writeWorld(b), writeWorld(a));
   for (let i = 600; i < 1800; i += 100) { run(a, i, i + 100); run(b, i, i + 100); assert.equal(stateHash(b), stateHash(a), `tick ${i + 100}`); }
 });
+
+test('a kept world that names what every object has is refused', () => {
+  for (const row of ['[["o",[["__proto__",["u"]]]]]', '[["a",[],[["__proto__",["u"]]]]]', '[["o",[["constructor",1]]]]']) assert.throws(() => readWorld(row[3] === 'a' ? [] : {}, row), /no world has that/);
+});
