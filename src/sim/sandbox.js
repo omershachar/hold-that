@@ -17,6 +17,7 @@
 //                                                                       (guard, grab and line held until changed; fire, slash and throw once; at: [x, y, z], a point it turns to look at)
 //   { op: 'box', at: [x, y, z], r }                                    every box that meets the ball of radius r round `at` taken out: ropes on it break, whoever stands on it or holds it lets go,
 //   { op: 'box', add: [x, y, z, sx, sy, sz], part }                     a box put in, its middle and its sides, part 'rock' | 'log' | 'wall' | 'bridge' (rock when left out): solid and anchorable, a handhold, no cover an army holds
+//     seat: yaw                                                        and a seat: a player beside it sits down on top of it with Use, facing (sin yaw, 0, cos yaw) (seat.js; not in a room on a server)
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //     all: true                                                        the men of a city's games too, and the people in its streets: no game waits there any more, and nobody comes in again. Without it both stay, as they did in every recording made before it
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
@@ -33,6 +34,7 @@
 // Each op answers with an `sbx` event: { op, ok, ...what it made or changed } or { op, ok: false, why }.
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { takeWheel } from './car.js';
+import { standUp } from './seat.js';
 import { Quaternion } from 'three';
 import { V3, GRAV, LINE, TRIM, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R, qFromUnit } from './constants.js';
 import { clipsOn, freshAmmo } from './ammo.js';
@@ -93,7 +95,7 @@ const OPS = {
   endless: o => o.on === false ? { op: 'endless', on: false } : { op: 'endless' },
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
   box: o => { const B = SBX.box;
-    if (Array.isArray(o.add) && o.add.length === 6 && o.add.every(num)) return { op: 'box', add: o.add.map((v, i) => i < 3 ? clamp(v, -SBX.far, SBX.far) : clamp(v, B.size[0], B.size[1])), part: B.parts.includes(o.part) ? o.part : 'rock' };
+    if (Array.isArray(o.add) && o.add.length === 6 && o.add.every(num)) return { op: 'box', add: o.add.map((v, i) => i < 3 ? clamp(v, -SBX.far, SBX.far) : clamp(v, B.size[0], B.size[1])), part: B.parts.includes(o.part) ? o.part : 'rock', ...(num(o.seat) && { seat: clamp(o.seat, -2 * Math.PI, 2 * Math.PI) }) };
     if (Array.isArray(o.away)) return o.away.length && o.away.length <= B.most && o.away.every(n => Number.isInteger(n) && n >= 0) ? { op: 'box', away: [...new Set(o.away)] } : null; // (boxes that were put in, by their numbers, taken out again)
     const at = place(o.at); return at && num(o.r) ? { op: 'box', at, r: clamp(o.r, 0.1, B.r) } : null; },
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
@@ -166,11 +168,12 @@ const inside = (b, p, m) => Math.max(b.min.x - p.x, p.x - b.max.x, b.min.y - p.y
 function letFall(b) {
   for (const o of W.soldiers) {
     for (const l of [o.line, o.line2]) { if (!l || l.body) continue; if ((l.wraps && l.wraps.some(w => w.st === b)) || inside(b, l.at, 0.3)) { const side = l.side; releaseLine(o, false, l); emit('ropebreak', { id: o.id, side, g: 0, tree: b.i }); } }
+    if (o.sits === b.i) standUp(o);
     if (o.contact && o.contact.star === b) { o.contact = null; o.grab = false; o.crawl = null; o.absorb = null; o.swing = null; }
   }
 }
 // box b gone for good: whatever was on it lets go, and it is sunk far under the room, a speck, where nothing meets it
-function sink(b) { letFall(b); b.part = 'gone'; changeBox(W.stars, b, b.c.x, SINK, b.c.z, 0.05, 0.05, 0.05); if (TOUCH) TOUCH.add(b); }
+function sink(b) { letFall(b); if (b.seat !== undefined) { delete b.seat; W.seats = W.seats.filter(i => i !== b.i); } b.part = 'gone'; changeBox(W.stars, b, b.c.x, SINK, b.c.z, 0.05, 0.05, 0.05); if (TOUCH) TOUCH.add(b); }
 // boxes taken out, in the order of the list; the cover an army holds loses them. Returns the rectangle they stood on, or null for none
 function takeBoxes(list) {
   const out = list.filter(takeable); if (!out.length) return null; const done = out.sort((a, b) => a.i - b.i), r = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
@@ -188,6 +191,7 @@ const boxesIn = (ax, az, bx, bz) => Array.from(near(gridOf(W), ax, az, bx, bz, _
 function boxOp(p, o) {
   if (W.round && (o.add || !TOUCH)) return no(p, 'box', 'Only in a room of boxes'); // (a glass-ball room: only a world reshaped from outside (editWorld) loses its stars, and none is put in)
   if (o.add) { if ((W.added || 0) >= SBX.box.added || (W.putEver || 0) >= SBX.box.ever) return no(p, 'box', 'No more boxes here'); const [x, y, z, sx, sy, sz] = o.add, st = putIn(x, y, z, sx, sy, sz, o.part);
+    if (o.seat !== undefined && !TOUCH) { st.seat = o.seat; (W.seats || (W.seats = [])).push(st.i); } // (not in a room on a server: its people are not told of seats)
     edit('add', { n: 1, x0: st.min.x, z0: st.min.z, x1: st.max.x, z1: st.max.z }); return say(p, 'box', { add: st.i, part: o.part }); }
   if (o.away) { const got = takeBoxes(o.away.map(i => W.stars[i]).filter(b => b && b.put)); if (!got) return no(p, 'box', 'Nothing there to take out'); W.added -= got.n; edit('box', got); return say(p, 'box', { away: got.n }); }
   const [x, y, z] = o.at, r = o.r, meets = b => { const dx = x - clamp(x, b.min.x, b.max.x), dy = y - clamp(y, b.min.y, b.max.y), dz = z - clamp(z, b.min.z, b.max.z); return dx * dx + dy * dy + dz * dz < r * r; };

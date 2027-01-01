@@ -22,6 +22,7 @@ import { openLayout } from './opencity.js';
 import { riverOn, riverStep } from './river.js';
 import { towStep } from './tow.js';
 import { carOn, startCar, carSeat, carStep, carMix } from './car.js';
+import { seatKeys, seatStep, seatMix } from './seat.js';
 import { startPeople, peopleStep, peopleMix } from './people.js';
 import { startRobot, robotStep, robotMix } from './robot.js';
 import { restsOn, restStep } from './far.js';
@@ -641,6 +642,7 @@ function applyCommand(s, c, dt, p) {
   s.charge = s.fr.legs || kneesUp ? 0 : c.charge;
   if (legs) sprintKey(s, c);
   if (W.gravity && W.mv.jump) jumpKey(s, c); // (moves.js, jump: he leaves on the press)
+  if (W.seats && seatKeys(s, c, p)) return; // (sitting down, sitting, or up again: seat.js)
   if (W.car && carSeat(s, c, p)) return; // (at the wheel: car.js)
   if (c.use && p && W.chase && W.chase.phase === 'jail' && inHands(s)) { W.chase.says = true; c.use = false; } // (in the cell Use is a word to the guard: chase.js sorryStep)
   if (W.prone && !(W.stance && W.gravity > 0)) proneRule(s, c);
@@ -935,6 +937,7 @@ function stepOne(w, dt) {
   arcsStep(dt);
   if (w.guns) gunsStep(dt);
   if (w.car && !w.still) { carStep(dt); towStep(dt, false); }
+  if (w.seats) seatStep(); // (who can no longer sit there is up: seat.js)
   if (w.people && !w.still) peopleStep(dt); // (the people in the streets: people.js)
   if (w.robot && !w.still) robotStep(dt); // (the annoying robot companion: robot.js)
   if (w.chase && !w.still) chaseStep(dt); if ((w.police || w.call) && !w.still) policeStep(dt);
@@ -988,6 +991,7 @@ export function stateHash(w) {
   if (w.chase) chaseMix(w, mix);
   if (w.games) gamesMix(w, mix);
   if (w.car) carMix(w, mix);
+  if (w.seats) seatMix(w, mix); // (who sits: only while somebody does)
   if (w.people) peopleMix(w, mix);
   if (w.robot) robotMix(w, mix);
   if (w.still) for (const s of w.soldiers) if (s.held) { mix(s.held.v.x); mix(s.held.v.y); mix(s.held.v.z); } // (everyone stopped: what each will go on with)

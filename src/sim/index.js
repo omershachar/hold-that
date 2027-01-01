@@ -36,6 +36,7 @@ export { BRINK, ROCK, rockRows, rockTop } from './brink.js';
 export { RIVER, riverOn, underWater } from './river.js';
 export { TOW } from './tow.js';
 export { DRIVE, SEATS, HANG, seatOf, seatFor, carInReach } from './car.js';
+export { SIT, seatNear } from './seat.js';
 export { GAMES, flagsOn } from './games.js';
 export { REST } from './far.js';
 export { HALL, hallTurns, shownWorld, rootWorld } from './halls.js';
