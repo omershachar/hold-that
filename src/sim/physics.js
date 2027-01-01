@@ -14,8 +14,10 @@ import { edgeMove } from './ledge.js';
 import { gloveMove } from './gloves.js';
 import { inJump } from './jump.js';
 import { BRINK, overEdge, onRock } from './brink.js';
+import { GREAT } from './greattree.js';
 
 const half = a => a === 1 ? HY : (a === 0 ? HX : H) + (W.brink ? BRINK.far : 0); // (past the edge of the Open City the sides are far out: brink.js)
+const top = a => a === 1 && W.great ? GREAT.top : half(a); // (over the land of the Great Tree, and so over the whole city with it, the sky is open: greattree.js)
 // a box room's half size along an axis: the same on all three everywhere but a room with a ground
 let tickDt = 0; // the tick being stepped, for what a surface takes from a body lying on it
 const _hn = V3(), _hL = V3(), _hm = V3(), _hw = V3(), _hx = V3(), _hv = V3(), _hrs = V3(), _hro = V3(), _hp = V3(), _hq = V3(), _hz = V3();
@@ -26,7 +28,7 @@ const _bp = V3(), tmpN = V3(), _v = V3(), _v2 = V3(), _t = V3(), _j = V3(), _r =
 export const anchored = s => s.grab && !!s.contact && !s.full;
 const invMass = s => anchored(s) ? 0 : 1 / s.mass;
 // a box room's walls, for a place only: a body another has just pushed is put back inside them (no speed changes: the next tick's collision does that), so no tick ends with a suit in a wall
-function keepInRoom(p) { if (W.round) return; const open = Math.abs(p.x) < gateHalf() - R * 0.5 && Math.abs(p.y) < gateHalf() - R * 0.5; for (let a = 0; a < 3; a++) { if (a === 2 && open) continue; const h = half(a) - R, v = p.getComponent(a); if (v > h) p.setComponent(a, h); else if (v < -h && !(a === 1 && overEdge(p))) p.setComponent(a, -h); } }
+function keepInRoom(p) { if (W.round) return; const open = Math.abs(p.x) < gateHalf() - R * 0.5 && Math.abs(p.y) < gateHalf() - R * 0.5; for (let a = 0; a < 3; a++) { if (a === 2 && open) continue; const h = half(a) - R, v = p.getComponent(a), t = top(a) - R; if (v > t) p.setComponent(a, t); else if (v < -h && !(a === 1 && overEdge(p))) p.setComponent(a, -h); } }
 // an impulse J (N s, world) at offset r from a body's centre: a frozen suit starts to tumble; a live one rights itself
 export function applyImpulse(s, J, r) {
   const im = invMass(s); if (!im) return;
@@ -159,7 +161,7 @@ export function nearestSurface(p, outN, radius) {
   for (let a = 0; a < 3; a++) {
     const v = a === 0 ? p.x : a === 1 ? p.y : p.z;
     if (a === 2 && inOpening) continue; // the gate openings are holes in the z walls
-    const h = half(a), d1 = h - v, d2 = v + h;
+    const h = half(a), d1 = top(a) - v, d2 = v + h;
     if (d1 < best) { best = d1; outN.set(0, 0, 0); outN.setComponent(a, -1); kind = 'wall'; }
     if (d2 < best && !(a === 1 && overEdge(p))) { best = d2; outN.set(0, 0, 0); outN.setComponent(a, 1); kind = 'wall'; }
   }
@@ -366,7 +368,7 @@ export function collide(s) {
       const v = p.getComponent(a);
       if (a === 2 && inOpening || a === 1 && out && v < 0) continue;
       const h = half(a);
-      if (v > h - R) { p.setComponent(a, h - R); tmpN.set(0, 0, 0); tmpN.setComponent(a, -1); bounce(s, tmpN); }
+      if (v > top(a) - R) { p.setComponent(a, top(a) - R); tmpN.set(0, 0, 0); tmpN.setComponent(a, -1); bounce(s, tmpN); }
       else if (v < -h + R) { p.setComponent(a, -h + R); tmpN.set(0, 0, 0); tmpN.setComponent(a, 1); bounce(s, tmpN); }
     }
     if (Math.abs(p.z) > half(2) - R && !inOpening) p.z = Math.sign(p.z) * (half(2) - R); // squeezed at the rim of an opening: clamp onto the frame plane
@@ -876,7 +878,7 @@ export function rayEnv(o, d) {
   if (W.round) { const t = rayRoomSphere(o, d, 0); _ro = o; _rd = d; return alongRay(gridOf(W), o, d, t, PAD, envHit); } // (rayAABB is rayOcta on a star with a size)
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
-    for (const w of [half(a), -half(a)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
+    for (const w of [top(a), -half(a)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < gateHalf() && Math.abs(hy) < gateHalf()) { t = Math.min(t, tt + CORRIDOR); continue; } } else if (a === 1 && W.brink && w < 0 && overEdge(_bp.set(o.x + d.x * tt, 0, o.z + d.z * tt))) continue; t = tt; } } }
   _ro = o; _rd = d; return alongRay(gridOf(W), o, d, t, PAD, envHit);
 }
@@ -893,7 +895,7 @@ export function sweepEnv(o, d, r) {
   }
   let t = Infinity;
   for (let a = 0; a < 3; a++) { const da = d.getComponent(a); if (Math.abs(da) < 1e-9) continue; const oa = o.getComponent(a);
-    for (const w of [half(a) - r, -(half(a) - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
+    for (const w of [top(a) - r, -(half(a) - r)]) { const tt = (w - oa) / da; if (tt > 0 && tt < t) {
       if (a === 2) { const hx = o.x + d.x * tt, hy = o.y + d.y * tt; if (Math.abs(hx) < gateHalf() - r && Math.abs(hy) < gateHalf() - r) { t = Math.min(t, tt + CORRIDOR); continue; } } else if (a === 1 && W.brink && w < 0 && overEdge(_bp.set(o.x + d.x * tt, 0, o.z + d.z * tt))) continue; t = tt; } } }
   _ro = o; _rd = d; _rr = r; return alongRay(gridOf(W), o, d, t, 2 * r + 0.1, sweepBox);
 }

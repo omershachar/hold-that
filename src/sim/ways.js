@@ -1,6 +1,7 @@
 /* The way to one place from everywhere else in a room with a street: the room as squares of `CELL` metres, each as high as the top of what stands on it, and for each the seconds it takes to get to the one who is wanted (W.ways.cost).
    A step up a body's ledge high is walked, a wall is a rope to its top, and down is a jump. Made a piece a tick, so no tick is slow, and again as soon as it is done: a second behind at most.
    (A square has one height: what is under a roof is not on this map) */
+import { pastCity } from './greattree.js';
 import { V3, HX as HALF, HY, WAY_N as N } from './constants.js';
 import { W } from './ctx.js';
 
@@ -9,7 +10,7 @@ export { N }; export const CELL = 2; const WIDE = 128, REACH = 66, STEPUP = 2.1,
 const clampC = v => Math.max(0, Math.min(N - 1, v));
 export const cellAt = p => clampC(Math.floor((p.x + HALF) / CELL)) + N * clampC(Math.floor((p.z + HALF) / CELL));
 export const cellPos = (c, out = V3()) => out.set((c % N + 0.5) * CELL - HALF, 0, (Math.floor(c / N) + 0.5) * CELL - HALF);
-const heights = () => { const h = new Float64Array(N * N).fill(-HY), o = 0.35; for (const s of W.stars) for (let j = clampC(Math.ceil((s.min.z - o + HALF) / CELL - 0.5)); j < N && (j + 0.5) * CELL - HALF < s.max.z + o; j++) for (let i = clampC(Math.ceil((s.min.x - o + HALF) / CELL - 0.5)); i < N && (i + 0.5) * CELL - HALF < s.max.x + o; i++) { const c = i + N * j; if (s.max.y > h[c]) h[c] = s.max.y; } return h; };
+const heights = () => { const h = new Float64Array(N * N).fill(-HY), o = 0.35; for (const s of W.stars) if (!W.great || !pastCity(s)) for (let j = clampC(Math.ceil((s.min.z - o + HALF) / CELL - 0.5)); j < N && (j + 0.5) * CELL - HALF < s.max.z + o; j++) for (let i = clampC(Math.ceil((s.min.x - o + HALF) / CELL - 0.5)); i < N && (i + 0.5) * CELL - HALF < s.max.x + o; i++) { const c = i + N * j; if (s.max.y > h[c]) h[c] = s.max.y; } return h; };
 // seconds from a square at height a to the next at height b, d metres off
 export const stepCost = (a, b, d) => { const up = b - a; return d / 14 + (up > STEPUP ? up > ROPE ? Infinity : 1.2 + up / 9 : up > 0.4 ? 0.15 : up < -STEPUP ? 0.25 + Math.sqrt(-up / 10) * 0.6 : 0); };
 // the highest top within r squares of a place

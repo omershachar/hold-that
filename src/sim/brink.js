@@ -5,6 +5,7 @@
 import { V3, R, H, HX, mulberry, dsin } from './constants.js';
 import { W, emit } from './ctx.js';
 import { OPEN, riverMouths } from './opencity.js';
+import { GREAT, onGreat } from './greattree.js';
 import { letGoAll } from './halls.js';
 import { freezePart } from './combat.js';
 
@@ -12,10 +13,10 @@ import { freezePart } from './combat.js';
 // stop: m before the wall at which a bot goes no further out by himself, and legs: m/s over which it is no walking
 // car: seconds after which the car, out there, is back in its place. back: what a body keeps of its speed into the rock
 export const BRINK = { wall: 0.8, far: 600, air: 1, lift: 0.7, turn: 0.09, stop: 1.2, legs: 14, car: 6, back: 0.35 };
-export const overEdge = p => !!W.brink && (Math.abs(p.x) > HX + BRINK.wall || Math.abs(p.z) > H + BRINK.wall);
+export const overEdge = p => !!W.brink && (Math.abs(p.x) > HX + BRINK.wall || Math.abs(p.z) > H + BRINK.wall) && !(W.great && onGreat(p.x, p.z, BRINK.wall));
 
 // who is put somewhere by hand (the police with the one they have: chase.js) is put inside the wall, m from it; off its top he is put down behind it
-export function keepIn(p, m = 1.6) { if (!W.brink) return p; const x = HX - m, z = H - m; if (Math.abs(p.x) <= x && Math.abs(p.z) <= z) return p; p.x = Math.max(-x, Math.min(x, p.x)); p.z = Math.max(-z, Math.min(z, p.z)); if (p.y < OPEN.floor + 3 && p.y > OPEN.floor) p.y = OPEN.floor + R; return p; }
+export function keepIn(p, m = 1.6) { if (!W.brink) return p; if (W.great && p.x > HX - m && onGreat(p.x, p.z, 9)) { p.x = Math.min(p.x, GREAT.x[1] - m); p.z = Math.max(GREAT.z[0] + m, Math.min(GREAT.z[1] - m, p.z)); return p; } const x = HX - m, z = H - m; if (Math.abs(p.x) <= x && Math.abs(p.z) <= z) return p; p.x = Math.max(-x, Math.min(x, p.x)); p.z = Math.max(-z, Math.min(z, p.z)); if (p.y < OPEN.floor + 3 && p.y > OPEN.floor) p.y = OPEN.floor + R; return p; }
 
 /* the rock from its rim down: [metres out past the wall, how much of that the dice may add, metres down, how much that may move] */
 const FALL = [[0.4, 0, 1.6, 0], [2, 4, 3, 1], [5, 12, 9, 5], [8, 28, 20, 9], [11, 56, 36, 15], [14, 90, 60, 22], [15, 118, 94, 28], [12, 126, 140, 34], [0, 110, 200, 36], [-30, 70, 270, 36], [-110, 50, 330, 30], [-220, 40, 385, 24], [-330, 20, 425, 16], [-415, 0, 440, 0]];

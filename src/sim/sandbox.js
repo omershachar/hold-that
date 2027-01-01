@@ -38,6 +38,7 @@ import { takeWheel } from './car.js';
 import { standUp } from './seat.js';
 import { putGorilla, dropGorilla } from './gorilla.js';
 import { Quaternion } from 'three';
+import { GREAT, onGreat } from './greattree.js';
 import { V3, GRAV, LINE, TRIM, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R, qFromUnit } from './constants.js';
 import { clipsOn, freshAmmo } from './ammo.js';
 import { OUR_ARMY, RIVAL_ARMY, BOT_RESPAWN, cleanBotRespawn } from './battles.js';
@@ -126,7 +127,7 @@ const _in = V3();
 function inRoom(at, m) {
   const p = _in.set(...at); p.z = clamp(p.z, m - H, H - m);
   if (W.round) { const l = p.length(); if (l > SPHERE_R - m) p.multiplyScalar((SPHERE_R - m) / l); }
-  else { p.x = clamp(p.x, m - HX, HX - m); p.y = clamp(p.y, (W.groundAt ? W.groundAt(p.x, p.z) : -HY) + m, HY - m); }
+  else { const far = W.great && p.x > HX - m && onGreat(p.x, p.z); p.x = clamp(p.x, m - HX, far ? GREAT.x[1] - m : HX - m); p.y = clamp(p.y, (W.groundAt ? W.groundAt(p.x, p.z) : -HY) + m, (W.great ? GREAT.top : HY) - m); }
   return p.toArray();
 }
 function addBot(o) {

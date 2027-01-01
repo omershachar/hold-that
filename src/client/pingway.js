@@ -1,5 +1,5 @@
 // The way to a place in the city, for a ping (ping.js draws it): which places there are, and the line to one of them, over the streets and roofs from wherever he stands. It reads the world and writes nothing in it. No DOM and no renderer: node --test runs it.
-import { V3, R, HX, HY, OPEN, MAPS, stepCost } from '../sim/index.js';
+import { V3, R, HX, HY, OPEN, MAPS, stepCost, pastCity } from '../sim/index.js';
 
 const CELL = 2, OVER = 1.1, CLEAR = 0.6, EVEN = 0.6, STEP = 2.1, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /* Every place of this world he can be shown the way to, from the world's own data: the games on the roofs, the giant buildings an arena stands in, the police's car. A new row in ROOFS.spots or OPEN.halls is on the phone with no more said. None in a world with none of them.
@@ -18,7 +18,7 @@ export const nearDoor = (at, p) => at.reduce((a, b) => b.distanceToSquared(p) < 
 // the city as squares, each as high as the top of what stands on it (as the police see it: sim/ways.js, whose own are the rules' and are left alone)
 export function makeGround(w) {
   const n = Math.round(HX * 2 / CELL), hx = HX, h = new Float32Array(n * n).fill(-HY), o = 0.35, c0 = v => Math.max(0, Math.min(n - 1, Math.ceil((v - o + hx) / CELL - 0.5)));
-  for (const s of w.stars) { if (!s.min) continue; for (let j = c0(s.min.z); j < n && (j + 0.5) * CELL - hx < s.max.z + o; j++) for (let i = c0(s.min.x); i < n && (i + 0.5) * CELL - hx < s.max.x + o; i++) if (s.max.y > h[i + n * j]) h[i + n * j] = s.max.y; }
+  for (const s of w.stars) { if (!s.min || w.great && pastCity(s)) continue; for (let j = c0(s.min.z); j < n && (j + 0.5) * CELL - hx < s.max.z + o; j++) for (let i = c0(s.min.x); i < n && (i + 0.5) * CELL - hx < s.max.x + o; i++) if (s.max.y > h[i + n * j]) h[i + n * j] = s.max.y; }
   if (w.map === 'opencity') { const top = OPEN.floor - OPEN.water; for (let i = 0; i < h.length; i++) if (h[i] < top) h[i] = top; } // (over the river the line runs on the water)
   const at = v => Math.max(0, Math.min(n - 1, Math.floor((v + hx) / CELL)));
   return { n, h, cell: p => at(p.x) + n * at(p.z), x: c => (c % n + 0.5) * CELL - hx, z: c => (Math.floor(c / n) + 0.5) * CELL - hx };
