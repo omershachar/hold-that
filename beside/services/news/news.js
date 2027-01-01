@@ -7,6 +7,16 @@ export const PARTS = { board: /\bboard\b|\bnotes?\b/i, watch: /\bslab\b|\bwatch\
   arms: /\bguns?\b|\bswords?\b|\bblades?\b|\brifle\b|\bgrenades?\b|\bmagazines?\b|\bshots?\b|\bropes?\b/i, look: /\bcomic\b|\bsuits?\b|\bdressing\b|\bcolours?\b|\blooks?\b/i, menu: /\btitle\b|\bmenu\b|\bsettings\b|\bkeys?\b|\bkey card\b/i, friends: /\bfriends?\b|\bmultiplayer\b|\banother person\b/i };
 export function touches(n) { const text = n.items.join(' '), at = Object.entries(PARTS).map(([k, re]) => [k, text.search(re)]).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]); return at.slice(0, 4).map(([k]) => k); }
 export const NEWS = [
+  { v: '0.87.0', date: '2027-01-01', items: [
+    'New sound and music, made by Hillel: every room has its own music and its own echo, every gun, rope and sword its own sound, and the music rises with the fight.',
+    'The new look and the better materials are always on, and both hands hold every gun. Hillel again.',
+    'C is crouch, prone and slide, made by Hillel: a tap ducks until you tap again, holding it lies you down, and at a run it slides.',
+    'The view from the gate at the start of a battle is open: no black wall before your eyes.',
+    'The watch and the phone are one thing now, and it is called the Slab. B opens it.',
+    'Ping, on the Slab: pick a place in the Open City and a gold line shows you the way there.',
+    'The Open City has a map that is a model of the city, on the Slab and in the corner.',
+    'The title and its menu come up sooner.',
+  ] },
   { v: '0.86.1', date: '2026-12-31', items: [
     'A new look, made by Hillel: every room in its own colours, finer ink, glowing guns, a trail on every cut and streaks from every shot. Settings, New look.',
     'An annoying robot, Hillel again: it follows you in your own battles, gets in your face and comments on everything. Shoot it and it comes back. Settings, Annoying robot.',
