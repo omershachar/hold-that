@@ -22,6 +22,8 @@
 //     all: true                                                        the men of a city's games too, and the people in its streets: no game waits there any more, and nobody comes in again. Without it both stay, as they did in every recording made before it
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
 //   { op: 'gorilla', at, after: [pilots] } | { op: 'gorilla', off: true }   the gorilla let into the Open City, or taken out (gorilla.js). at left out: on top of her tree, until somebody touches it. after: the only pilots he runs after, those who are playing (left out: everyone but who sent it; a cell kept for one who is not among them is given to whom he brings); sent again while he is there, only that list changes
+//   { op: 'item', add: item }                                             a sword as data into this world's table of them (items.js); only in a world made with `items`
+//   { op: 'item', id, give: 'name@version' }                            that one in a soldier's hand, and his again whenever he is issued a sword; null: the usual one. One who has no sword now, or no hands for it, has it the next time he is issued one
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
@@ -55,6 +57,7 @@ import { releaseBody } from './physics.js';
 import { releaseLine } from './line.js';
 import { lowerGuard, freezePart } from './combat.js';
 import { setStill } from './stop.js';
+import { checkItem, putItem, itemKey } from './items.js';
 import { ghostOp, handOp } from './ghost.js';
 import { addCop, callOn, callOff, tagFor, copsNow, COPS } from './police.js';
 
@@ -92,6 +95,7 @@ const OPS = {
   brace: o => typeof o.on === 'boolean' ? { op: 'brace', on: o.on } : null,
   crouch: o => typeof o.on === 'boolean' ? { op: 'crouch', on: o.on } : null,
   wheel: () => ({ op: 'wheel' }),
+  item: o => { if (o.add !== undefined) { const { item } = checkItem(o.add); return item ? { op: 'item', add: item } : null; } const id = int(o.id, 0, 1e6); return id != null && (o.give === null || typeof o.give === 'string' && o.give.length < 80) ? { op: 'item', id, give: o.give } : null; },
   gorilla: o => { if (o.off === true) return { op: 'gorilla', off: true }; const at = o.at == null ? null : place(o.at), after = Array.isArray(o.after) ? [...new Set(o.after.slice(0, 8).map(v => int(v, 0, 63)).filter(v => v != null))] : null; return at || o.at == null ? { op: 'gorilla', ...(at && { at }), ...(after && { after }) } : null; },
   still: o => typeof o.on === 'boolean' ? { op: 'still', on: o.on } : null,
   kit: o => { const out = { op: 'kit' }; if (typeof o.arms === 'string' && Object.hasOwn(LOADOUTS, o.arms)) out.arms = o.arms; for (const k of ['grenades', 'mines']) if (typeof o[k] === 'boolean') out[k] = o[k]; const n = int(o.mags, -1, AMMO.most); if (n != null) out.mags = n; return Object.keys(out).length > 1 ? out : null; },
@@ -143,6 +147,13 @@ const _d = V3(), _f = V3(), _q = new Quaternion(), FWD = V3(0, 0, -1);
 function look(s, d) {
   _f.set(...d); if (_f.z > 0.9999) _q.set(0, 1, 0, 0); else qFromUnit(_q, FWD, _f);
   const c = s.ai.cmd; c.q = _q.toArray(); c.aim = _f.toArray(); s.aim.copy(_f);
+}
+// an item into the table, or into a hand (items.js). A sword already in his hand is changed for it, and whatever he was doing with that one stops
+function itemOp(p, o) {
+  if (!W.items) return no(p, 'item', 'No items in this world'); if (o.add) { const why = putItem(W.items, o.add); return why ? no(p, 'item', why) : say(p, 'item', { add: itemKey(o.add) }); }
+  const s = suit(o.id); if (!s || s.zombie || s.orb) return no(p, 'item', 'Nobody there'); if (o.give !== null && !Object.hasOwn(W.items, o.give)) return no(p, 'item', 'No such item');
+  s.mine = o.give; const ready = s.blade && !s.full && !s.fr.arms && !s.carry; if (ready) { s.item = o.give; s.arc = null; s.arcEnd = null; lowerGuard(s); s.hand = 'blade'; s.stowed = false; }
+  return say(p, 'item', { id: s.id, give: o.give, hand: ready });
 }
 function setSuit(p, o, s) {
   const done = {}; if (o.whole) { if (s.mount != null) dismount(s, 'let go'); thaw(s); s.shieldT = -99; done.whole = true; }
@@ -269,6 +280,7 @@ function apply(p, o) {
   if (op === 'ghost') { const from = p.soldier.id, why = ghostOp(p, o.into, attach); return why ? no(p, op, why) : say(p, op, { into: o.into, from, home: p.home ?? null }); }
   if (op === 'hand') { const s = suit(o.id); return !s || s.gone || s.orb || s.dormant || s.pilot != null ? no(p, op, 'Nobody to take hold of') : handOp(s, o.to); } // (no word when it works: it is sent every tick)
   if (op === 'wheel') { if (!W.car || W.car.bot === undefined || W.car.by != null) return no(p, op, 'No car with a free wheel'); const s = addBot({ side: p.side, level: 0, at: W.car.pos.toArray() }); s.grab = false; takeWheel(s); return say(p, op, { id: s.id }); }
+  if (op === 'item') return itemOp(p, o);
   if (op === 'gorilla') { if (o.off) return dropGorilla(W) ? say(p, op, { on: false }) : no(p, op, 'No gorilla here'); if (W.map !== 'opencity' || !(W.gravity > 0)) return no(p, op, 'He lives in the Open City'); putGorilla(W, o.at || null, o.after || null, W.pilots.indexOf(p)); return say(p, op, { on: true }); }
   if (op === 'still') { setStill(o.on); return say(p, op, { on: o.on }); }
   if (op === 'kit') { const L = o.arms ? LOADOUTS[o.arms] : null; if (L) W.arms = o.arms;

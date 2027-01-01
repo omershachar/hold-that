@@ -40,6 +40,7 @@ import { cleanAimAssist, aimAssistConfig, aimAssistHand, newAimAssistState, step
 import { reclaim, canReclaim } from './crate.js';
 import { faceBody, soldierThink, commanderStep, initOrders, giveOrder, updateMopUp, coverPointForStar, botCommand, handBack, ORDER_NAMES } from './ai.js';
 import { signStep, signOrder } from './signs.js';
+import { can, itemTable, itemsMix } from './items.js';
 import { followCut, throwBlade, bladesStep, startArc, arcsStep } from './blade.js';
 import { grenadesStep } from './grenade.js';
 import { layMine, detonate } from './mine.js';
@@ -215,7 +216,7 @@ function deploy(w, a, ai, n, training) {
 // In a drill with no pilot a mind for side 0 also gives it a commander, so bots fight bots. Unset: every battle is as it was
 // mind: 'new' or 'old', how both sides' bots choose where `minds` does not say, and nothing else (no commander for side 0). The game asks for 'new' by name (index.js GAME_MIND); a world that does not say has the old one, so every recording made before plays on as it was
 // targets: the Command Range only (battle 'command'): how many target suits stand in it, 1 to COMMAND_RANGE.most (COMMAND_RANGE.targets when unset)
-export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, great = false, blade, aimAssist = null } = {}) {
+export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, team, map = DEFAULT_MAP, arms, lines = true, gravity, sandbox = false, own = false, star = false, botRespawn, fireRate, grenades, mines, guns, ammo, targets, minds, mind, hands = false, brace = false, prone = false, crouch = false, stance = false, freeHands = false, handgun = false, shotgun = false, ranges = false, pace = false, sights = false, clips = false, longsword = false, items = null, roll = false, reelRope = false, wallMoves = false, moves, gloves = false, wind = false, rough = false, chase = false, games = false, car = false, people = false, robot = false, footwork = false, halls = false, brink = false, great = false, blade, aimAssist = null } = {}) {
   const def = battleDef(battle); if (typeof map !== 'string' || !(Object.hasOwn(MAPS, map) || Object.hasOwn(DEV_MAPS, map) && (DOJO_BATTLES.includes(battle) || isArenaRoom(map)))) map = DEFAULT_MAP;
   if (battle === 'survival' && isArenaRoom(map)) map = DEFAULT_MAP; // the Drift's fort and vents are made for the first four rooms
   if ((map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') && battle !== 'duel') map = DEFAULT_MAP; // the city and the playground too: they are for moving about in
@@ -245,6 +246,7 @@ export function createWorld({ battle = 0, diff = 1, pilots = 1, seats, seed, tea
   if (aimAssist) { const aa = cleanAimAssist(aimAssist); if (aa) w.aimAssist = aa; }
   if (clips === true) w.clips = true;
   if (longsword === true) w.longsword = true; // the longsword (constants.LONG)
+  if (Array.isArray(items)) w.items = itemTable(items); // swords as data, one a soldier (items.js): a list of them, which may be empty. A world that does not say has none, so every recording made before plays on
   if (roll === true) w.roll = true; // the landing roll (gravity.landRoll): Tuck held at a fast landing under gravity. Everything the game makes asks for it by name; a world that does not say lands as it always did, so every recording made before plays on
   if (reelRope === true && w.gravity > 0) w.reelRope = true; // the rope that winds (gravity.reelRope), under gravity too, the weightless rooms': it winds by itself and keeps the angular momentum about its anchor. The City asks for it by name; a world that does not say has the rope gravity always had, so every recording made before plays on
   if (wallMoves === true) w.wallMoves = true; // the floating rooms' moves at a wall, under gravity (moves.js, wall): the fold with no Grab and the kick through it, the whole push off a wall, a rope kept through a pivot. A world that does not ask plays and hashes as it always did
@@ -746,7 +748,7 @@ function applyCommand(s, c, dt, p) {
   if (c.last) { c.last = false; const k = lastWeapon(s); if (k && draw(s, k) && k === 'blade' && p) p.stats.draws++; }
   // the guard follows the button. Held with the blade on your back, it draws it. Its window opens only on a fresh press after the blade has been down a while: a button held, or hammered, is a plain guard
   if (c.guard && !s.zombie && s.blade && s.hand !== 'blade' && !s.stowed && !s.fr.arms && !s.carry && draw(s, 'blade') && p) p.stats.draws++;
-  const up = !!c.guard && !s.zombie && s.blade && s.hand === 'blade' && !s.fr.arms && !s.carry && !s.arc && W.time >= s.guardCd;
+  const up = !!c.guard && !s.zombie && s.blade && can(W, s, 'block') && s.hand === 'blade' && !s.fr.arms && !s.carry && !s.arc && W.time >= s.guardCd;
   if (up && !s.guard) { s.guard = true; s.guardT = !s.wasGuard && W.time - s.guardDownT >= GUARD.drop ? W.time : -99; } else if (!up) lowerGuard(s);
   s.wasGuard = !!c.guard; if (up && c.guardAt) { s.guardG[0] = c.guardAt[0]; s.guardG[1] = c.guardAt[1]; } // (it turns as fast as the wrist: at once)
   ammoStep(s, c.reload && !s.zombie, dt);
@@ -995,6 +997,7 @@ export function stateHash(w) {
   if (w.chase) chaseMix(w, mix);
   if (w.games) gamesMix(w, mix);
   if (w.car) carMix(w, mix);
+  if (w.items) itemsMix(w, mix); // (only once there is one in it)
   if (w.seats) seatMix(w, mix); // (who sits: only while somebody does)
   if (w.people) peopleMix(w, mix);
   if (w.robot) robotMix(w, mix);

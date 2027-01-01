@@ -40,7 +40,7 @@ export function letGoAll(s) {
 // what goes with him: his speed, his look, frozen legs and how long they have been, and what he holds, if the suit there has it. The place is the caller's
 function carryOver(from, to, was, w, S) {
   const turns = hallTurns(S); to.vel.copy(from.vel); to.spin.set(0, 0, 0); to.q.copy(from.q); for (const k of ['up', 'fwd', 'aim']) to[k].copy(from[k]); if (turns) { turnedQ(to.q); for (const k of ['vel', 'up', 'fwd', 'aim']) turned(to[k]); }
-  to.fr.legs = from.fr.legs; to.hitT = w.time - (was.time - from.hitT); to.lefty = from.lefty;
+  to.fr.legs = from.fr.legs; to.hitT = w.time - (was.time - from.hitT); to.lefty = from.lefty; if (was.items) { w.items = was.items; to.item = from.item; to.mine = from.mine; } // (one table of items for the city and its halls)
   const has = k => !!k && carries(w, k, to) && WEAPONS[k].has(to), any = () => SLOTS.find(has) || null, k = from.stowed ? from.handWas : from.hand;
   to.stowed = !!from.stowed && has(k); to.handWas = to.stowed ? k : null; to.hand = to.stowed || !k ? null : has(k) ? k : any();
 }

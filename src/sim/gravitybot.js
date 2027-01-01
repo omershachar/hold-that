@@ -5,8 +5,9 @@
 // A rope in hand is also the brake: Grab held with a rope out, when the flight is about to meet something, takes the speed down to one that hurts nobody (gravity.ropePull). With no rope to brake on, a Tuck press
 // just before the ground or a wall is the roll. When the tank runs low it comes down, lands on the brake and stands until it is full again; in the duel it rides a rope in to a wall near the one it fights instead, and fills there (a perch fills three times as fast).
 // Fighting: near the one it fights, it picks ropes whose pull carries it past them within a sword's reach, and the real swing's timing (ai.swingFight) cuts, guards and chains, the left hand's sword after the right's.
-import { V3, GRAV, EYE, R, HY, STEP, ARC, swordOf, clamp } from './constants.js';
+import { V3, GRAV, EYE, R, HY, STEP, ARC, clamp } from './constants.js';
 import { W, rand } from './ctx.js';
+import { swordFor, slowness } from './items.js';
 import { dcos, dsin, dacos } from './dmath.js';
 import { rayEnv, sweepEnv } from './physics.js';
 import { isActive } from './combat.js';
@@ -175,7 +176,7 @@ export function gravityThink(s, dt) {
   // a swing that landed: on a roll of its own (`chain`), the next of the chain goes within ARC.grace if they are still in reach (with no keys it comes back the way that one went)
   if (t && !stunned && W.arena === 'duel' && chainOpen(s) && (!s.arcEnd.a.long || s.arcEnd.a.spent)) { const t0 = s.arcEnd.a.t0; if (F.chainT0 !== t0) { F.chainT0 = t0; F.chainGo = rand() < B.chain[k]; }
     if (F.chainGo && !c.slash && !c.guard) { _m.copy(t.pos).addScaledVector(t.vel, B.chainLead).addScaledVector(s.vel, -B.chainLead); _m.x -= s.pos.x; _m.y -= s.pos.y + EYE - ARC.drop; _m.z -= s.pos.z; fromShoulder(s, _m); const d = _m.length();
-      if (d > 1e-3 && d < swordOf(W) + R) { F.chainGo = false; _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = c.move[1] = 0; c.slash = true; } } }
+      if (d > 1e-3 && d < swordFor(W, s) + R) { F.chainGo = false; _m.divideScalar(d); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; c.move[0] = c.move[1] = 0; c.slash = true; } } }
   if (F.firedNow) { F.firedNow = false; c.slash = false; c.aim[0] = _aim[0]; c.aim[1] = _aim[1]; c.aim[2] = _aim[2]; } // one look a tick: a rope going out has it, and the cut waits
   if (t && !stunned && W.arena === 'duel') { if (c.slash && fly && !s.arc && !t.arc && !chainOpen(s) && rand() < B.shape[k]) shapeKeys(s, t, k, c); }
   // the move keys on a rope with Grab up are also the reel (gravity.ropePull). W or S past GRAV.reelDead that the bot does not mean (a sweep's way, the jets) is cut to it, the way kept: a sweep picks the same side, and jets on a rope fire at that share.
@@ -189,11 +190,11 @@ export function gravityThink(s, dt) {
 function reelOf(s, t, B) { if (s.gas < B.reelGas) return 0; const l = s.line && s.line2 ? (anchorOf(s.line).distanceToSquared(s.pos) < anchorOf(s.line2).distanceToSquared(s.pos) ? s.line : s.line2) : s.line || s.line2; if (!l) return 0;
   const at = anchorOf(l); _v.subVectors(at, s.pos); const r = _v.length(); if (r < GRAV.near + 1) return 0; _v.divideScalar(r); _p.subVectors(t.pos, s.pos); const d = _p.length(), along = _p.dot(_v);
   if (d > B.reelFar && along > B.reelCone * d) return 1;
-  const wide = _p.addScaledVector(_v, -along).length(); if (wide < swordOf(W) || Math.abs(t.pos.distanceTo(at) - r) > B.round) return 0;
+  const wide = _p.addScaledVector(_v, -along).length(); if (wide < swordFor(W, s) || Math.abs(t.pos.distanceTo(at) - r) > B.round) return 0;
   _u.copy(s.vel).addScaledVector(_v, -s.vel.dot(_v)); return _u.dot(_p) > 0 && _u.lengthSq() > 25 ? -1 : 0; } // (moving round toward them at 5 m/s or more: the swing gets there)
 // the keys for a cut shaped to how it comes in, at the middle of the swing (blade.startArc reads them): over them by `chopOver` m the chop (W), under them the rising cut (S), else a level slash. The sweep it had (sweepKeys:
 // the edge leads its flight past them, so the two speeds add) is only squared to the shape whose way it already went, by `shapeWith` of the keys at least: a chop across its flight would add nothing. Drifting together, the shape alone
-function shapeKeys(s, t, k, c) { const at = (windTicks(s) + lookTicks(T.passAt[k], swingsLong(s))) * STEP, dy = s.pos.y + s.vel.y * at - t.pos.y - t.vel.y * at, still = _v.subVectors(t.vel, s.vel).lengthSq() < BOT_SWING.drift * BOT_SWING.drift, x = c.move[0], y = c.move[1];
+function shapeKeys(s, t, k, c) { const at = (windTicks(s) + lookTicks(T.passAt[k], swingsLong(s)) * slowness(W, s)) * STEP, dy = s.pos.y + s.vel.y * at - t.pos.y - t.vel.y * at, still = _v.subVectors(t.vel, s.vel).lengthSq() < BOT_SWING.drift * BOT_SWING.drift, x = c.move[0], y = c.move[1];
   if (dy > T.chopOver) { if (still || y > T.shapeWith) { c.move[0] = 0; c.move[1] = 1; } } else if (dy < -T.chopOver) { if (still || y < -T.shapeWith) { c.move[0] = 0; c.move[1] = -1; } }
   else if (Math.abs(y) < Math.abs(x)) { c.move[0] = x < 0 ? -1 : 1; c.move[1] = 0; } }
 /* The look turns at a pilot's rate: everything above wrote the look it wants into the command's aim, and what goes out is the last tick's look turned toward it by F.turn at most.
@@ -236,7 +237,7 @@ function pass(s, t, k, F, dt) {
   const across = lookTicks(B.passAt[k], swingsLong(s)), at = (windTicks(s) + across) * STEP;
   // its own swing winding up: the look follows where they will be when the blade is across them (the swing goes along the look of its release)
   if (s.arc && !s.arc.out && !F.firedNow) { const rem = (s.arc.t0 - W.tick + across) * STEP; _m.copy(t.pos).addScaledVector(_rv, rem).sub(s.pos); _m.y -= EYE - ARC.drop; if (vv < B.legsUnder * B.legsUnder) _m.addScaledVector(t.up, -B.legsAt); _m.normalize(); c.aim[0] = _m.x; c.aim[1] = _m.y; c.aim[2] = _m.z; return; }
-  if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordOf(W) + 2 * R) return;
+  if (s.arc || s.slashCd > 0 || W.time < s.staggerT || W.tick < s.stunT || s.guard || F.firedNow || miss > swordFor(W, s) + 2 * R) return;
   if (F.slashT !== F.passT) { F.slashT = F.passT; F.off = rand(-1, 1) * B.early[k] * STEP; }
   if (Math.abs(ts - at - F.off) > dt) return;
   _m.copy(t.pos).addScaledVector(_rv, at).sub(s.pos); _m.y -= EYE - ARC.drop; if (vv < B.legsUnder * B.legsUnder) _m.addScaledVector(t.up, -B.legsAt); _m.normalize(); // where they will be against the hand, mid-swing (too slow a pass to decide: their legs, which freeze)

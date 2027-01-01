@@ -1,6 +1,7 @@
 // What the hands do on the way: the blade, a grenade, a clinch, the machine gun, the crate
-import { GATE_Z, R, EYE, KICK_POWER, TUNE, BLADE, swordOf, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, sq } from '../constants.js';
+import { GATE_Z, R, EYE, KICK_POWER, TUNE, BLADE, HOLD, STAR, GRENADE, MG, CRATE, LOOSE, V3, sq } from '../constants.js';
 import { W, rand, gauss } from '../ctx.js';
+import { swordFor } from '../items.js';
 import { los, bodyInReach, BODY_REACH } from '../physics.js';
 import { isActive } from '../combat.js';
 import { canMount, gunOnFriend } from '../mg.js';
@@ -21,11 +22,11 @@ export function bladeWork(s, t) {
   const c = s.ai.cmd;
   // (the star's hands are starHands')
   const gun = firearmOf(W, s); if (!gun && !s.zombie && s.blade && s.hand && s.hand !== 'blade' && W.ammo != null && W.star !== s.id) c.swap = true; // (magazines: nothing left for it, so the blade)
-  if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordOf(W) + 0.5 ? s.hand !== 'blade' : d > R + swordOf(W) + 2 && s.hand !== gun) c.swap = true; }
+  if (!s.zombie && s.blade && gun && W.star !== s.id) { if (d < R + swordFor(W, s) + 0.5 ? s.hand !== 'blade' : d > R + swordFor(W, s) + 2 && s.hand !== gun) c.swap = true; }
   const real = !s.zombie; // the knife: swingFight times the cut and the guard, every tick; the Drift's claws cut on contact
-  if (!real && d < R + (s.zombie ? BLADE.claws : swordOf(W)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
+  if (!real && d < R + (s.zombie ? BLADE.claws : swordFor(W, s)) - 0.2 && s.slashCd <= 0 && (s.blade || s.zombie) && !s.carry) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.slash = true; return true; }
   // a bot with its blade out keeps it up at whoever is close enough to cut it: between its own cuts, and as someone with a blade or claws comes in
-  if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + swordOf(W) + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
+  if (s.blade && !s.zombie && !s.carry && s.hand === 'blade' && d < R + swordFor(W, s) + 1.5 && (real ? t.zombie : s.slashCd > 0 || t.zombie || (t.blade && t.hand === 'blade'))) { setAim(c, _a.subVectors(t.pos, _e).normalize()); c.guard = true; return true; }
   if (s.blade && !s.zombie && !s.carry && W.star !== s.id && d > 6 && d < 22 && rand() < (W.arena ? 0.05 : 0.006) && los(_e, t.pos)) { // (the star keeps its blade for cuts)
     setAim(c, _a.copy(t.pos).addScaledVector(t.vel, d / BLADE.speed).sub(_e).normalize()); c.throw = true; s.ai.cd = Math.max(s.ai.cd, 0.6); return true;
   }
@@ -43,7 +44,7 @@ export function lob(s, t) {
 /* the star's hands, every tick (constants.STAR): a cut at whoever of the other side is inside the blade's reach as it passes, and the weapon for the moment put in its hand by the swap key, a press a tick */
 export function starHands(s) {
   const c = s.ai.cmd, t = s.ai.target; if (s.fr.arms || s.carry || s.full) return;
-  _e.copy(s.pos).addScaledVector(s.up, EYE); const reach = R + swordOf(W) - 0.2;
+  _e.copy(s.pos).addScaledVector(s.up, EYE); const reach = R + swordFor(W, s) - 0.2;
   if (s.blade && s.slashCd <= 0) { let o = null, bd = reach * reach; for (const e of enemyList(s.army)) { if (!isActive(e)) continue; const d2 = e.pos.distanceToSquared(_e); if (d2 < bd) { bd = d2; o = e; } }
     if (o) { setAim(c, _a.subVectors(o.pos, _e).normalize()); c.slash = true; c.fire = false; return; } }
   const d = t && isActive(t) ? t.pos.distanceTo(_e) : Infinity;

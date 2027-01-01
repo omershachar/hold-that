@@ -3,8 +3,9 @@
 //   whether the blow is enough is Newton: the momentum at the place it touches (blow), the mass the arm puts behind that place times the speed the two close at
 // Only a world with `crouch` (every one the game makes today) is played by it: a recording made before keeps the ball round each suit it was made with
 import * as THREE from 'three';
-import { R, V3, ARC, BLADE, TOUCH, PRONE, clamp, swordOf, bladeOf } from './constants.js';
+import { R, V3, ARC, BLADE, TOUCH, PRONE, clamp } from './constants.js';
 import { drawnQ, hitR, zoneOf } from './combat.js';
+import { bladeFor, swordFor, swungMass, stabMass } from './items.js';
 import { twoHands, bothOn, mainHand } from './twohand.js';
 import { W } from './ctx.js';
 
@@ -40,8 +41,8 @@ export function bodyCaps(s) {
   return caps;
 }
 // metres of a held sword past its hilt, and metres from the shoulder to the point of the one `s` swings: a policeman's rod is as long as it always was
-export const heldLen = s => TOUCH.sword + (s.cop ? 0 : bladeOf(W) - BLADE.len);
-export const reachOf = s => s.cop && W.longsword ? BLADE.knife : swordOf(W);
+export const heldLen = s => TOUCH.sword + (s.cop ? 0 : bladeFor(W, s) - BLADE.len);
+export const reachOf = s => s.cop && W.longsword ? BLADE.knife : swordFor(W, s);
 // the gap between two segments (a to b, and from p along unit d for len); how far along the second in near[0], the nearest point of the first in `on`
 export const near = [0], on = V3(); const _ab = V3(), _w = V3();
 export function segGap(a, b, p, d, len) {
@@ -66,6 +67,6 @@ export function meant(o, eye, look, path, at) {
   const c = list[Math.max(0, best)]; segGap(c.a, c.b, eye, look, 9); _w.copy(eye).addScaledVector(look, near[0]).sub(on); if (_w.length() > c.r) _w.setLength(c.r); at.copy(on).add(_w).addScaledVector(look, -c.r * 0.7);
   return o.tucked && !o.crouched && c.part !== 'head' && zoneOf(o, at) === 'legs' ? 'legs' : c.part;
 }
-// the momentum (kg m/s) the blade carries into what it meets `r` metres from the shoulder, closing at `v` m/s square to its edge. A sweep is a rod turning about the shoulder: the mass it puts behind a place is I / r^2,
+// the momentum (kg m/s) the blade of `s` carries into what it meets `r` metres from the shoulder, closing at `v` m/s square to its edge. A sweep is a rod turning about the shoulder: the mass it puts behind a place is I / r^2,
 // so near the hand is slow and heavy and the point is fast and light. A stab has the arm behind it all the way. Both hands put twice as much there
-export function blow(a, r, v) { const L = swordOf(W), two = a.heavy || a.two ? TOUCH.two : 1; return (a.stab ? TOUCH.arm : ARC.mass * L * L / 3 / Math.max(0.3, r * r)) * two * v * (a.left ?? 1); }
+export function blow(s, a, r, v) { const L = swordFor(W, s), two = a.heavy || a.two ? TOUCH.two : 1; return (a.stab ? stabMass(W, s) : swungMass(W, s) * L * L / 3 / Math.max(0.3, r * r)) * two * v * (a.left ?? 1); }

@@ -1,6 +1,7 @@
 // The real swing: when a bot starts a cut, which way, and when it guards
-import { V3, GRAV, R, EYE, PILOT_CRAWL, BLADE, swordOf, ARC, LONG, STEP, dsin, dcos, sq, STAB } from '../constants.js';
+import { V3, GRAV, R, EYE, PILOT_CRAWL, BLADE, ARC, LONG, STEP, dsin, dcos, sq, STAB } from '../constants.js';
 import { W, rand } from '../ctx.js';
+import { swordFor, slowness } from '../items.js';
 import { CHASE } from '../chase.js';
 import { isActive, sideOf } from '../combat.js';
 import { chainOpen, arcTicks, lookTicks, swingsLong, windTicks } from '../blade.js';
@@ -27,7 +28,7 @@ export const BOT_SWING = { lead: 0.5, near: [1.5, 1.5, 0.5], far: [2, 2.3, 3.2],
 export const swingLevel = s => BOT_SWING.react[s.ai.level] != null ? s.ai.level : W.diffIdx; // a bot's own level (ai.level: 0, 1 or 2) when it has one, or the world's difficulty
 export const swingTicks = () => ARC.ticks;
 // seconds it looks ahead when it presses: the wind-up (ARC.wind) all of it, and `lead` of the sweep
-const ahead = s => swingsLong(s) ? (windTicks(s) + lookTicks(0.42, true)) * STEP : ((s.cop && W.chase ? CHASE.wind : ARC.wind) + BOT_SWING.lead * swingTicks(s)) * STEP; // how long the swing it would start takes: the one sweep, in every room
+const ahead = s => swingsLong(s) ? (windTicks(s) + lookTicks(0.42, true) * slowness(W, s)) * STEP : ((s.cop && W.chase ? CHASE.wind : ARC.wind) + BOT_SWING.lead * swingTicks(s)) * slowness(W, s) * STEP; // how long the swing it would start takes: the one sweep, in every room
 const swingHand = s => !s.zombie && s.blade && !s.carry && !s.fr.arms; // (on its back or in its hand: a cut or a guard draws it)
 export function backIn(s, t) {
   if (W.arena !== 'duel' || !t || !isActive(t) || !swingHand(s) || s.hand !== 'blade' || s.trim <= RUSH.reserve) return false;
@@ -46,7 +47,7 @@ export function sweepKeys(s, aim, dir) {
 // the swing of the one it is fighting, on its way and going to reach `s`: within the blade's reach, and the arc was pointed this way. (It watches its target and nobody else: a bot with no target, staged or asleep, answers nothing)
 function swingComing(s) {
   const e = s.ai.target, a = e && e.arc; if (!a || e.full || e.dormant) return null;
-  _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + swordOf(W) + BOT_SWING.pad) return null;
+  _sd.subVectors(s.pos, e.pos); const d = _sd.length(); if (d > R + swordFor(W, e) + BOT_SWING.pad) return null;
   return _sd.x * a.a[0] + _sd.y * a.a[1] + _sd.z * a.a[2] >= BOT_SWING.facing * d ? e : null;
 }
 const angled = (s, e) => { const k = swingLevel(s), a = s.ai; if (a.lineT0 !== e.arc.t0) { a.lineT0 = e.arc.t0; a.lineAt = rand() < BOT_SWING.line[k] ? sideOf(s, _sd.fromArray(e.arc.d)) : null; if (!a.lineAt) { const g = Math.floor(rand(4)) * Math.PI / 4; a.lineAt = [dcos(g), dsin(g)]; } } s.ai.cmd.guardAt = a.lineAt; };
@@ -54,7 +55,7 @@ const angled = (s, e) => { const k = swingLevel(s), a = s.ai; if (a.lineT0 !== e
 function stabs(s, k) {
   const c = s.ai.cmd, a = s.ai, t = a.target; if (!W.crouch || !s.guard || s.slashCd > 0 || s.staggerT > W.time || !t || !isActive(t) || t.dormant) return false;
   const quick = W.time - s.riposteT <= STAB.riposte, key = quick ? s.riposteT : a.holding ? a.heldT0 : null; if (key == null || a.stabKey === key || (!quick && t.guard)) return false;
-  _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg).addScaledVector(_sd, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP); const d = _sp.length(); if (d < 1e-6 || d > swordOf(W) + STAB.out / 2 + (W.crouch ? 0.2 : R * 0.6)) return false;
+  _sd.subVectors(t.vel, s.vel); _sp.subVectors(t.pos, _sg).addScaledVector(_sd, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP); const d = _sp.length(); if (d < 1e-6 || d > swordFor(W, s) + STAB.out / 2 + (W.crouch ? 0.2 : R * 0.6)) return false;
   a.stabKey = key; if (rand() >= BOT_SWING[quick ? 'riposte' : 'poke'][k]) return false;
   setAim(c, chest(s, t, ((quick ? STAB.quick : STAB.wind) + STAB.ticks / 2) * STEP, _sp.divideScalar(d))); c.guard = c.thrust = c.slash = true; a.guardUp = true; a.holding = false; a.parry = null; return true;
 }
@@ -62,7 +63,7 @@ function stabs(s, k) {
 const CHEST = 0.25, _ch = V3();
 function chest(s, o, t, plain) { return W.crouch ? _ch.subVectors(o.vel, s.vel).multiplyScalar(t).add(o.pos).addScaledVector(o.up, CHEST * (o.scale || 1)).sub(s.pos).addScaledVector(s.up, -EYE).normalize() : plain; }
 export function swingFight(s) {
-  s.ai.cmd.thrust = false; const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordOf(W) + (W.crouch ? 0.3 : R)) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
+  s.ai.cmd.thrust = false; const c = s.ai.cmd, a = s.ai, k = swingLevel(s), sk = (swordFor(W, s) + (W.crouch ? 0.3 : R)) / (BOT_SWING.ref + R); // sk: what the blade reaches to a body's middle against the 1.95 m sword the numbers were set for: the long knife (the swing) is fought from closer in
   if (!swingHand(s)) { if (a.guardUp) { a.guardUp = false; c.guard = false; } a.parry = null; a.holding = false; return; }
   _sg.copy(s.pos).addScaledVector(s.up, EYE - ARC.drop); // the hand
   if (stabs(s, k)) return;
@@ -72,7 +73,7 @@ export function swingFight(s) {
   if (a.holding) { if (e) angled(s, e); if (e) a.holdT = W.time + BOT_SWING.holdFor[k]; if (W.time < a.holdT && s.staggerT <= W.time) { c.guard = true; return; } a.holding = a.guardUp = false; c.guard = false; }
   // it goes up on one roll after each swing of its own (or chain of them, once the moment to go on from a landed one has passed), if the one it fights could cut it from where they are
   if (s.arc) a.swungT0 = s.arc.t0; else if (a.swungT0 != null && a.heldT0 !== a.swungT0 && !chainOpen(s)) { a.heldT0 = a.swungT0; const o = a.target;
-    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < sq(R + swordOf(W) + BOT_SWING.pad) && rand() < BOT_SWING.hold[k]) {
+    if (BOT_SWING.hold[k] > 0 && s.staggerT <= W.time && o && isActive(o) && !o.dormant && o.blade && o.hand === 'blade' && o.staggerT <= W.time && o.pos.distanceToSquared(s.pos) < sq(R + swordFor(W, o) + BOT_SWING.pad) && rand() < BOT_SWING.hold[k]) {
       setAim(c, _sp.subVectors(o.pos, _sg).normalize()); c.guard = true; a.guardUp = a.holding = true; a.holdT = W.time + BOT_SWING.holdFor[k]; a.parry = null; return; } }
   if (!e) { a.parry = null; if (a.guardUp) { a.guardUp = false; c.guard = false; } }
   else {

@@ -136,7 +136,7 @@ export function issueLoadout(s, w = W, id = null) {
   else if (isMixed(w)) { s.arms = dealOf(w, s); s.armsT = w.time; }
   else if (s.arms) s.arms = null;
   const L = loadoutOf(w, s);
-  s.blade = !s.zombie && L.carries.includes('blade');
+  s.blade = !s.zombie && L.carries.includes('blade'); if (w.items) s.item = s.mine || null; // (the sword that is his: items.js)
   s.hand = s.zombie ? null : L.hand === 'blade' && !s.blade ? null : L.hand; s.stowed = false; s.prev = null;
   { const h = w.ownArms && w.ownArms[s.id] && w.ownArms[s.id].hand; if (h && !s.zombie && L.carries.includes(h)) s.hand = h; }
   s.grenades = s.zombie ? 0 : L.grenades || 0; if (s.zombie) s.am = null; else issueAmmo(s, L.carries, w);
@@ -190,7 +190,7 @@ export function gainWeapon(s, kind, n = 1, w = W) {
   const has = kitOf(s, w); let took = 1;
   if (kind === 'grenade') { took = Math.min(n, LOOSE.grenades - s.grenades); if (took <= 0) return 0; s.grenades += took; }
   else if (has.includes(kind)) return 0;
-  if (kind === 'blade') s.blade = true;
+  if (kind === 'blade') { s.blade = true; if (w.items) s.item = null; }
   setKit(s, has.includes(kind) ? has : [...has, kind], w);
   if (!s.hand && !s.stowed && !(kind === 'grenade' && s.pilot == null && !botsThrow(w))) s.hand = kind; // (an empty hand takes it: a bot's hand takes no grenade it would not throw)
   return took;

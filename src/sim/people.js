@@ -6,6 +6,7 @@
    They walk on the ground and nowhere else: `walks` is a map of its squares with nothing on them, made once from the room's boxes. Dice of their own, so a crowd changes no other dice in the world */
 import { V3, R, BLADE, LONG, mulberry, dsin, dcos, datan2 } from './constants.js';
 import { W, emit } from './ctx.js';
+import { bladeFor } from './items.js';
 import { crime, inHands } from './chase.js';
 import { OPEN, wetAt } from './opencity.js';
 
@@ -98,7 +99,7 @@ function struck(P, p, all) {
     if (up && into > PEOPLE.low) hitPerson(p, who, _d.copy(C.vel).multiplyScalar(into > PEOPLE.hard ? 0.8 : 1), into > PEOPLE.hard);
     else if (up && p.mood !== MOOD.dive) { p.onCar = W.tick; const o = Math.min(ox, oz) + 0.01; if (!step2(P, p, p.x + nx * o, p.z + nz * o)) step2(P, p, p.x + c * Math.sign(sx || 1) * ox, p.z - s * Math.sign(sx || 1) * ox); if ((side ? sp : into) > PEOPLE.touch && W.time > (p.sore ?? -1) && p.mood !== MOOD.stumble) { const a = Math.sign(sx || 1) * 2.5; stumble(p, who, _d.set(nx * Math.max(0, into) + c * a, 0, nz * Math.max(0, into) - s * a), p.mood === MOOD.angry); } } } } }
   if (p.mood === MOOD.down || p.mood === MOOD.dead || p.mood === MOOD.dive) return;
-  for (const s of all) { if (s.drives && !s.arc || !(s.arc && W.tick >= s.arc.t0 && s.arc.th > (s.arc.long ? 0.3 * s.arc.ang : -0.4)) && !W.people.kicks[s.id]) continue; const x = p.x - s.pos.x, z = p.z - s.pos.z, d = Math.sqrt(x * x + z * z) || 0.01, l = Math.sqrt(s.aim.x * s.aim.x + s.aim.z * s.aim.z) || 1; if (d > PEOPLE.cut[0] + (s.arc && s.arc.long ? LONG.len - BLADE.len + LONG.hip : 0) || Math.abs(s.pos.y - R - p.y) > 1.6 || (x * s.aim.x + z * s.aim.z) / (d * l) < PEOPLE.cut[1]) continue; const key = W.people.kicks[s.id] ? s.kickT : s.arc.t0; if (p.hitBy === key) continue; p.hitBy = key; /* (one swing is one cut) */ blow(p, s.id, _d.set(x / d * 3, 0, z / d * 3)); return; }
+  for (const s of all) { if (s.drives && !s.arc || !(s.arc && W.tick >= s.arc.t0 && s.arc.th > (s.arc.long ? 0.3 * s.arc.ang : -0.4)) && !W.people.kicks[s.id]) continue; const x = p.x - s.pos.x, z = p.z - s.pos.z, d = Math.sqrt(x * x + z * z) || 0.01, l = Math.sqrt(s.aim.x * s.aim.x + s.aim.z * s.aim.z) || 1; if (d > PEOPLE.cut[0] + (s.arc && s.arc.long ? LONG.hip : 0) + (s.arc && !s.cop ? bladeFor(W, s) - BLADE.len : 0) || Math.abs(s.pos.y - R - p.y) > 1.6 || (x * s.aim.x + z * s.aim.z) / (d * l) < PEOPLE.cut[1]) continue; const key = W.people.kicks[s.id] ? s.kickT : s.arc.t0; if (p.hitBy === key) continue; p.hitBy = key; /* (one swing is one cut) */ blow(p, s.id, _d.set(x / d * 3, 0, z / d * 3)); return; }
   for (const s of all) { if (s.drives || s.full) continue; const x = p.x - s.pos.x, z = p.z - s.pos.z, r = R * 0.6 + PEOPLE.wide, d2 = x * x + z * z; if (d2 > r * r || Math.abs(s.pos.y - R - p.y) > 1.5) continue; const d = Math.sqrt(d2) || 0.01, nx = x / d, nz = z / d, into = s.vel.x * nx + s.vel.z * nz; const mad = p.mood === MOOD.angry; if (into > PEOPLE.knock && !mad) hitPerson(p, s.id, _d.set(nx * into * 0.6, 0, nz * into * 0.6), false); else { const o = r - d; step2(P, p, p.x + nx * o, p.z + nz * o); if (into > PEOPLE.bump && !mad && p.mood !== MOOD.stumble && W.time > (p.sore ?? -1)) stumble(p, s.id, _d.set(nx * 3, 0, nz * 3), false); } }
 }
 // too near another of them, and nearer with every step: he takes the way that leads off
