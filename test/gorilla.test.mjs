@@ -52,3 +52,9 @@ test('somebody close against the foot of a tower, right under him on its roof, i
   const w = world([-60, 0, -60], [0]), G = w.gorilla, s = w.pilots[0].soldier; let b = null; for (const o of w.stars) if (o.h.x > 8 && o.h.z > 8 && o.max.y > OPEN.floor + 30 && o.max.y < 20 && topOf(w, o.min.x - 1, o.c.z, 2.9) < OPEN.floor + 1 && (!b || o.i < b.i)) b = o; assert.ok(b);
   s.pos.set(b.min.x - R - 0.05, OPEN.floor + R + 0.05, b.c.z); s.vel.set(0, 0, 0); G.pos.set(b.min.x + 2, topOf(w, b.min.x + 2, b.c.z), b.c.z); G.arc = null; go(w, 20 * 60, said('grab'));
 });
+
+test('her friend dead, or ten minutes gone, she goes back to her tree and a new banana hangs on another', () => {
+  for (const why of ['dead', 'time']) { const w = world(undefined, [0]), G = w.gorilla, s = w.pilots[0].soldier, was = G.banana.at.clone(); G.banana.by = 0; s.pos.set(G.pos.x - 4, G.pos.y + R + 0.1, G.pos.z); const c = emptyCommand(); c.use = true; setCommand(w, 0, c); step(w); setCommand(w, 0, emptyCommand()); drainEvents(w); assert.equal(G.friend, 0); assert.ok(w.tick < G.banana.back, 'no other meanwhile');
+    s.pos.set(330, topOf(w, 330, -47, 0.5) + R + 0.1, -47); s.vel.set(0, 0, 0); go(w, 5 * 60); assert.equal(G.friend, 0); if (why === 'dead') s.full = true; else G.friendT -= 600 * 60; go(w, 60, said('left')); s.full = false; assert.equal(G.friend, -1); const at = G.banana.at; assert.ok(at.distanceTo(was) > 40 && w.tick >= G.banana.back); assert.ok(Math.abs(topOf(w, at.x - 1, at.z, 0.4) + 2.6 - at.y) < 1, 'over open ground');
+    go(w, 60 * 60, () => G.perch); }
+});
