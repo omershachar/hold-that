@@ -22,6 +22,7 @@ import { releaseLine } from './line.js';
 import { knockBlade } from './blade.js';
 import { PLAY } from './playground.js';
 import { getOut } from './car.js';
+import { standUp } from './seat.js';
 import { beatPlace, beatOn, onStreet, scare, PEOPLE, EYES } from './people.js';
 import { waysStep, cellAt, cellPos, topAround, N } from './ways.js';
 
@@ -226,7 +227,7 @@ function pairStep(dt) {
     if (C.calm && friend(dt, i)) return; const fast = m.on >= (m.tied ? 1 : CHASE.need); if (W.time < m.shockT) slow(me, CHASE.numb); if (fast) { slow(me, 0); if (me.vel.y > 0) me.vel.y = 0; } else if (m.on) slow(me, CHASE.held);
     m.grip = m.on && isActive(me) ? Math.min(fast ? 1 : Math.max(m.grip, CHASE.short), m.grip + dt / (m.tied ? TAKE.grab : CHASE.hold)) : Math.max(0, m.grip - dt * CHASE.slip);
     if (C.calm) { if (m.grip >= 1 && C.phase === 'run') { C.who = i; C.cuffed = m.tied; m.tied = false; for (const o of men) o.grip = o.cut = 0; m.cuffed = true; catchHim(me); } return; }
-    if (m.grip >= 1) { m.cuffed = true; m.at = [me.pos.x, me.pos.z]; m.grip = m.cut = 0; lowerGuard(me); me.arc = null; me.noHands = true; emit('chase', { what: 'cuffed', id: me.id }); } });
+    if (m.grip >= 1) { if (me.sits != null) standUp(me); m.cuffed = true; m.at = [me.pos.x, me.pos.z]; m.grip = m.cut = 0; lowerGuard(me); me.arc = null; me.noHands = true; emit('chase', { what: 'cuffed', id: me.id }); } });
   if (C.phase !== 'run') return; const held = men.filter(m => m.cuffed).length; C.hidden = seen || held || !C.met ? 0 : C.hidden + dt;
   if (held === men.length) { C.phase = 'lost'; if (C.car) C.car.mode = 'gone'; emit('chase', { what: 'lost' }); }
   else if (C.hidden >= CHASE.lose) { C.phase = 'free'; if (C.car) C.car.mode = 'gone'; if (C.calm) men.forEach((m, i) => { m.wanted = false; if (m.tied) { m.tied = false; manOf(i).noHands = false; } }); emit('chase', { what: 'free' }); }
@@ -255,7 +256,7 @@ function landAt(me, out) {
   if (bs === Infinity) out.set(me.pos.x, feet + CAR.hover + 6, me.pos.z); return out;
 }
 function catchHim(me) {
-  const C = W.chase; if (me.drives) getOut(W, me); C.phase = 'caught'; C.caughtT = W.time; still(me); lowerGuard(me); me.arc = null; me.vel.set(0, 0, 0); C.at = keepIn(me.pos).clone(); C.strain = 0; C.tug.set(0, 0, 0); disarm(me); for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].owner === me.id) W.blades.splice(i, 1); // (they keep his things, his sword where it lay too)
+  const C = W.chase; if (me.drives) getOut(W, me); if (me.sits != null) standUp(me); C.phase = 'caught'; C.caughtT = W.time; still(me); lowerGuard(me); me.arc = null; me.vel.set(0, 0, 0); C.at = keepIn(me.pos).clone(); C.strain = 0; C.tug.set(0, 0, 0); disarm(me); for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].owner === me.id) W.blades.splice(i, 1); // (they keep his things, his sword where it lay too)
   if (!C.car) C.car = { pos: V3(me.pos.x, me.pos.y + 45, me.pos.z), vel: V3(), mode: 'land', spot: V3(), cap: CAR.speed }; const car = C.car; car.mode = 'land'; car.cap = CAR.speed; landAt(me, car.spot);
   C.dir.set(car.spot.x - C.at.x, 0, car.spot.z - C.at.z).normalize(); C.door = car.spot.clone().addScaledVector(C.dir, -CAR.door); C.door.y = Math.max(C.at.y, car.spot.y - CAR.hover + R); C.path = [C.door]; C.pi = 0; C.in = false;
   // the three who have him: one at each arm, one behind

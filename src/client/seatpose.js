@@ -16,11 +16,15 @@ export const seatElbow = (i, out) => { out.fromArray(SEATED.elbow); out.x *= i ?
 export const seatBlade = (i, out) => { out.fromArray(SEATED.blade); out.x *= i ? 1 : -1; return out.normalize(); };
 /* the way to the seat and up from it: the rules put him there in a tick, and he is drawn on his way for SEATED.glide seconds. s: the soldier, whose place (s.rpos) and turn (s.rturn) for this frame are written over; dt: seconds since the last frame; moves: false, he is simply there */
 export function seatGlide(s, dt, moves) {
-  const at = s.sits ?? null, G = s.glide; if (!G) { if (at == null) return; s.glide = { at: null, t: 9, from: new THREE.Vector3(), q: new THREE.Quaternion(), last: new THREE.Vector3().copy(s.ppos || s.rpos), lastQ: new THREE.Quaternion().copy(s.pturn || s.q) }; return seatGlide(s, dt, moves); }
-  if (G.at !== at) { G.at = at; G.from.copy(G.last); G.q.copy(G.lastQ); G.t = moves && G.last.distanceToSquared(s.pos) < 9 ? 0 : 9; }
-  G.t += dt; const u = Math.min(1, G.t / SEATED.glide); if (u < 1) { const k = u * u * (3 - 2 * u); s.rpos.lerpVectors(G.from, at == null ? s.rpos : s.pos, k); s.rpos.y += at == null ? 0 : 0.12 * Math.sin(Math.PI * u); if (s.rturn) s.rturn.slerpQuaternions(G.q, at == null ? s.rturn : s.q, k); }
+  seatGo(s, moves); const at = s.sits ?? null, G = s.glide; if (!G) return;
+  G.t += dt; const u = Math.min(1, G.t / SEATED.glide); if (u < 1) { const k = u * u * (3 - 2 * u); s.rpos.lerpVectors(G.from, at == null ? G.to.copy(s.rpos) : s.pos, k); if (at != null) s.rpos.y += 0.12 * Math.sin(Math.PI * u); if (s.rturn) { if (at != null) s.rturn.copy(s.q); s.rturn.slerp(G.q, 1 - k); } }
   else if (at != null) { s.rpos.copy(s.pos); if (s.rturn) s.rturn.copy(s.q); }
-  G.last.copy(s.rpos); if (s.rturn) G.lastQ.copy(s.rturn); if (at == null && u >= 1) s.glide = null;
+  G.last.copy(s.rpos); G.lastQ.copy(s.rturn || s.q); if (at == null && u >= 1) s.glide = null;
+}
+// told right after the tick that sat him down or got him up, while where he was a tick before is still known (s.ppos, s.pturn): a slow display has two ticks in a frame, and the second would have him there already
+export function seatGo(s, moves) {
+  const at = s.sits ?? null, old = s.glide; if ((old ? old.at : null) === at) return; const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), G = old || (s.glide = { at: null, t: 9, from: V(), to: V(), last: V(), q: Q(), lastQ: Q() }), mid = old && old.t < SEATED.glide;
+  G.at = at; G.from.copy(mid ? G.last : s.ppos || s.pos); G.q.copy(mid ? G.lastQ : s.pturn || s.q); G.t = moves && G.from.distanceToSquared(s.pos) < 9 ? 0 : 9;
 }
 // the turn of a player's own view as he sits down: from the way he looked to the way the seat faces, in the same time. V: kept by the page ({ left, pitch }), returns the yaw to turn this frame (rad)
 export function seatTurn(V, dt) { if (!V || !(V.t > 0)) return 0; const was = V.t; V.t = Math.max(0, V.t - dt); const at = t => { const u = 1 - t / SEATED.glide; return u * u * (3 - 2 * u); }; return V.turn * (at(V.t) - at(was)); }

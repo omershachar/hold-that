@@ -79,7 +79,7 @@ import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
 import { sorryHeard, SORRY_WORDS } from './sorry.js';
 import { chaseEvent, policeEvent, chaseFrame, chaseRate, caughtAs, stareAt, PLEAD, rideFrame, noseAt, seatAt, RIDE, isHeld } from './chaseplay.js';
-import { gameEvent, gameFrame, gamesAt } from './gameplay.js'; import { SEATED, seatGlide, seatTurn, yawTo } from './seatpose.js';
+import { gameEvent, gameFrame, gamesAt } from './gameplay.js'; import { SEATED, seatGlide, seatGo, seatTurn, yawTo } from './seatpose.js';
 import { pingTo, pinged, pingFrame } from './ping.js';
 import { pingPlaces, nearDoor } from './pingway.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
@@ -960,7 +960,7 @@ function handleEvents() {
     handEvent(HC, e, mine.id, performance.now() / 1000); // your catch, slip and guard, for the cue by the crosshair (handcue.js)
     sfxMine = mine !== NOBODY && [e.id, e.by, e.hit, e.a, e.b, e.from].includes(mine.id);
     if (e.type === 'sbx' && e.ok) sandboxed(e); if (e.type === 'sbx' && e.op === 'cop' && !e.ok) flashStatus(e.why);
-    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'seat' && e.what === 'sit' && live && e.id === mine.id) sitView(mine); if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
+    if (e.type === 'person' && live) personEvent(e, camera.position); if (e.type === 'robot' && live) robotEvent(e, camera.position); if (e.type === 'splash' && live) riverEvent(e, camera.position); if (e.type === 'police' && live) policeEvent(e); if (e.type === 'seat' && live && e.id === mine.id) { if (e.what === 'sit') sitView(mine); else P.sit = null; } if (e.type === 'game' && live) gameEvent(e, mySide()); if (e.type === 'car' && live && world.car) { const m = mySoldier(); driveEvent(e, m ? Math.max(0, 1 - m.pos.distanceTo(world.car.pos) / 60) : 0); }
     if (e.type === 'chase' && live && !(e.what === 'shock' && !world.chase && e.id !== mine.id)) { chaseEvent(e, world.chase && world.chase.men ? mine.id : null); if (e.what === 'jail' && e.put && mine !== NOBODY && isHeld(world, myPilot)) { P.bodyQ.setFromAxisAngle(Y_AXIS, Math.PI); freshView(mine); } } // (one who begins in the cell looks at its gate; thrown in, he looks where he looked)
     switch (e.type) {
       // your own beam leaves the muzzle of the gun you see, wherever the view model holds it: at the side, or in the middle between the knees of a frozen-leg shield
@@ -2377,7 +2377,7 @@ function updateStrikeCue(s) {
 const _gunAt = V3();
 function updateGunHud(s) {
   const play = state.mode === 'play' && !state.watching && isActive(s), gun = play ? gunOf(world, s) : null, near = play && !gun ? mountable(world, s) : null;
-  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
+  const up = $('useprompt'), pt = near ? say(WORDS.arm.mg.take) : play && DRV.on ? DRV.hang > 0.3 ? say(WORDS.car.slip) : DRV.t < 6 ? say(WORDS.car.keys[DRV.seat]) : '' : play && world.seats && s.sits == null && seatNear(world, s) != null ? say(WORDS.sit) : play && world.car && s.sits == null && seatFor(world, s) ? say(WORDS.car.take[seatFor(world, s)]) : ''; if (up.dataset.t !== pt) { up.dataset.t = pt; up.innerHTML = pt; } up.hidden = !pt;
   const gh = $('gunhud'); gh.hidden = !gun;
   if (gun) { const st = gunState(gun), w = st.jam ? say(WORDS.arm.mg.jammed, st) : `${WORDS.arm.mg.heat} ${st.pct}%`, c = `${say(WORDS.arm.mg.fire)} · ${say(WORDS.arm.mg.leave)}`, wd = $('gunWord'), ctl = $('gunCtl');
     sty($('gunHeat'), 'width', `${st.pct}%`); gh.classList.toggle('hot', st.warn && !st.jam); gh.classList.toggle('jam', st.jam > 0); if (wd.textContent !== w) wd.textContent = w; if (ctl.dataset.t !== c) { ctl.dataset.t = c; ctl.innerHTML = c; } }
@@ -2414,7 +2414,7 @@ function ghostButtons() {
 function touchButtons(s) {
   MORE.sync(); lookTick(s); document.body.classList.toggle('tkall', GH.on || !!state.training || !!state.first); if (document.body.classList.contains('tkall')) MORE.close(); if (GH.on) { ghostButtons(); return; } for (const [id, t] of [['tFire'], ['tPush', 'Push'], ['tTuck', 'Tuck'], ['tGrab', 'Grab']]) { $(id).hidden = false; if (t) txt($(id), t); } txt($('tLineL').firstChild, 'Rope'); txt($('tLineR').firstChild, 'Rope');
   // the action: there only while there is something to use
-  { const u = $('tUse'), on = !!gunOf(world, s), can = !on && isActive(s) && (P.atCrate || !!mountable(world, s)), t = !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
+  { const u = $('tUse'), on = !!gunOf(world, s), sits = s.sits != null, seat = !on && isActive(s) && (sits || seatNear(world, s) != null), can = !on && isActive(s) && (seat || P.atCrate || !!mountable(world, s)), t = seat ? WORDS.sitBtn[sits ? 'up' : 'down'] : !on && P.atCrate ? WORDS.crate.touchBtn : WORDS.arm.mg.touchBtn[on ? 'leave' : 'take']; u.hidden = !(on || can); if (!u.hidden && (u.firstChild.textContent !== t[0] || u.lastChild.textContent !== t[1])) { u.firstChild.textContent = t[0]; u.lastChild.textContent = t[1]; } u.classList.toggle('armed', on); }
   const tb = $('tBlade'), armed = s.carry ? P.bladeHold != null && (performance.now() - P.bladeHold) / 1000 >= BLADE_HOLD : !!s.guard;
   const nx = swapTap(s), nxName = nx ? WORDS.arm.btn[nx] : ''; // what a tap of Blade swaps to, when a tap is the swap
   const ropes = ropeHands(s); // free hands: Fire is the right rope and the blade's button the left, as they lie under the thumb
@@ -2744,7 +2744,7 @@ function simStep(both) {
   const tp = root.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
   if (SBX.rec && root.sandbox && tp && !tp.consumed) TRY.logCommand(SBX.rec, root.tick, seatWas ?? myPilot, tp.cmd, held, asked);
-  if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(root); if (tap) tap(world, 1); if (SBX.rec && root.sandbox) TRY.logHash(SBX.rec, root, stateHash); if (FR) FR.tick();
+  if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(root); if (world.seats) for (const m of world.soldiers) if (m.sits != null || m.glide) seatGo(m, SET.motion && !REDUCED.matches); if (tap) tap(world, 1); if (SBX.rec && root.sandbox) TRY.logHash(SBX.rec, root, stateHash); if (FR) FR.tick();
   if (shownWorld(root) !== world) goThrough(shownWorld(root));
   handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }

@@ -3,6 +3,7 @@
    players are all he sees (mind/sense.js, enemyList), and his first blow takes the sword out of a player's hand instead of freezing him (rod): the next one freezes, as anybody's would.
    Somebody can be tagged (tagFor, W.wanted: his id): every policeman goes after him and nobody else, whichever side he is on, for theirs is always the other one. With nobody tagged, or while he is out, they are after the players again.
    A world nobody asks in has no W.police, and plays and hashes as it always did */
+import { standUp } from './seat.js';
 import * as THREE from 'three';
 import { R, EYE, V3, dcos, dsin } from './constants.js';
 import { W, emit, rand } from './ctx.js';
@@ -98,7 +99,7 @@ function getOut(Q, him, n) { for (let i = 0; i < n; i++) { if (copsNow(W) >= COP
 function nab(Q, him) {
   him.nabbed = true; lowerGuard(him); disarm(him); him.arc = null; him.grab = false; him.contact = null; him.crawl = null; him.respawnAt = him.shatterAt = him.outT = null; him.vel.set(0, 0, 0); him.spin.set(0, 0, 0);
   const near = W.police.filter(up).sort((a, b) => a.pos.distanceToSquared(him.pos) - b.pos.distanceToSquared(him.pos)); Q.held = near.slice(0, 2); for (const s of near) { s.nabbed = true; s.arc = null; s.vel.set(0, 0, 0); }
-  Q.at = him.pos.clone(); const was = Q.car; if (was) { was.dir.subVectors(was.pos, him.pos); if (los(him.pos, was.pos) && was.dir.length() > 4.2) { was.dir.normalize(); was.to.copy(him.pos).addScaledVector(was.dir, 4); } else sendCar(Q, him); } else sendCar(Q, him); if (Q.car) { const l = Math.min(4, Q.car.pos.distanceTo(him.pos)); Q.car.to.copy(him.pos).addScaledVector(Q.car.dir, l); }
+  if (him.sits != null) standUp(him); Q.at = him.pos.clone(); const was = Q.car; if (was) { was.dir.subVectors(was.pos, him.pos); if (los(him.pos, was.pos) && was.dir.length() > 4.2) { was.dir.normalize(); was.to.copy(him.pos).addScaledVector(was.dir, 4); } else sendCar(Q, him); } else sendCar(Q, him); if (Q.car) { const l = Math.min(4, Q.car.pos.distanceTo(him.pos)); Q.car.to.copy(him.pos).addScaledVector(Q.car.dir, l); }
   if (Q.cuff) { him.noHands = true; Q.held = near.slice(0, 3); Q.dir = V3(); Q.up = V3(); landCar(Q, him); wayOut(Q, him); }
   say('held', him.id); stage(Q, 'held');
 }

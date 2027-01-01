@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SEATED, seatEase, seatLegs, seatGlide, seatTurn, yawTo } from '../src/client/seatpose.js';
+import { SEATED, seatEase, seatLegs, seatGlide, seatGo, seatTurn, yawTo } from '../src/client/seatpose.js';
 import { HIP, LEG } from '../src/client/rig.js';
 
 test('sitting, the thighs lie near level and the soles are on the floor, with neither leg longer than it is', () => {
@@ -13,7 +13,7 @@ test('sitting, the thighs lie near level and the soles are on the floor, with ne
 test('he is drawn on his way down to the seat and up from it, with no jump between two frames, whatever the display', () => {
   for (const hz of [30, 60, 144]) { const V = (...a) => new THREE.Vector3(...a), s = { sits: null, pos: V(0, 1, 1.4), ppos: V(0, 1, 1.4), q: new THREE.Quaternion(), pturn: new THREE.Quaternion(), rturn: new THREE.Quaternion(), rpos: V() }; let was = s.pos.clone(), most = 0; const turned = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), 3);
     const frames = n => { for (let i = 0; i < n * hz; i++) { s.rpos.copy(s.pos); s.rturn.copy(s.q); seatGlide(s, 1 / hz, true); most = Math.max(most, s.rpos.distanceTo(was) * hz); was.copy(s.rpos); } };
-    s.sits = 7; s.pos.set(0, 0.7, 0); s.q.copy(turned); frames(1); assert.ok(s.rpos.distanceTo(s.pos) < 1e-9 && s.rturn.angleTo(turned) < 1e-6); s.sits = null; s.pos.set(0, 1, 1.4); frames(1); assert.ok(s.rpos.distanceTo(s.pos) < 1e-9); assert.equal(s.glide, null); assert.ok(most < 8, `${hz} ${most}`); }
+    s.sits = 7; s.pos.set(0, 0.7, 0); s.q.copy(turned); seatGo(s, true); s.ppos.copy(s.pos); s.pturn.copy(s.q); frames(1); assert.ok(s.rpos.distanceTo(s.pos) < 1e-9 && s.rturn.angleTo(turned) < 1e-6); s.sits = null; s.pos.set(0, 1, 1.4); s.q.identity(); seatGo(s, true); s.ppos.copy(s.pos); s.pturn.copy(s.q); frames(0.2); const a = s.rturn.angleTo(turned); assert.ok(a > 0.5 && a < 2.5, `half way round: ${a}`); frames(1); assert.ok(s.rturn.angleTo(s.q) < 1e-6); assert.ok(s.rpos.distanceTo(s.pos) < 1e-9); assert.equal(s.glide, null); assert.ok(most < 8, `${hz} ${most}`); }
 });
 
 test('the view comes round the short way, and all of it', () => { const V = { t: SEATED.glide, turn: yawTo(3, -3) }; let a = 0; for (let i = 0; i < 60; i++) a += seatTurn(V, 1 / 60); assert.ok(Math.abs(a - (2 * Math.PI - 6)) < 1e-9, `${a}`); assert.equal(seatTurn(V, 0.1), 0); assert.equal(seatEase(0.005, false, 0.01), 0); });

@@ -8,6 +8,7 @@ import { OPEN } from './opencity.js';
 import { thaw, newFlag, resetFlags, dropFlag } from './modes.js';
 import { wayTo } from './ways.js';
 import { getOut } from './car.js';
+import { standUp } from './seat.js';
 import { isActive } from './combat.js';
 import { makeSoldier } from './world.js';
 import { issueLoadout } from './weapons.js';
@@ -30,7 +31,7 @@ export function startGames(w) {
   const F = spots.find(S => S.kind === 'ctf'); if (F) w.flags = F.homes.map((H, side) => newFlag(side, V3(H.at[0], H.at[1] - R + 0.92, H.at[2])));
   w.enemyCache.clear();
 }
-function stand(s, [x, z], S = s.gamer.spot) { if (s.drives) getOut(W, s); s.pos.set(S.at[0] + x, S.at[1] + 0.02, S.at[2] + z); s.vel.set(0, 0, 0); s.contact = null; s.grab = true; }
+function stand(s, [x, z], S = s.gamer.spot) { if (s.drives) getOut(W, s); if (s.sits != null) standUp(s); s.pos.set(S.at[0] + x, S.at[1] + 0.02, S.at[2] + z); s.vel.set(0, 0, 0); s.contact = null; s.grab = true; }
 // the roof a man of a game waits on: the game's, or his side's own
 export const homeOf = s => { const S = s.gamer.spot; return S.homes ? S.homes[s.army.side] : S; };
 // is Capture the Flag being played? Its field is the city: nobody is off it. (In a floating room the flags are always in play)

@@ -51,6 +51,10 @@ test('a hit, and the seat taken away under you, put you on your feet by it and t
 
 test('with no room in front of it you get up on top of it', () => { const o = seated(), { a, w } = o; go(o, 2, { sbx: [{ op: 'box', add: [o.at[0], o.floor + 1, o.at[1] + 1.2, 6, 2, 0.6], part: 'wall' }] }); go(o, 1, { use: true }); assert.ok(o.rel(a)[1] > 1.5 && inside(w, a) < 0.3, `${o.rel(a)} ${inside(w, a)}`); });
 
+test('arrested while you sit, you are on your feet for it and never back inside the couch', () => {
+  const o = seated(), { a, w } = o; go(o, 2, { sbx: Array.from({ length: 5 }, () => ({ op: 'cop' })) }); let deep = 0, was = a.sits, t = 0; for (; t < 60 * 40 && w.chase.phase !== 'caught'; t++) { if (a.sits == null) { a.stunT = 0; o.put(a, -0.4, 1.5); go(o, 1, { use: true }); } was = a.sits; if (w.chase.phase !== 'caught') go(o, 1); } /* (their hands get him up: he sits down again until they have him) */ assert.equal(w.chase.phase, 'caught'); assert.notEqual(was, null, 'he sat there until they had him'); assert.equal(a.sits, null); for (let i = 0; i < 90; i++) { go(o, 1); deep = Math.max(deep, a.pos.y < o.floor + 0.75 && Math.abs(o.rel(a)[0] + 0.4) < 0.3 && Math.abs(o.rel(a)[2] - 0.1) < 0.3 ? 1 : 0); } assert.equal(deep, 0);
+});
+
 test('a world written down while somebody sits goes on the same, and he gets up in both', () => {
   const o = seated(), b = playScene('sharedcity'); go(o, 10); readWorld(b, writeWorld(o.w)); const t = { w: b }; assert.equal(stateHash(b), stateHash(o.w)); for (const c of [{}, { use: true }, { move: [0.3, 1] }]) { go(o, 60, c); go(t, 60, c); assert.equal(stateHash(b), stateHash(o.w)); } assert.equal(o.a.sits, null);
 });

@@ -33,13 +33,14 @@ function sitDown(s, i) {
   lowerGuard(s); s.arc = null; s.windT = s.cutT = s.braceT = s.twoT = -1; s.cutAim = null; s.contact = s.absorb = s.run = s.swing = s.crawl = s.roll = s.ledge = s.kerb = s.glove = null; still(s);
   const b = W.stars[i]; s.sits = i; s.sitKey = true; place(b, s.pos); s.vel.set(0, 0, 0); s.spin.set(0, 0, 0); faces(s, b.seat); emit('seat', { what: 'sit', id: s.id, seat: i });
 }
-/* up, on his feet: in front of it, or a little to a side of that, or on top of it when there is no room. One who has been taken somewhere else already stays there (away). He keeps the speed he was given */
+/* up, on his feet: in front of it, or a little to a side of that, or on top of it when there is no room, or beside or behind it. One who has been taken somewhere else already stays there (away). He keeps the speed he was given */
 export function standUp(s) {
   const b = W.stars[s.sits], i = s.sits; s.sits = null; s.sitKey = false; if (s.hop) s.hop.used = true; /* (the jump key that got him up is no jump) */ emit('seat', { what: 'up', id: s.id, seat: i });
   if (s.gone || !b || b.part === 'gone' || s.pos.distanceToSquared(place(b, _p)) > 1) return;
   const sn = dsin(b.seat), cs = dcos(b.seat), deep = Math.abs(sn) * b.h.x + Math.abs(cs) * b.h.z + SIT.front; over(b, _o);
-  for (const side of [0, 0.8, -0.8]) { _p.set(_o.x + sn * deep + cs * side, _o.y, _o.z + cs * deep - sn * side); if (!clear(_o, _p)) continue; const d = rayEnv(_p, DOWN); if (d > SIT.drop) continue; _p.y += R + 0.02 - d; if (nearestSurface(_p, _n, R).d > R * 0.9) { s.pos.copy(_p); return; } }
-  s.pos.set(b.c.x, b.max.y + R + 0.02, b.c.z);
+  const stands = (ahead, side) => { _p.set(_o.x + sn * ahead + cs * side, _o.y, _o.z + cs * ahead - sn * side); if (!clear(_o, _p)) return false; const d = rayEnv(_p, DOWN); if (d > SIT.drop) return false; _p.y += R + 0.02 - d; if (!(nearestSurface(_p, _n, R).d > R * 0.9)) return false; s.pos.copy(_p); return true; };
+  if (stands(deep, 0) || stands(deep, 0.8) || stands(deep, -0.8)) return; _p.set(b.c.x, b.max.y + R + 0.02, b.c.z); if (nearestSurface(_p, _n, R).d > R * 0.6) { s.pos.copy(_p); return; } // (the seat's own back may be that near)
+  const wide = Math.abs(cs) * b.h.x + Math.abs(sn) * b.h.z + SIT.front; if (!stands(0, wide) && !stands(0, -wide) && !stands(-deep, 0)) s.pos.copy(_p.set(b.c.x, b.max.y + R + 0.02, b.c.z));
 }
 /* a player's command, before anything else Use is for: true, he sits and it has been used. A key he came with does nothing until it has been let go (s.sitKey), or he would be up again as he sat down */
 export function seatKeys(s, c, p) {
