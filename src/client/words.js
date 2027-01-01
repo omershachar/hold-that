@@ -566,6 +566,8 @@ export const WORDS = {
     watch: 'Slab', get watchTip() { return `${key('watch')} opens it. Hold ${key('watch')} and talk to it.`; },
     journey: 'Play moments', journeyTip: 'Help improve the game: send anonymous play moments. No name, no address.',
     hints: 'Hints', rings: 'Rings', ringsTip: 'Where a rope catches and you land.',
+    aimReach: 'Aim assist reach', aimReachTip: 'How far off an enemy your sight fixes from (for you and bots). 0 is off.',
+    aimHold: 'Aim assist hold', aimHoldTip: 'How long it stays while still, and how fast a target must move to break it.',
     music: 'Music', effects: 'Effects', police: 'Police', mute: 'Mute', defaultKeys: 'Default keys',
     // Voice orders (voiceorders.js): the switch, what it is doing, and a field for each order's words, which start as the order's name below (voicewords.js)
     voice: { on: 'Voice orders', tip: { key: () => `Hold ${key('talk')} and say an order. Heard here, sent nowhere. The microphone stays open while you play.`, pad: 'Needs a keyboard: hold a key and say an order.', touch: 'Needs a keyboard: hold a key and say an order.' }, words: 'Your words',

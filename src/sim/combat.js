@@ -13,6 +13,7 @@ import { spared } from './games.js';
 import { dropWeapons } from './loose.js';
 import { releaseLine } from './line.js';
 import { mineAlong, setOff } from './mine.js';
+import { aimAssistHand } from './aimassist.js';
 
 const _v = V3(), _l = V3(), _q = new THREE.Quaternion(), _d = V3(), _o = V3(), _aim = V3();
 
@@ -247,5 +248,12 @@ export function aiAim(s, target, cmd) {
   // hold fire when a friend is in the line of the shot. An M24's line is its beam's: through suits frozen whole, to the first live one
   const c = castShot(s, _o, _v, s.hand === 'm24' ? [] : null); if (c.hit && c.hit.army === s.army) { s.ai.cd = 0.35; return false; }
   if (W.star === target.id) target.ai.shotT = W.time; // the star knows when it is fired at, hit or not, and moves (mind/goals.js starGoal)
+  if (W.aimAssist && W.aimAssist.reach > 0 && aimAssistHand(s)) {
+    const prevT = s.ai.sightTarget;
+    if (s.sight && (prevT !== target.id || W.time > (s.ai.sightUntil || 0))) s.ai.aimChanged = true;
+    s.ai.sightTarget = target.id;
+    cmd.sight = dist > 8;
+    if (cmd.sight) s.ai.sightUntil = W.time + 0.35 + (W.aimAssist.hold / 100) * 0.5;
+  }
   cmd.aim[0] = _v.x; cmd.aim[1] = _v.y; cmd.aim[2] = _v.z; cmd.fire = true; return true;
 }

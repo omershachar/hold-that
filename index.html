@@ -392,6 +392,8 @@
     </section>
     <!-- Battle: what is shown on it while you fight. Rings is both rings at once (SET.preview): where a push lands you and where a rope catches -->
     <section class="set-pane" data-tab="battle">
+      <div class="srow"><label for="sAimReach"><i class="si aim"></i><span data-w="set.aimReach">Aim assist reach</span></label><input type="range" id="sAimReach" min="0" max="9" step="0.5" value="6"><span class="val" id="sAimReachV">6°</span><span class="tip" data-w="set.aimReachTip">How far off an enemy your sight fixes from (for you and bots). 0 is off.</span></div>
+      <div class="srow"><label for="sAimHold"><i class="si autograb"></i><span data-w="set.aimHold">Aim assist hold</span></label><input type="range" id="sAimHold" min="0" max="100" step="5" value="50"><span class="val" id="sAimHoldV">50%</span><span class="tip" data-w="set.aimHoldTip">How long it stays while still, and how fast a target must move to break it.</span></div>
       <div class="tiles">
       <div class="srow tile desk-only"><label><i class="si orders"></i><span data-w="set.ordersOpen">Orders</span></label><div class="seg sw" id="sOrdersOpen"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div><span class="tip" data-w="set.ordersTip">Keep the orders panel open.</span></div>
       <div class="srow tile"><label><i class="si hints"></i><span data-w="set.hints">Hints</span></label><div class="seg sw" id="sHints"><button data-v="1" aria-label="On" aria-pressed="true"></button><button data-v="0" aria-label="Off"></button></div></div>

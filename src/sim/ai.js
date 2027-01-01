@@ -30,6 +30,7 @@ const paceOf = a => (a.level ? a.level.enemyReact : 1);
 function brain(s, dt) {
   const c = s.ai.cmd;
   s.ai.cd -= dt;
+  if (W.aimAssist && c.sight && (W.time > (s.ai.sightUntil || 0) || !s.ai.target || !isActive(s.ai.target) || c.swap)) c.sight = false;
   // thinking is too slow for this: a bot flying at someone reaches out the moment they are in reach
   if (W.arena && !s.hold && !s.heldBy && !s.fr.arms && !s.carry && !s.zombie && W.time - (s.ai.rushT ?? -9) < RUSH.reach && W.time >= (s.ai.clinchT || 0)) {
     const t = s.ai.target; if (t && isActive(t) && !t.heldBy && !t.hold && t.pos.distanceToSquared(s.pos) < BODY_REACH * BODY_REACH) { if (bodyInReach(s) === t) s.ai.press = true; s.ai.clinchT = W.time + 6; }
@@ -60,7 +61,7 @@ function brain(s, dt) {
   if (s.ai.target) s.ai.sawT = W.time;
   faceBody(s); // (first: a crawl below goes by where this looks)
   const t = armed && s.ai.target;
-  if (s.mount == null && toCrate(s)) { because(s, 'rearm'); return; }
+  if (s.mount == null && toCrate(s)) { if (W.aimAssist) c.sight = false; because(s, 'rearm'); return; }
   if (W.guns && gunner(s)) { because(s, 'machine-gun'); return; }
   if (t) {
     t.lastSeen = W.time;
