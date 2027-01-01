@@ -1,7 +1,9 @@
 // The score: per-map adaptive soundtracks, all synthesized in WebAudio.
-// Every map and mode has its own harmonic mode, chord progression, timbre, and tension rhythm — all staying within the D-major modal family
-// (Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian) so crossfades never clash and every note stays clean, warm, and under the combat SFX.
-// planBar is pure so tests can inspect notes without a browser.
+// Every map and mode has its own harmonic mode, chord progression, timbre, and tension rhythm, all from the seven notes of D major (Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian).
+// Title and battle are one timeline, and tension only adds a soft pulse and a little brightness: the music stays under the effects, which carry information.
+// Seven notes hold two semitones, F# against G and C# against D. Inside FORM no chord with F# follows one with G and C# stays out, so its cross-fades are clean; the other themes do put such chords side by side
+// (F#m then G in The Deep), and so can a change of theme, and for the XFADE seconds both sound they rub a little. A new chord is chosen with that in mind.
+// planBar is the notes as a pure function, so a test can check them with no browser. A small fixed number of voices sound at once.
 
 export const BPM = 66, BEAT = 60 / BPM, BAR = 4 * BEAT, CHORD_BARS = 2, XFADE = 3, AHEAD = 2, BED_AHEAD = 16, MARGIN = .02;
 
@@ -99,15 +101,18 @@ export const THEMES = {
   },
 };
 
+// Which theme a world has. The chase is its phase and not whether one sees him this moment (chase.seen): they are after him until nobody has seen him for CHASE.lose seconds (sim/chase.js), so a corner
+// turned does not flip the music; and the arrest is the end of the same chase. The city's maps come before the sword duel, for every one of them is made as a duel, most of them with swords
 export function themeFor(world) {
   if (!world) return 'sphere';
-  if (world.chase && (world.chase.active || (world.chase.cops && world.chase.cops.length && world.chase.seen))) return 'chase';
-  if (world.mode === 'survival') return 'orbit';
-  if (world.map === 'dojo' || (world.mode === 'duel' && world.arms === 'sword')) return 'dojo';
-  if (world.map === 'steel' || world.map === 'cube') return 'steel';
-  if (world.map === 'deep') return 'deep';
-  if (world.map === 'hull') return 'hull';
-  if (world.map === 'city' || world.map === 'playground' || world.map === 'rooftops' || world.map === 'opencity') return 'city';
+  const { map, chase } = world;
+  if (chase && (chase.phase === 'run' || chase.phase === 'caught')) return 'chase';
+  if (map === 'city' || map === 'playground' || map === 'rooftops' || map === 'opencity') return 'city';
+  if (world.arena === 'survival') return 'orbit';
+  if (map === 'dojo' || (world.arena === 'duel' && world.arms === 'blades')) return 'dojo';
+  if (map === 'steel' || map === 'cube') return 'steel';
+  if (map === 'deep') return 'deep';
+  if (map === 'hull') return 'hull';
   return 'sphere';
 }
 
@@ -116,7 +121,7 @@ const themeOf = name => THEMES[name] || THEMES.sphere;
 const chordIndex = (bar, form = FORM) => Math.floor(bar / CHORD_BARS) % form.length;
 export const chordAt = (bar, theme = 'sphere') => { const f = themeOf(theme).form; return f[chordIndex(bar, f)]; };
 
-// One bar: [{ kind, at (seconds into the bar), len, m, ... }]
+// One bar: [{ kind, at (seconds into the bar), len, m, ... }]. motion is 0..1, how much of the battle's pulse is in; enter brings the pads and the bass in mid-chord after a gap
 export function planBar(bar, { motion = 0, enter = false, theme = 'sphere' } = {}) {
   const th = themeOf(theme), c = chordAt(bar, theme), inChord = bar % CHORD_BARS, top = inChord === 0, notes = [];
   if (top || enter) c.pad.forEach((m, voice) => notes.push({ kind: 'pad', at: 0, len: (CHORD_BARS - inChord) * BAR + XFADE, m, voice }));
@@ -144,12 +149,15 @@ export function stingPlan(win) {
     : [{ m: 50, at: 0, len: 2 }, { m: 59, at: .1, len: 1.9 }, { m: 62, at: .2, len: 1.8 }, { m: 66, at: .3, len: 1.7 }, { m: 71, at: .7, len: 1.4, bell: true }];
 }
 
+// Which bar starts are due. A bar whose moment has passed is skipped whole, never crammed in late, and the grid stays where the audio clock says it is
 export function dueBars(nextAt, now, ahead = AHEAD, len = BAR, margin = MARGIN) {
   const skipped = nextAt < now + margin ? Math.ceil((now + margin - nextAt) / len) : 0, play = []; nextAt += skipped * len;
   while (nextAt < now + ahead) { play.push(nextAt); nextAt += len; }
   return { play, skipped, nextAt };
 }
 
+// The title's far-away battle: the shots of span k (DISTANT_SPAN seconds of the audio clock), from a seed and nothing else, so the same seed is the same battle.
+// A span holds one volley of one to four shots from one side of the room, or nothing: [{ at (seconds into the span), pan, pitch, level }], never two closer than DISTANT_GAP
 export const DISTANT_SPAN = 6, DISTANT_GAP = .14;
 export function distantPlan(seed, k) {
   let s = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(k + 1, 0xc2b2ae35)) >>> 0;
@@ -161,29 +169,37 @@ export function distantPlan(seed, k) {
 }
 
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-const CURVE = 32, FADE_IN = new Float32Array(CURVE), FADE_OUT = new Float32Array(CURVE);
+const CURVE = 32, FADE_IN = new Float32Array(CURVE), FADE_OUT = new Float32Array(CURVE); // equal power, so a cross-fade has no dip or bump
 for (let i = 0; i < CURVE; i++) { const x = i / (CURVE - 1) * Math.PI / 2; FADE_IN[i] = Math.sin(x); FADE_OUT[i] = Math.cos(x); }
 FADE_IN[0] = 0; FADE_OUT[CURVE - 1] = 0;
-const LEVEL = .41, LOW = .5, DARK = .6, PAD_LEVEL = .05, BASS_PEAK = .06, BELL_PEAK = .032;
+const LEVEL = .41, LOW = .5, DARK = .6, PAD_LEVEL = .05, BASS_PEAK = .06, BELL_PEAK = .032; // under the effects, which carry information
+// What a mode is as a level: 'off' is silent, 'low' (a battle lost or drawn) half as loud, every other mode the music as it is
 export const modeLevel = mode => mode === 'off' ? 0 : mode === 'low' ? LEVEL * LOW : LEVEL;
 
 export function createScore(ctx, out) {
-  let mode = 'off', theme = 'sphere', tension = 0, motion = 0, bar = 0, pulseBar = 0, nextAt = 0, lastTone = 0, toneAt = 0, padChord = -1, padUntil = 0, holdUntil = 0, silent = false, lastGain = -1, voices = 0, skipped = 0;
+  let mode = 'off', theme = 'sphere', want = 'sphere', tension = 0, motion = 0, bar = 0, pulseBar = 0, nextAt = 0, lastTone = 0, toneAt = 0, padChord = -1, padUntil = 0, holdUntil = 0, silent = false, lastGain = -1, voices = 0, skipped = 0;
   const log = [];
   const node = (type, props, dest) => { const n = ctx['create' + type](); for (const k in props) n[k].value = props[k]; if (dest) n.connect(dest); return n; };
   const filter = (type, frequency, Q, dest) => { const f = node('BiquadFilter', { frequency, Q }, dest); f.type = type; return f; };
   const band = node('Gain', { gain: 0 }, out), mix = node('Gain', { gain: 1 }, band), stingBus = node('Gain', { gain: 1 }, out);
   const damp = filter('lowpass', 1800, .5, null), wet = node('Gain', { gain: .32 }, band), fb = node('Gain', { gain: .36 }), dl = node('Delay', { delayTime: .31 }), dr = node('Delay', { delayTime: .47 });
+  // the room is two long soft echoes on the music's own bus: a slider at 0 must not leave a tail running through the effects' reverb
   mix.connect(damp); damp.connect(dl); damp.connect(dr); dl.connect(wet); dr.connect(wet); dr.connect(fb); fb.connect(damp);
   const pan = (p, dest = mix) => node('StereoPanner', { pan: p }, dest);
-  const padF = filter('lowpass', 640, .5, mix), padBus = node('Gain', { gain: PAD_LEVEL }, padF), padL = pan(-.32, padBus), padR = pan(.32, padBus);
-  const bassF = filter('lowpass', 320, .5, mix), bellBus = pan(.15), pulseG = node('Gain', { gain: 0 }, mix), pulseF = filter('lowpass', 880, .6, pulseG);
-  const lfo = node('Oscillator', { frequency: .06 }), lfoG = node('Gain', { gain: 70 }, padF.frequency); lfo.connect(lfoG); lfo.start();
+  // the filter breathes, very slowly: it is what keeps a long chord from sounding parked
+  const lfo = node('Oscillator', { frequency: .06 }), lfoG = node('Gain', { gain: 70 }); lfo.connect(lfoG); lfo.start();
+  // Everything a theme sounds through is its own, its filters and its pulse too, and all of it ends in one gain: a new theme gets a new bed, and the old one goes out in its own colour. src: what it has laid
+  const makeBed = () => {
+    const all = node('Gain', { gain: 1 }, mix), padF = filter('lowpass', 640, .5, all), padBus = node('Gain', { gain: PAD_LEVEL }, padF), pulseG = node('Gain', { gain: 0 }, all); lfoG.connect(padF.frequency);
+    return { all, padF, padL: pan(-.32, padBus), padR: pan(.32, padBus), bassF: filter('lowpass', 320, .5, all), bellBus: pan(.15, all), pulseG, pulseF: filter('lowpass', 880, .6, pulseG), src: [] };
+  };
+  let bed = makeBed(), laying = null;
 
-  const tone = (type, m, at, end, dest, det = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = mtof(m); o.detune.value = det; o.connect(dest); o.start(at); o.stop(end); voices++; };
+  const tone = (type, m, at, end, dest, det = 0) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = mtof(m); o.detune.value = det; o.connect(dest); o.start(at); o.stop(end); voices++; if (laying) laying.push({ o, end }); };
+  // every envelope starts at 0 and ends at 0, and takes its time doing both: no clicks
   const gainEnv = (at, a, peak, len, dest) => { const g = ctx.createGain(); g.gain.value = 0; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + a); g.gain.exponentialRampToValueAtTime(peak * .03, at + len - .06); g.gain.linearRampToValueAtTime(0, at + len); g.connect(dest); return g; };
   const pad = (n, at) => {
-    const th = themeOf(theme), g = ctx.createGain(); g.gain.value = 0; g.gain.setValueCurveAtTime(FADE_IN, at, XFADE); g.gain.setValueCurveAtTime(FADE_OUT, at + n.len - XFADE, XFADE); g.connect(n.voice % 2 ? padR : padL);
+    const th = themeOf(theme), g = ctx.createGain(); g.gain.value = 0; g.gain.setValueCurveAtTime(FADE_IN, at, XFADE); g.gain.setValueCurveAtTime(FADE_OUT, at + n.len - XFADE, XFADE); g.connect(n.voice % 2 ? bed.padR : bed.padL);
     tone(th.padType, n.m, at, at + n.len + .01, g, -4.5); tone(th.padType, n.m, at, at + n.len + .01, g, 4.5);
   };
   const bell = (m, at, len, peak, dest) => {
@@ -192,38 +208,54 @@ export function createScore(ctx, out) {
   };
   const play = {
     pad,
-    bass: (n, at) => tone(themeOf(theme).bassType, n.m, at, at + n.len + .01, gainEnv(at, .9, BASS_PEAK, n.len, bassF)),
-    bell: (n, at) => bell(n.m, at, n.len, BELL_PEAK, bellBus),
-    pulse: (n, at) => tone(themeOf(theme).pulseType, n.m, at, at + n.len + .01, gainEnv(at, .025, n.peak, n.len, pulseF)),
+    bass: (n, at) => tone(themeOf(theme).bassType, n.m, at, at + n.len + .01, gainEnv(at, .9, BASS_PEAK, n.len, bed.bassF)),
+    bell: (n, at) => bell(n.m, at, n.len, BELL_PEAK, bed.bellBus),
+    pulse: (n, at) => tone(themeOf(theme).pulseType, n.m, at, at + n.len + .01, gainEnv(at, .025, n.peak, n.len, bed.pulseF)),
   };
 
-  const note = (n, t, by, b) => { play[n.kind](n, t); let i = log.length; while (i && log[i - 1].at > t) i--; log.splice(i, 0, { kind: n.kind, m: n.m, at: t, by, bar: b }); };
+  // the log is kept in the order it sounds: the pulse is laid late, under bars already laid
+  const note = (n, t, by, b) => { laying = bed.src; play[n.kind](n, t); laying = null; let i = log.length; while (i && log[i - 1].at > t) i--; log.splice(i, 0, { kind: n.kind, m: n.m, at: t, by, bar: b }); };
+  // Another theme. The bed is laid BED_AHEAD seconds ahead, so left alone it would play on for up to that long under the new one's pulse: it is faded out over XFADE and its sources stopped there,
+  // and the new one enters on the next beat, at the top of a chord, so a pulse that is going keeps its step. The bar count only goes on, never back. With nothing sounding there is nothing to fade
+  function change(now) {
+    theme = want; padChord = -1; if (!nextAt || now > padUntil) return;
+    const old = bed, first = now + .06, at = nextAt - Math.floor((nextAt - first) / BEAT) * BEAT, end = at + XFADE; bed = makeBed();
+    old.all.gain.setValueCurveAtTime(FADE_OUT, at, XFADE); const live = old.src.filter(s => s.end > now), gone = () => { old.all.disconnect(); lfoG.disconnect(old.padF.frequency); }; let left = live.length; if (!left) gone();
+    for (const s of live) { s.o.onended = () => { if (!--left) gone(); }; if (s.end > end) s.o.stop(end + .02); }
+    for (let i = log.length; i--;) if (log[i].at >= at) log.splice(i, 1); // (what the new bed plays instead)
+    bar = pulseBar = Math.ceil(pulseBar / CHORD_BARS) * CHORD_BARS; nextAt = at; padUntil = 0; bed.padF.frequency.value = lastTone = colour(); toneAt = now;
+  }
+  // the pads, the bass and the bell are the same in every mode, so they are laid BED_AHEAD seconds ahead: a main thread stalled for less than that (a big room being built) loses nothing
   function playBed(at, now) {
     const th = themeOf(theme), c = chordIndex(bar, th.form), enter = padChord !== c || at >= padUntil - XFADE;
     for (const n of planBar(bar, { enter, theme })) { const t = at + n.at; note(n, t, now, bar); if (n.kind === 'pad') { padChord = c; padUntil = t + n.len; } }
-    if (log.length > 400) log.splice(0, log.length - 400);
+    if (log.length > 400) log.splice(0, log.length - 400); bed.src = bed.src.filter(s => s.end > now);
   }
+  // the mode is a level and a colour, written the moment it changes and never waiting for a bar: 'off' is silent, 'low' (a battle lost) is half as loud and darker, anything else is the music as it is
   const colour = () => { const th = themeOf(theme); return th.filter * (mode === 'low' ? DARK : 1) + th.filterRise * motion; };
+  // the pulse follows the battle's tension by the bar, so it is laid only AHEAD seconds ahead, and comes and goes over several bars
   function playPulse(b, at, now) {
-    const th = themeOf(theme), want = mode === 'battle' ? Math.max(th.baseMotion, tension) : 0;
-    motion += (want - motion) * .35; if (motion < .005) motion = 0;
-    pulseG.gain.setTargetAtTime(th.pulsePeak * motion, at, 2);
-    padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = at, 3);
+    const th = themeOf(theme), aim = mode === 'battle' ? Math.max(th.baseMotion, tension) : 0;
+    motion += (aim - motion) * .35; if (motion < .005) motion = 0;
+    bed.pulseG.gain.setTargetAtTime(th.pulsePeak * motion, at, 2);
+    bed.padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = at, 3);
     for (const n of planBar(b, { motion, theme })) if (n.kind === 'pulse') note(n, at + n.at, now, b);
   }
   function fade(now) {
     const hold = now < holdUntil, g = silent || hold ? 0 : modeLevel(mode);
-    if (g !== lastGain) { band.gain.setTargetAtTime(g, now, g ? 1.5 : silent ? .03 : hold ? .35 : 1.2); lastGain = g; }
-    if (colour() !== lastTone) padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = Math.max(now, toneAt + .01), 1.5);
+    if (g !== lastGain) { band.gain.setTargetAtTime(g, now, g ? 1.5 : silent ? .03 : hold ? .35 : 1.2); lastGain = g; } // never cancels: each target starts from wherever the gain is, so there is no jump
+    if (colour() !== lastTone) bed.padF.frequency.setTargetAtTime(lastTone = colour(), toneAt = Math.max(now, toneAt + .01), 1.5); // after the last one written, or that one would undo it
   }
+  // call often: lays down the bars that begin in the next BED_AHEAD seconds, on the audio clock, and the pulse of those in the next AHEAD
   function update(now) {
-    silent = false; fade(now); if (mode === 'off') return;
-    if (!nextAt || (nextAt < now && now > padUntil)) { nextAt = now + .06; pulseBar = bar; }
+    silent = false; if (want !== theme) change(now); fade(now); if (mode === 'off') return;
+    if (!nextAt || (nextAt < now && now > padUntil)) { nextAt = now + .06; pulseBar = bar; } // nothing is sounding, so there is no grid to keep
     const d = dueBars(nextAt, now, BED_AHEAD); bar += d.skipped; skipped += d.skipped; nextAt = d.nextAt;
     for (const at of d.play) { playBed(at, now); bar++; }
     const p = dueBars(nextAt - (bar - pulseBar) * BAR, now); pulseBar += p.skipped;
     for (const at of p.play) { if (pulseBar < bar) playPulse(pulseBar, at, now); pulseBar++; }
   }
+  // the end of a battle, over the top: the music steps back for one soft chord and comes back on its own
   function sting(win, now) {
     holdUntil = now + STING_LEN; fade(now);
     const f = filter('lowpass', win ? 1500 : 800, .5, stingBus), at = now + .03;
@@ -233,12 +265,13 @@ export function createScore(ctx, out) {
     update, sting,
     silence(now) { silent = true; fade(now); },
     setMode(m) { mode = m; },
-    setTheme(th) { const k = THEMES[th] ? th : 'sphere'; if (k !== theme) { theme = k; padChord = -1; } },
+    setTheme(th) { want = THEMES[th] ? th : 'sphere'; }, // (the change is update's: it knows the time)
     setTension(v) { tension = v; },
     get mode() { return mode; }, get theme() { return theme; }, get voices() { return voices; }, get bar() { return bar; }, get skipped() { return skipped; }, log,
   };
 }
 
+// The score through the same chain the live game uses, faster than real time, for checks. `plan(seconds)` is what the game would be telling it then; stall is a stretch where the timer never fired
 export async function renderScore(seconds, plan, { rate = 44100, level = .7, stall = null, theme = 'sphere' } = {}) {
   const ctx = new OfflineAudioContext(2, Math.round(seconds * rate), rate);
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ctx.destination);

@@ -195,9 +195,9 @@ function dressAll() {
   for (const a of world.armies) { if (a.zombie || a.name === 'The Drift' || a.name === 'Targets') continue; const k = a.side === side ? 'ours' : 'theirs'; a.own ??= a.color; a.color = WARD[k].color ?? a.own;
     for (const s of a.soldiers) s.suit = suitFor(WARD, k, WORN); }
 }
-// the room, the gates and the colours as `world` has them: at the start of a battle, and when he goes from the city into a building and back (goThrough)
+// the room, how it sounds, the gates and the colours as `world` has them: at the start of a battle, and when he goes from the city into a building and back (goThrough)
 function dressRoom() {
-  clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setBlade(world); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars); setVents(world.vents);
+  Audio.setRoom(world.map); clearFx(); armyColors.clear(); setRoom(world.map, world.training ? V3(6, 12, 30) : null); setBlade(world); setHurtLook(world.gravity > 0); document.body.classList.toggle('grav', world.gravity > 0); setStars(world.stars); setVents(world.vents);
   const def = currentDef(), side = mySide(); setSide(side);
   const foes = world.armies.filter(a => a.side !== side);
   setGateColor(1 - side, foes[0] ? foes[0].color : 0xc8431f); setGateColor(side, ourArmy().color); kneeMat.color.copy(suitColor(ourArmy())); vmSleeveMat.color.copy(suitColor(ourArmy()));
@@ -255,7 +255,7 @@ function startBattle(n, opts = {}) {
   feed.innerHTML = ''; $('killfeed').innerHTML = ''; CALLOUTS.reset(); OUTS.reset(); DB.T = makeTally(); DB.done = null; hideCallout(); airOff();
   $('cEnemyName').textContent = foes.length > 1 ? 'Enemy' : foes[0].short; $('cOursName').textContent = ourArmy().short;
   renderToons(); updateOrdersUI(false);
-  Audio.setRoom(world.map); Audio.setUnderwater(false); Audio.carHum(0, 0, false);
+  Audio.setUnderwater(false); Audio.carHum(0, 0, false);
   Music.setTheme(state.attract ? 'sphere' : themeFor(world));
   Audio.far(state.attract);
   if (state.attract) { jn.left(); state.mode = 'attract'; Music.setMode('title'); return; }
@@ -936,8 +936,10 @@ function sfx(fn, pos, vol = 1, ...extra) {
   camera.getWorldPosition(_cp); const d = _cp.distanceTo(pos); const v = vol * clamp(1 - d / 110, 0, 1) ** 1.6; if (v < 0.015) return; if (!GATE.ask(fn, v, performance.now() / 1000, sfxMine)) return; // (a big fight makes more sounds than can be heard: soundgate.js)
   _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(pos, _cp); const len = _v2.length() || 1; const pan = len > 1.5 ? _v2.dot(_cr) / len : 0;
   Audio.setDist(clamp(d / 110, 0, 1));
-  fn(v, pan, ...extra);
+  fn(v, pan, ...extra); Audio.setDist(0); // (cleared here too: a sound that was not made, muted or too quiet, has not used it up, and the next one may be your own)
 }
+// what a push leaves from: only steel has the click of a magnetic boot. A street and the dojo's mats are neither steel nor glass
+const footing = map => map === 'dojo' || cityRoom(map) ? 'floor' : map === 'sphere' || map === 'hull' ? map : 'steel';
 // where p is, left to right, from the camera (-1 .. 1)
 function panOf(p) { camera.getWorldPosition(_cp); _cr.set(1, 0, 0).applyQuaternion(camera.quaternion); _v2.subVectors(p, _cp); const len = _v2.length() || 1; return len > 1.5 ? _v2.dot(_cr) / len : 0; }
 let ribbons = 0; const muzzle = V3(), armyColors = new Map(); let lastShot = null; // the pilot's last shot event, for the debug hook
@@ -1039,7 +1041,7 @@ function handleEvents() {
       // the whip is a tell: loud, and heard by everyone near, as far as a shot
       case 'whip': { const s = world.soldiers[e.id]; sfx(Audio.whip, s.pos, 1); if (s === mine) { FX.fovKick = Math.max(FX.fovKick, 0.6); log(say(WORDS.feed.whip), 'gold'); } break; }
       case 'kick': { const s = world.soldiers[e.id], hit = e.off >= 0, own = s === mine; s.fxK = { t: performance.now(), feet: e.feet, dir: e.dir, pre: false }; if (hit || e.wall) sfx(Audio.thud, s.pos, own || world.soldiers[e.off] === mine ? 0.8 + 0.4 * e.feet : 0.6); else if (own) Audio.whoosh(0.35); if (own && (hit || e.wall)) { FX.fovKick = 0.4 + 0.3 * e.feet; FX.shake = Math.max(FX.shake, 0.2 * e.feet); } break; } // the legs' blow (windup.js)
-      case 'push': { const s = world.soldiers[e.id]; if (e.off != null && world.soldiers[e.off]) { const d = _v.subVectors(world.soldiers[e.off].pos, s.pos).normalize(); s.fxK = { t: performance.now(), feet: e.speed >= 10 ? 2 : 1, dir: [d.x, d.y, d.z], pre: true }; } if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); const jump = !e.kick && e.off == null && runsHere(); sfx(Audio.pushOff, s.pos, (s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5) * (jump ? 0.5 : 1), world.map === 'sphere' ? 'sphere' : world.map === 'hull' ? 'hull' : 'steel'); if (s === mine && !jump) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; } /* (a person's jump: no jolt of the view) */
+      case 'push': { const s = world.soldiers[e.id]; if (e.off != null && world.soldiers[e.off]) { const d = _v.subVectors(world.soldiers[e.off].pos, s.pos).normalize(); s.fxK = { t: performance.now(), feet: e.speed >= 10 ? 2 : 1, dir: [d.x, d.y, d.z], pre: true }; } if (e.kick || e.off != null) { s.fxKick = performance.now(); s.fxKickO = e.off != null ? world.soldiers[e.off] : null; } else s.fxPush = performance.now(); const jump = !e.kick && e.off == null && runsHere(); sfx(Audio.pushOff, s.pos, (s === mine ? 0.9 * (0.7 + e.speed / PUSH_MAX * 0.5) : 0.5) * (jump ? 0.5 : 1), footing(world.map)); if (s === mine && !jump) FX.fovKick = 0.5 + e.speed / PUSH_MAX; break; } /* (a person's jump: no jolt of the view) */
       case 'bump': { const s = world.soldiers[e.id]; if (e.caught && runsHere() && s.contact && s.contact.n.y >= GRAV.footing) { sfx(Audio.thud, s.pos, clamp(e.speed / 9, 0.25, 1.3) * (s === mine ? 1 : 0.6)); if (e.speed > 9) sfx(Audio.bump, s.pos, Math.min(1, (e.speed - 9) / 14)); break; } /* (a landing on legs: by its force) */ sfx(e.blade ? Audio.clink : Audio.bump, s.pos, Math.min(1, e.speed / 8)); /* (blade: the sword stuck in him met something) */ if (s === mine) FX.shake = Math.max(FX.shake, bumpShake(e.speed, !!world.gravity)); break; }
       case 'corner': setCornerLit(1 - e.side, e.i, e.on); if (e.loud && live && e.side === mySide()) { Audio.chime(e.i); frostBurst(V3().fromArray(e.at).setZ(e.at[2] - Math.sign(e.at[2]) * 0.5), 20); } break;
       case 'armed': if (e.armed && live && e.side === mySide()) Audio.chime(5); break;
@@ -2805,7 +2807,7 @@ function frameBody(now) {
   renderEdits(world); // (boxes a sandbox op changed: drawn again where they changed)
   renderBlades(world, dt); renderGrenades(world, dt); renderLoose(world, dt); renderFlags(world, s && !freecam && !state.watching && ownEyes() ? s : null); renderGuns(scene, world, camera, s && !freecam && !state.watching && ownEyes() ? s : null, armUp() || watchUp() > 0); if (world.vents) pulseVents();
   // (the battle behind a menu is nobody's own view: no hands and no weapon in front of the camera)
-  viewModel.visible = !freecam && !TP.on && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !armUp()); speedFx(null); FX.wind = FX.pull = 0; if (INS.on && !GH.on) inspectOff(); // updateCamera sets them again for your own view
+  viewModel.visible = !freecam && !TP.on && !state.watching && !state.attract && !LK.play && !(s && s.mount != null && !watchUp() && !armUp()); speedFx(null); FX.wind = FX.pull = DRV.near = 0; if (INS.on && !GH.on) inspectOff(); // updateCamera sets them again for your own view
   if (freecam) { reelLensOff(); camera.position.copy(freecam.p); if (freecam.u) camera.up.copy(freecam.u); camera.lookAt(freecam.t); camera.up.set(0, 1, 0); camera.fov = 50; camera.updateProjectionMatrix(); }
   else if (state.mode === 'intro') introCamera(dt);
   else if (LK.play) lkCamera(dt);
@@ -2825,7 +2827,7 @@ function frameBody(now) {
   drawHandCue(HC, hcOn, camera, performance.now() / 1000);
   if (FR) FR.mark('hud');
   bladeAir(now);
-  ribbons = renderLines(world, ownEyes() && !freecam ? s : null, state.paused && !state.online ? 0 : LK.play ? dt * LK.play.rate : dt); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro'));
+  ribbons = renderLines(world, ownEyes() && !freecam ? s : null, state.paused && !state.online ? 0 : LK.play ? dt * LK.play.rate : dt); Audio.wind(FX.wind, FX.pull, gravOn() && (state.mode === 'play' || state.mode === 'outro')); Audio.carHum(DRV.speed, DRV.near, state.mode === 'play' || state.mode === 'outro');
   updateFx(LK.play ? dt * LK.play.rate : dt); // (slowed with the replay: a beam is still there to be seen)
   if (FR) FR.mark('effects');
   if (state.mode === 'play') startGuns(); // (once: the gun models, if the title's battle never came in)
