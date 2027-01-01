@@ -101,9 +101,14 @@ MOVES.weight = over(MOVES.swing, {
 
 // the gravity of a world that is not given its own: none in a room with none, else its row's, or the room's
 export const gravityOf = ({ map, moves }) => { const g = mapGravity(map), row = MOVES[Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'ground']; return g > 0 ? row.g ?? g : g; };
-// the row of a world. moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
+// the row of a world, one object for every world that asks for the same (tables.js has its name). moves: a row by its name, for a world with gravity. reelRope and wallMoves: what the City's first recordings asked for by name, each on top of the room's own row: the rope that winds, the walls of a floating room
+const made = new Map();
 export function movesOf({ map, gravity, moves, reelRope, wallMoves }) {
-  const own = Object.hasOwn(MOVES, moves ?? map) ? MOVES[moves ?? map] : ground; let row = gravity > 0 ? own : space;
+  const name = Object.hasOwn(MOVES, moves ?? map) ? moves ?? map : 'ground', key = `${name} ${gravity > 0} ${reelRope === true} ${wallMoves === true}`; let row = made.get(key);
+  if (!row) made.set(key, row = rowOf(MOVES[name], gravity, reelRope, wallMoves)); return row;
+}
+function rowOf(own, gravity, reelRope, wallMoves) {
+  let row = gravity > 0 ? own : space;
   if (!(gravity > 0) && own.rope.find) row = over(row, { rope: over(row.rope, { find: own.rope.find }) });
   if (gravity > 0 && reelRope === true) row = over(row, { rope: over(row.rope, { reel: SELF }) });
   if (wallMoves === true && !row.wall) row = over(row, { wall: WALL });

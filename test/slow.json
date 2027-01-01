@@ -380,6 +380,58 @@
   "file": "test/hull.test.mjs"
  },
  {
+  "name": "asteroid-field: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "canyon: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "cargo-bay: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "colonnade: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "deep: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "hive: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "hull: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "reactor: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "skyline: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "sphere: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "steel: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "wheel: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
+  "name": "wreck: every battle it holds, read in another process ten seconds in, is the same battle ten seconds later",
+  "file": "test/keep-rooms.test.mjs"
+ },
+ {
   "name": "the record is a ring of fixed size: eight seconds of snapshots, 20 a second, however long the battle",
   "file": "test/lastkill.test.mjs"
  },

@@ -13,6 +13,7 @@ export const AREAS = [
   [/^src\/sim\/(chase|ways|police|mind\/cop)/, /(chase|police|cop|ways|arrest|cell)[\w-]*\.test/],
   [/^src\/sim\/(opencity|halls|river|people|far|car|tow|rooftops|games|mind\/(runner|wheel))/, /(city|halls|people|games|car|river|tow|roof|far)[\w-]*\.test/],
   [/^src\/sim\/(world|physics|contact|gravity|line|ctx|constants|combat|blade|weapons|dmath)\.js/, /(sim|contact|sphere|determinism|gravity|line|blade|sword)[\w-]*\.test/],
+  [/^src\/sim\/(keep|tables|copy|moves|battles)\.js/, /(keep|ahead)[\w-]*\.test/],
   [/^src\/client\/reel/, /showreel\.test/], [/^(src\/client\/(pair|lockstep)|server\/pair)/, /pair[\w-]*\.test/],
 ];
 export const wanted = (changed, slow) => slow.filter(t => AREAS.some(([c, f]) => f.test(t.file) && changed.some(p => c.test(p)))).map(t => t.name);

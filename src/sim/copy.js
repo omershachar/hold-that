@@ -3,6 +3,7 @@
 // The boxes of a room are thousands and hardly ever change: they are looked at, not walked, and one that did change is filed again in the grid (grid.js).
 import * as THREE from 'three';
 import { mulberry } from './constants.js';
+import { tableName } from './tables.js';
 import { gridOfList, changeBox, appendBox } from './grid.js';
 
 const V = THREE.Vector3, Q = THREE.Quaternion, BOX = ['part', 'minor', 'seat', 'put'], NONE = new Set(), FOR_GOOD = Infinity;
@@ -25,7 +26,7 @@ export function copyWorld(from, to, T, own = NONE) {
   const of = T.of, turn = ++T.turn, todo = [];
   const get = (a, old) => {
     if (typeof a === 'function') { if (!a.dice) return typeof old === 'function' ? old : undefined; const f = typeof old === 'function' && old.dice ? old : mulberry(0); f.dice(a.dice()); return f; }
-    let e = of.get(a); if (e !== undefined && e.at >= turn) return e.b; const k = kind(a);
+    let e = of.get(a); if (e !== undefined && e.at >= turn) return e.b; if (e === undefined && tableName(a) !== undefined) { of.set(a, { b: a, at: FOR_GOOD }); return a; } const k = kind(a);
     if (e === undefined || k === 4 && e.b.length !== a.length) of.set(a, e = { b: k === 2 ? new V() : k === 3 ? new Q() : k === 1 ? [] : k === 4 ? new a.constructor(a.length) : k === 5 ? new Map() : k === 6 ? new Set() : Object.create(Object.getPrototypeOf(a)), at: 0 });
     e.at = turn; const b = e.b; if (k === 2) { b.x = a.x; b.y = a.y; b.z = a.z; } else if (k === 3) b.set(a._x, a._y, a._z, a._w); else if (k === 4) b.set(a); else todo.push(k, a, b); return b;
   };
