@@ -9,12 +9,12 @@ import '@fontsource/big-shoulders-display/700';
 import '@fontsource/big-shoulders-display/900';
 import '@fontsource/ibm-plex-mono/400';
 import '@fontsource/ibm-plex-mono/600';
-import {
+import { readWorld,
   createWorld, armedBody, setCommand, step, drainEvents, emptyCommand, canTakeover, takeoverCandidates, countActive, finishTraining, probe, stateHash, outcome, pushSource, canLetGo, pilotSpread, freezePart, eyeOf,
   flagsOn, carInReach, seatFor, nearestSurface, overGate, rayAABB, rayEnv, sweepEnv, pushExit, isKick, zoneAlong, isActive, bind, bodyInReach, enemyGateZ, battleDef, isArena, cutTarget, los, nextWeapon, lastWeapon, carries, pickAnchor, canLine, ropeOn,
   playScene, sceneFeeder, SCENES, SCENE, sandboxReset, LOADOUTS, SLOTS, MG, isMixed, armsOf, WEAPONS, gunGap, GRENADE, m24Spread, grenadesOf, DEFAULT_ARMS, KICK_POWER, BODY_REACH, BATTLES, TRAINING, MODES, ARENA_SIDES, OUR_ARMY, DIFF, ORDER_NAMES, H, HX, HY, L, R, EYE, HUB_R, GATE_R, CORRIDOR, GATE_Z, SPHERE_R, MAPS, DEV_MAPS, DEFAULT_MAP, TRIM, GRAV, IMPACT_TIERS, STEP, PUSH_MIN, PUSH_MAX, CHARGE_TIME, TUNE, BLADE, ARC, WHIP, SWING, REVIVE_TIME, REVIVE_REACH, V3, clamp, fmtTime, mapGates,
 } from '../sim/index.js';
-import { shownWorld, rootWorld } from '../sim/index.js';
+import { shownWorld, rootWorld, hallTurns } from '../sim/index.js';
 import * as SIM_C from '../sim/index.js'; // (the rules' constants, for the debug hook's C, through the sim's public surface)
 import { bladePose, bladePoseAt, swordOf, heldSword, hitR, GAME_MIND, GAME_GUNS, braceK, CROUCH, PRONE, SLIDE, swordSide, mainHand, swordOut, twoHands, handsFree } from '../sim/index.js';
 import { SET, store, saveSettings, resetSettings, resetSome, on, setExp, baseSettings, takeEveryone, DEFAULTS as SET_DEFAULTS } from './settings.js'; import { SHARED, shareOf, cleanShare } from '../net/share.js'; import { makeSharePage, askEveryone } from './sharepage.js'; import { EXPERIMENTS } from './experiments.js';
@@ -153,7 +153,7 @@ if (isTouch) {
 // data-w0 is for an element with a child to keep: its words are the bare text in front (a span there would take the clicks of the line above)
 { const word = p => p.split('.').reduce((o, k) => o[k], WORDS); for (const e of document.querySelectorAll('[data-w]')) e.textContent = word(e.dataset.w); for (const e of document.querySelectorAll('[data-w0]')) { const t = e.firstChild; if (t && t.nodeType === 3) t.nodeValue = word(e.dataset.w0); else e.prepend(word(e.dataset.w0)); } }
 settingWords();
-const label = s => s ? `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
+const NAMES = {}; /* soldier id -> a name of his own, where people know each other: the page round the game fills it in (__holdthat.names) */ const label = s => s ? (NAMES[s.id] && String(NAMES[s.id]).replace(/[<>&"'`]/g, '').slice(0, 24)) || `${s.army.short} ${s.toon + 1}-${s.idx + 1}` : 'a wall';
 const HC = makeHandCue(); // the hand and the guard, for the cue by the crosshair and the reaching hand (handcue.js)
 const GH = makeGhost(); // the ghost (ghost.js): on while you are out of your body
 const MB = makeMenuBack(scene); // the back of the menu, in a battle flown into from the title (menuback.js)
@@ -688,7 +688,7 @@ const coils = s => !!P.charge && !P.charge.air && !jumpsHere(s);
 const heldMoving = c => Math.hypot(c.move[0], c.move[1]) > 0.05;
 function buildCommand() {
   const c = emptyCommand(), s = mySoldier();
-  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.loose = !SET.autoCatch && !world.gravity && TL.look === 'classic'; c.autoCatch = !c.loose; /* (Auto grab off: a surface keeps you while Grab is held and no longer. Gestures has no Grab button and Two thumbs has it only once you touch, so those two still catch) */ c.trim = !!SET.trim; c.left = !!SET.lefty;
+  c.q = P.bodyQ.toArray(); aimForward(_v); c.aim = _v.toArray(); c.loose = !SET.autoCatch && !world.gravity && TL.look === 'classic'; c.autoCatch = !c.loose; /* (Auto grab off: a surface keeps you while Grab is held and no longer. Gestures has no Grab button and Two thumbs has it only once you touch, so those two still catch) */ c.trim = !!SET.trim; c.left = !!SET.lefty; c.slab = state.mode === 'play' && !state.paused && !GH.on && (wrist.face !== 'rest' || window.__holdthat?.slabUp === true);
   if (GH.on) { ghostCommand(); if (P.pendingOrders.length) c.order = P.pendingOrders.shift(); }
   else if (state.mode === 'play' && !state.paused) {
     if (s && !isActive(s)) { P.bladeHold = null; lineKeys = 0; P.pendingLine = 0; } // a press from this life must not throw the next suit's blade, or fire its line
@@ -1419,7 +1419,7 @@ const watchApps = (() => {
     exp: () => EXPERIMENTS.map(({ id }) => { const is = on(id); return { id: 'exp-' + id, label: WORDS.exp.names[id], mark: onOff(is), on: is, stay: true, turn: v => expTurn(id, v), run: () => expTurn(id, !is) }; }),
   };
   // (a menu opened by the press itself is returned to it; any later one is put up here)
-  return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open({ ...m, ms: PHONE_MS }); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || UNDER[id] && UNDER[id] !== 'set' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'ping' ? lists.ping().length > 0 : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : id === 'tell' ? BESIDE : id === 'go' ? menuBase() !== 'mp' : true, extra: () => wristHook.more ? wristHook.more() : [] });
+  return makeApps({ words: W, lists: new Proxy(lists, { get: (t, k) => t[k] || XAPPS.lists[k] }), open: m => { if (m.app === 'friends') friendsLook(); if (watchOpening) watchMenu = m; else wrist.open({ ...m, ms: PHONE_MS }); }, get: () => SET.watch, set: v => { SET.watch = v; saveSettings(); }, has: id => XAPPS.ids.includes(id) ? XAPPS.show[id]() : id === 'map' ? fighting() : id === 'freeze' ? mine() || hosting() : id === 'room' || id === 'sand' || UNDER[id] && UNDER[id] !== 'set' ? own() && menuBase() !== 'mp' && !(state.training && fighting()) : id === 'suit' ? state.mode !== 'dress' && !state.training : id === 'friends' ? friendsHere() : id === 'ping' ? lists.ping().length > 0 : id === 'orders' ? state.mode === 'play' : id === 'play' ? menuBase() !== 'mp' : id === 'tell' ? BESIDE : id === 'go' ? menuBase() !== 'mp' : true, extra: () => [...(wristHook.more ? wristHook.more() : []), ...(window.__holdthat?.extraApps || [])] });
 })();
 // over the title and the menus it is the same phone (phone.js), for everybody: the watch's key brings it, and puts it away. Not over the form, nor where a key is being chosen, nor in a room online with a fight going on under it
 const menuPhone = () => MENUS.includes(state.mode) && !state.watching;
@@ -2234,7 +2234,7 @@ function updateAim(dt = 0) {
   if (c.hit && c.t < 90) {
     const friend = c.hit.army === s.army; _hitP.copy(_eye).addScaledVector(_aim, c.t);
     const zone = zoneAlong(c.hit, _hitP, _aim), state_ = c.hit.orb ? (c.hit.full ? 'lit' : 'dark') : c.hit.full ? 'frozen' : zone + (c.hit.fr[zone] ? ' · shielded' : '');
-    cls(tg, friend ? 'friend' : 'enemy'); const told = `<b>${c.hit.orb ? 'Target' : label(c.hit)}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; if (told !== tg.told) tg.innerHTML = tg.told = told; tg.hidden = false;
+    cls(tg, friend ? 'friend' : 'enemy'); const told = `<b>${c.hit.orb ? 'Target' : esc(label(c.hit))}</b> · ${c.t.toFixed(0)} m · ${friend ? 'friendly' : gs(state_)}`; if (told !== tg.told) tg.innerHTML = tg.told = told; tg.hidden = false;
     cross.classList.toggle('enemy', !friend && !c.hit.full); cross.classList.toggle('friend', friend);
   } else { tg.hidden = true; cross.classList.remove('enemy', 'friend'); }
   cross.classList.toggle('braced', !out && braceK(world, s) >= 1); cross.classList.toggle('bracing', !out && braceK(world, s) > 0 && braceK(world, s) < 1); // the brace draft: a steady ring once both hands are on it
@@ -2648,7 +2648,7 @@ function handsView(s, dt, shv) {
   wristWatch.draw({ face: 'rest', menu: wrist.menu, word: wrist.word, kept: tellKeeps(), clock: $('clock').textContent, seconds: wrist.seconds, level: ear ? ear.level() : wrist.talking ? Math.min(1, VOICE.level * 8) : 0, talk: wrist.talking, live: wrist.talking ? liveWords() : null, free: wrist.free, flat: wristWatch.flat, flatTall: wristWatch.flatTall, low: !!SET.mapTurn, map: modelBig() ? null : mapC, fresh: !(SET.watchUsed >= 3) }, performance.now());
   if (GH.on || DRV.inside) { updateViewModel({ worn: watchWorn(), watch: armUp(), mounted: false, draw: null, hand: null, blade: false, carry: false, flagSwing: 0, flagColor: null, zombie: false, frozen: false, out: false, grab: false, crawl: false, hold: false, free: true, guard: false, reach: GH.on && GH.hold ? 'on' : 'off', bolt: 0, grenades: 0, scoped: false, slashT: 0, throwT: 0, arc: null, me: s, shield: 0, aim: 0, move: null }, dt); return; }
   const cling = s.clings ? clingAt(world, s, camera.getWorldDirection(_v)) : null; // (on top of the car: a hand on its roof)
-  updateViewModel({ worn: watchWorn(), watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
+  updateViewModel({ slab: !!s.slab, worn: watchWorn(), watch: armUp() && P.scopeK <= SCOPE.ring, mounted: s.mount != null, draw, hand: s.hand, blade: s.blade, carry: !!s.carry, flagSwing: s.carry ? flagSwing(s, world.tick, performance.now()) : 0, flagColor: flag ? world.armies[flag.side].color : null, zombie: s.zombie, frozen: s.fr.arms, out: s.full,
     cling, grab: !!cling || !!(s.grab && s.contact) && !onSoles(s), crawl: !!(s.crawl && s.contact) && !onSoles(s), /* (on his feet it is his legs that go, and his hands are free of the ground) */ run: runLook(s), hold: !!s.hold, free: handsFree(s), cuffed: isHeld(world, myPilot) && world.chase.phase === 'caught' ? 1 + (world.chase.strain || 0) : isHeld(world, myPilot) && world.chase.cuffed ? 1 : world.chase && world.chase.men && world.chase.men[myPilot] && world.chase.men[myPilot].cuffed ? 1 : 0, guard: !!s.guard, brace: s.hand === 'blade' ? 0 : braceK(world, s), asked: twoHands(s), two: onHilt(s) && !(!s.contact && !s.arc && RUNL.drive > 0.4), /* (a jump out of a sprint: the key that sprints is the one for both hands, and he is in the middle of his stride) */ side: swordSide(world, s), reach: HC.grab, bolt: draw ? draw.bolt : boltOf(s), grenades: s.grenades || 0, scoped: P.scopeK > SCOPE.ring, slashT: P.slashT, throwT: P.throwT, arc: s.arc ? s : null, me: s, shield: shv, aim: s.hand === 'm24' ? P.scopeK : (P.aimK || 0), move: SET.motion && state.mode === 'play' ? handMove(s, dt) : null }, dt);
 }
 /* weight in your own view (the motion setting off leaves none of it): a slight bank into a hard turn under gravity, a hit-pause of a couple of frames
@@ -2707,10 +2707,10 @@ let freecam = null; // debug only: hold the camera somewhere to look at the worl
 let last = performance.now(), acc = 0, manual = false, fpsN = 0, fpsT = 0, fps = 0, fpsLog = 0, fpsForced = null; renderer.info.autoReset = false;
 let tap = null, drawHook = null, seatWas = null; // the debug hook's: a listener round every tick, and the seat a pilot left to watch his own battle
 // both: the commands of both players of one machine (duo.js), this page's own among them
-// He went through a gate of one of the city's buildings (halls.js): what is shown, heard and flown is the other world from this tick on. The keys he holds stay down and he goes on looking the way he looked, turned with the building's half turn
+// He went through a gate of one of the city's buildings (halls.js): what is shown, heard and flown is the other world from this tick on. The keys he holds stay down and he goes on looking the way he looked, turned where the building turns him
 function goThrough(to) {
-  handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier; world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
-  P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
+  handleEvents(); const out = !to.outer, s = to.pilots[seatWas ?? myPilot].soldier, turns = hallTurns(SIM_C.OPEN.halls.find(S => S.map === (out ? world : to).map)); world = to; drainEvents(world); beams.length = 0; dressRoom(); LK.rec.on = false; if (out) lkBegin({ staged: !!SBX.scene && SBX.scene.id.startsWith('case-') });
+  if (turns) P.bodyQ.premultiply(_q.setFromAxisAngle(Y_AXIS, Math.PI)); if (out) { lookForward(_stV); P.pitch = Math.asin(clamp(_stV.y, -1, 1)); _stV.y = 0; if (_stV.lengthSq() < 1e-6) _stV.copy(s.fwd); quatFromUpFwdCam(P.bodyQ, V3(0, 1, 0), _stV.normalize()); }
   resetSurfaceView(UP.S); UP.C = newClimbWay(); resetWallView(VW); P.tucked = false; P.charge = null; P.aimAt = null; P.lineAim = P.lineAim2 = null; P.markS = null; P.missAt = 0; freshView(s); for (const m of world.soldiers) { m.ppos = null; m.pturn = null; }
   for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
   CALLOUTS.reset(); OUTS.reset(); hideCallout(); renderToons(); Audio.whoosh(1); FX.fovKick = 1.2; dlog('hall', { in: !out, map: world.map });
@@ -3701,7 +3701,8 @@ if (LINK.code) enterByLink();
 { const code = WATCH_LINK; if (code) openMp().then(connectOnce).then(() => { if (net) watchCode(code); }); }
 
 /* ================= debug hook (used by the headless browser tests) ================= */
-window.__holdthat = { pairTalk: PT, putPad, get watchApps() { return watchApps; }, get padMap() { return PAD_MAP; },
+window.__holdthat = { names: NAMES, extraApps: [], openMenu: m => { if (state.mode !== 'play') MW.on = menuPhone(); wrist.open({ ms: PHONE_MS, ...m }); }, // extraApps: [{ id, label, run, as (whose picture) }], after the Slab's own on its first screen; openMenu: a list on it, { title, items, sel, pick(id) }
+  pairTalk: PT, putPad, get watchApps() { return watchApps; }, get padMap() { return PAD_MAP; },
   vmLens: VM_LENS, // the first-person arm's own lens (render.js): .value is (d, at, k, c)
   // Voice orders: its state, and a recording heard as if said into the microphone (samples: -1..1 at rate Hz), the order given as speech gives it
   voice: { get state() { return VOICE.state; }, get live() { return VOICE.live; }, hear: (samples, rate) => hearSamples(samples instanceof Float32Array ? samples : Float32Array.from(samples), rate).then(m => { voiceOrder(m); return m; }),
@@ -3763,7 +3764,7 @@ if (import.meta.env.VITE_TRY && LAB_ASKS) import('./jumpin.js').then(({ makeJump
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); });
 // one half of a game for two (duoseat.js): the page round it holds the clock and starts the battle, once the first pictures are drawn
 if (DUO) { window.__noDock = true; if (DUO.seat && !DUO.far) MUSIC_HERE.on = false;
-  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(rootWorld(world)), phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
+  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(rootWorld(world)), read: t => { readWorld(rootWorld(world), t); const s = mySoldier(); P.bodyQ.identity(); if (s) { quatFromUpFwdCam(P.bodyQ, s.up, s.aim); freshView(s); } }, /* (a world that is already going: the city for three) */ phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
     start({ scene, battle, opts }) { DUO.on = true; Audio.init(); setPadMode(false); /* (on, for a player with no mouse) */ if (scene) { enterScene(SCENE[scene], true, true); myPilot = DUO.seat; P.bodyQ.identity(); freshView(mySoldier()); } else { startBattle(battle, opts); skipIntro(); } /* (a battle has turned each to the room from their own gate already) */ SBX.rec = null; if (DUO.hands() === 'mouse') { waitFor(); lockMouse(); } else WAIT.on = false; if (PT && PT.on()) PT.began(); } };
   const when = () => { if (bootDrawn && titleFrames >= 2) DUO.join(api); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it, and not in the frame the Bot Lab opens to jump in, nor in a half of a game for two

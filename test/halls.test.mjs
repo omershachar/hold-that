@@ -1,13 +1,13 @@
-// The Sphere inside a giant building of the Open City (src/sim/halls.js): in by its gate, no weight inside, out by either gate, and all of it one recording
+// The Sphere, and every other arena, inside a giant building of the Open City (src/sim/halls.js): in by its gate, no weight inside, out by either gate, and all of it one recording
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { step, setCommand, stateHash, drainEvents, OPEN, openLayout, shownWorld, rootWorld, V3 } from '../src/sim/index.js';
 import { playScene, recordScene, replayScene, SCENE } from '../src/sim/scenes.js';
 
-const S = OPEN.halls[0];
+const S = OPEN.halls[0], MAP_HALF = { sphere: 60, steel: 60, hull: 90, deep: 110 };
 const face = z => ({ aim: [0, 0, z], q: z < 0 ? [0, 0, 0, 1] : [0, 1, 0, 0] });
 const begin = () => { const w = playScene('open-sphere', [], { tick: 90 }); drainEvents(w); return w; };
-const walkIn = w => { let n = 0; while (!w.inner && n++ < 1200) { setCommand(w, 0, { ...face(1), move: [0, 1] }); step(w); } return n; };
+const walkIn = (w, to = 1) => { let n = 0; while (!w.inner && n++ < 1200) { setCommand(w, 0, { ...face(to), move: [0, 1] }); step(w); } return n; };
 
 test('he walks in at the gate and is in the Sphere with no weight, his speed and his look with him', () => {
   const w = begin(), me = w.pilots[0].soldier; walkIn(w); const I = w.inner; assert.ok(I, 'never got in'); assert.equal(shownWorld(w), I); assert.equal(rootWorld(I), w);
@@ -35,4 +35,15 @@ test('he comes out with frozen legs still frozen, clear of the door\'s sides, wi
   const w = begin(); walkIn(w); const I = w.inner, s = I.pilots[0].soldier, me = w.pilots[0].soldier, o = I.soldiers.find(x => x !== s); s.pos.set(4.4, 0, 60.5); s.vel.set(0, 0, 9); s.fr.legs = true; s.hitT = I.time; s.blade = false; s.hand = 'gun';
   while (w.inner) { setCommand(w, 0, face(1)); step(w); } assert.ok(me.fr.legs); assert.ok(Math.abs(me.pos.x - S.at[0]) < 3); assert.equal(me.hand, 'blade'); me.fr.legs = false; for (let i = 0; i < 20; i++) { setCommand(w, 0, face(-1)); step(w); } walkIn(w); assert.equal(w.inner, I); assert.ok(o); assert.equal(s.hand, 'gun'); assert.ok(!s.fr.legs);
 });
-test('the building changes nothing else in the city, and stands inside it', () => { const a = openLayout(11).boxes, b = openLayout(11, true).boxes, key = x => x.join(), had = new Set(a.map(key)), added = b.filter(x => !had.has(key(x))); assert.ok(added.length && added.every(x => /^hall/.test(x[6]))); for (const x of added) assert.ok(x[1] + x[4] / 2 <= 75 && Math.abs(x[0]) + x[3] / 2 <= 416); assert.ok(SCENE.opencity.world.halls); });
+test('the building changes nothing else in the city, and stands inside it', () => { const a = openLayout(11).boxes, b = openLayout(11, true).boxes, key = x => x.join(), had = new Set(a.map(key)), added = b.filter(x => !had.has(key(x))); assert.ok(added.length && added.every(x => /^(hall|hill)/.test(x[6]))); for (const x of added) assert.ok(x[1] + x[4] / 2 <= 75 && Math.abs(x[0]) + x[3] / 2 <= 416); assert.ok(SCENE.opencity.world.halls); });
+test('every building is walked into from its own moment, over clear ground, and flown out of by both doors', () => {
+  for (const [k, B] of OPEN.halls.entries()) for (const side of k ? [1, -1] : [1]) {
+    const w = playScene('open-' + B.map, [], { tick: 90 }), me = w.pilots[0].soldier, to = me.pos.z < B.at[1] ? 1 : -1; drainEvents(w); walkIn(w, to); const I = w.inner; assert.ok(I, B.map + ': never got in'); assert.equal(I.map, B.map); assert.equal(I.gravity, 0);
+    const s = I.pilots[0].soldier, h = MAP_HALF[B.map]; assert.ok(s.pos.z > h && s.pos.z < h + 3 && s.vel.z < -5 && s.aim.z < -0.9, `${B.map}: not in by his own side's gate, at ${s.pos.z}`); s.pos.set(0, 0, side * (h - 1)); s.vel.set(0, 0, side * 9); for (let i = 0; i < 60 && w.inner; i++) { setCommand(w, 0, face(side)); step(w); }
+    assert.equal(w.inner, null, B.map + ': still inside'); const out = B.front ? side : -side; for (let i = 0; i < 240; i++) { setCommand(w, 0, { ...face(out), move: [0, 1] }); step(w); } assert.equal(w.inner, null); assert.ok((me.pos.z - B.at[1]) * out > B.side[1] + 12, `${B.map}: he did not walk away from the door`);
+  }
+});
+test('no bough hangs where a building took its tree, and every tree stands on the ground or a hill', () => {
+  const { boxes } = openLayout(11, true), meets = (a, b, m) => [0, 1, 2].every(i => Math.abs(a[i] - b[i]) <= (a[i + 3] + b[i + 3]) / 2 + m), of = p => boxes.filter(b => b[6] === p), trunks = of('trunk'), hills = of('hill');
+  for (const b of of('bough')) assert.ok(trunks.some(t => meets(b, t, 0.1)), 'a bough in the air at ' + b.slice(0, 3)); for (const t of trunks) { const y = t[1] - t[4] / 2; assert.ok(y <= OPEN.floor + 0.1 || hills.some(h => meets([t[0], y, t[2], t[3], 0, t[5]], h, 0.1)), 'a tree in the air at ' + t.slice(0, 3)); }
+});

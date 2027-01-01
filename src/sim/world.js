@@ -91,6 +91,7 @@ export const emptyCommand = () => ({
   arm: null,            // edge: a loadout id. A mixed battle deals every suit its arms: there it does nothing. Refused anywhere else
   lay: false,           // edge, a battle with mines only: lay one on the surface you touch (mine.js). Nowhere else it is nothing
   detonate: false,      // edge, a battle with mines only: set off every mine you laid that is armed, wherever you are
+  slab: false,          // held: the Slab is up in the left hand, where that hand is free (slabUp). It is seen and does nothing else
   sbx: null,            // edge, a world of your own only (createWorld's sandbox, or its own): a list of ops that spawn, remove and set things (sandbox.js). Refused anywhere else
 });
 export const EDGES = ['push', 'kick', 'takeover', 'order', 'slash', 'throw', 'swap', 'stow', 'slot', 'last', 'use', 'take', 'arm', 'sbx', 'lay', 'detonate'];
@@ -115,7 +116,7 @@ export function sanitizeCommand(raw) {
   c.kick = raw.kick === 1 || raw.kick === 2 ? raw.kick : 0; c.takeover = !!raw.takeover; c.slash = !!raw.slash; c.throw = !!raw.throw; c.swap = !!raw.swap; c.stow = !!raw.stow; c.guard = !!raw.guard; c.guardAt = Array.isArray(raw.guardAt) && Math.hypot(num(raw.guardAt[0]), num(raw.guardAt[1])) > 0.1 ? unit2(num(raw.guardAt[0]), num(raw.guardAt[1])) : null; c.line = raw.line === 1 || raw.line === -1 || raw.line === 2 ? raw.line : 0;
   c.slot = Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= SLOTS.length ? raw.slot : 0; c.last = !!raw.last; c.use = !!raw.use; c.reload = !!raw.reload; c.lay = !!raw.lay; c.detonate = !!raw.detonate;
   if (typeof raw.arm === 'string' && Object.hasOwn(LOADOUTS, raw.arm)) c.arm = raw.arm;
-  if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
+  c.slab = raw.slab === true; if (raw.sbx != null) c.sbx = sanitizeSbx(raw.sbx);
   const o = raw.order;
   if (o && typeof o === 'object' && typeof o.kind === 'string' && Object.hasOwn(ORDER_NAMES, o.kind) && (o.which === 'all' || (Number.isInteger(o.which) && o.which >= 0 && o.which < 5)))
     c.order = { which: o.which, kind: o.kind, star: Number.isInteger(o.star) ? o.star : -1 };
@@ -123,7 +124,7 @@ export function sanitizeCommand(raw) {
 }
 
 // (the rarer fields of a suit, given one by one after the rest: with more than 128 in one literal the engine makes the slow kind of object at once)
-const SUIT_RARE = ['kickT', 'takeT', 'twoT', 'arcEnd', 'pilotBackAt', 'respawns', 'ownTurn', 'home', 'backAt', 'hop', 'ledgeT', 'slide', 'slideCd', 'riseT', 'wantCrouch', 'crouchTap', 'dive'];
+const SUIT_RARE = ['kickT', 'takeT', 'twoT', 'arcEnd', 'pilotBackAt', 'respawns', 'ownTurn', 'home', 'backAt', 'hop', 'ledgeT', 'slide', 'slideCd', 'riseT', 'wantCrouch', 'crouchTap', 'dive', 'sprintWas', 'braking'];
 export function makeSoldier(w, army, toon, idx) {
   const s = {
     id: w.soldiers.length, army, toon, idx, pilot: null,
@@ -401,18 +402,31 @@ function proneRule(s, c) {
 //   - Standing + press Tuck slow/still: toggle crouch; keep holding PRONE.hold -> prone.
 //   - Crouched + short press Tuck: stand up; hold PRONE.hold -> prone; try to run (sprint) or jump -> stand up.
 //   - Prone + press Tuck: back to crouch; try to run (sprint) -> cancel prone with get-up slowdown (PRONE.rise); jump -> stand up.
+// Rapid exponential + linear floor brake used for non-sprint crouch-braking and dolphin-dive chest-skid. Returns true while still braking.
+function brakeFloor(s, dt, handoffSp = 0) {
+  const n = s.contact.n;
+  _v.copy(s.vel).addScaledVector(n, -s.vel.dot(n));
+  const curSp = _v.length();
+  if (curSp <= Math.max(0.1, handoffSp)) return false;
+  const nextSp = Math.max(0, curSp * dexp(-SLIDE.brakeDamp * dt) - SLIDE.brakeDrag * dt);
+  if (nextSp <= 0.1) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; return false; }
+  _v.multiplyScalar(nextSp / curSp); s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false;
+  return !(handoffSp > 0 && nextSp <= handoffSp);
+}
 function stanceRule(s, c, dt) {
   if (s.riseT > 0) s.riseT = Math.max(0, s.riseT - dt);
   const was = s.tuckWas, held = !!c.tuck, pressed = held && !was, released = !held && was;
   s.tuckWas = held;
+  const sprintWas = !!s.sprintWas, sprintPressed = !!c.sprint && !sprintWas;
+  s.sprintWas = !!c.sprint;
   const onFloor = W.gravity > 0 && !!s.contact && s.contact.n.y >= GRAV.footing;
   if (s.pilot == null || s.fr.legs || s.full) {
-    s.wantCrouch = false; s.crouchTap = false; s.prone = false; s.slide = null; s.dive = false; s.tuckT = 0; s.noProne = false;
+    s.wantCrouch = false; s.crouchTap = false; s.prone = false; s.slide = null; s.dive = false; s.braking = false; s.tuckT = 0; s.noProne = false;
     s.crouched = false; s.tucked = W.prone && s.fr.legs && !s.full ? s.legsTuck : held;
     return;
   }
   if (!s.contact) {
-    s.slide = null; s.crouchTap = false;
+    s.slide = null; s.crouchTap = false; s.braking = false;
     if (s.dive) {
       if (s.line || s.line2 || s.hold || s.heldBy || s.block || s.mount != null) { s.dive = false; s.prone = false; s.crouched = false; s.wantCrouch = false; s.tucked = held; }
       else { s.prone = true; s.crouched = true; s.wantCrouch = true; s.tucked = true; }
@@ -434,9 +448,10 @@ function stanceRule(s, c, dt) {
   }
   if (s.dive) s.dive = false;
   const [mx, my] = c.move, ml = Math.hypot(mx, my);
-  const wantRun = !!c.sprint && ml >= 0.05 && (!W.mv.run || my >= W.mv.run.ahead * ml);
+  // Leaving crouch/prone by running requires a fresh press of the sprint button (releasing it first, then pressing again)
+  const wantRun = sprintPressed && ml >= 0.05 && (!W.mv.run || my >= W.mv.run.ahead * ml);
   const wantJump = !!c.push || (W.gravity > 0 && !!W.mv.jump && c.charge > 0);
-  // Active crouch-slide
+  // Active crouch-slide (only started when sprint was held)
   if (s.slide) {
     if (!onFloor || s.roll || s.hold || s.heldBy || s.block || s.mount != null) {
       s.slide = null; s.wantCrouch = false; s.crouched = false; s.prone = false; s.tucked = held; return;
@@ -471,40 +486,47 @@ function stanceRule(s, c, dt) {
   }
   // Lying down (prone)
   if (s.prone) {
-    if (!onFloor) { s.prone = false; s.wantCrouch = false; s.crouched = false; s.tucked = false; return; }
-    if (wantRun) {
-      s.prone = false; s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.tuckT = 0; s.noProne = false; s.riseT = PRONE.rise;
+    if (!onFloor) { s.prone = false; s.wantCrouch = false; s.crouched = false; s.braking = false; s.tucked = false; return; }
+    s.braking = brakeFloor(s, dt, (W.mv.walk || GRAV.walk) * PRONE.walk + 0.25);
+    if (wantRun && !s.braking && Math.hypot(s.vel.x, s.vel.z) <= 1.5) {
+      s.prone = false; s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.braking = false; s.tuckT = 0; s.noProne = false; s.riseT = PRONE.rise;
     } else if (wantJump) {
-      s.prone = false; s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.tuckT = 0; s.noProne = false;
+      s.prone = false; s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.braking = false; s.tuckT = 0; s.noProne = false;
     } else if (pressed) {
-      s.prone = false; s.wantCrouch = true; s.crouched = true; s.crouchTap = false; s.noProne = true; s.tuckT = 0;
+      s.prone = false; s.wantCrouch = true; s.crouched = true; s.crouchTap = false; s.braking = false; s.noProne = true; s.tuckT = 0;
     }
     s.tucked = s.crouched || s.prone;
     return;
   }
-  // Crouched (ducking)
+  // Crouched (ducking) — including fast crouch-brake skid when stopping from high speed without sprint
   if (s.wantCrouch) {
-    if (wantRun || wantJump) {
-      s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.tuckT = 0; s.noProne = false;
+    if (wantJump || (wantRun && !s.braking)) {
+      s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.braking = false; s.tuckT = 0; s.noProne = false;
     } else {
       if (pressed) { s.crouchTap = true; s.tuckT = 0; s.noProne = false; }
       if (held && !s.noProne) {
-        if (onFloor && ++s.tuckT >= PRONE.hold / STEP) { s.prone = true; s.crouchTap = false; s.noProne = true; s.tuckT = 0; }
+        if (onFloor && ++s.tuckT >= PRONE.hold / STEP) { s.prone = true; s.crouchTap = false; s.braking = false; s.noProne = true; s.tuckT = 0; }
       } else if (released) {
-        if (s.crouchTap) { s.wantCrouch = false; s.crouched = false; s.crouchTap = false; }
+        if (s.crouchTap) { s.wantCrouch = false; s.crouched = false; s.crouchTap = false; s.braking = false; }
         s.noProne = false; s.tuckT = 0;
+      }
+      if (s.braking) {
+        if (!onFloor || s.roll || s.hold || s.heldBy || s.block || s.mount != null) s.braking = false;
+        else s.braking = brakeFloor(s, dt, ml >= 0.05 ? (W.mv.walk || GRAV.walk) * CROUCH.walk : 0);
       }
     }
     s.crouched = !!s.wantCrouch || !!s.prone; s.tucked = s.crouched || s.prone;
     return;
   }
   // Standing
+  s.braking = false;
   if (pressed) {
-    if (onFloor && !s.roll && !s.hold && !s.heldBy && !s.block && s.mount == null && W.time >= (s.slideCd ?? -99)) {
+    if (onFloor && !s.roll && !s.hold && !s.heldBy && !s.block && s.mount == null) {
       const n = s.contact.n;
       _v.copy(s.crawl || s.vel).addScaledVector(n, -(s.crawl || s.vel).dot(n));
       const sp = _v.length();
-      if (sp >= SLIDE.minSpeed) {
+      // Only slide if the running (sprint) button is held!
+      if (!!c.sprint && W.time >= (s.slideCd ?? -99) && sp >= SLIDE.minSpeed) {
         const dir = _v.clone().divideScalar(sp), startSp = Math.min(SLIDE.maxSpeed, sp + SLIDE.boost);
         s.slide = { dir, speed: startSp, relT: -1, t0: W.time };
         s.crawl = (s.crawl || V3()).copy(dir).multiplyScalar(startSp);
@@ -512,6 +534,12 @@ function stanceRule(s, c, dt) {
         s.wantCrouch = true; s.crouched = true; s.prone = false; s.crouchTap = false; s.noProne = true; s.tuckT = 0; s.tucked = true;
         emit('slide', { id: s.id, speed: startSp, at: s.pos.toArray() });
         return;
+      }
+      // Without sprint: rapid crouch-brake to stop fast with a tiny skid, even from very high speed
+      if (!c.sprint && sp > 1.0) {
+        s.braking = true;
+        s.crawl = (s.crawl || V3()).copy(_v); s.vel.copy(_v); s.grab = false;
+        if (sp >= 5.0) emit('slide', { id: s.id, speed: sp, at: s.pos.toArray() });
       }
     }
     s.wantCrouch = true; s.crouched = true; s.crouchTap = false; s.noProne = false; s.tuckT = 0; s.tucked = true;
@@ -592,14 +620,16 @@ const deny = (p, why) => { if (p) emit('deny', { pilot: p.id, why }); };
 // which hand is his own (s.lefty): asked by the command, never while a blade is on its way, which ends in the hand it started in, nor while he is Out: a frozen body keeps its arms where they froze, whoever has left it, and the change comes when he is back in play. The side his guard was held against last turns over with him
 const takeHand = (s, left) => { if (left == null || left === s.lefty || s.arc || s.full) return; s.lefty = left; s.guardG[0] = 0 - s.guardG[0]; };
 // a command, applied to a soldier: the one way into the world, whoever is behind it. p is the pilot if there is one, for its stats and its messages; nothing else here may care
+// whether the Slab is in his left hand: that hand has nothing else to do (a rope, a hold, a wall, a wheel, a flag, the second hand of a weapon held in both)
+const slabUp = (s, c) => !!c.slab && s.pilot != null && !s.full && !s.fr.arms && !s.zombie && !s.line && !s.line2 && !s.hold && !s.heldBy && !s.block && !s.swing && !s.carry && !s.ledge && !s.roll && !s.drives && !s.swim && s.mount == null && !s.guard && !s.arc && s.hand !== 'm24' && !(s.lefty && s.hand) && !(c.grab && s.contact && !W.gravity);
 function applyCommand(s, c, dt, p) {
   const legs = W.gravity > 0 && !!W.mv.run; if (legs) s.pace = s.paceK = 0;
-  takeHand(s, p ? c.left : false);
+  takeHand(s, p ? c.left : false); if (c.slab || s.slab) s.slab = slabUp(s, c);
   if (s.mount != null) gunCheck(s); // a gunner put Out is off the gun before anything else
   if (s.hand === 'grenade' || s.handWas === 'grenade') botHand(s);
   // (a mixed battle deals the arms, weapons.dealOf: a pick there is nothing, and says nothing)
   if (c.arm) { if (!isMixed(W)) deny(p, 'Weapons are not changed in this battle'); c.arm = null; }
-  if (s.full) { s.crouched = s.prone = s.wantCrouch = s.crouchTap = s.dive = false; s.slide = null; s.riseT = 0; s.tuckT = 0; c.slot = 0; c.kick = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.twoT = -1; s.reel = 0; c.push = null; s.wasLine = 0; c.fire = false; c.slash = c.throw = false; return; }
+  if (s.full) { s.crouched = s.prone = s.wantCrouch = s.crouchTap = s.dive = s.braking = false; s.slide = null; s.riseT = 0; s.tuckT = 0; c.slot = 0; c.kick = 0; c.last = c.use = c.lay = c.detonate = false; lowerGuard(s); s.wasGuard = false; s.windT = -1; s.arc = null; s.cutT = -1; s.cutAim = null; s.kickBuf = null; s.charge = 0; s.trimming = false; s.crawl = null; s.wantGrab = false; s.braceT = -1; s.twoT = -1; s.reel = 0; c.push = null; s.wasLine = 0; c.fire = false; c.slash = c.throw = false; return; }
   // orientation: the soldier's model faces the way the pilot's body does
   s.q.fromArray(c.q).multiply(Y_FLIP);
   s.up.set(0, 1, 0).applyQuaternion(s.q); s.fwd.set(0, 0, 1).applyQuaternion(s.q); s.aim.fromArray(c.aim);
@@ -677,7 +707,7 @@ function applyCommand(s, c, dt, p) {
   // (for a moment after a push the feet are still near the surface: a held W must not turn that push into a crawl)
   if (bare && gloveOn(s, c.grab)) { const d = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2); if (d) { crawlCarry(s, c, d); s.glove.to.copy(d).multiplyScalar(W.mv.grip.climb); } else s.glove.to.set(0, 0, 0); } // (moves.js, grip)
   if (runsWalls() && (bare ? !s.glove : !c.grab) && s.contact && s.contact.n.y < GRAV.footing) { s.grab = false; s.crawl = null; } // (moves.js, wall.run: hands hold a wall only while Grab is held)
-  if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing && !s.roll && !s.slide && !s.run && !s.glove) {
+  if (s.contact && s.pushCd <= 0 && !s.swing && !gripped && !climbing && !s.roll && !s.slide && !s.braking && !s.run && !s.glove) {
     const dir = crawlDirection(c.q, c.aim, c.move, s.contact.n, _v2), runs = legs && walking(s);
     if (!dir && W.hands === 'd' && !W.gravity && s.crawl && handsBusy(s)) { s.crawlT += dt; s.crawl.setLength(PILOT_CRAWL * handsShare(s, s.crawlT)); s.grab = false; } // (d: no stopping between two grip points: the swing goes on to the next)
     else if (!dir && runs) { if (!s.grab && !lifted(s, s.contact.n) && legsHave(s, W.mv.walk) && !legsGo(s, null, dt)) { s.crawl = null; s.vel.set(0, 0, 0); s.grab = true; } } // (moves.js, run)
@@ -942,6 +972,7 @@ export function stateHash(w) {
     if (s.guard) { mix(s.guardG[0]); mix(s.guardG[1]); } if (s.twoT >= 0) mix(s.twoT); // (both hands on the sword: only while they are)
     const a = s.arc; if (a) { if (a.heavy) mix(2); if (a.kind > 1) mix(a.kind); mix(a.t0); mix(a.th); mix(a.n); mix(a.q ? 1 : 0); for (let i = 0; i < 3; i++) { mix(a.a[i]); mix(a.d[i]); } } }
   if (w.reelRope || w.moves || w.mv.rope.swing) for (const s of w.soldiers) for (const l of [s.line, s.line2]) if (l) { mix(l.r); mix(l.u); if (l.car) { mix(l.car[0]); mix(l.car[1]); mix(l.car[2]); } if (w.tick - l.pay <= 1) mix(l.pay); } // (a rope running out behind him: only while it does) (the rope that winds: its length and its reel, only in a world that asked for its moves by name, or whose row has a rope to swing on)
+  for (const s of w.soldiers) if (s.slab) { mix(-23); mix(s.id); } // (the Slab in a hand: only while there is one)
   for (const s of w.soldiers) if (s.lefty) { mix(-19); mix(s.id); } // (a left-hander: only while there is one)
   for (const s of w.soldiers) if (s.windup) { mix(s.id + 1); mix(1 + ACT_NAMES.indexOf(s.windup.act)); mix(s.windup.t); } // (a delayed action on its way: only while one is, so a world without hashes as it did)
   if (w.wind) for (const s of w.soldiers) if (s.wind < 1) { mix(s.wind); mix(s.windT); mix(s.winded ? 1 : 0); }
@@ -975,7 +1006,7 @@ export function stateHash(w) {
   if (w.gravity && w.mv.roll) for (const s of w.soldiers) if (s.roll && s.roll.own) { mix(-17); mix(s.id); } // (a roll that came by itself: only in a room that has them)
   if (w.gravity && w.mv.jump) for (const s of w.soldiers) if (s.hop) { const h = s.hop; mix((h.was ? 1 : 0) + (h.used ? 2 : 0)); mix(h.at); mix(h.foot); if (h.up) { mix(h.up.y); mix(h.up.t); } } // (the jump and its key: only in a room that has it)
   if (w.prone) for (const s of w.soldiers) { mix(s.prone ? 1 : 0); mix(s.legsTuck ? 1 : 0); } // (lying flat: only in a world that has it on)
-  if (w.stance) for (const s of w.soldiers) { mix((s.wantCrouch ? 1 : 0) + (s.prone ? 2 : 0) + (s.slide ? 4 : 0) + (s.dive ? 8 : 0)); mix(s.riseT || 0); if (s.slide) { mix(s.slide.speed); mix(s.slide.relT); } }
+  if (w.stance) for (const s of w.soldiers) { mix((s.wantCrouch ? 1 : 0) + (s.prone ? 2 : 0) + (s.slide ? 4 : 0) + (s.dive ? 8 : 0) + (s.braking ? 16 : 0)); mix(s.riseT || 0); if (s.slide) { mix(s.slide.speed); mix(s.slide.relT); } }
   if (w.brace) for (const s of w.soldiers) mix(s.braceT); else for (const s of w.soldiers) if (s.braceT >= 0) { mix(-13); mix(s.id); mix(s.braceT); } // (a handgun braced, in a world without the draft) // (the brace draft: when each suit took hold, -1 for none; only in a world made with it)
   if (w.mines && w.mines.length) for (const m of w.mines) { mix(m.id); mix(m.owner); mix(m.t); mix(m.pos.x); mix(m.pos.y); mix(m.pos.z); }
   if (w.grenades && w.grenades.length) for (const g of w.grenades) { mix(g.id); mix(g.pos.x); mix(g.pos.y); mix(g.pos.z); mix(g.vel.x); mix(g.vel.y); mix(g.vel.z); mix(g.fuse); }

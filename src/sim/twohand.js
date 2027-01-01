@@ -11,7 +11,7 @@ export const swordOut = s => s.hand === 'blade' && !!s.blade && !s.stowed && !s.
 export const mainHand = s => s.lefty ? -1 : 1;
 // the hand it is in, in world `w`: 1 the right, -1 the left. His own, or the other while his own holds a rope
 export const swordSide = (w, s) => { const h = mainHand(s); return !w.gravity && ropeOn(s, h) ? -h : h; };
-export const twoHands = s => s.twoT >= 0;
+export const twoHands = s => !s.slab && s.twoT >= 0;
 // the longsword is held in both hands without being asked: whenever it is out, both arms move and the other hand has nothing else (a rope, a hold, a wall, a wheel). `both` (twoHands) is the heavy strike and the wider guard, as ever. A policeman's rod is held in one
 const RUNS = 36; // (6 m/s on his feet: he runs with it in one hand)
 export const bothOn = (s, w = W) => !!w && !!w.longsword && !s.cop && swordOut(s) && !s.fr.arms && !s.full && !s.hold && !s.heldBy && !s.block && !s.swing && !s.line && !s.line2 && s.mount == null && !(s.contact && (s.grab || w.gravity) && !(w.gravity && s.contact.n && s.contact.n.y >= GRAV.footing)) && !(!s.arc && !s.guard && s.contact && s.vel.lengthSq() > RUNS);

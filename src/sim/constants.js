@@ -184,12 +184,12 @@ export const CROUCH = { eye: 0.4, walk: 0.5 };
 // Lying flat (the prone experiment, a world made with `prone: true`, or a world made with `stance: true`): Tuck held on a floor with gravity. hold: seconds the key is held to go down; r and drop: the hit ball is this small and this far below the body's centre;
 // eye: how far the eye goes down (m); walk: the low crawl's share of the walk's pace; notice: the share of a bot's sight he is seen from; rise: seconds of slowdown when cancelling prone into a run (from riseMin of pace up to full)
 export const PRONE = { hold: 0.5, r: 0.35, drop: 0.7, eye: 1.32, walk: 0.12, notice: 0.4, rise: 0.65, riseMin: 0.3 };
-// Crouch-slide (a world made with `stance: true`): pressing Tuck while running on a floor with gravity slides low along the ground.
-// minSpeed: m/s along the floor needed to start a slide; boost: m/s added at the start (capped at maxSpeed); endSpeed: m/s where the slide finishes; drag: m/s2 deceleration; steer: m/s2 lateral control; cd: s between slides; grace: s window before stop where releasing Tuck stays crouched; eye: m eye drop while sliding
-export const SLIDE = { minSpeed: 5.5, boost: 3.0, maxSpeed: 19, endSpeed: 2.4, drag: 10.5, steer: 3.5, cd: 0.35, grace: 0.25, eye: 0.58 };
+// Crouch-slide (a world made with `stance: true`): pressing Tuck while sprinting on a floor with gravity slides low along the ground; pressing Tuck without sprint brakes rapidly into a crouch.
+// minSpeed: m/s along the floor needed to start a slide; boost: m/s added at the start (capped at maxSpeed); endSpeed: m/s where the slide finishes; drag: m/s2 deceleration; steer: m/s2 lateral control; cd: s between slides; grace: s window before stop where releasing Tuck stays crouched; eye: m eye drop while sliding; brakeDamp/brakeDrag: rapid crouch-brake deceleration when not sprinting
+export const SLIDE = { minSpeed: 5.5, boost: 2.0, maxSpeed: 18.5, endSpeed: 2.4, drag: 14.5, steer: 3.5, cd: 0.35, grace: 0.25, eye: 0.58, brakeDamp: 8, brakeDrag: 30 };
 // Dolphin dive (a world made with `stance: true`): jumping while running and holding Tuck long in the air dives horizontally into full prone on landing.
 // minSpeed: horizontal m/s needed; hold: seconds Tuck is held in the air (> ROLLPOSE.press so quick taps still roll); boost/maxSpeed: forward lunge m/s; lift: minimum upward m/s on launch; landKeep: share of horizontal speed kept as a brief chest-skid on landing
-export const DIVE = { minSpeed: 5.5, hold: 0.28, boost: 2.5, maxSpeed: 19, lift: 1.5, landKeep: 0.55 };
+export const DIVE = { minSpeed: 5.5, hold: 0.28, boost: 2.5, maxSpeed: 19, lift: 1.5, landKeep: 0.4 };
 export const EYE = 0.62;                  // eye height above the body centre, along the body's up
 export const MAX_SOLDIERS = 120;
 export const STEP = 1 / 60;               // fixed simulation tick
@@ -267,7 +267,7 @@ export const STAB = { wind: 7, quick: 2, ticks: 6, out: 0.8, back: 0.05, follow:
 // clear: a spawn named beyond a wall is put inside the room, this far (m) from the wall: a weapon (a suit: its radius, R)
 // box: a box op's ball, at most r m; a laid box's sides, [least, most] m; the most boxes one op takes out; the most a world may be given in all; what a laid box may be.
 export const SBX = { most: 8, far: 1000, lying: ['blade'], rule: 1e5, speed: 60, hands: ['blade', 'gun', 'm24', 'grenade', 'pistol', 'shotgun'], keep: 16, clear: { weapon: 0.3 },
-  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, parts: ['rock', 'log', 'wall', 'bridge'] } };
+  box: { r: 16, size: [0.2, 40], most: 256, added: 4000, ever: 40000 /* (one taken out again still has its place in the list) */, parts: ['rock', 'log', 'wall', 'bridge'] } };
 // ARC.chainFrom: a press from this share of a swing on is remembered and starts the next the moment this one ends; an earlier press is remembered only if the swing goes on to land. ARC.grace: seconds after a swing lands in which a press still starts the next of the chain with no wait. ARC.chainRec: seconds added to the wait after a chain, for each swing chained
 // the grid the boxes of a world are found by (grid.js): metres a cell, square, over x and z. off: every question asks every star, as before there was a grid (for the test that compares the two).
 // least: a world with fewer stars than this asks them all, which is the same answer and quicker (the steel cube's two dozen, the dojo's six)
@@ -370,7 +370,7 @@ export const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${St
 // sin, cos, exp, log and the quaternion turns the same to the last bit in every engine (dmath.js); the rules use these, never Math's
 export * from './dmath.js';
 
-export function mulberry(seed) { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; }
+export function mulberry(seed) { let t = seed >>> 0; const f = () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; f.dice = v => v === undefined ? t : (t = v); return f; } // (dice: where the stream stands, read or set: keep.js)
 
 // local axes: X right, Y up (head), Z chest. right-handed: X = Y x Z
 const _a = V3(), _b = V3(), _m = new THREE.Matrix4();

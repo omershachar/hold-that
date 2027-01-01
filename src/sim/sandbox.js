@@ -94,6 +94,7 @@ const OPS = {
   gravity: o => num(o.g) ? { op: 'gravity', g: clamp(o.g, 0, GRAV.most) } : null,
   box: o => { const B = SBX.box;
     if (Array.isArray(o.add) && o.add.length === 6 && o.add.every(num)) return { op: 'box', add: o.add.map((v, i) => i < 3 ? clamp(v, -SBX.far, SBX.far) : clamp(v, B.size[0], B.size[1])), part: B.parts.includes(o.part) ? o.part : 'rock' };
+    if (Array.isArray(o.away)) return o.away.length && o.away.length <= B.most && o.away.every(n => Number.isInteger(n) && n >= 0) ? { op: 'box', away: [...new Set(o.away)] } : null; // (boxes that were put in, by their numbers, taken out again)
     const at = place(o.at); return at && num(o.r) ? { op: 'box', at, r: clamp(o.r, 0.1, B.r) } : null; },
   rule: o => { if (typeof o.key !== 'string' || !KEY.test(o.key) || !num(o.value)) return null; const t = o.key.split('.')[0];
     return Object.hasOwn(TABLES, t) || t === 'bots' || t === 'world' ? { op: 'rule', key: o.key, value: clamp(o.value, 0, SBX.rule) } : null; },
@@ -180,14 +181,15 @@ const edit = (kind, r) => { (W.edits || (W.edits = [])).push({ kind, n: r.n, x0:
 // a box put in at the end of the list, filed in the grid where it is (grid.js appendBox: no grid built again)
 function putIn(x, y, z, sx, sy, sz, part) {
   const c = V3(x, y, z), h = V3(sx / 2, sy / 2, sz / 2), st = { i: W.stars.length, c, h, min: c.clone().sub(h), max: c.clone().add(h), part };
-  W.stars.push(st); appendBox(W.stars, st); W.added = (W.added || 0) + 1; if (TOUCH) TOUCH.add(st); return st;
+  W.stars.push(st); appendBox(W.stars, st); st.put = true; W.added = (W.added || 0) + 1; W.putEver = (W.putEver || 0) + 1; if (TOUCH) TOUCH.add(st); return st;
 }
 // the boxes whose footprint meets [ax, bx] x [az, bz], copied out of the grid (taking boxes out changes its cells)
 const boxesIn = (ax, az, bx, bz) => Array.from(near(gridOf(W), ax, az, bx, bz, _nb), k => W.stars[k]);
 function boxOp(p, o) {
   if (W.round && (o.add || !TOUCH)) return no(p, 'box', 'Only in a room of boxes'); // (a glass-ball room: only a world reshaped from outside (editWorld) loses its stars, and none is put in)
-  if (o.add) { if ((W.added || 0) >= SBX.box.added) return no(p, 'box', 'No more boxes here'); const [x, y, z, sx, sy, sz] = o.add, st = putIn(x, y, z, sx, sy, sz, o.part);
+  if (o.add) { if ((W.added || 0) >= SBX.box.added || (W.putEver || 0) >= SBX.box.ever) return no(p, 'box', 'No more boxes here'); const [x, y, z, sx, sy, sz] = o.add, st = putIn(x, y, z, sx, sy, sz, o.part);
     edit('add', { n: 1, x0: st.min.x, z0: st.min.z, x1: st.max.x, z1: st.max.z }); return say(p, 'box', { add: st.i, part: o.part }); }
+  if (o.away) { const got = takeBoxes(o.away.map(i => W.stars[i]).filter(b => b && b.put)); if (!got) return no(p, 'box', 'Nothing there to take out'); W.added -= got.n; edit('box', got); return say(p, 'box', { away: got.n }); }
   const [x, y, z] = o.at, r = o.r, meets = b => { const dx = x - clamp(x, b.min.x, b.max.x), dy = y - clamp(y, b.min.y, b.max.y), dz = z - clamp(z, b.min.z, b.max.z); return dx * dx + dy * dy + dz * dz < r * r; };
   const got = takeBoxes(boxesIn(x - r, z - r, x + r, z + r).filter(b => takeable(b) && meets(b)).slice(0, SBX.box.most)); if (!got) return no(p, 'box', 'Nothing there to take out');
   edit('box', got); return say(p, 'box', { n: got.n });
