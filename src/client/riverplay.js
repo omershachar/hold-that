@@ -16,6 +16,7 @@ export function riverEvent(e, eye) {
 // every frame, now: the page's seconds; eye: the camera's place
 export function riverFrame(world, eye, now) {
   const down = !!world && underWater(world, eye) != null && eye.y < TOP - 0.05;
+  Audio.setUnderwater(down);
   if (down && !veil) { veil = document.createElement('div'); veil.id = 'underwater'; veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;background:linear-gradient(rgba(70,170,190,.5),rgba(14,70,96,.8))'; document.body.append(veil); } if (veil) veil.hidden = !down;
   if (!world || now < next) return; next = now + 0.28;
   for (const s of world.soldiers) if (s.swim && !s.gone && s.pos.y > TOP - 0.9 && s.pos.distanceToSquared(eye) < 90 * 90) { const v = Math.sqrt(s.vel.x * s.vel.x + s.vel.z * s.vel.z); ring(s.pos.x, s.pos.z, 0.7, 1.8 + v * 0.35, 1.1, 0.5); }
