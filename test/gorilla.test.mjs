@@ -5,6 +5,7 @@ import { playScene, step, setCommand, emptyCommand, drainEvents, stateHash, topO
 import { writeWorld, readWorld } from '../src/sim/keep.js';
 import { copyWorld, twins } from '../src/sim/copy.js';
 import { wetAt } from '../src/sim/opencity.js';
+import { bringIn } from '../src/sim/chase.js';
 
 const op = o => ({ ...emptyCommand(), sbx: [o] }), world = (at, after) => { const w = playScene('sharedcity'); for (let i = 0; i < 90; i++) step(w); setCommand(w, 2, op({ op: 'gorilla', at, ...(after && { after }) })); step(w); drainEvents(w); for (let p = 0; p < 3; p++) setCommand(w, p, emptyCommand()); return w; };
 const go = (w, most, until = null, each = () => {}) => { const seen = []; for (let i = 0; i < most; i++) { step(w); const ev = drainEvents(w); seen.push(...ev.filter(e => e.type === 'gorilla')); each(ev); if (until && until(ev)) return seen; } return until ? assert.fail(`not in ${most} ticks: ${seen.map(e => e.what).join(' ')}`) : seen; };
@@ -57,4 +58,28 @@ test('her friend dead, or ten minutes gone, she goes back to her tree and a new 
   for (const why of ['dead', 'time']) { const w = world(undefined, [0]), G = w.gorilla, s = w.pilots[0].soldier, was = G.banana.at.clone(); G.banana.by = 0; s.pos.set(G.pos.x - 4, G.pos.y + R + 0.1, G.pos.z); const c = emptyCommand(); c.use = true; setCommand(w, 0, c); step(w); setCommand(w, 0, emptyCommand()); drainEvents(w); assert.equal(G.friend, 0); assert.ok(w.tick < G.banana.back, 'no other meanwhile');
     s.pos.set(330, topOf(w, 330, -47, 0.5) + R + 0.1, -47); s.vel.set(0, 0, 0); go(w, 5 * 60); assert.equal(G.friend, 0); if (why === 'dead') s.full = true; else G.friendT -= 600 * 60; go(w, 60, said('left')); s.full = false; assert.equal(G.friend, -1); const at = G.banana.at; assert.ok(at.distanceTo(was) > 40 && w.tick >= G.banana.back); assert.ok(Math.abs(topOf(w, at.x - 1, at.z, 0.4) + 2.6 - at.y) < 1, 'over open ground');
     go(w, 60 * 60, () => G.perch); }
+});
+
+// her tree's boughs, the highest first, and a player put on the outer end of one (k: how many times farther from the trunk than its middle)
+const boughs = (w, G) => { const t = w.stars.filter(b => b.part === 'trunk').sort((a, b) => Math.hypot(a.c.x - G.home.x, a.c.z - G.home.z) - Math.hypot(b.c.x - G.home.x, b.c.z - G.home.z))[0]; return w.stars.filter(b => b.part === 'bough' && b.min.x < t.max.x + 0.3 && b.max.x > t.min.x - 0.3 && b.min.z < t.max.z + 0.3 && b.max.z > t.min.z - 0.3).sort((a, b) => b.c.y - a.c.y); };
+const onBough = (p, b, G) => { const x = b.c.x - G.home.x, z = b.c.z - G.home.z, along = b.h.x > b.h.z; p.pos.set(b.c.x + (along ? Math.sign(x) * (b.h.x - 1) : 0), b.max.y + R + 0.02, b.c.z + (along ? 0 : Math.sign(z) * (b.h.z - 1))); p.vel.set(0, 0, 0); };
+
+test('she gives up after ninety seconds on one who stays out on a bough of her tree, whoever else touches it meanwhile, and only a new touch rouses her again', () => {
+  const w = world(undefined, [0, 1]), G = w.gorilla, [s, o] = w.pilots.map(p => p.soldier), id = s.id, b = boughs(w, G)[0], stay = n => { const seen = []; for (let i = 0; i < n; i++) { onBough(s, b, G); seen.push(...go(w, 1)); } return seen; };
+  const first = stay(60 * 60); assert.ok(first.some(e => e.what === 'woke' && e.id === id) && first.some(e => e.what === 'after' && e.id === id), 'she comes for him'); assert.ok(!first.some(e => e.what === 'grab'), 'out of her reach');
+  onBough(o, b, G); const other = stay(2); assert.ok(other.some(e => e.what === 'woke' && e.id === o.id)); o.pos.set(-300, OPEN.floor + R + 0.05, 300); o.vel.set(0, 0, 0);
+  stay(31 * 60); assert.notEqual(G.prey, id, 'done with him, though another has touched it since'); o.full = true; stay(2); o.full = false; const last = stay(60 * 60); assert.ok(G.perch, 'on her crown again'); assert.ok(!last.some(e => e.what === 'woke'), 'he has not moved');
+  s.pos.x += 60; go(w, 2); assert.ok(stay(2).some(e => e.what === 'woke' && e.id === id), 'away and back is a new touch');
+});
+test('her trunk taken out of the world she goes to live on another, the same in a world read from a text and in a copy', () => {
+  const a = world(undefined, [0]), b = playScene('sharedcity'), c = playScene('sharedcity'), T = twins(a, c), G = a.gorilla, was = G.home.clone(); go(a, 30);
+  setCommand(a, 2, op({ op: 'box', at: [was.x, was.y - 40, was.z], r: 3 })); step(a); assert.ok(drainEvents(a).some(e => e.type === 'sbx' && e.op === 'box' && e.ok)); setCommand(a, 2, emptyCommand()); delete a.ways; delete b.ways; readWorld(b, writeWorld(a)); copyWorld(a, c, T);
+  for (let i = 0; i < 90 * 60; i++) { for (const w of [a, b, c]) { step(w); drainEvents(w); } if (i % 60 === 0) { assert.equal(stateHash(b), stateHash(a), 'read, tick ' + i); assert.equal(stateHash(c), stateHash(a), 'copied, tick ' + i); } if (G.perch && i > 60) break; }
+  assert.ok(G.perch, 'she sits again'); assert.ok(Math.hypot(G.pos.x - was.x, G.pos.z - was.z) > 10, 'on another tree'); assert.ok(a.stars.some(t => t.part === 'trunk' && Math.hypot(t.c.x - G.pos.x, t.c.z - G.pos.z) < 0.01 && t.max.y < G.pos.y));
+});
+test('who is put in the cell by the police or is dead is not hunted when he is back, until he touches her tree again', () => {
+  for (const why of ['cell', 'dead']) { const w = world(undefined, [0]), G = w.gorilla, s = w.pilots[0].soldier, b = boughs(w, G)[0]; onBough(s, b, G); assert.ok(go(w, 40).some(e => e.what === 'woke')); assert.equal(G.prey, s.id, 'hunted');
+    if (why === 'cell') { assert.ok(bringIn(s, [0])); go(w, 2); w.chase.phase = 'free'; } else { s.full = true; go(w, 2); s.full = false; }
+    G.wait.fill(0); s.pos.set(330, topOf(w, 330, -47, 0.5) + R + 0.1, -47); s.vel.set(0, 0, 0); const had = go(w, 30 * 60).map(e => e.what); assert.ok(!had.includes('after') && !had.includes('grab'), why + ': ' + had); assert.equal(G.prey, -1);
+    onBough(s, b, G); assert.ok(go(w, 2).some(e => e.what === 'woke'), 'a new touch'); }
 });
