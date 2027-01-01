@@ -1704,7 +1704,7 @@ const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i =
 // what the page hangs on a suit, given to every one of them as a battle is first drawn, for the reason world.js makeSoldier gives: one kind of object is read fast, a dozen kinds slowly
 const SUIT_KEYS = ['ppos', 'rpos', 'pturn', 'rturn', 'paim', 'raim', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'relS', 'wasReload', 'suit', 'look', 'fxHard', 'fxFlag', 'fxAim', 'fxGuard', 'fxKnock', 'fxKick', 'fxKickO', 'fxK', 'kp', 'fxLine', 'fxPush', 'fxRoll', 'fxRolled', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow', 'fxNade', 'fxNadeSoft'], suited = new WeakSet();
 // what of it is the page's alone, and not the rules' too: a world made the same as another keeps it (ahead.js)
-export const PAGE_KEYS = new Set([...SUIT_KEYS.filter(k => !['look', 'kit', 'am', 'rl', 'rlK', 'rlD', 'topT'].includes(k)), 'glide', 'aside', 'clings', 'eyeing', 'chestAt', 'chestQ', 'headAt', 'headQ', 'fxRollK', 'fxStick', 'fxBlow', 'fxAlone', 'fxClash', 'riding', 'flare', 'rodDown', 'slip']);
+export const PAGE_KEYS = new Set([...SUIT_KEYS.filter(k => !['look', 'kit', 'am', 'rl', 'rlK', 'rlD', 'topT'].includes(k)), 'glide', 'aside', 'clings', 'eyeing', 'chestAt', 'chestQ', 'headAt', 'headQ', 'fxRollK', 'fxStick', 'fxBlow', 'fxAlone', 'fxClash', 'riding', 'flare', 'rodDown', 'slip', 'spun']);
 // where a soldier's drawn gun is, for the flash of its shot: null when he was not drawn with one on the last frame
 export const gunPlace = s => { const A = s && s.anim; return A && A.gunF === drawFrame && !A.unseen ? A.gunAt : null; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = null) { // (me: you, seen from behind: no ally's marker over your own head)
@@ -2004,7 +2004,7 @@ export function renderBlades(world, dt) {
   for (const b of bladesToDraw(world.blades, MAX_BLADES, _drawList)) { // (live ones first: a cap full of stuck blades never hides a thrown one, bladelist.js)
     _dir.copy(b.state === 'stuck' || b.state === 'in' ? b.dir : b.state === 'loose' || b.state === 'rope' ? _ax.set(0.3, 1, 0.2) : b.vel); /* on a rope it hangs, turning a little */ if (_dir.lengthSq() < 1e-6) _dir.set(0, 0, 1); _dir.normalize();
     _bq.setFromUnitVectors(Y_AXIS, _dir);
-    if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.seen || (b.seen = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
+    if (b.state !== 'stuck' && b.state !== 'in') { _ax.set(1, 0, 0); _tq.setFromAxisAngle(_ax, (now - (b.spun || (b.spun = now))) / 1000 * (b.state === 'fly' ? 26 : b.state === 'rope' ? 3.5 : 2)); _bq.multiply(_tq); _v.copy(b.pos); }
     else _v.copy(b.pos).addScaledVector(_dir, b.state === 'in' ? -0.2 : -el / 2); // the point is in the wall, or a little into the suit
     // the sword the hand holds, its point where a thrown one's always was
     _flyH.copy(_v).addScaledVector(_dir, el / 2 - KNIFE_REACH); knifeAtQ(flyKnife, n, _flyH, _flyQ.copy(_bq).multiply(_kfR), KNIFE_REACH, 1);

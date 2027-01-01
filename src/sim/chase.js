@@ -140,7 +140,7 @@ export function chaseMore(who = 0) {
 const POSTS = [[-1.6, 2.8], [-1.6, -2.8]], UNSEEN = 30;
 function rouse() {
   const C = W.chase, K = W.ways; Object.assign(C, { phase: 'run', stage: null, t0: W.time, next: W.time + CHASE.begin, hidden: 0, seen: false, met: false, grip: 0, on: 0, shockT: -1, graceT: -1, strain: 0, breaks: 0, worn: 1, blows: 0, extra: 0, cuffed: false, holders: [], guard: null, angry: null, due: null, fling: null, posts: [null, null] }); if (C.men) for (const m of C.men) m.grip = m.cut = 0;
-  if (C.car && C.car.mode !== 'follow') C.car = null; if (K) K.ready = K.busy = false; for (const s of C.cops) if (!s.dormant) s.cop = newMind(s); emit('chase', { what: 'again' });
+  if (C.car && C.car.mode !== 'follow') C.car = null; if (K && !K.lent) K.ready = K.busy = false; for (const s of C.cops) if (!s.dormant) s.cop = newMind(s); emit('chase', { what: 'again' });
 }
 export function hitCop(s, by) { const C = W.chase; if (C && C.calm && C.phase === 'free' && C.t0 != null && s.cop && by && by.pilot != null) { if (C.men) C.men[by.pilot].wanted = true; rouse(); } else if (C && C.t0 != null && s.cop && by && by.pilot != null && apart() && !inHands(by)) C.men[by.pilot].wanted = true; }
 /* A player put somebody in the street down, or killed him (people.js hitPerson): one of them who can see the place comes for him, and the others with that one. Out of their sight, nothing.
