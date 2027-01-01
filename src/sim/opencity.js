@@ -27,7 +27,8 @@ P.tour = [over(-140, 40, -140), over(-156, 24, -100), over(-156, 6, -40), over(-
 // halls: the giant buildings an arena stands in (halls.js): the room and its battle, the building's middle, from there to the room's gate (half), its half sides, its height, how wide and high its two doors are, front: 1 when its front door is the south one (halls.js). light: how many sides the light over a door has, if it is not a ring. The Hull and the Deep are bigger inside than out. A new row goes last: a room's seed is its place in the list
 P.halls = [{ map: 'sphere', battle: 'tdm', at: [-57, 220], half: 60, side: [69, 70], tall: 140, gate: 8 },
   { map: 'steel', battle: 'tdm', at: [262, -68], half: 60, side: [69, 70], tall: 140, gate: 8, light: 4 }, // (in the wood east of the towers)
-  { map: 'hull', battle: 'tdm', at: [30, -266], half: 60, side: [84, 70], tall: 104, gate: 8, light: 6, front: 1 }]; // (on the north bank, by the small bridge: broad and low, as a ship's hall)
+  { map: 'hull', battle: 'tdm', at: [30, -266], half: 60, side: [84, 70], tall: 104, gate: 8, light: 6, front: 1 }, // (on the north bank, by the small bridge: broad and low, as a ship's hall)
+  { map: 'deep', battle: 'tdm', at: [250, -294], half: 34, side: [62, 44], tall: 140, gate: 8, light: 3, front: 1 }]; // (in the north wood, over the river from the Steel Cube)
 export const OPEN = { ...P, start: { h: 28, at: [-125.5, up(28), -107], face: unit([-0.62, -0.2, -0.76]) }, car: { at: [-119, P.floor + 28 + 1.1, -104], yaw: -Math.PI / 2 },
   spots: ROOFS.spots.map(S => ({ ...S, at: moved(S.at), ...(S.homes && { homes: S.homes.map(h => ({ ...h, at: moved(h.at) })) }) })) };
 // where the river's reaches end at the room's wall: the middle of each mouth, how wide it is, the way out

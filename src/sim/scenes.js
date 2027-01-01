@@ -63,6 +63,7 @@ export const SCENES = [
   openAt('open-sphere', 'The Sphere, inside the city', { rough: true, footwork: true, games: true, car: 'shared', people: true, chase: 'calm', halls: true }, { at: [OPEN.halls[0].at[0], OPEN.floor + R + 0.02, OPEN.halls[0].at[1] - 100], face: [0, 0, 1] }, [0, 1]),
   openAt('open-steel', 'The Steel Cube, inside the city', { rough: true, footwork: true, games: true, car: 'shared', people: true, chase: 'calm', halls: true }, { at: [OPEN.halls[1].at[0], OPEN.floor + R + 0.02, OPEN.halls[1].at[1] - 100], face: [0, 0, 1] }, [0, 1]),
   openAt('open-hull', 'The Hull, inside the city', { rough: true, footwork: true, games: true, car: 'shared', people: true, chase: 'calm', halls: true }, { at: [OPEN.halls[2].at[0], OPEN.floor + R + 0.02, OPEN.halls[2].at[1] + 86], face: [0, 0, -1] }, [0, 1]),
+  openAt('open-deep', 'The Deep, inside the city', { rough: true, footwork: true, games: true, car: 'shared', people: true, chase: 'calm', halls: true }, { at: [OPEN.halls[3].at[0], OPEN.floor + R + 0.02, OPEN.halls[3].at[1] + 60], face: [0, 0, -1] }, [0, 1]),
   openAt('open-ride', 'Ride the police car', { car: 'shared' }, { at: [OPEN.start.at[0] + 2, OPEN.start.at[1], OPEN.start.at[2]], face: unit([1, -0.1, 0.3]) }, [0], [{ op: 'wheel' }]),
   { id: 'steel-watch', title: 'The Steel Cube: watch four bots against four', group: 'battles', world: { battle: 'tdm', map: 'steel', seats: [0], sandbox: true }, tick: 60,
     ops: { 60: [park(), { op: 'clear', keep: [1, 2, 3, 4, 6, 7, 8, 9] }, endless] }, setup: 'Watched with the game\'s own camera.' },
