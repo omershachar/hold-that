@@ -10,6 +10,8 @@ const TOLD = ['type', 'id', 'by', 'a', 'b', 'from', 'part', 'weapon', 'act', 'wh
 const J = JSON.stringify, none = emptyCommand();
 // what somebody is supposed to go on doing: what he holds, and nothing pressed
 const on = c => { const o = { ...c }; for (const k of EDGES) o[k] = none[k]; return o; };
+// what the shown world is given of it: a number of a rule's table is one for every world of this page, so it is changed by the sure one alone, when the word comes
+const TABLE = o => !!o && o.op === 'rule' && !/^(bots|world)\./.test(o.key), mild = c => Array.isArray(c.sbx) && c.sbx.some(TABLE) ? { ...c, sbx: c.sbx.filter(o => !TABLE(o)) } : c;
 // what you do while you are not at it (a menu is open)
 export const idle = c => ({ ...on(c), move: [0, 0], grab: false, fire: false, tuck: false, sprint: false, guard: false, reload: false, line: 0, charge: 0 });
 
@@ -25,7 +27,7 @@ export function makeAhead({ n = 0, sure, shown, seat, go, play = () => { }, mark
   const suppose = cs => { was.set(shown.tick, key(cs)); };
   Object.defineProperty(A, 'full', { get: () => A.way.length >= AHEAD.most });
   // you do this now. Returns its number, to be sent with it, or 0: too much is on its way already
-  A.mine = c => { if (A.full) return 0; const cs = all(c), n = ++A.n; A.way.push({ n, c }); suppose(cs); go(cs); if (shown.tick % AHEAD.look === 0) sums.set(shown.tick, stateHash(shown)); return n; };
+  A.mine = c => { if (A.full) return 0; const cs = all(c), n = ++A.n; A.way.push({ n, c }); suppose(cs); go(cs.map(mild)); if (shown.tick % AHEAD.look === 0) sums.set(shown.tick, stateHash(shown)); return n; };
   // the word for one tick: everybody's commands, and the number of the last of yours that is in it
   A.word = (cs, n) => {
     const t = sure.tick, w = was.get(t), k = key(cs); was.delete(t); if (!w || w[seat] !== k[seat]) A.wrong = true; else if (k.some((c, i) => c !== w[i])) A.others = true;
@@ -38,7 +40,7 @@ export function makeAhead({ n = 0, sure, shown, seat, go, play = () => { }, mark
   A.mend = () => {
     A.since++; if (!A.wrong && (!A.others || A.since < A.cost / AHEAD.budget)) return false; const t0 = now(), from = shown.soldiers.map(s => s.pos.clone()); A.since = 0; A.mends++; A.wrong ? A.own++ : 0; A.wrong = A.others = false;
     sums.clear(); was.clear(); copyWorld(sure, shown, T, own); lend(); if (!A.way.length) mark(shown); const L = heard.slice();
-    A.way.forEach(({ c }, i) => { const cs = all(c); suppose(cs); cs.forEach((q, p) => setCommand(shown, p, q)); if (i === A.way.length - 1) mark(shown); step(shown); for (const e of drainEvents(shown)) { const k = knew(e, shown.tick, L); if (k) k.t = shown.tick; /* (a press that waits is told of a tick later each time) */ else { news.push(e); heard.push({ s: sign(e), t: shown.tick }); } } });
+    A.way.forEach(({ c }, i) => { const cs = all(c); suppose(cs); cs.forEach((q, p) => setCommand(shown, p, mild(q))); if (i === A.way.length - 1) mark(shown); step(shown); for (const e of drainEvents(shown)) { const k = knew(e, shown.tick, L); if (k) k.t = shown.tick; /* (a press that waits is told of a tick later each time) */ else { news.push(e); heard.push({ s: sign(e), t: shown.tick }); } } });
     late = []; heard = heard.filter(e => e.t >= sure.tick - AHEAD.same);
     shown.soldiers.forEach((s, i) => { const f = from[i]; if (!f) return; if (s.slip) f.add(s.slip); f.sub(s.pos); const d = f.lengthSq(); if (d < 1e-8 || d > AHEAD.far * AHEAD.far) s.slip = null; else s.slip = f; });
     const said = news.filter(e => e.t > sure.time - 1); news = []; /* (of the minutes nobody looked, only the end) */ A.cost += (now() - t0 - A.cost) * 0.2; if (said.length) play(said); return true;

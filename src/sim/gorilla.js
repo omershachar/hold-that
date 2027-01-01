@@ -4,7 +4,7 @@
    Where he stands is the highest top under his feet (topAt), never anything between, so he is never inside a box: under a roof you are out of his reach. Everything he keeps is a number, a vector or his own dice, and a soldier is a number too (keep.js, copy.js). A leap, his or that of whom he throws,
    is an arc laid beforehand and looked along, never the physics: it cannot miss */
 import { V3, R, H, HX, HY, mulberry, dsin, dcos } from './constants.js';
-import { W, emit } from './ctx.js';
+import { W, emit, bind } from './ctx.js';
 import { gridOf, near } from './grid.js';
 import { los } from './physics.js';
 import { wetAt, OPEN } from './opencity.js';
@@ -20,18 +20,20 @@ import { scare, hitPerson, MOOD } from './people.js';
 // reach: how far he grabs, beside him and up. g: how a leap falls. gap: how far he leaps. lift, wind, beat: seconds he lifts you, looks where to throw, beats his chest. throws: how many before the police. flight: how far he throws at least; flap: g of it
 // fed: seconds until the banana hangs again. pick: how near you take it or give it. keep: how near he stays to a friend. hit: how near he strikes, and how often
 export const GORILLA = { half: 1.8, tall: 6.5, arms: 7.4, run: 15, far: 30, long: 90, rush: 18, close: 22, climb: 11, step: 1.3, reach: [3.6, 8], g: 24, gap: 34, lift: 0.8, wind: 0.7, search: 4, beat: 3, throws: 2, flight: 250, flap: 20,
-  fed: 150, pick: 3.4, give: 8, keep: 9, hit: [4.6, 0.8], carry: 75, think: 20, look: 30, roof: 8, rest: 15, thrown: 24 };
+  fed: 150, pick: 3.4, give: 8, keep: 9, hit: [4.6, 0.8], carry: 75, think: 20, look: 30, roof: 8, rest: 15 };
 export const APE = { run: 0, lift: 1, wind: 2, beat: 3, carry: 4, sit: 5, eat: 6, smash: 7 }; // (what he is about)
 export const GAIT = { stand: 0, run: 1, climb: 2, leap: 3, fall: 4 }; // (how he moves)
 const SKIP = new Set(['leaf', 'bough', 'gone']), _a = V3(), _b = V3(), _c = V3(), list = [], TURNS = [0, 0.5, -0.5, 1, -1, 1.57, -1.57], clampTo = (v, m) => Math.max(-m, Math.min(m, v));
 const soldier = id => id >= 0 ? W.soldiers[id] || null : null, pilotOf = i => { const p = W.pilots[i]; return p ? p.soldier : null; }, flat = (a, b) => { const x = a.x - b.x, z = a.z - b.z; return Math.sqrt(x * x + z * z); };
 
 // the highest top in the square of half side r about a place; no box there: the river's bed
-export function topAt(x, z, r = GORILLA.half) {
+function topAt(x, z, r = GORILLA.half) {
   const ids = near(gridOf(W), x - r, z - r, x + r, z + r, list), S = W.stars; let y = -HY;
   for (let k = 0; k < ids.length; k++) { const b = S[ids[k]]; if (b.max.y <= y || b.min.x >= x + r || b.max.x <= x - r || b.min.z >= z + r || b.max.z <= z - r || SKIP.has(b.part) || b.h.x < 0.5 && b.h.z < 0.5) continue; y = b.max.y; }
   return y;
 }
+// (for the page, a tool and a test: which world is said)
+export const topOf = (w, x, z, r) => { bind(w); return topAt(x, z, r); };
 const inside = (x, z) => Math.abs(x) < HX - 4 && Math.abs(z) < H - 4, tooHigh = y => y + GORILLA.tall > HY - 1;
 const on = (arc, k, out) => { out.lerpVectors(arc.a, arc.b, k); out.y += 4 * arc.up * k * (1 - k); return out; }; // (a place on an arc, k from 0 to 1)
 // is the way of an arc free, for somebody of half side r
@@ -52,7 +54,7 @@ export function putGorilla(w, at, after, by) {
 export function dropGorilla(w) { const G = w.gorilla; if (!G) return false; letDown(G); if (G.thrown) land(G, true); tell('gone'); delete w.gorilla; return true; }
 // the banana's tree: one of the slimmer ones of the wood by the streets, no root about its foot; its place is the room's own
 function hangBanana(g) {
-  let t = null, bd = Infinity; for (const b of W.stars) { if (b.part !== 'trunk' || b.h.x > 2 || b.h.x < 0.9) continue; const d = (b.c.x - 186) ** 2 + (b.c.z + 20) ** 2; if (d < bd) { bd = d; t = b; } }
+  let t = null, bd = Infinity; for (const b of W.stars) { if (b.part !== 'trunk' || b.h.x > 2 || b.h.x < 0.9) continue; const dx = b.c.x - 186, dz = b.c.z + 20, d = dx * dx + dz * dz; if (d < bd) { bd = d; t = b; } }
   if (!t) { g.banana = null; return; } const x = t.min.x - 0.5; g.banana = { at: V3(x, Math.max(t.min.y, OPEN.floor) + 2.6, t.c.z), by: -1, back: 0 };
 }
 
@@ -129,7 +131,7 @@ function hold(G) {
 // one place a tick is looked at, until one will do: a dry street far away, and nothing in the air on the way
 function aimThrow(G, s) {
   const q = GORILLA, x = (G.rng() * 2 - 1) * (HX - 24), z = (G.rng() * 2 - 1) * (H - 24), up = 25 + G.rng() * 110; _b.set(x, 0, z); if (flat(_b, G.pos) < q.flight || wetAt(x, z)) return null; const h = topAt(x, z, 1.5); if (h > OPEN.floor + 1 || h < OPEN.floor - 1) return null; _b.y = h + R + 0.4;
-  const arc = arcOf(s.pos, _b, up, q.flap); return clearArc(arc, 1, q.thrown) ? arc : null;
+  const arc = arcOf(s.pos, _b, up, q.flap); return clearArc(arc, 1.5, Math.ceil(flat(arc.a, arc.b) / 2)) ? arc : null; // (looked at every 2 m: a tower is 20 wide)
 }
 function fling(G, s, arc) { G.held = -1; G.thrown = { id: s.id, arc }; const i = s.pilot; if (i != null) G.count[i] = (G.count[i] || 0) + 1; G.dir.set(arc.b.x - arc.a.x, 0, arc.b.z - arc.a.z).normalize(); mode(APE.beat); tell('throw', { id: s.id, to: arc.b.toArray() }); }
 function land(G, now) { const { id, arc } = G.thrown, s = soldier(id); G.thrown = null; if (!s) return; if (now) s.pos.copy(arc.b); s.vel.set(0, -1, 0); s.stunT = W.tick + 30; tell('landed', { id }); }
@@ -141,6 +143,11 @@ function smash(G, f) {
   const s = soldier(f.id); if (!s) return; if (s.sits != null) standUp(s); if (!s.cop) letGoAll(s); freezePart(s, 'torso', null); s.contact = s.crawl = s.run = s.absorb = null; s.grab = false; s.vel.set(_a.x * 17, 9, _a.z * 17); s.stunT = W.tick + 90; if (s.cop) s.cop.downT = W.time + 2.5; else if (me) s.staggerT = W.time + 1.5;
 }
 
+// the battle stands still (stop.js): so does he, and whom he holds or has thrown stays where he is. All his times are moved on by the tick
+export function gorillaStill() {
+  const G = W.gorilla; G.t++; G.bestT++; if (G.struck) G.struck++; if (G.arc) G.arc.t0++; if (G.thrown) G.thrown.arc.t0++; if (G.banana && G.banana.back) G.banana.back++; for (let i = 0; i < G.wait.length; i++) if (G.wait[i]) G.wait[i]++; for (const f of G.foes) f.till++;
+  if (G.thrown) flight(G); hold(G);
+}
 /* ---- a tick of him, after the bodies have moved and before anybody thinks ---- */
 export function gorillaStep(dt) {
   const G = W.gorilla, q = GORILLA, P = G.pos; if (G.thrown) flight(G); if (G.friend >= 0) watchFights(G);

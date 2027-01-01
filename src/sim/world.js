@@ -25,7 +25,7 @@ import { carOn, startCar, carSeat, carStep, carMix } from './car.js';
 import { seatKeys, seatStep, seatMix } from './seat.js';
 import { startPeople, peopleStep, peopleMix } from './people.js';
 import { startRobot, robotStep, robotMix } from './robot.js';
-import { gorillaStep, gorillaUse, gorillaMix } from './gorilla.js';
+import { gorillaStep, gorillaStill, gorillaUse, gorillaMix } from './gorilla.js';
 import { restsOn, restStep } from './far.js';
 import { startHalls, hallsTick, hallsMix } from './halls.js';
 import { brinkStep, brinkMix } from './brink.js';
@@ -942,7 +942,7 @@ function stepOne(w, dt) {
   if (w.seats) seatStep(); // (who can no longer sit there is up: seat.js)
   if (w.people && !w.still) peopleStep(dt); // (the people in the streets: people.js)
   if (w.robot && !w.still) robotStep(dt); // (the annoying robot companion: robot.js)
-  if (w.gorilla && !w.still) gorillaStep(dt); // (a giant gorilla after the players: gorilla.js)
+  if (w.gorilla) w.still ? gorillaStill() : gorillaStep(dt); // (a giant gorilla after the players: gorilla.js)
   if (w.chase && !w.still) chaseStep(dt); if ((w.police || w.call) && !w.still) policeStep(dt);
   for (const s of w.soldiers) if (!s.held) soldierThink(s, dt);
   if (!w.still) for (const a of w.armies) if (a.commander === 'ai' && !a.inert) commanderStep(a, dt);

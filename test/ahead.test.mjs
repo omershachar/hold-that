@@ -1,7 +1,7 @@
 // A page ahead of the line (src/client/ahead.js, src/sim/copy.js): what you do is there at once, and the world the other side steps is never touched by it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { playScene, step, setCommand, emptyCommand, drainEvents, stateHash, writeWorld, readWorld, copyWorld, twins, lendWays, bind } from '../src/sim/index.js';
+import { playScene, step, setCommand, emptyCommand, drainEvents, stateHash, writeWorld, readWorld, copyWorld, twins, lendWays, bind, TUCK } from '../src/sim/index.js';
 import { waysStep } from '../src/sim/ways.js'; import { hitCop } from '../src/sim/chase.js'; import { makeAhead } from '../src/client/ahead.js';
 
 const dice = (n = 7) => () => (n = (n * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
@@ -55,4 +55,9 @@ test('a press that waits at a stalled line is heard once all the same', () => {
 test('the police roused in the world that is ahead still find their way in it', () => {
   const a = made(), b = made(), T = twins(a, b); bind(a); waysStep(a.pilots[0].soldier.pos); copyWorld(a, b, T); lendWays(a, b, {}); assert.equal(b.ways.ready, true);
   bind(b); b.chase.t0 = 0; hitCop({ cop: {} }, b.pilots[0].soldier); assert.equal(b.chase.phase, 'run'); assert.equal(b.ways.ready, true);
+});
+
+test('a number of the rules, one for every world of the page, is changed when the word comes and not before', () => {
+  const key = Object.keys(TUCK).find(k => typeof TUCK[k] === 'number'), old = TUCK[key]; const sure = made(), shown = made(), none = emptyCommand(), A = makeAhead({ sure, shown, seat: 0, go: cs => { cs.forEach((c, i) => setCommand(shown, i, c)); step(shown); A.told(); drainEvents(shown); } });
+  const c = { ...none, sbx: [{ op: 'rule', key: 'TUCK.' + key, value: old * 1.01 }] }, n = A.mine(c); assert.equal(TUCK[key], old); A.word([c, none, none], n); assert.equal(TUCK[key], old * 1.01); A.wrong = true; A.mend(); assert.equal(stateHash(shown), stateHash(sure)); TUCK[key] = old;
 });

@@ -21,7 +21,7 @@
 //   { op: 'clear', keep: [ids] }                                        every suit out of the room but these and the pilots' (as remove takes one out)
 //     all: true                                                        the men of a city's games too, and the people in its streets: no game waits there any more, and nobody comes in again. Without it both stay, as they did in every recording made before it
 //   { op: 'still', on }                                                 everyone but the pilots stops, or goes on (stop.js)
-//   { op: 'gorilla', at, after: [pilots] } | { op: 'gorilla', off: true }   the gorilla let into the Open City, or taken out (gorilla.js). after: the only pilots he runs after (left out: everyone but who sent it); sent again while he is there, only that list changes
+//   { op: 'gorilla', at, after: [pilots] } | { op: 'gorilla', off: true }   the gorilla let into the Open City, or taken out (gorilla.js). after: the only pilots he runs after, those who are playing (left out: everyone but who sent it; a cell kept for one who is not among them is given to whom he brings); sent again while he is there, only that list changes
 //   { op: 'ghost', into } | { op: 'hand', id, to }                       a player who is Out leaves his body, enters another, or moves one from afar (ghost.js)
 //   { op: 'kit', arms, grenades, mines, mags }                          what everyone carries from now on, issued at once: a loadout, grenades for all, mines for all, spare magazines (-1: guns that never run out), each left as it is when left out
 //   { op: 'bodies', s }                                                 how long a frozen bot stays out, in seconds (null: the mode's own), where bots come back
