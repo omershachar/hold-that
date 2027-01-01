@@ -17,15 +17,15 @@ export function topAround(K, x, z, r) { const i0 = clampC(Math.floor((x + HALF) 
 export const WAYS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 const newField = () => ({ cost: new Float64Array(N * N), work: new Float64Array(N * N), heap: [], ready: false, busy: false });
-const place = K => Object.defineProperty(W, 'ways', { value: K, enumerable: false, configurable: true });
+const NO_WAY = { ready: false, cost: null }, place = K => Object.defineProperty(W, 'ways', { value: K, enumerable: false, configurable: true });
 // goal: a place, or a list of them (more than one player: the way to the nearest)
 export function waysStep(goal) {
-  let K = W.ways; if (!K) { K = { h: heights(), ...newField() }; place(K); } if (!K.cost) Object.assign(K, newField());
+  let K = W.ways; if (K && K.lent) return; if (!K) { K = { h: heights(), ...newField() }; place(K); } if (!K.cost) Object.assign(K, newField());
   fill(K, K.h, goal, K.ready ? A_TICK : 1e9);
 }
 // a way of its own to each of several places (the flags of games.js): W.ways.to[name], never all in one tick, not even the first time
 // reach: squares, where it has to be asked from farther off than that
-export function wayTo(name, goal, reach) { let K = W.ways; if (!K) { K = { h: heights(), to: {} }; place(K); } if (!K.to) K.to = {}; const F = K.to[name] || (K.to[name] = newField()); fill(F, K.h, goal, A_TICK, reach); return F; }
+export function wayTo(name, goal, reach) { let K = W.ways; if (K && K.lent) return K.to && K.to[name] || NO_WAY; /* (another world's, copy.js) */ if (!K) { K = { h: heights(), to: {} }; place(K); } if (!K.to) K.to = {}; const F = K.to[name] || (K.to[name] = newField()); fill(F, K.h, goal, A_TICK, reach); return F; }
 function fill(K, h, goal, most, reach) {
   const { heap } = K; if (!K.busy) { K.work.fill(Infinity); heap.length = 0; for (const g of Array.isArray(goal) ? goal : [goal]) { const c = cellAt(g); if (K.work[c]) heap.push([0, c]); K.work[c] = 0; } K.busy = true;
     const far = reach ?? (N > WIDE ? REACH : N); let i0 = N, i1 = 0, j0 = N, j1 = 0; for (const [, c] of heap) { const i = c % N, j = (c - i) / N; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); } K.box = [Math.max(0, i0 - far), Math.min(N - 1, i1 + far), Math.max(0, j0 - far), Math.min(N - 1, j1 + far)]; }

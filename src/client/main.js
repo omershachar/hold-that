@@ -73,7 +73,7 @@ import { makeTale, tell } from './timeback.js';
 import { shotCam, subjectOf, middle } from './shots.js';
 import { makeGhost, leave as ghostLeave, reel as ghostReel, TIMES, MIND } from './ghost.js';
 import { crateAt, hasCrates, looseNear, canPick, LOOSE, kitOf, magNear, canReclaim, gunInReach } from '../sim/index.js';
-import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, gunPlace, canvas as glCanvas, startGuns, VM_LENS, FP_OFF, FP_EYE } from './render.js'; import { FEED, sameLine } from './feedline.js';
+import { flagSwing, renderLoose, addTake, magLeft, vmTakeAt, render as drawFrame, gunPlace, canvas as glCanvas, startGuns, VM_LENS, FP_OFF, FP_EYE, PAGE_KEYS } from './render.js'; import { makeAhead, slipOn, idle } from './ahead.js'; import { FEED, sameLine } from './feedline.js';
 import { makeWrist } from './wrist.js'; import { makeApps, gridStep, UNDER } from './watchapps.js'; import { tailnetPage } from './tailnet.js'; import { makePhone } from './phone.js'; import { HUE, iconOf } from './watchicons.js';
 import { listen, hearing, askToHear } from './voice.js';
 import { esc, canRecord } from './util.js';
@@ -2736,17 +2736,20 @@ function goThrough(to) {
   for (const id of ['frozenbanner', 'gatemark', 'gamemark', 'pingmark', 'gunmark', 'enemymark', 'target', 'lockhint', 'prompt', 'strikecue', 'eta']) $(id).hidden = true; $('enemymark').classList.remove('game'); // (each is put up again by the world it belongs to)
   CALLOUTS.reset(); OUTS.reset(); hideCallout(); renderToons(); Audio.whoosh(1); FX.fovKick = 1.2; dlog('hall', { in: !out, map: world.map });
 }
+// where everybody is before a tick: the picture is drawn between there and where they are after it
+function placesKept(w) { for (const m of w.soldiers) { (m.ppos || (m.ppos = V3())).copy(m.pos); if (m.pilot != null) { (m.pturn || (m.pturn = new THREE.Quaternion())).copy(m.q); (m.paim || (m.paim = V3())).copy(m.aim); } else m.pturn = null; } }
+let AHEAD = null; // (two computers: your own doings ahead of the line, ahead.js)
 function simStep(both) {
   const root = rootWorld(world), seat0 = root.pilots[seatWas ?? myPilot], held = seat0 && seat0.consumed ? seat0.cmd : null; // what your seat holds from the last tick, for the sandbox's log
   if (SBX.feed && root.sandbox) SBX.feed(root); // the scene's own ops go first on their tick, before your command, as a replay gives them: a key let go on that very tick must mean the same in both
   let asked = null; if (both) both.forEach((c, i) => setCommand(root, i, c)); else if (me()) { const c = buildCommand(); asked = c.sbx; setCommand(root, myPilot, JUMP ? JUMP.ask(c) : c); } if (JUMP) JUMP.keep(root); else if (PAST.tale) tell(PAST.tale, world);
-  for (const m of world.soldiers) { (m.ppos || (m.ppos = V3())).copy(m.pos); if (m.pilot != null) { (m.pturn || (m.pturn = new THREE.Quaternion())).copy(m.q); (m.paim || (m.paim = V3())).copy(m.aim); } else m.pturn = null; }
+  placesKept(world);
   const tp = root.pilots[seatWas ?? myPilot];
   // a staged battle keeps the commands your seat was given, each that changed what the seat held: with the scene they are the whole battle (trylog.js)
   if (SBX.rec && root.sandbox && tp && !tp.consumed) TRY.logCommand(SBX.rec, root.tick, seatWas ?? myPilot, tp.cmd, held, asked);
   if (!state.online) extrasStep(world); if (tap) tap(world, 0); step(root); if (world.seats) for (const m of world.soldiers) if (m.sits != null || m.glide) seatGo(m, SET.motion && !REDUCED.matches); if (tap) tap(world, 1); if (SBX.rec && root.sandbox) TRY.logHash(SBX.rec, root, stateHash); if (FR) FR.tick();
   if (shownWorld(root) !== world) goThrough(shownWorld(root));
-  handleEvents();
+  if (AHEAD) AHEAD.told(); handleEvents();
   if (LK.rec.on && !LK.play) { const t0 = performance.now(); recordTick(LK.rec, world); lkCost(t0); }
   if (state.mode === 'play') tutorialStep(STEP);
 }
@@ -2804,10 +2807,11 @@ function frameBody(now) {
   }
   netReadout();
   if (!state.online) {
+    if (AHEAD) DUO.frame(); // (stepped here, or what you do would be drawn a picture late)
     if (simulating && !state.paused && !manual && !WAIT.on && !(DUO && DUO.on) && !(JUMP && JUMP.wait) && !PAST.B && !PAST.wait ) { acc += dt * simRate * (TIMES[GH.time] || 1); let n = 0; while (acc >= STEP && n < 6) { simStep(); acc -= STEP; n++; } if (n === 6) acc = 0; }
     // draw between the last two ticks, so motion is smooth on a display faster than the 60 Hz sim
-    const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha);
-    for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; m.rturn = m.raim = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha);
+    const alpha = clamp(acc / STEP, 0, 1); setArcAlpha(alpha); if (AHEAD) slipOn(world, dt);
+    for (const m of world.soldiers) { if (!m.ppos || m.ppos.distanceToSquared(m.pos) > 9) { m.rpos = null; m.rturn = m.raim = null; continue; } (m.rpos || (m.rpos = V3())).lerpVectors(m.ppos, m.pos, alpha); if (m.slip) m.rpos.add(m.slip);
       // a player's body turns with the mouse, a step a tick: drawn between the two as well, or his hands and his weapon tremble on a display that is no multiple of 60 Hz (tools/pose-rate.cjs)
       if (m.pilot != null && m.pturn) { (m.rturn || (m.rturn = new THREE.Quaternion())).slerpQuaternions(m.pturn, m.q, alpha); (m.raim || (m.raim = V3())).lerpVectors(m.paim, m.aim, alpha).normalize(); } else m.rturn = m.raim = null;
       if (m.sits != null || m.glide) seatGlide(m, dt, SET.motion && !REDUCED.matches); } // (down on to a seat and up from it: seatpose.js)
@@ -3790,7 +3794,10 @@ if (import.meta.env.VITE_TRY && LAB_ASKS) import('./jumpin.js').then(({ makeJump
   const when = () => { if (bootDrawn && titleFrames >= 2) JUMP.build(); else requestAnimationFrame(when); }; when(); });
 // one half of a game for two (duoseat.js): the page round it holds the clock and starts the battle, once the first pictures are drawn
 if (DUO) { window.__noDock = true; if (DUO.seat && !DUO.far) MUSIC_HERE.on = false;
-  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(rootWorld(world)), read: t => { readWorld(rootWorld(world), t); const s = mySoldier(); P.bodyQ.identity(); if (s) { quatFromUpFwdCam(P.bodyQ, s.up, s.aim); freshView(s); } }, /* (a world that is already going: the city for three) */ phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
+  // your own doings ahead of the line, in a battle stepped by another's word (ahead.js): read, the whole battle as it stands there; word, one tick of it; mine, a tick of yours now: its command and number, to be sent; mend, once a picture
+  let sure = null, lastMine = null; const AHEAD_API = { read(t) { if (!sure) sure = playScene(SBX.scene); const n = AHEAD ? AHEAD.n : 0; AHEAD = null; readWorld(sure, t); api.read(t); drainEvents(sure); drainEvents(world); lastMine = null; AHEAD = makeAhead({ n, sure, shown: world, seat: myPilot, go: simStep, mark: placesKept, own: PAGE_KEYS, play: e => { world.events.unshift(...e); handleEvents(); } }); },
+    word: (cs, n) => AHEAD.word(cs, n), mend: () => { const m = AHEAD.mend(); bind(world); return m; }, mine() { if (AHEAD.way.length >= 30) return null; const c = JSON.parse(JSON.stringify(api.ready() || !lastMine ? buildCommand() : idle(lastMine))); lastMine = c; bind(world); const n = AHEAD.mine(c); return { n, c }; }, hash: () => stateHash(sure), tick: () => sure.tick, forget() { delete sure.ways; }, state: () => AHEAD };
+  const api = { ready: () => state.mode === 'play' && !state.paused && !WAIT.on && !LT.on, paused: () => state.mode !== 'play' && state.mode !== 'intro', ask: buildCommand, step: simStep, at: v => { acc = v; }, rate: () => chaseRate(world), hash: () => stateHash(rootWorld(world)), read: t => { readWorld(rootWorld(world), t); const s = mySoldier(); P.bodyQ.identity(); if (s) { quatFromUpFwdCam(P.bodyQ, s.up, s.aim); freshView(s); } }, /* (a world that is already going: the city for three) */ ahead: AHEAD_API, phase: () => world.chase && !(world.chase.calm && world.chase.phase === 'free') ? world.chase.phase : null, /* (a city at peace is not a chase that is over) */ keys: () => ({ ...KEY }), says: v => document.body.classList.toggle('duokeys', v), hear: t => PT && PT.hear(t),
     start({ scene, battle, opts }) { DUO.on = true; Audio.init(); setPadMode(false); /* (on, for a player with no mouse) */ if (scene) { enterScene(SCENE[scene], true, true); myPilot = DUO.seat; P.bodyQ.identity(); freshView(mySoldier()); } else { startBattle(battle, opts); skipIntro(); } /* (a battle has turned each to the room from their own gate already) */ SBX.rec = null; if (DUO.hands() === 'mouse') { waitFor(); lockMouse(); } else WAIT.on = false; if (PT && PT.on()) PT.began(); } };
   const when = () => { if (bootDrawn && titleFrames >= 2) DUO.join(api); else requestAnimationFrame(when); }; when(); }
 // the test room (tryroom.js, mise run try): only its own build has it, and not in the frame the Bot Lab opens to jump in, nor in a half of a game for two

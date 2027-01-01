@@ -1703,6 +1703,8 @@ const FP_HIDE = ['head', 'visor', 'gun', ...KNIFE_KEYS], FP_ARM = [['upperR', 'f
 const HID = []; let hidWorld = null, hidN = -1, hidLook = -1; const hidden = i => { if (HID[i] === drawFrame - 1) { HID[i] = drawFrame; return true; } HID[i] = drawFrame; return false; };
 // what the page hangs on a suit, given to every one of them as a battle is first drawn, for the reason world.js makeSoldier gives: one kind of object is read fast, a dozen kinds slowly
 const SUIT_KEYS = ['ppos', 'rpos', 'pturn', 'rturn', 'paim', 'raim', 'rq', 'anim', 'legs', 'rig', 'handL', 'kit', 'kitL', 'am', 'rl', 'rlK', 'rlD', 'topT', 'topping', 'relT', 'relS', 'wasReload', 'suit', 'look', 'fxHard', 'fxFlag', 'fxAim', 'fxGuard', 'fxKnock', 'fxKick', 'fxKickO', 'fxK', 'kp', 'fxLine', 'fxPush', 'fxRoll', 'fxRolled', 'fxSign', 'fxSlash', 'fxStagger', 'fxThrow', 'fxNade', 'fxNadeSoft'], suited = new WeakSet();
+// what of it is the page's alone, and not the rules' too: a world made the same as another keeps it (ahead.js)
+export const PAGE_KEYS = new Set([...SUIT_KEYS.filter(k => !['look', 'kit', 'am', 'rl', 'rlK', 'rlD', 'topT'].includes(k)), 'glide', 'aside', 'clings', 'eyeing', 'chestAt', 'chestQ', 'headAt', 'headQ', 'fxRollK', 'fxStick', 'fxBlow', 'fxAlone', 'fxClash', 'riding', 'flare', 'rodDown', 'slip']);
 // where a soldier's drawn gun is, for the flash of its shot: null when he was not drawn with one on the last frame
 export const gunPlace = s => { const A = s && s.anim; return A && A.gunF === drawFrame && !A.unseen ? A.gunAt : null; };
 export function renderSoldiers(world, hide, allySide, selected, dt = 0, me = null) { // (me: you, seen from behind: no ally's marker over your own head)
