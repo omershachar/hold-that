@@ -84,7 +84,7 @@ import { gameEvent, gameFrame, gamesAt } from './gameplay.js'; import { SEATED, 
 import { pingTo, pinged, pingFrame } from './ping.js';
 import { pingPlaces, nearDoor } from './pingway.js'; import { roomEnds, onMapOf } from './greatlook.js';
 import { DRV, carAt, clingAt, driveFrame, driverEye, driveEvent } from './driveplay.js';
-import { shiftPress, ringStep, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
+import { shiftPress, ringStep, wheelHands, makeMineKey, HANDS, SHIFT } from './sbxbehave.js';
 import { createCallouts, createOutCauses, whooshTone, airTrack, CALLOUT } from './juice.js';
 import { drawMap, nextRange, RANGES } from './tacmap.js'; import { buildCityMap } from './citymap.js';
 import { bearing, turned, placeMarks, SPAN, TICK } from './compass.js';
@@ -817,8 +817,8 @@ const WHEEL = { notch: 40, gap: 110, sum: 0, at: -1e9, to: null };
 function wheelWeapon(dy, now = performance.now()) {
   if (!canAct()) return; if (now - WHEEL.at > 300 || Math.sign(dy) !== Math.sign(WHEEL.sum)) WHEEL.sum = 0; WHEEL.sum += dy; if (Math.abs(WHEEL.sum) < WHEEL.notch || now - WHEEL.at < WHEEL.gap) return;
   const s = mySoldier(), d = Math.sign(WHEEL.sum), asked = now - WHEEL.at < 500 && WHEEL.to; WHEEL.sum = 0; WHEEL.at = now; bind(world); const has = kitOf(s, world);
-  if (behaveOn('hands')) { const to = ringStep(has, asked || (handsFree(s) ? HANDS : s.hand), d, true); WHEEL.to = to; if (to === HANDS) handsNow(); else if (to) drawSlot(SLOTS.indexOf(to) + 1); return; } // the hands experiment: hands are the ring's first place (sbxbehave.js)
-  const i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas); if (has.length < 2 && s.hand) return;
+  if (wheelHands(has, behaveOn('hands'))) { const to = ringStep(has, asked || (handsFree(s) ? HANDS : s.hand), d, true); WHEEL.to = to; if (to === HANDS) handsNow(); else if (to) drawSlot(SLOTS.indexOf(to) + 1); return; } // hands are the ring's first place (sbxbehave.js)
+  const i = has.indexOf(has.includes(asked) ? asked : s.hand || s.handWas);
   const to = has[i < 0 ? 0 : (i + d + has.length) % has.length]; WHEEL.to = to || null; if (to) drawSlot(SLOTS.indexOf(to) + 1);
 }
 window.addEventListener('wheel', e => { if (state.mode !== 'play' || state.paused || state.watching || !(document.pointerLockElement || P.dragLook)) return; e.preventDefault(); if (wrist.menu) { watchWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } if (GH.on) { if (INS.on) inspectZoom(e.deltaY); else if (GH.hold) ghostReel(GH, e.deltaY > 0 ? -1 : 1); return; } if (ordersUp()) { ordersWheel(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); return; } wheelWeapon(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY); }, { passive: false });

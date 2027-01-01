@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ACTIONS } from '../src/client/keys.js';
 import { WORDS } from '../src/client/words.js';
 import { EXP_IDS, expOn, expSet } from '../src/client/experiments.js';
-import { shiftPress, ringStep, ringOf, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
+import { shiftPress, ringStep, wheelHands, ringOf, makeMineKey, MINE_HOLD } from '../src/client/sbxbehave.js';
 import { createWorld, setCommand, emptyCommand, step, drainEvents, stateHash, sanitizeSbx, SCENE, playScene, sceneFeeder } from '../src/sim/index.js';
 import { run } from './helpers.mjs';
 
@@ -51,4 +51,10 @@ test('5. The brace op turns the draft on in a sandbox world and off again, and i
 test('with the brace on and a hundred ticks of the same keys, a sandbox world replays to the same hash; with it off it is the hash it always was', () => {
   const go = on => { const w = sandboxWorld(), f = sceneFeeder(SCENE.sandbox); for (let i = 0; i < 100; i++) { f(w); tick(w, { move: [0, i % 7 < 3 ? 1 : 0], grab: i % 20 > 10, ...(i === 2 && on ? { sbx: [{ op: 'brace', on: true }] } : {}), fire: i % 30 === 5, slot: i === 1 ? 3 : 0 }); } return stateHash(w); };
   assert.equal(go(true), go(true)); assert.equal(go(false), go(false));
+});
+
+test('with one weapon the wheel goes between it and empty hands, whoever plays; with more it goes through the weapons, and to the hands only with the draft on', () => {
+  const turn = (has, at, d, draft) => ringStep(has, at, d, wheelHands(has, draft));
+  for (const d of [1, -1]) { assert.equal(turn(['blade'], 'blade', d, false), 'hands'); assert.equal(turn(['blade'], 'hands', d, false), 'blade'); }
+  assert.equal(turn(['gun', 'blade'], 'blade', 1, false), 'gun', 'as it was'); assert.equal(turn(['gun', 'blade'], 'blade', 1, true), 'hands'); assert.equal(turn([], null, 1, false), null);
 });

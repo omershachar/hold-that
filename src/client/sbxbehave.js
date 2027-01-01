@@ -9,6 +9,8 @@ export function shiftPress({ usable, holding }) { return usable && !holding ? SH
 // 2. Hands as weapon 0 (when they are free is the rules' own handsFree, twohand.js). The ring the wheel goes through, hands first; the step from where he is
 export const HANDS = 'hands';
 export const ringOf = (has, handsOn) => handsOn ? [HANDS, ...has] : has.slice();
+// are empty hands a place of the wheel's ring: with the draft on, always; and for everybody who carries one weapon, or the wheel would do nothing at all
+export const wheelHands = (has, draft) => draft || has.length === 1;
 export function ringStep(has, current, dir, handsOn) {
   const ring = ringOf(has, handsOn); if (ring.length < 2) return null;
   const i = ring.indexOf(current), to = ring[((i < 0 ? 0 : i) + dir + ring.length) % ring.length]; return to === current ? null : to;
