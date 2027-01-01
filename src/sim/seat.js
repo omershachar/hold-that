@@ -20,7 +20,7 @@ const taken = (w, i) => w.soldiers.some(o => o.sits === i);
 
 // the number of the free seat he would get, the nearest, or null (the page's word for the key asks it too)
 export function seatNear(w, s) {
-  if (!w.seats || !w.seats.length || s.sits != null || !(w.gravity > 0)) return null; bind(w); if (!able(s)) return null; let best = null, bd = SIT.reach * SIT.reach; if (carInReach(w, s)) bd = Math.min(bd, (s.pos.x - w.car.pos.x) ** 2 + (s.pos.z - w.car.pos.z) ** 2); // (with the car in reach too, the nearer of the two)
+  if (!w.seats || !w.seats.length || s.sits != null || !(w.gravity > 0)) return null; bind(w); if (!able(s)) return null; let best = null, bd = SIT.reach * SIT.reach; if (carInReach(w, s)) { const x = s.pos.x - w.car.pos.x, z = s.pos.z - w.car.pos.z; bd = Math.min(bd, x * x + z * z); } // (with the car in reach too, the nearer of the two)
  
   for (const i of w.seats) { const b = w.stars[i], x = s.pos.x - b.c.x, z = s.pos.z - b.c.z, d = x * x + z * z; if (d >= bd || Math.abs(s.pos.y - b.max.y - SIT.up) > SIT.tall || x * dsin(b.seat) + z * dcos(b.seat) < -SIT.behind || taken(w, i) || !clear(s.pos, over(b, _o))) continue; bd = d; best = i; }
   return best;
