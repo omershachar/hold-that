@@ -25,7 +25,9 @@ async function playChecks(o) {
   await B.p.reload(); check('pair: a page loaded again is back in its seat, and a new battle begins for both', await until(A.p, () => __duo.link.round >= 2 || !document.querySelector('#card').hidden, 60000) && await until(B.p, () => __duo.state.seat === 1 && __duo.state.both, 60000)); if (await until(B.p, () => __duo.link.round > 0, 20000)) await B.p.mouse.click(640, 360); await ticks(B.p, 60);
   // the line breaks under one of them: the page finds its way back, and the battle goes on from the same tick
   const r0 = await link(A.p); await A.p.evaluate(() => __duo.cut()); check('pair: a broken line is mended, in the same battle', await A.p.waitForFunction(t => __duo.link.tick > t + 120, r0.tick, { timeout: 20000 }).then(() => true, () => false) && (await link(A.p)).round === r0.round, [r0, await link(A.p)]);
-  await A.p.evaluate(() => __duo.leave()); check('pair: one leaves, and the other is told', await until(B.p, () => !__duo.state.both && !document.querySelector('.tag').hidden, 10000)); await A.c.close(); await B.c.close();
+  await A.p.evaluate(() => __duo.leave()); check('pair: one leaves, and the other is told', await until(B.p, () => !__duo.state.both && !document.querySelector('.tag').hidden, 10000));
+  // (a context closed while its page is on the way to another address is never closed: Chromium does not answer, and whoever waits for it stands still for good)
+  check('pair: and the one who left is on the title', await until(A.p, () => window.__holdthat && __holdthat.state.mode === 'title', 60000)); await A.c.close(); await B.c.close();
 }
 // the same from inside the game (src/client/together.js): asked from the place he stands in, joined by the game's own address, and gone back to
 async function insideChecks(o) {
