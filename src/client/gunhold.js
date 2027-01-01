@@ -8,8 +8,8 @@ export const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 export const GUN = {
   gun: { butt: V(0, 0.092, -0.204), fore: V(0, 0.05, 0.275), muzzle: V(0, 0.1, 0.53), at: V(0, 0.096, 0.092), well: V(0, -0.04, 0.2) },
   m24: { butt: V(0, 0.032, -0.24), fore: V(0, 0.045, 0.27), muzzle: V(0, 0.07, 0.92), at: V(0, 0.08, 0.12), well: V(0, -0.02, 0.2) },
-  // the handgun: held out in both hands in front of the chin. It has no butt: its `butt` is a point behind the grip, and `pocket` where that point goes instead of the shoulder's pocket; `fore`: the second hand, round the magazine ahead of the trigger
-  pistol: { butt: V(0, 0.09, -0.3), fore: V(0, -0.02, 0.185), muzzle: V(0, 0.1, 0.34), at: V(0, 0.096, 0.092), well: V(0, 0.06, 0.185), pocket: V(0.03, 0.5, 0.2) },
+  // the handgun: held out in both hands in front of the chin. It has no butt: its `butt` is a point behind the grip, and `pocket` where that point goes instead of the shoulder's pocket; `fore`: the second hand, cupped round the front of the grip
+  pistol: { butt: V(0, 0.09, -0.3), fore: V(0, -0.02, 0.065), muzzle: V(0, 0.1, 0.34), at: V(0, 0.096, 0.092), well: V(0, 0.06, 0.185), pocket: V(0.03, 0.5, 0.2) },
   shotgun: { butt: V(0, 0.09, -0.22), fore: V(0, 0.05, 0.25), muzzle: V(0, 0.1, 0.56), at: V(0, 0.096, 0.09), well: V(0, -0.02, 0.22) },
 };
 export const POCKET = V(0.17, 0.43, 0.165), STANCE = 0.38; // the shoulder's pocket, on the suit; how far the chest is turned side on to the gun (radians)

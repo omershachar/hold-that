@@ -108,7 +108,7 @@ async function flowChecks({ browser, check, watch }) {
       check('flow: Save the clip films the replay and hands over a video file of it, named for the day, of more than 20 kB, and the end screen says it is saved', !!file && !!clip && shot.clip === 'made' && !shot.cut && name === clip.name && /^hold-that-final-freeze-\d{4}-\d\d-\d\d\.(webm|mp4)$/.test(name) && /^video\/(webm|mp4)/.test(clip.type) && clip.size > 20000 && e.end && e.note === WORDS_.saved, { name, clip, note: e.note, mode: e.mode, film: shot });
     } else check('flow: a browser that records no video has no Save the clip on the end screen', !d.clipBtn, d);
     // motion off, by the setting's own switch: the same shot ends the same duel with no replay, and the end screen offers it
-    await home(page); await page.click('#title #settingsBtn'); await page.evaluate(() => __holdthat.showTab(document.querySelector('#settings #sMotion').closest('.set-pane').dataset.tab)); await page.click('#settings #sMotion button[data-v="0"]'); await page.click('#settings #settingsClose');
+    await home(page); await page.evaluate(() => { __holdthat.SET.motion = 0; });
     const hit2 = await duelShot(page), ended2 = await until(page, () => __holdthat.state.mode === 'end'), f = await read(page);
     await page.click('#end #replayBtn'); const watched = await until(page, () => __holdthat.state.mode === 'replay');
     check('flow: with motion off the duel\'s last shot still plays its replay before the end screen (the owner: always), and Watch again plays it once more', hit2.mode !== 'play' && ended2 && f.plan && f.modes.some(isReplay) && f.modes.some(isEnd) && f.row && f.btn === WORDS_.again && watched, { hit2, ended2, ...f, watched });

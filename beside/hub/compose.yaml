@@ -79,7 +79,7 @@ services:
     <<: *room
     network_mode: service:owner-net
     depends_on: { owner-net: { condition: service_healthy, restart: true } }
-    environment: { ROOM: owner, PORT: 5175, BRANCH: "${OWNER_BRANCH:-features}", REPO: "${REPO:-https://github.com/omershachar/hold-that.git}", NAMES: "${HUB_NAMES:-}" }
+    environment: { ROOM: owner, PORT: 5175, BRANCH: "${OWNER_BRANCH:-main}", REPO: "${REPO:-https://github.com/omershachar/hold-that.git}", NAMES: "${HUB_NAMES:-}" }
     volumes:
       - { type: bind, source: ./data/owner, target: /home/room, bind: { create_host_path: false } }
     cpus: 3
@@ -96,7 +96,7 @@ services:
     <<: *room
     network_mode: service:guest-net
     depends_on: { guest-net: { condition: service_healthy, restart: true } }
-    environment: { ROOM: guest, PORT: 5176, SSH: "1", BRANCH: "${GUEST_BRANCH:-features}", FROM: "${GUEST_REPO:-}", REPO: "${REPO:-https://github.com/omershachar/hold-that.git}", NAMES: "${HUB_NAMES:-}" }
+    environment: { ROOM: guest, PORT: 5176, SSH: "1", BRANCH: "${GUEST_BRANCH:-main}", FROM: "${GUEST_REPO:-}", REPO: "${REPO:-https://github.com/omershachar/hold-that.git}", NAMES: "${HUB_NAMES:-}" }
     volumes:
       - { type: bind, source: ./data/guest, target: /home/room, bind: { create_host_path: false } }
       - { type: bind, source: ./data/keys, target: /etc/hub-keys, read_only: true, bind: { create_host_path: false } }

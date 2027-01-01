@@ -33,8 +33,8 @@ test('the checks are green only when every one is there and passed: one missing 
 });
 test('a stranger\'s green checks on the same commit neither hide a red one of ours nor stand in for one that is missing', () => {
   assert.ok(Array.isArray(says([...all, run('Security', 'failure'), run('Security', 'success', 2)]))); assert.equal(says(but(run('Security', 'success', 2))), 'wait'); assert.equal(says(but({ ...run('CodeQL'), app: { slug: 'github-actions' } })), 'wait');
-  const ok = { path: '.github/workflows/ci.yml', event: 'pull_request', head_repository: { full_name: 'o/r' }, head_branch: 'b', pull_requests: [{ base: { ref: 'features' } }], check_suite_id: 1 }, of = m => oursOf([{ ...ok, ...m }], 'o/r', 'b').length;
-  assert.equal(of({}), 1); for (const m of [{ head_repository: { full_name: 'x/r' } }, { head_branch: 'c' }, { event: 'push' }, { path: '.github/workflows/x.yml' }, { pull_requests: [] }, { pull_requests: [{ base: { ref: 'features' } }, { base: { ref: 'main' } }] }]) assert.equal(of(m), 0, JSON.stringify(m));
+  const ok = { path: '.github/workflows/ci.yml', event: 'pull_request', head_repository: { full_name: 'o/r' }, head_branch: 'b', pull_requests: [{ base: { ref: 'main' } }], check_suite_id: 1 }, of = m => oursOf([{ ...ok, ...m }], 'o/r', 'b').length;
+  assert.equal(of({}), 1); for (const m of [{ head_repository: { full_name: 'x/r' } }, { head_branch: 'c' }, { event: 'push' }, { path: '.github/workflows/x.yml' }, { pull_requests: [] }, { pull_requests: [{ base: { ref: 'main' } }, { base: { ref: 'release' } }] }]) assert.equal(of(m), 0, JSON.stringify(m));
 });
 test('a new major of a package somewhere further down in the lock file is a major all the same', () => {
   const was = lock({ 'node_modules/foo': at('foo', '1.0.0') }); assert.ok(lockSays(was, lock({ ...was.packages, 'node_modules/x/node_modules/foo': at('foo', '2.0.0') })).no.length); assert.equal(lockSays(was, lock({ ...was.packages, 'node_modules/x/node_modules/foo': at('foo', '1.2.0') })).no.length, 0);
@@ -46,5 +46,5 @@ test('the checks the gate waits for are the jobs of ci.yml, all of them', { skip
 });
 test('in the merging workflow the job that can write checks nothing out and merges only the commit that was judged', { skip: !here }, () => {
   const y = readFileSync(at2('dependabot-merge.yml'), 'utf8'), [gate, merge] = y.slice(y.indexOf('\njobs:')).split('\n  merge:');
-  assert.ok(!/write/.test(gate)); assert.match(gate, /ref: features/); assert.ok(!/uses:/.test(merge)); assert.match(gate, /checkout@[0-9a-f]{40} /); assert.match(merge, /app\/dependabot features false/); assert.match(merge, /--match-head-commit "\$SHA"/); for (const n of OWN) assert.ok(y.includes(`name: "${n}"`)); assert.ok(!/run:.*\$\{\{/.test(y));
+  assert.ok(!/write/.test(gate)); assert.match(gate, /ref: main/); assert.ok(!/uses:/.test(merge)); assert.match(gate, /checkout@[0-9a-f]{40} /); assert.match(merge, /app\/dependabot main false/); assert.match(merge, /--match-head-commit "\$SHA"/); for (const n of OWN) assert.ok(y.includes(`name: "${n}"`)); assert.ok(!/run:.*\$\{\{/.test(y));
 });

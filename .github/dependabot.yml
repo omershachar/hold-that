@@ -1,9 +1,9 @@
 version: 2
-# (to features, like all work: main takes only the branch release)
+# (to main, like all work: release takes only the branch main)
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: features
+    target-branch: main
     schedule: { interval: weekly }
     # a version is offered once it has been out a week: a stolen package is mostly found within days. tools/dependabot-gate.mjs looks at the dates again before it lets one in by itself
     cooldown: { default-days: 7 }
@@ -11,14 +11,14 @@ updates:
     groups: { minor-and-patch: { update-types: [minor, patch], exclude-patterns: [three, playwright] } }
   - package-ecosystem: npm
     directory: /desktop
-    target-branch: features
+    target-branch: main
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
   - package-ecosystem: github-actions
     directory: /
-    target-branch: features
+    target-branch: main
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: /
-    target-branch: features
+    target-branch: main
     schedule: { interval: weekly }

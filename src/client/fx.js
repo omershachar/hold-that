@@ -67,39 +67,6 @@ export function makeFx(scene) {
     blast(p, r, c) { _c.copy(c).lerp(WHITE, 0.3).multiplyScalar(1.1); add({ p, c: _c, f: F.glow, w: r * 0.4, w1: r * 1.3, life: 0.11, a: 0.8 }); add({ p, c: _c, f: F.flash, w: r * 0.8, w1: r * 1.9, life: 0.12 }); for (let i = 0; i < 3; i++) add({ p, c: _c, f: F.arc, w: r * 0.7, w1: r * rnd(1.2, 1.8), life: rnd(0.12, 0.28), a: 0.8, spin: rnd(-5, 5) });
       add({ p, c, f: F.ring, w: r * 0.2, w1: r * 2.05, life: 0.4, a: 0.85 }); add({ p, c, f: F.burst, w: r * 0.5, w1: r * 1.7, life: 0.24, a: 0.7 }); _c.multiplyScalar(1.8);
       for (let i = 0; i < 46; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(rnd(0.6, 1.5) * r * 3.4); add({ p, v: _v, c: _c, f: F.streak, kind: LINE, w: 0.1, w1: 0.02, h: 0.2, h1: 0.05, life: rnd(0.3, 0.75), drag: 3 }); }
-      for (let i = 0; i < 11; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(r * 1.1); add({ p, v: _v, c: _c.copy(c).lerp(WHITE, 0.3).multiplyScalar(0.55), f: i % 2 ? F.smoke : F.smoke2, w: r * 0.35, w1: r * rnd(0.9, 1.4), life: rnd(0.7, 1.5), a: 0.2, spin: rnd(-0.5, 0.5), drag: 2.4, solid: 0.5 }); } },
-    // ejected spinning spent brass casing or shotgun shell (zero extra draw calls: rides the same instanced sheet)
-    shell(p, right, up, fwd, col, big = false) {
-      _v.copy(right).multiplyScalar(rnd(1.3, 2.3)).addScaledVector(up, rnd(0.8, 1.6)).addScaledVector(fwd, rnd(-0.4, 0.3));
-      const w = big ? 0.032 : 0.016, h = big ? 0.075 : 0.042;
-      add({ p, v: _v, c: col, f: F.streak, w, w1: w * 0.9, h, h1: h * 0.9, life: big ? 0.7 : 0.52, a: 0.95, spin: rnd(-20, 20), drag: 1.6, solid: 0.92, keep: true }); },
-    // soft breech smoke drifting up when the shotgun breaks open
-    breechSmoke(p, up) {
-      for (let i = 0; i < 3; i++) { _v.copy(up).multiplyScalar(rnd(0.35, 0.75)).add(_m.set(rnd(-0.18, 0.18), 0, rnd(-0.18, 0.18)));
-        add({ p, v: _v, c: _c.setRGB(0.82, 0.88, 0.94), f: i % 2 ? F.smoke2 : F.smoke, w: 0.09, w1: 0.36, life: rnd(0.45, 0.8), a: 0.22, spin: rnd(-1.4, 1.4), drag: 1.8, solid: 0.48, keep: true }); } },
-    // sword cut / clash / parry kinetic smear using the sheet's unused slash (13) and twirl (14) art
-    cutArc(p, axis, col, scale = 1, clash = false) {
-      _c.copy(col).lerp(WHITE, 0.45).multiplyScalar(2.4);
-      const ax = axis && axis.lengthSq() > 0.01 ? axis : _m.set(0, 1, 0);
-      add({ p, axis: ax, c: _c, kind: FLAT, f: F.slash, w: 0.42 * scale, w1: 1.35 * scale, h: 0.42 * scale, h1: 1.35 * scale, life: 0.1, a: 0.95, turn: rnd(0, 6.283), spin: rnd(-8, 8) });
-      add({ p, c: _c, f: clash ? F.star : F.flash, w: 0.26 * scale, w1: 0.65 * scale, life: 0.08, a: 0.9 });
-      if (clash) {
-        add({ p, c: _c, f: F.twirl, w: 0.32 * scale, w1: 1.15 * scale, life: 0.16, a: 0.85, spin: rnd(-12, 12) });
-        add({ p, c: _c, f: F.arc, w: 0.38 * scale, w1: 1.25 * scale, life: 0.15, a: 0.9, spin: rnd(-6, 6) });
-      } },
-    // grapple anchor catch: surface-aligned impact ring, flash, and metallic catch sparks
-    anchor(p, n, col) {
-      const ax = n && n.lengthSq() > 0.01 ? n : _m.set(0, 1, 0); _p.copy(p).addScaledVector(ax, 0.03);
-      _c.copy(col).lerp(WHITE, 0.4).multiplyScalar(2.2);
-      add({ p: _p, axis: ax, c: _c, kind: FLAT, f: F.ring, w: 0.12, w1: 0.72, life: 0.22, a: 0.85 });
-      add({ p: _p, c: _c, f: F.star, w: 0.34, w1: 0.55, life: 0.09, a: 0.9 });
-      for (let i = 0; i < 6; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).addScaledVector(ax, 1.0).normalize().multiplyScalar(rnd(2.5, 6.5));
-        add({ p: _p, v: _v, c: _c, f: F.streak, kind: LINE, w: 0.035, w1: 0.01, h: 0.06, h1: 0.02, life: rnd(0.12, 0.28), drag: 3 }); } },
-    // rope snap or sword cut on a rope: electric arc + whipping sparks
-    ropeSnap(p, col) {
-      _c.copy(col).lerp(WHITE, 0.5).multiplyScalar(2.4);
-      add({ p, c: _c, f: F.arc, w: 0.28, w1: 0.95, life: 0.18, a: 0.9, spin: rnd(-7, 7) });
-      for (let i = 0; i < 8; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(rnd(3, 8));
-        add({ p, v: _v, c: _c, f: F.streak, kind: LINE, w: 0.04, w1: 0.01, h: 0.08, h1: 0.02, life: rnd(0.14, 0.32), drag: 2.8 }); } } };
+      for (let i = 0; i < 11; i++) { _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(r * 1.1); add({ p, v: _v, c: _c.copy(c).lerp(WHITE, 0.3).multiplyScalar(0.55), f: i % 2 ? F.smoke : F.smoke2, w: r * 0.35, w1: r * rnd(0.9, 1.4), life: rnd(0.7, 1.5), a: 0.2, spin: rnd(-0.5, 0.5), drag: 2.4, solid: 0.5 }); } } };
   return api;
 }

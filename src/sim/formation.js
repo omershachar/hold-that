@@ -4,7 +4,7 @@
 // In the air it is a rigid body: b.vel is its centre of mass's velocity, b.L its angular momentum about that centre (the state, constant
 // with nothing touching it), and b.w follows from b.L and the inertia, parallel axis over every member.
 import * as THREE from 'three';
-import { V3, FORMATION, INERTIA, R, qAxisAngle, qTurnTowards } from './constants.js';
+import { V3, FORMATION, INERTIA, R, qAxisAngle, qTurnTowards, qFromUnit } from './constants.js';
 import { W, emit } from './ctx.js';
 
 const _q = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _v = V3(), _f = V3(), _r = V3(), _a = V3(), Z = V3(0, 0, 1);
@@ -16,7 +16,7 @@ function slot(i) {
 }
 export const blockOf = lead => W.blocks.find(b => b.lead === lead) || null;
 function newBlock(lead, auto = false) {
-  const b = { auto, lead, members: [], q: new THREE.Quaternion().setFromUnitVectors(Z, _f.copy(lead.aim).normalize()), vel: lead.vel.clone(), hit: false,
+  const b = { auto, lead, members: [], q: qFromUnit(new THREE.Quaternion(), Z, _f.copy(lead.aim).normalize()), vel: lead.vel.clone(), hit: false,
     com: lead.pos.clone(), c: V3(), L: lead.spin.clone().multiplyScalar(bodyI(lead)), w: lead.spin.clone(), I: [0, 0, 0, 0, 0, 0] };
   lead.block = b; W.blocks.push(b); return b;
 }
@@ -79,7 +79,7 @@ export function dissolve(b) {
 export function launch(b, dir, speed) {
   const all = [b.lead, ...b.members.map(m => m.s)], able = all.filter(s => !s.full && !s.fr.legs).length, M = totalMass(b);
   b.vel.copy(dir).multiplyScalar(speed * able / all.length);
-  b.q.setFromUnitVectors(Z, _f.copy(dir).normalize()); // front rank first
+  qFromUnit(b.q, Z, _f.copy(dir).normalize()); // front rank first
   // the push acts at the leader's feet: unless its line passes through the centre of mass the block leaves turning. Feet on steel take most
   // of that torque, or a block would leave at several rad/s (see FORMATION.launchTorque)
   massProps(b); b.com.copy(b.c).applyQuaternion(b.q).add(b.lead.pos); b.flown = b.vel.length();
@@ -123,7 +123,7 @@ export function blockStep(dt) {
     if (fixed) {
       b.vel.set(0, 0, 0);
       // standing on something the block can still be pointed: slowly, where the leader looks
-      _q.setFromUnitVectors(Z, _f.copy(b.lead.aim).normalize()); qTurnTowards(b.q, _q, FORMATION.turn * dt); b.L.set(0, 0, 0);
+      qFromUnit(_q, Z, _f.copy(b.lead.aim).normalize()); qTurnTowards(b.q, _q, FORMATION.turn * dt); b.L.set(0, 0, 0);
     }
     // a body arrives where it arrives, then is drawn into its place. That is inside the block: the centre stays put, and a spin quickens as the block closes up
     for (const m of b.members) { _v.subVectors(m.slot, m.off); const d = _v.length(); if (d > 1e-4) m.off.addScaledVector(_v, Math.min(1, FORMATION.closeRate * dt / d)); }

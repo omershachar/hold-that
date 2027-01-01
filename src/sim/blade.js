@@ -6,7 +6,7 @@
 // blade carries 5 kg at 26 m/s away from you, so you drift back the other way.
 import * as THREE from 'three';
 import { bladeOf, R, V3, EYE, FIGURE, BLADE, BRACE, WHIP, LINE, GUARD, TUNE, ARC, STEP, INERTIA, SPIN, clamp, swordOf, whipOf, dsin, dcos, sq, HEAVY, JETS, STAB, TOUCH, LONG } from './constants.js';
-import { dacos } from './dmath.js';
+import { dacos, qFromUnit } from './dmath.js';
 import { hitR } from './combat.js';
 import { cutRopes, ropeNear, ropeAt, ropeOn, _share } from './line.js';
 import { afterLosing, carries, gainWeapon, BARE } from './weapons.js';
@@ -18,6 +18,7 @@ import { hangs } from './stop.js';
 import { W, emit, rand } from './ctx.js';
 import { CHASE } from './chase.js';
 import { rayEnv, nearestSurface, applyImpulse, anchored, capSpin } from './physics.js';
+import { overEdge } from './brink.js';
 import { zoneOf, zoneAlong, freezePart, eyeOf, pilotStats, guards, covers, coversCut, stops, guardStops, guardHolds, drawnQ, rayHits } from './combat.js';
 
 const _e = V3(), _d = V3(), _p = V3(), _J = V3(), _r = V3(), _n = V3(), _qi = new THREE.Quaternion();
@@ -388,7 +389,7 @@ const _still = V3(); // (a surface: it does not move)
 // The longsword turns with the man who swings it: while it is on its way its arc goes round with his look, no faster than LONG.turn, so a cut followed onto a man who runs past still meets him
 const _tq = new THREE.Quaternion(), _tl = V3(), _ta2 = V3();
 function follows(s, a) {
-  _tl.fromArray(a.l || a.a); _ta2.subVectors(s.aim, _tl); const l = _ta2.length(); if (l < 1e-6) return; _ta2.multiplyScalar(Math.min(1, LONG.turn / l)).add(_tl).normalize(); _tq.setFromUnitVectors(_tl, _ta2);
+  _tl.fromArray(a.l || a.a); _ta2.subVectors(s.aim, _tl); const l = _ta2.length(); if (l < 1e-6) return; _ta2.multiplyScalar(Math.min(1, LONG.turn / l)).add(_tl).normalize(); qFromUnit(_tq, _tl, _ta2);
   a.l = [_ta2.x, _ta2.y, _ta2.z]; _tl.fromArray(a.a).applyQuaternion(_tq).normalize(); a.a = [_tl.x, _tl.y, _tl.z]; _ta2.fromArray(a.d).applyQuaternion(_tq).addScaledVector(_tl, -_tl.dot(_ta2)).normalize(); a.d = [_ta2.x, _ta2.y, _ta2.z];
 }
 export function arcsStep(dt) {
@@ -531,7 +532,7 @@ export function bladesStep(dt) {
     if (b.state === 'rope') { onRope(b, i, dt); continue; }
     if (W.still && b.state === 'fly' && hangs(b.owner)) { b.t += dt; continue; }
     if (snag(b)) continue;
-    if (W.gravity && (b.state === 'loose' || b.state === 'fly')) b.vel.y -= W.gravity * dt; // a blade in the air falls as a body does
+    if (W.gravity && (b.state === 'loose' || b.state === 'fly') && !overEdge(b.pos)) b.vel.y -= W.gravity * dt; // a blade in the air falls as a body does
     if (b.state === 'loose') { b.pos.addScaledVector(b.vel, dt); if (nearestSurface(b.pos, _n, 0).d < 0.25) { b.state = 'stuck'; b.vel.set(0, 0, 0); b.dir.copy(_n).negate(); } }
     if (b.state !== 'fly') { if (pickUp(b)) W.blades.splice(i, 1); continue; }
     const sp = b.vel.length(); if (sp < 1e-3) { b.state = 'stuck'; continue; }

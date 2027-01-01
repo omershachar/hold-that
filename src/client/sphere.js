@@ -31,6 +31,16 @@ export function dots(points, geometry, color) {
 }
 const tube = (pts, r, closed = false, seg = 96) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), seg, r, 6, closed);
 const circle = (rad, z, n = 64) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * rad, Math.sin(a) * rad, z); });
+// volumetric light shaft pouring out of a gate into the room (shared by Sphere and Steel Cube, toggled by Graphic material upgrade)
+export function gateShaft(radius, len, z, dir, colorHex) {
+  const geo = new THREE.CylinderGeometry(radius * 1.65, radius * 0.94, len, 24, 1, true);
+  geo.rotateX(dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uCol: { value: new THREE.Color(colorHex) } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 uCol; varying vec2 vUv; varying vec3 vN, vV; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.5), axial = pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.1, vUv.y); float a = edge * axial * 0.22; if (a < 0.002) discard; gl_FragColor = vec4(uCol, a); }' });
+  const m = new THREE.Mesh(geo, mat); m.position.set(0, 0, z - dir * (len * 0.5 + 0.35)); m.visible = false; m.renderOrder = 3; return m;
+}
 
 /* the geodesic: every edge of a subdivided icosahedron, cut off at the hubs */
 function lattice() {
@@ -114,13 +124,14 @@ function hub(z, colorHex) {
   const endLight = new THREE.Mesh(new THREE.CircleGeometry(GATE_R, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.5), side: THREE.DoubleSide })); endLight.position.z = z + dir * (CORRIDOR - 0.1); g.add(endLight);
   const core = new THREE.Mesh(new THREE.CircleGeometry(GATE_R * 0.58, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.6, 1.8), side: THREE.DoubleSide })); core.position.z = z + dir * (CORRIDOR - 0.2); g.add(core);
   const pl = new THREE.PointLight(colorHex, 22, 34, 1.6); pl.position.z = z - dir * 2; g.add(pl);
+  const shaft = gateShaft(GATE_R, 20, z, dir, colorHex); g.add(shaft);
   const corners = CORNERS.map(([cx, cy]) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0x9aa4ac })); m.position.set(cx, cy, z - dir * 0.5); g.add(m); return m; });
   // the disc holds the army's colour around the door and lets go of it toward the rim
   const tint = c => {
     for (let i = 0; i < dp.count; i++) { const f = 1 - (Math.hypot(dp.getX(i), dp.getY(i)) - GATE_R) / (rimR - GATE_R); _t.setRGB(1, 1, 1).lerp(c, 0.3 + 0.6 * f).multiplyScalar(0.9 + 3.6 * f); dc.setXYZ(i, _t.r, _t.g, _t.b); } dc.needsUpdate = true;
-    steel.color.copy(STEEL).lerp(c, 0.28); lamps.material.color.copy(WHITE).lerp(c, 0.45); throat.material.emissive.copy(THROAT).lerp(c, 0.5);
+    steel.color.copy(STEEL).lerp(c, 0.28); lamps.material.color.copy(WHITE).lerp(c, 0.45); throat.material.emissive.copy(THROAT).lerp(c, 0.5); shaft.material.uniforms.uCol.value.copy(c);
   };
-  return { group: g, corners, color: colorHex, glowMat, endLight, pl, tint };
+  return { group: g, corners, color: colorHex, glowMat, endLight, pl, shaft, tint };
 }
 
 /* behind the decks: a third of the field's stars gather into coloured clouds, for no more points than a plain field */
@@ -227,12 +238,22 @@ export const orbLitMap = () => canvasTex(1024, 512, (g, S, Hh) => { const rd = m
 export function buildSphereRoom(scene, open = false) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const lat = open ? buoys() : lattice(), rb = open ? null : ribs(); group.add(lat.mesh, open ? openSpace() : outside()); if (rb) group.add(rb.group);
+  // faint glass dome sheen inside The Sphere (Fresnel grazing reflection only, visible when Graphic material upgrade is ON)
+  let domeSheen = null;
+  if (!open) {
+    const sheenMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uC0: { value: new THREE.Color(0x4f9fd8) }, uC1: { value: new THREE.Color(0xc8431f) } },
+      vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform vec3 uC0, uC1; varying vec3 vN, vV, vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.6); vec3 tint = mix(vec3(0.75, 0.88, 1.0), vP.z > 0.0 ? uC0 : uC1, 0.35 * smoothstep(0.0, ${(H * 0.9).toFixed(1)}, abs(vP.z))); float a = f * 0.14; if (a < 0.002) discard; gl_FragColor = vec4(tint, a); }` });
+    domeSheen = new THREE.Mesh(new THREE.SphereGeometry(SPHERE_R + 0.15, 32, 20), sheenMat); domeSheen.visible = false; domeSheen.renderOrder = 2; group.add(domeSheen);
+  }
   const gates = [hub(GATE_Z[0], 0x4f9fd8), hub(GATE_Z[1], 0xc8431f)]; for (const g of gates) group.add(g.group);
-  const setTint = (c0, c1) => { lat.tint(c0, c1); if (rb) rb.tint(c0, c1); gates[0].tint(c0); gates[1].tint(c1); }; setTint(lightOf(0x4f9fd8), lightOf(0xc8431f));
+  const setTint = (c0, c1) => { lat.tint(c0, c1); if (rb) rb.tint(c0, c1); gates[0].tint(c0); gates[1].tint(c1); if (domeSheen) { domeSheen.material.uniforms.uC0.value.copy(c0); domeSheen.material.uniforms.uC1.value.copy(c1); } }; setTint(lightOf(0x4f9fd8), lightOf(0xc8431f));
+  const setMatUp = on => { if (domeSheen) domeSheen.visible = !!on; for (const g of gates) if (g.shaft) g.shaft.visible = !!on; };
   // a cluster of loose beads hanging in the air in training
   const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: 0xbcd4e4, roughness: 0.12, metalness: 0.95 }), 22); beads.frustumCulled = false; beads.visible = false; group.add(beads);
   const rd = mulberry(5), seeds = Array.from({ length: 22 }, () => [(rd() - 0.5) * 7, (rd() - 0.5) * 5, (rd() - 0.5) * 5, rd() * 6.28]), at = new THREE.Vector3();
   const setBeads = c => { beads.visible = !!c; if (c) at.copy(c); };
   const update = t => { if (!beads.visible) return; seeds.forEach(([x, y, z, ph], i) => { _m.makeTranslation(at.x + x + Math.sin(t * 0.13 + ph) * 0.5, at.y + y + Math.cos(t * 0.11 + ph) * 0.5, at.z + z + Math.sin(t * 0.09 + ph * 2) * 0.4); beads.setMatrixAt(i, _m); }); beads.instanceMatrix.needsUpdate = true; };
-  return { group, gates, setBeads, update, setTint };
+  return { group, gates, setBeads, update, setTint, setMatUp };
 }

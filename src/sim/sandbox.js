@@ -34,7 +34,7 @@
 // A table is module-wide: a rule op changes it for every world on the page. sandboxReset(w) puts back every number this world's rule ops changed.
 import { takeWheel } from './car.js';
 import { Quaternion } from 'three';
-import { V3, GRAV, LINE, TRIM, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R } from './constants.js';
+import { V3, GRAV, LINE, TRIM, TUCK, SHOT, SPIN, SBX, AMMO, R, H, HX, HY, SPHERE_R, qFromUnit } from './constants.js';
 import { clipsOn, freshAmmo } from './ammo.js';
 import { OUR_ARMY, RIVAL_ARMY, BOT_RESPAWN, cleanBotRespawn } from './battles.js';
 import { BOT_GRAVITY } from './gravitybot.js';
@@ -134,7 +134,7 @@ function hold(s, on) {
 // the way a suit looks, on the command it is steered by (a pilot's is its own input's): the command's q is a camera's, looking along -Z
 const _d = V3(), _f = V3(), _q = new Quaternion(), FWD = V3(0, 0, -1);
 function look(s, d) {
-  _f.set(...d); if (_f.z > 0.9999) _q.set(0, 1, 0, 0); else _q.setFromUnitVectors(FWD, _f);
+  _f.set(...d); if (_f.z > 0.9999) _q.set(0, 1, 0, 0); else qFromUnit(_q, FWD, _f);
   const c = s.ai.cmd; c.q = _q.toArray(); c.aim = _f.toArray(); s.aim.copy(_f);
 }
 function setSuit(p, o, s) {

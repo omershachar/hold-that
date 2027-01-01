@@ -70,8 +70,8 @@ export function leftovers(main = 'origin/main') {
   const trees = (git('worktree', 'list', '--porcelain') || '').split('\n\n').filter(Boolean).map(b => ({ dir: /^worktree (.*)$/m.exec(b)?.[1], ref: /^branch refs\/heads\/(.*)$/m.exec(b)?.[1], head: /^HEAD (.*)$/m.exec(b)?.[1], gone: /^prunable/m.test(b) }));
   const refs = p => (git('for-each-ref', '--format=%(refname:short)', p) || '').split('\n').filter(Boolean);
   return {
-    branches: [...refs('refs/heads').filter(b => b !== 'main' && b !== here()), ...refs('refs/remotes/origin').filter(b => b !== main && b !== 'origin' && b !== 'origin/HEAD')].filter(b => inMain(b, main)),
-    worktrees: trees.slice(1).filter(t => !t.gone && t.ref !== here() && inMain(t.head, main)).map(t => t.dir + (git('-C', t.dir, 'status', '--porcelain') ? '  (has changes not committed: keep it)' : '')),
+    branches: [...refs('refs/heads').filter(b => b !== 'main' && b !== 'release' && b !== here()), ...refs('refs/remotes/origin').filter(b => b !== main && b !== 'origin' && b !== 'origin/HEAD' && b !== 'origin/release')].filter(b => inMain(b, main)),
+    worktrees: trees.slice(1).filter(t => !t.gone && t.ref !== here() && t.ref !== 'release' && inMain(t.head, main)).map(t => t.dir + (git('-C', t.dir, 'status', '--porcelain') ? '  (has changes not committed: keep it)' : '')),
     moved: trees.filter(t => t.gone).map(t => t.dir),
   };
 }

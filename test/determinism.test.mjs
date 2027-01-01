@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
-import { dsin, dcos, dexp, dlog, dacos, dasin, datan, dpow, qAxisAngle, qSlerp, qTurnTowards } from '../src/sim/index.js';
+import { dsin, dcos, dexp, dlog, dacos, dasin, datan, dpow, qAxisAngle, qSlerp, qTurnTowards, qFromUnit } from '../src/sim/index.js';
 
 // Math's functions whose last bit differs between engines (tools/math-agree.cjs: sin, cos, tan, pow, and the rest are not promised), `**` (which is pow),
-// and the three.js calls that use them. Math.sqrt is exact by IEEE and Math.atan2 and Math.hypot agree, so they stay
-const FORBIDDEN = [/Math\.(sin|cos|tan|pow|exp|expm1|log|log1p|log2|log10|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|cbrt)\s*\(/, /\*\*/, /\.(setFromAxisAngle|slerp|slerpQuaternions|rotateTowards|angleTo|setFromEuler|applyEuler|applyAxisAngle|makeRotationAxis|makeRotationX|makeRotationY|makeRotationZ|random|randomDirection)\s*\(/, /new THREE\.(Euler|Spherical|Cylindrical)\b/];
+// and the three.js calls that use them. Math.sqrt is exact by IEEE and Math.atan2 and Math.hypot agree, so they stay. setFromUnitVectors has none of them in it, but three changed
+// what it gives for two nearly opposite vectors (by r179), so the rules keep the one they began with (qFromUnit)
+const FORBIDDEN = [/Math\.(sin|cos|tan|pow|exp|expm1|log|log1p|log2|log10|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|cbrt)\s*\(/, /\*\*/, /\.(setFromAxisAngle|setFromUnitVectors|slerp|slerpQuaternions|rotateTowards|angleTo|setFromEuler|applyEuler|applyAxisAngle|makeRotationAxis|makeRotationX|makeRotationY|makeRotationZ|random|randomDirection)\s*\(/, /new THREE\.(Euler|Spherical|Cylindrical)\b/];
 // setup-only code allowed to use them, file: the reason. None: a world's stars are built in the page and in Node alike, so setup must agree too
 const ALLOWED = {};
 const SIM = new URL('../src/sim/', import.meta.url);
@@ -33,11 +34,38 @@ test('dsin, dcos, dexp, dlog, dpow and the inverse ones agree with Math to withi
   assert.equal(dpow(1.7, 2), 1.7 * 1.7); assert.ok(ulps(dpow(2.5, 0.37), Math.pow(2.5, 0.37)) <= 4); assert.equal(dpow(2, -3), 0.125);
 });
 
-test('qAxisAngle, qSlerp and qTurnTowards give three.js setFromAxisAngle, slerp and rotateTowards to within 1e-15', () => {
+// three r170's slerp and rotateTowards, written out (three.js, MIT, (c) 2010-2024 three.js authors): the rules began with these, and three has had another slerp since r181
+// (an arc cosine, and a straight blend when the two are near) that differs from this one in the last digits in about a third of cases
+const slerp170 = (q, qb, t) => {
+  if (t === 0) return q; if (t === 1) return q.copy(qb);
+  const x = q.x, y = q.y, z = q.z, w = q.w; let c = w * qb.w + x * qb.x + y * qb.y + z * qb.z;
+  if (c < 0) { q.set(-qb.x, -qb.y, -qb.z, -qb.w); c = -c; } else q.copy(qb);
+  if (c >= 1) return q.set(x, y, z, w);
+  const sq = 1 - c * c; if (sq <= Number.EPSILON) { const s = 1 - t; return q.set(s * x + t * q.x, s * y + t * q.y, s * z + t * q.z, s * w + t * q.w).normalize(); }
+  const sh = Math.sqrt(sq), h = Math.atan2(sh, c), ra = Math.sin((1 - t) * h) / sh, rb = Math.sin(t * h) / sh;
+  return q.set(x * ra + q.x * rb, y * ra + q.y * rb, z * ra + q.z * rb, w * ra + q.w * rb);
+};
+const turn170 = (q, qb, step) => { const a = 2 * Math.acos(Math.abs(Math.max(-1, Math.min(1, q.dot(qb))))); return a === 0 ? q : slerp170(q, qb, Math.min(1, step / a)); };
+test('qAxisAngle gives three.js setFromAxisAngle, and qSlerp and qTurnTowards the slerp and rotateTowards three had when the rules were written, to within 1e-15', () => {
   const near = (a, b) => assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs(a.w - b.w) < 1e-15, `${a.toArray()} ${b.toArray()}`);
   const ax = new THREE.Vector3(1, 2, -3).normalize(), Q = () => new THREE.Quaternion();
   for (const ang of [0, 0.01, 1, 3, -2, Math.PI]) near(qAxisAngle(Q(), ax, ang), Q().setFromAxisAngle(ax, ang));
   const a = Q().setFromAxisAngle(ax, 0.7), b = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -2.1);
-  for (const t of [0, 0.13, 0.5, 1]) near(qSlerp(a.clone(), b, t), a.clone().slerp(b, t));
-  near(qSlerp(a.clone(), Q(), 0.3), a.clone().slerp(Q(), 0.3)); near(qTurnTowards(a.clone(), b, 0.2), a.clone().rotateTowards(b, 0.2)); near(qTurnTowards(a.clone(), b, 9), b);
+  for (const t of [0, 0.13, 0.5, 1]) near(qSlerp(a.clone(), b, t), slerp170(a.clone(), b, t));
+  near(qSlerp(a.clone(), Q(), 0.3), slerp170(a.clone(), Q(), 0.3)); near(qTurnTowards(a.clone(), b, 0.2), turn170(a.clone(), b, 0.2)); near(qTurnTowards(a.clone(), b, 9), b);
+});
+
+test('qFromUnit gives what three r170 gave for any two directions, to the bit, also where a newer three gives something else: two directions nearly opposite', () => {
+  const Q = () => new THREE.Quaternion(), V = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), same = (a, b, why) => assert.deepEqual(a.toArray(), b.toArray(), why);
+  // r170's, written out: the quaternion (a x b, 1 + a.b) made unit, and for 1 + a.b under Number.EPSILON a half turn about something square to a
+  const from170 = (a, b) => { const r = a.dot(b) + 1; return r < Number.EPSILON ? (Math.abs(a.x) > Math.abs(a.z) ? Q().set(-a.y, a.x, 0, 0) : Q().set(0, -a.z, a.y, 0)).normalize() : Q().set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, r).normalize(); };
+  let s = 7; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296 * 2 - 1;
+  // away from opposite, three's own is still the same
+  for (let i = 0; i < 2000; i++) { const a = V(r(), r(), r()), b = V(r(), r(), r()); if (a.dot(b) < -0.99) continue; same(qFromUnit(Q(), a, b), Q().setFromUnitVectors(a, b), 'any two'); same(qFromUnit(Q(), a, b), from170(a, b), 'any two, written out'); }
+  // nearly opposite, the band between the old line and the new: the turn still takes a on to b, as r170's did
+  let band = 0; for (let i = 0; i < 2000; i++) { const a = V(r(), r(), r()), b = a.clone().negate().addScaledVector(V(r(), r(), r()), 5e-5 * (i % 20 + 1) / 20).normalize(), d = a.dot(b) + 1; if (!(d >= Number.EPSILON && d < 1e-8)) continue; band++;
+    const q = qFromUnit(Q(), a, b); same(q, from170(a, b), 'nearly opposite'); assert.ok(a.clone().applyQuaternion(q).distanceTo(b) < 1e-6, 'it turns a on to b'); }
+  assert.ok(band > 500, `the band was tried (${band})`);
+  // exactly opposite: a half turn about an axis square to a
+  for (const a of [V(0, 0, 1), V(1, 0, 0), V(0.3, -0.8, 0.2)]) { const q = qFromUnit(Q(), a, a.clone().negate()); same(q, from170(a, a.clone().negate()), 'opposite'); assert.equal(q.w, 0); assert.ok(a.clone().applyQuaternion(q).distanceTo(a.clone().negate()) < 1e-12); }
 });

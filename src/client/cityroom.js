@@ -1,9 +1,9 @@
 // The City drawn, and the Playground (src/sim/playground.js) with the same hands: every box as a tower of glass, stone or brick with its storeys and shopfronts, roofs and ledges, over streets painted on one ground with the sun's shadows in it; water and a far
 // skyline outside the room's walls. Built from code, no image assets, and nothing here collides: a face drawn is a face of a box in the rules. Built once a battle; a frame only moves the sky.
 import * as THREE from 'three';
-import { mulberry, CITY, PLAY, ROOFS, OPEN } from '../sim/index.js';
+import { mulberry, CITY, PLAY, ROOFS, OPEN, quayWall } from '../sim/index.js';
 import { cityRoom } from './citylook.js';
-import { canvasTex } from './sphere.js'; import { ROOM_EDGE, edgeAt, edgeGap } from './roomedge.js';
+import { canvasTex } from './sphere.js'; import { ROOM_EDGE, edgeAt, edgeGap } from './roomedge.js'; import { buildCityRim } from './cityrim.js';
 
 const tiled = (w, h, draw) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 const S = CITY.storey, shade = (c, k) => 'rgb(' + c.map(v => Math.max(0, Math.min(255, v * k)) | 0).join() + ')';
@@ -88,12 +88,13 @@ function streets(boxes, sun, map, { size, floor, fine }) {
 }
 
 // the room's own walls and its ceiling, which are drawn as open sky: a line grid on them round the point nearest you, once you are near (roomedge.js). One mesh, not drawn at all when every wall is far
-function edgeGrid({ size, floor }) {
+// (land: the Open City has no side walls, only its ceiling: past its edge is open space, sim/brink.js)
+function edgeGrid({ size, floor, land }) {
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { uEye: { value: new THREE.Vector3() }, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec3 vAt, vN; void main(){ vAt = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform vec3 uEye, uLo, uHi; varying vec3 vAt, vN; const float S = ${(1 / ROOM_EDGE.cell).toFixed(4)};
       float line(float v){ float w = fwidth(v) * S; return (1. - smoothstep(.6, 1.6, abs(fract(v * S - .5) - .5) / max(w, 1e-5))) * (1. - smoothstep(.2, .5, w)); }
-      void main(){ vec3 n = abs(vN), to = vAt - uEye; if (vN.y < -.5) discard; float r = length(to * (1. - n)), k = dot(n, vN.x + vN.y + vN.z > 0. ? uHi : uLo) * (1. - smoothstep(${(ROOM_EDGE.wide * 0.35).toFixed(1)}, ${ROOM_EDGE.wide.toFixed(1)}, r));
+      void main(){ vec3 n = abs(vN), to = vAt - uEye; if (vN.y < ${land ? '.5' : '-.5'}) discard; float r = length(to * (1. - n)), k = dot(n, vN.x + vN.y + vN.z > 0. ? uHi : uLo) * (1. - smoothstep(${(ROOM_EDGE.wide * 0.35).toFixed(1)}, ${ROOM_EDGE.wide.toFixed(1)}, r));
         vec2 p = n.x > .5 ? vAt.zy : n.y > .5 ? vAt.xz : vAt.xy; float a = max(line(p.x), line(p.y)) * k, close = 1. - smoothstep(2., 6., abs(dot(to, n))); if (close > 0.) a = max(a, max(line(p.x * 4.), line(p.y * 4.)) * k * close * .5); // (at the wall itself two metres are the whole view: finer lines come in between)
         if (a < .01) discard; gl_FragColor = vec4(.02, .06, .09, a * .85); }` });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(size - 0.04, -2 * floor - 0.04, size - 0.04), mat); mesh.visible = false; mesh.renderOrder = 2; const h = size / 2, u = mat.uniforms;
@@ -109,10 +110,24 @@ function water({ river, water: under, flow }, y0, mats) { const pos = [], uv = [
   const map = tiled(512, 512, (c, N) => { const r = mulberry(163); c.fillStyle = '#3f8fa6'; c.fillRect(0, 0, N, N); for (let k = 0; k < 420; k++) { const x = r() * N, y = r() * N, l = 20 + r() * 70; c.strokeStyle = r() < 0.5 ? 'rgba(24,82,108,0.4)' : r() < 0.7 ? 'rgba(126,196,206,0.42)' : 'rgba(236,250,250,0.6)'; c.lineWidth = 2 + r() * 3; for (const ox of [0, -N, N]) for (const oy of [0, -N, N]) { c.beginPath(); c.moveTo(x + ox, y + oy); c.quadraticCurveTo(x + ox + 7, y + oy + l / 2, x + ox, y + oy + l); c.stroke(); } } });
   mats.water = new THREE.MeshBasicMaterial({ map }); const t0 = performance.now(); return { mesh: new THREE.Mesh(g, mats.water), tick() { map.offset.y = -((performance.now() - t0) / 1000 * flow / T % 1); } }; }
 
+export const CITY_MAT = { uUp: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() } };
 /* A flat face has one normal, so the sun, the sky and the shade fall on all of it alike: they are worked out at its corners and not again at every pixel, which on an integrated chip was half the price of the city.
    The sum is three's own (MeshLambertMaterial), so the picture is the same. A lamp near by (a flag's) is still lit pixel by pixel, and only where it reaches */
-const flatLit = o => { const m = new THREE.MeshLambertMaterial(o); m.customProgramCacheKey = () => 'flatlit'; m.onBeforeCompile = p => {
-  p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\n#include <lights_pars_begin>\nvarying vec3 vDay;').replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+// the lights a corner reads, declared as three declares them. Its whole list (lights_pars_begin) cannot be put in a vertex shader from three r188 on: one of its functions asks for dFdx, which only a pixel has
+const DAY_LIGHTS = `uniform vec3 ambientLightColor;
+#if NUM_DIR_LIGHTS > 0
+struct DirectionalLight { vec3 direction; vec3 color; };
+uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
+#endif
+#if NUM_HEMI_LIGHTS > 0
+struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; };
+uniform HemisphereLight hemisphereLights[ NUM_HEMI_LIGHTS ];
+vec3 getHemisphereLightIrradiance( const in HemisphereLight hemiLight, const in vec3 normal ) { return mix( hemiLight.groundColor, hemiLight.skyColor, 0.5 * dot( normal, hemiLight.direction ) + 0.5 ); }
+#endif`;
+const flatLit = (o, glass = false) => { const m = new THREE.MeshLambertMaterial(o); m.customProgramCacheKey = () => glass ? 'flatlit-glass' : 'flatlit'; m.onBeforeCompile = p => {
+  if (glass) { p.uniforms.uUp = CITY_MAT.uUp; p.uniforms.uSun = CITY_MAT.uSun; }
+  p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\n' + DAY_LIGHTS + '\nvarying vec3 vDay;' + (glass ? '\nvarying vec3 vWorldN, vWorldP;' : '')).replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+    ${glass ? 'vWorldN = normalize(mat3(modelMatrix) * objectNormal); vWorldP = (modelMatrix * vec4(position, 1.0)).xyz;' : ''}
     vec3 dayN = normalize(transformedNormal); vDay = ambientLightColor;
     #if NUM_DIR_LIGHTS > 0
     #pragma unroll_loop_start
@@ -124,17 +139,19 @@ const flatLit = o => { const m = new THREE.MeshLambertMaterial(o); m.customProgr
     for (int i = 0; i < NUM_HEMI_LIGHTS; i ++) { vDay += getHemisphereLightIrradiance(hemisphereLights[ i ], dayN); }
     #pragma unroll_loop_end
     #endif`);
-  p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDay;').replace('#include <lights_lambert_fragment>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <lights_fragment_begin>', `vec3 day = vDay;
+  p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDay;' + (glass ? '\nuniform float uUp;\nuniform vec3 uSun;\nvarying vec3 vWorldN, vWorldP;' : '')).replace('#include <lights_lambert_fragment>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <lights_fragment_begin>', `vec3 day = vDay;
     #if NUM_POINT_LIGHTS > 0
     vec3 lampTo; IncidentLight lamp;
     #pragma unroll_loop_start
     for (int i = 0; i < NUM_POINT_LIGHTS; i ++) { lampTo = pointLights[ i ].position + vViewPosition; if (dot(lampTo, lampTo) < pointLights[ i ].distance * pointLights[ i ].distance) { getPointLightInfo(pointLights[ i ], - vViewPosition, lamp); day += saturate(dot(normal, lamp.direction)) * lamp.color; } }
     #pragma unroll_loop_end
     #endif
-    reflectedLight.directDiffuse = day * BRDF_Lambert(diffuseColor.rgb);`); }; return m; };
+    reflectedLight.directDiffuse = day * BRDF_Lambert(diffuseColor.rgb);${glass ? `
+    if (uUp > 0.5) { vec3 gV = normalize(cameraPosition - vWorldP), gN = normalize(vWorldN), gH = normalize(uSun + gV); float gF = pow(1.0 - max(dot(gN, gV), 0.0), 3.0), gS = pow(max(dot(gN, gH), 0.0), 42.0), gP = smoothstep(0.32, 0.62, diffuseColor.b); reflectedLight.directDiffuse += (vec3(0.72, 0.88, 1.0) * gF * 0.36 + vec3(1.0, 0.96, 0.84) * gS * 0.85) * gP * uUp; }` : ''}`); }; return m; };
 
 // the room for these boxes (map: which of citylook.js's): { group, tick(camera), dispose() }
 export function buildCityRoom(map, stars, sun, haze, zenith) {
+  CITY_MAT.uSun.value.copy(sun).normalize();
   const group = new THREE.Group(), bk = {}, room = cityRoom(map), size = room.size, y0 = room.floor, rd = mulberry(stars.length * 7 + 5); let bin = '';
   const quad = (look, pts, nor, uvs, cols) => { const b = bk[look + bin] || (bk[look + bin] = { look, pos: [], nor: [], uv: [], col: [], idx: [] }), n = b.pos.length / 3; pts.forEach((p, i) => { b.pos.push(...p); b.nor.push(...nor); b.uv.push(...uvs[i]); b.col.push(...cols[i]); }); b.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
   // a wall in strips: darker toward the street, where the sky is narrow
@@ -144,18 +161,27 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
     for (let i = 1; i < cut.length; i++) { const a = cut[i - 1], b = cut[i], ca = col.map(v => v * dim(a)), cb = col.map(v => v * dim(b)); quad(look, [at(-1, a), at(1, a), at(1, b), at(-1, b)], nor, [[0, (a - base) / th], [fl, (a - base) / th], [fl, (b - base) / th], [0, (b - base) / th]], [ca, ca, cb, cb]); } };
   const flat = (look, s, y, up, col) => { const [tw, th] = TILE[look], { min: a, max: b } = s, p = [[a.x, y, b.z], [b.x, y, b.z], [b.x, y, a.z], [a.x, y, a.z]]; if (up < 0) p.reverse(); const d = col.map(v => v * (up > 0 ? 1 : 0.62)); quad(look, p, [0, up, 0], p.map(q => [q[0] / tw, q[2] / th]), [d, d, d, d]); };
   const skinOf = room.skins(rd);
-  for (const s of stars) { if (room.tile) bin = '.' + Math.floor((s.c.x + size / 2) / room.tile) + '.' + Math.floor((s.c.z + size / 2) / room.tile); const k = skinOf(s), shop = k.foot !== false && !k.under && k.look !== 'bare' && s.min.y - y0 < 0.1, from = shop ? y0 + 4.5 : s.min.y, to = s.max.y - (k.cap || 0);
+  for (const s of stars) { if (s.part === 'quay') continue; /* (drawn below, with the sea) */ if (room.tile) bin = '.' + Math.floor((s.c.x + size / 2) / room.tile) + '.' + Math.floor((s.c.z + size / 2) / room.tile); const k = skinOf(s), shop = k.foot !== false && !k.under && k.look !== 'bare' && s.min.y - y0 < 0.1, from = shop ? y0 + 4.5 : s.min.y, to = s.max.y - (k.cap || 0);
     for (const f of FACES) { if (shop) side('shop', s, f, y0, from, [1, 1, 1], y0); side(k.look, s, f, from, to, k.col, s.min.y); if (k.cap) side('trim', s, f, to, s.max.y, EDGE, to); }
     if (k.top) flat(k.top, s, s.max.y, 1, k.under ? k.col : EDGE); if (k.under) flat(k.under, s, s.min.y, -1, k.col); }
-  const mats = {}; for (const k in bk) { const b = bk[k], mat = mats[b.look] || (mats[b.look] = flatLit({ map: PAINT[b.look](room.plain), vertexColors: true })); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx); group.add(new THREE.Mesh(geo, mat)); }
+  const mats = {}; for (const k in bk) { const b = bk[k], mat = mats[b.look] || (mats[b.look] = flatLit({ map: PAINT[b.look](room.plain), vertexColors: true }, b.look === 'glass')); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx); group.add(new THREE.Mesh(geo, mat)); }
   // every box once in depth alone, before any cloth is laid: the city is drawn cloth by cloth, not near to far, and a pixel had two walls shaded for the one that is seen. (pushed back a hair: the walls themselves must pass over it)
   const at = [], of = []; for (const k in bk) { const n = at.length / 3; for (const v of bk[k].pos) at.push(v); for (const i of bk[k].idx) of.push(i + n); }
   const solid = new THREE.BufferGeometry(); solid.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); solid.setIndex(of); const first = new THREE.Mesh(solid, mats.first = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); first.renderOrder = -10; group.add(first);
   const river = room.land ? water(room.land, y0, mats) : null; if (river) group.add(river.mesh);
   const ground = new THREE.Mesh(room.land ? landTop(stars.filter(s => s.part === 'ground'), size) : new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mats.ground = flatLit({ map: streets(stars, sun, map, room) })); ground.position.y = y0; group.add(ground);
   // outside: water to the horizon, a low quay wall where the room ends, and another city across it in the haze
-  const out = Math.max(0, size / 2 - 160), sea = new THREE.Mesh(new THREE.CircleGeometry(860 + out, 48).rotateX(-Math.PI / 2), mats.sea = new THREE.MeshBasicMaterial({ color: 0x6f9db4 })); sea.position.y = room.land ? y0 - room.land.deep - 0.2 : y0 - 1.5; group.add(sea);
-  mats.quay = flatLit({ color: 0xd8d0c0 }); const half = size / 2; for (const [x, z, w, d] of [[half + 0.4, 0, 0.8, size + 1.6], [-half - 0.4, 0, 0.8, size + 1.6], [0, half + 0.4, size, 0.8], [0, -half - 0.4, size, 0.8]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), mats.quay); m.position.set(x, y0 - 0.5, z); group.add(m); }
+  const out = Math.max(0, size / 2 - 160), seaMat = mats.sea = new THREE.MeshBasicMaterial({ color: 0x6f9db4 });
+  seaMat.customProgramCacheKey = () => 'city-sea';
+  seaMat.onBeforeCompile = p => {
+    p.uniforms.uUp = CITY_MAT.uUp; p.uniforms.uTime = CITY_MAT.uTime; p.uniforms.uSun = CITY_MAT.uSun;
+    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeaP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeaP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uUp, uTime;\nuniform vec3 uSun;\nvarying vec3 vSeaP;').replace('#include <dithering_fragment>', `if (uUp > 0.5) { vec3 toCam = cameraPosition - vSeaP; float dist = length(toCam); vec3 sV = toCam / max(dist, 0.001); float w1 = sin(vSeaP.x * 0.28 + uTime * 1.45 + sin(vSeaP.z * 0.19 - uTime * 0.9) * 1.4), w2 = sin(vSeaP.z * 0.36 - uTime * 1.8 + vSeaP.x * 0.14); vec3 sN = normalize(vec3(w1 * 0.08, 1.0, w2 * 0.08)), sH = normalize(uSun + sV); float sp = pow(max(dot(sN, sH), 0.0), 64.0) * 1.15 + pow(max(dot(sN, sH), 0.0), 14.0) * 0.18, fr = pow(1.0 - max(sV.y, 0.0), 3.0); vec3 deep = mix(vec3(0.24, 0.44, 0.58), vec3(0.56, 0.74, 0.85), clamp(dist / 650.0, 0.0, 1.0)); vec3 col = mix(deep, vec3(0.82, 0.92, 0.98), fr * 0.45) + vec3(1.0, 0.95, 0.82) * sp; gl_FragColor.rgb = mix(gl_FragColor.rgb, col, uUp); }\n#include <dithering_fragment>`);
+  };
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(860 + out, 48).rotateX(-Math.PI / 2), seaMat); sea.position.y = room.land ? y0 - room.land.deep - 0.2 : y0 - 1.5; group.add(sea);
+  mats.quay = flatLit({ color: 0xd8d0c0 }); const dams = [];
+  // (where the river runs out under it, that piece is a mesh of its own: it goes down as the mist opens, and the water falls)
+  for (const [x, y, z, sx, sy, sz, dam] of quayWall({ size, floor: y0, river: room.land ? room.land.river : [] })) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mats.quay); m.position.set(x, y, z); group.add(m); if (dam) dams.push(m); }
   const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.far = flatLit({ color: 0xffffff }), 150), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color(); for (let i = 0; i < 150; i++) { const a = i / 150 * Math.PI * 2 + rd() * 0.05, d = 400 + out * 1.3 + rd() * 170, h = 25 + Math.pow(rd(), 2) * 150, w = 18 + rd() * 26; m4.compose(new THREE.Vector3(Math.cos(a) * d, y0 + h / 2 - 2, Math.sin(a) * d), q, new THREE.Vector3(w, h, w)); far.setMatrixAt(i, m4); far.setColorAt(i, tint.setRGB(0.62 + rd() * 0.2, 0.66 + rd() * 0.16, 0.72 + rd() * 0.14)); } far.frustumCulled = false; group.add(far);
   const dome = new THREE.SphereGeometry(300, 32, 20), sp = dome.attributes.position, sc = [], lo = new THREE.Color(haze), hi = new THREE.Color(zenith), warm = new THREE.Color(0xfff1d6), d = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(sun)); c.copy(lo).lerp(hi, Math.min(1, Math.pow(Math.max(0, d.y), 0.7) * 1.25)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.5 + Math.pow(sd, 80) * 0.6)); sc.push(c.r, c.g, c.b); } dome.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
@@ -163,6 +189,14 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
   // drawn last, at the far end of the depth: only where nothing stands before it, not under the whole city
   mats.sky.onBeforeCompile = p => { p.vertexShader = p.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n\tgl_Position.z = gl_Position.w;'); };
   sky.frustumCulled = false; group.add(sky);
+  // the giant buildings' light (src/sim/halls.js): a ring on the wall over each door as wide as the room inside, and the dark of the room, with its stars, where the city ends in the tunnel
+  if (room.land && stars.some(s => s.part === 'hall')) { mats.hall = new THREE.MeshBasicMaterial({ color: 0x9fdcff, fog: false }); mats.sheet = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, map: canvasTex(256, 256, g => { const r = mulberry(163); g.fillStyle = '#050a18'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() < 0.3 ? '159,220,255' : '255,255,255'},${0.25 + r() * 0.75})`; const w = r() < 0.12 ? 2 : 1; g.fillRect(r() * 256, r() * 256, w, w); } g.strokeStyle = '#9fdcff'; g.lineWidth = 5; g.strokeRect(2, 2, 252, 252); }) });
+    for (const S of room.land.halls) for (const e of [-1, 1]) { const z = S.at[1] + e * S.side[1], ring = new THREE.Mesh(new THREE.TorusGeometry(26, 0.8, 8, 96), mats.hall); ring.position.set(S.at[0], y0 + 63, z + e * 0.3); group.add(ring);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(S.gate, S.gate), mats.sheet); sheet.position.set(S.at[0], y0 + S.gate / 2, S.at[1] + e * (S.half + 2.6)); group.add(sheet); } }
   const edge = edgeGrid(room); mats.edge = edge.mat; group.add(edge.mesh);
-  return { group, tick: cam => { edge.tick(cam.getWorldPosition(sky.position)); if (river) river.tick(); }, dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
+  const rim = room.land ? buildCityRim(room.land, y0, sea.position.y) : null, wet = new THREE.Color(0.62, 0.42, 0.40); if (rim) { group.add(rim.group); rim.group.children.forEach((m, i) => { mats['rim' + i] = m.material; }); }
+  // rim: how far the end of the world has shown itself (cityrim.js); null in a room that has none. cold: its meshes whose shaders are still to be built (render.js)
+  return { group, rim: rim && rim.now, cold: rim ? [...rim.group.children] : [], tick: cam => { CITY_MAT.uTime.value = performance.now() / 1000; edge.tick(cam.getWorldPosition(sky.position)); if (river) river.tick();
+    if (rim) { const was = rim.now.dusk; rim.tick(sky.position); const { dusk, rock } = rim.now; if (dusk || was) { sea.visible = far.visible = !rock; for (const m of dams) m.position.y = y0 - 0.5 - 3.4 * rim.now.open; // (it stands before the mist, so it may not just go: it sinks out of the water's way)
+      sky.visible = dusk < 1; mats.water.color.setRGB(1, 1, 1).lerp(wet, dusk); } } }, dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
 }

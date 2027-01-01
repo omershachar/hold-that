@@ -4,7 +4,7 @@ import { scare, EYES, personAlong, shootPerson } from './people.js';
 import { robotAlong, hitRobot } from './robot.js';
 import { rod, caught } from './police.js';
 import * as THREE from 'three';
-import { R, V3, FIGURE, EYE, CROUCH, PRONE, TUNE, TUCK, SHOT, MG, SHOTGUN, MASS, GATE_Z, GUARD, GRAV, M24, RANGE, STAR, BRACE, dcos, dacos } from './constants.js';
+import { R, V3, FIGURE, EYE, CROUCH, PRONE, SLIDE, TUNE, TUCK, SHOT, MG, SHOTGUN, MASS, GATE_Z, GUARD, GRAV, M24, RANGE, STAR, BRACE, dcos, dacos } from './constants.js';
 import { W, emit, gauss } from './ctx.js';
 import { braceK } from './brace.js';
 import { rayEnv, raySphere, applyImpulse, capSpin, anchored } from './physics.js';
@@ -112,7 +112,7 @@ export function castShot(shooter, origin, d, through = null, maxDist = Infinity)
   return { hit, t };
 }
 
-export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.prone ? EYE - PRONE.eye : s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched body's eye is lower, a prone one's is on the floor)
+export const eyeOf = (s, out) => out.copy(s.pos).addScaledVector(s.up, s.prone ? EYE - PRONE.eye : s.slide ? EYE - SLIDE.eye : s.crouched ? EYE - CROUCH.eye : EYE); // (a crouched or sliding body's eye is lower, a prone one's is on the floor)
 
 export function pilotStats(s) { return s && s.pilot != null ? W.pilots[s.pilot].stats : null; }
 
@@ -200,7 +200,7 @@ export function spreadDir(dir, deg, out) {
 export function freezePart(s, part, shooter) {
   if (W.chase && shooter && shooter.cop) return shock(s, shooter); // a policeman's rod freezes nobody (chase.js)
   if (W.chase && W.chase.calm) hitCop(s, shooter);
-  if (W.games && !(W.brawl && (s.sbxBot || shooter && shooter.sbxBot)) && spared(s, shooter)) return false; // (nobody is hurt before the count is over: games.js; but by who the sandbox put in to fight, and he: sandbox.js, brawl)
+  if (W.games && s.adrift == null && !(W.brawl && (s.sbxBot || shooter && shooter.sbxBot)) && spared(s, shooter)) return false; // (nobody is hurt before the count is over: games.js; but by the want of air past the city's edge, brink.js; but by who the sandbox put in to fight, and he: sandbox.js, brawl)
   if (s.nabbed || caught(s, shooter)) return false; // (somebody the police hold, or have just reached)
   if (shooter && shooter.police && rod(s, shooter)) return false; // (and one put into any other battle takes the sword out of a hand first: police.js)
   if (W.chase && W.chase.men && shooter && shooter !== s && shooter.pilot != null && s.pilot != null) return false; // (two who run together do not cut each other)

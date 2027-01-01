@@ -21,11 +21,11 @@ async function viewChecks({ browser, url, check, watch }) {
     await page.evaluate(() => { const h = document.getElementById('turnhint'); window.__hints = 0; new MutationObserver(() => { if (!h.hidden) window.__hints++; }).observe(h, { attributes: true, attributeFilter: ['hidden'] }); }); return { ctx, page }; };
   const battle = (page, which) => page.evaluate(which => { const b = __holdthat; b.startBattle(which, { side: 0 }); b.skipIntro(); }, which);
 
-  /* ---------- the new look and the robot: two switches in Settings, off as the game comes ---------- */
-  { const { ctx: c, page: p } = await open({ width: 1280, height: 720 }), at = () => p.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0 }); const o = { look: b.gfxUpgrade, body: document.body.classList.contains('gfx-up'), robot: !!b.world.robot }; b.startBattle('train'); return { ...o, tutorial: !!b.world.robot }; });
-    const off = await at(), fresh = async () => { await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.world); }, put = async v => { await fresh(); await p.evaluate(v => { document.querySelector('#title #settingsBtn').click(); for (const id of ['sNewLook', 'sRobot']) document.querySelector(`#${id} [data-v="${v}"]`).click(); document.getElementById('settingsClose').click(); }, v); }; await put(1); const on = await at(); await fresh(); const kept = await at(); await put(0); const back = await at(); await c.close();
-    const is = (o, v) => o.look === v && o.body === v && o.robot === v && !o.tutorial;
-    check('view: New look and Annoying robot are off until chosen, come on at once, stay after a reload, go off again, and the robot never comes to the tutorial', is(off, false) && is(on, true) && is(kept, true) && is(back, false), { off, on, kept, back }); }
+  /* ---------- the graphics upgrades are always on, and the robot is a switch in Settings, off as the game comes ---------- */
+  { const { ctx: c, page: p } = await open({ width: 1280, height: 720 }), at = () => p.evaluate(() => { const b = __holdthat; b.startBattle('duel', { side: 0 }); const o = { look: b.gfxUpgrade, mat: b.gfxMaterials, body: document.body.classList.contains('gfx-mat'), robot: !!b.world.robot }; b.startBattle('train'); return { ...o, tutorial: !!b.world.robot }; });
+    const off = await at(), fresh = async () => { await p.goto(url); await p.waitForFunction(() => window.__holdthat && __holdthat.world); }, put = async v => { await fresh(); await p.evaluate(v => { document.querySelector('#title #settingsBtn').click(); document.querySelector(`#sRobot [data-v="${v}"]`).click(); document.getElementById('settingsClose').click(); }, v); }; await put(1); const on = await at(); await fresh(); const kept = await at(); await put(0); const back = await at(); await c.close();
+    const is = (o, v) => o.look === true && o.mat === true && o.body === true && o.robot === v && !o.tutorial;
+    check('view: graphics upgrades stay permanently on, Annoying robot is off until chosen, comes on at once, stays after a reload, goes off again, and never comes to the tutorial', is(off, false) && is(on, true) && is(kept, true) && is(back, false), { off, on, kept, back }); }
 
   /* ---------- a phone ---------- */
   const { ctx, page } = await open({ ...UPRIGHT, touch: true });

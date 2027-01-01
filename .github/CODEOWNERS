@@ -1,4 +1,4 @@
-# What decides how the game is checked, released and put on the website: a pull request to main that changes any of it needs the owner's approval
+# What decides how the game is checked, released and put on the website: a pull request to release that changes any of it needs the owner's approval
 # (the ruleset "The machinery needs the owner"). Everything else, anybody with write access may merge once the checks pass.
 /.github/ @omershachar
 /.claude/ @omershachar

@@ -1,4 +1,4 @@
-// The phone: the watch's one screen in a battle (the owner, 2026-12-27: everything the watch does, on the phone-shaped device). It shows what wrist.js holds, a menu of rows or a word about a note, in a body on the glass,
+// The Slab (its name since 2027-01-01; the code still says phone and watch): the watch's one screen in a battle (the owner, 2026-12-27: everything the watch does, on the phone-shaped device). It shows what wrist.js holds, a menu of rows or a word about a note, in a body on the glass,
 // and is only there while there is something on it: the watch's key (B) brings it, the wheel chooses, a click takes, the right button goes back (main.js gives the keys, as it did for the arm). A finger taps a row.
 // It is the same over the title and the menus, where a pointer is free: the row under it is the chosen one. Where there is no key to bring it (a touch screen) a small tab at the edge does: o.tab.
 // The first screen is a grid of apps (menu.grid), everything else a list of rows; the way back is the arrow at the top (the '<' row, or menu.back), and a level has a button on each side.

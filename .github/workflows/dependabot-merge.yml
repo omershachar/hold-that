@@ -1,9 +1,9 @@
 name: Dependabot's small updates
-# Merges Dependabot's minor and patch updates into features by itself, by the owner's rules of 2026-12-30: they are in tools/dependabot-gate.mjs, with their tests in test/dependabot-gate.test.mjs.
-# Two jobs, so that the token that can write never meets code: the first decides with a token that only reads, running features' own copy of the gate and never the pull request's; the second only merges, and only the very commit that was judged.
-# From a pull request it works as soon as this file is on features. The daily look, for one whose versions were still too young, works only once it is on main: GitHub runs a schedule from the default branch alone.
+# Merges Dependabot's minor and patch updates into main by itself, by the owner's rules of 2026-12-30: they are in tools/dependabot-gate.mjs, with their tests in test/dependabot-gate.test.mjs.
+# Two jobs, so that the token that can write never meets code: the first decides with a token that only reads, running main's own copy of the gate and never the pull request's; the second only merges, and only the very commit that was judged.
+# From a pull request it works and, for one whose versions were still too young, by the daily look: both from main's own copy of this file.
 on:
-  pull_request: { branches: [features] }
+  pull_request: { branches: [main] }
   schedule: [{ cron: "17 5 * * *" }]
 permissions: {}
 concurrency: { group: "dependabot-merge-${{ github.event.pull_request.number || 'daily' }}", cancel-in-progress: true }
@@ -19,7 +19,7 @@ jobs:
     steps:
       # by its commit, not its tag: a tag can be moved, and what runs here says what is merged
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: features, persist-credentials: false }
+        with: { ref: main, persist-credentials: false }
       - id: gate
         run: node tools/dependabot-gate.mjs ${PR:+--pr "$PR"} --wait "$WAIT"
         env: { GITHUB_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}", WAIT: "${{ github.event_name == 'schedule' && '0' || '45' }}" }
@@ -34,8 +34,8 @@ jobs:
     steps:
       - name: Merge the commit that was judged, and no other
         run: |
-          # looked at again here, with none of our code: whatever the first job says, only Dependabot's own, from this repository, into features
+          # looked at again here, with none of our code: whatever the first job says, only Dependabot's own, from this repository, into main
           is=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json author,baseRefName,isCrossRepository --jq '[.author.login, .baseRefName, .isCrossRepository] | join(" ")')
-          [ "$is" = "app/dependabot features false" ] || { echo "::error::not merged: $is"; exit 1; }
+          [ "$is" = "app/dependabot main false" ] || { echo "::error::not merged: $is"; exit 1; }
           gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$SHA"
         env: { GH_TOKEN: "${{ github.token }}", PR: "${{ needs.gate.outputs.number }}", SHA: "${{ needs.gate.outputs.sha }}" }

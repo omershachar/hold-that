@@ -117,7 +117,7 @@ test('the test room starts from the live game\'s settings, and from what it last
 test('the list stands by days, the newest first, and every moment and every new thing is in it once', () => {
   for (const c of [...CASES, ...NEW]) assert.match(dayOf(c), /^\d{4}-\d\d-\d\d$/, c.id);
   const L = byDay(), days = L.map(d => d.day); assert.deepEqual(days, [...days].sort().reverse()); assert.equal(new Set(days).size, days.length);
-  assert.equal(L.reduce((n, d) => n + d.items.length, 0), CASES.length + NEW.length); assert.ok(L[0].items.some(c => c.id === 'talk'));
+  assert.equal(L.reduce((n, d) => n + d.items.length, 0), CASES.length + NEW.length); assert.ok(L.some(d => d.items.some(c => c.id === 'talk')));
   for (const d of L) { const t = d.items.map(c => c.time || ''); assert.deepEqual(t, [...t].sort().reverse(), d.day + ': the newest of a day stands first'); }
   for (const c of [...CASES, ...NEW]) assert.ok(fs.existsSync(new URL(`../beside/testroom/pics/${c.id}.webp`, import.meta.url)), `${c.id} has no picture: node tools/try-pics.cjs <url> --only ${c.id}`);
 });

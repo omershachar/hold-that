@@ -1,6 +1,6 @@
 // The board: the whiteboard everybody on this server shares, opened from the title. A column (Drafts, To do, Doing, Done or one somebody added) is a list of equal slots; a note dragged shows the slot it will land in, and pressed, it opens to be written on.
 // It is there only where the page's own server keeps one (GET /api/info says board), so a desktop copy with no server has no button for it. What a change may be is beside/services/board/rules.js.
-import { AREAS, BOARD, CLOTH, inOrder, slotAt, slotY } from './rules.js';
+import { AREAS, BOARD, CLOTH, TAGS, inOrder, slotAt, slotY, tagParts, tagsIn } from './rules.js';
 import { WORDS } from '../../../src/client/words.js';
 import { NEWS, touches } from '../news/news.js';
 import { store } from '../../../src/client/settings.js';
@@ -10,8 +10,11 @@ const $ = id => document.getElementById(id), W = WORDS.board, EVERY = 2500, LINK
 // a part of the game has one colour everywhere on the board
 const PART_HUES = { board: '#f5dc8a', watch: '#ff9a6b', tell: '#f3b79b', bots: '#b9e3a6', rooms: '#9fd6c8', ghost: '#d3c3f2', lab: '#8fd0a0', touch: '#bfe7f5', arms: '#ff8a8a', look: '#f2b6e0', menu: '#a9c4ff', friends: '#ffd08a' };
 const daysAgo = at => Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 864e5)), ageWord = at => { const d = daysAgo(at); return d ? W.days({ n: d }) : W.today; };
-// text with its links as links (https and http only), everything else as text
-function linked(text) { const out = []; let i = 0; for (const m of text.matchAll(LINK)) { if (m.index > i) out.push(text.slice(i, m.index)); const a = document.createElement('a'); a.href = m[0]; a.textContent = m[0].replace(/^https?:\/\//, '').slice(0, 48); a.target = '_blank'; a.rel = 'noopener noreferrer'; out.push(a); i = m.index + m[0].length; } if (i < text.length) out.push(text.slice(i)); return out; }
+// the tags (rules.js), each in its colour. Only in the test room, where the agents read the Board: anywhere else @claude is a word like another, for nobody would answer it
+const TAGGED = !!(import.meta.env && import.meta.env.VITE_TRY), TAG_HUES = { omer: '#f5dc8a', hillel: '#9fd6c8', claude: '#ffb08a', gemini: '#a9c4ff' };
+const tagged = text => TAGGED ? tagParts(text).map(p => { if (typeof p === 'string') return p; const m = document.createElement('mark'); m.className = 'bd-tag'; m.textContent = p.text; m.style.setProperty('--hue', TAG_HUES[p.tag]); return m; }) : [text];
+// text with its links as links (https and http only) and its tags as tags, everything else as text
+function linked(text) { const out = []; let i = 0; for (const m of text.matchAll(LINK)) { if (m.index > i) out.push(...tagged(text.slice(i, m.index))); const a = document.createElement('a'); a.href = m[0]; a.textContent = m[0].replace(/^https?:\/\//, '').slice(0, 48); a.target = '_blank'; a.rel = 'noopener noreferrer'; out.push(a); i = m.index + m[0].length; } if (i < text.length) out.push(...tagged(text.slice(i))); return out; }
 // Hebrew and Arabic read from the right, whoever's name stands before them
 const wayOf = t => /^[^A-Za-z]*[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(t || '') ? 'rtl' : 'ltr';
 // the link that opens the Board at one note, on the address this page came from. A page that is not on https has no clipboard of its own: the old way, from a field
@@ -101,7 +104,7 @@ export function initBoard({ close, sound = () => { }, useSetup = null }) {
   function paint(n) {
     let e = els.get(n.id); if (!e) { e = document.createElement('button'); e.className = 'bd-note'; e.dataset.id = n.id; e.append(document.createElement('i'), document.createElement('span'), document.createElement('small')); els.set(n.id, e); hold(e); }
     if ((e.dataset.pic || '') !== (n.pic || '')) { e.dataset.pic = n.pic || ''; e.firstChild.replaceChildren(...(n.pic ? [picOf(n.pic)] : [])); }
-    e.children[1].dir = wayOf(n.text); e.children[1].textContent = n.text || (n.voice ? W.voiceNote : ''); e.children[1].classList.toggle('mute', !n.text); e.classList.toggle('said', !!n.voice); e.classList.toggle('setup', !!n.setup);
+    e.children[1].dir = wayOf(n.text); e.children[1].replaceChildren(...tagged(n.text || (n.voice ? W.voiceNote : ''))); e.children[1].classList.toggle('mute', !n.text); e.classList.toggle('said', !!n.voice); e.classList.toggle('setup', !!n.setup);
     if ((e.dataset.voice || '') !== (n.voice || '')) { e.dataset.voice = n.voice || ''; e.querySelector('.bd-play')?.remove(); if (n.voice) e.append(playButton(n.voice, n.secs || 1, 'span')); }
     e.children[2].textContent = [n.from || n.by || W.nobody, ageWord(n.at), ...(n.says && n.says.length ? [W.says({ n: n.says.length })] : []), ...(hasLink(n) ? [W.link] : [])].join(' · '); e.dataset.age = daysAgo(n.at) < 1 ? 'new' : daysAgo(n.at) < 7 ? 'week' : 'old'; e.classList.toggle('talked', !!(n.says && n.says.length)); e.style.setProperty('--hue', hueOf(n.from || n.by));
   }
@@ -173,7 +176,7 @@ export function initBoard({ close, sound = () => { }, useSetup = null }) {
 
   // the answers under the open note, oldest first, and the newest in view: drawn again only when there is another
   function talk() { const n = B.open && B.open.id && B.notes.find(m => m.id === B.open.id), box = $('boardTalk'), pic = $('boardPic'), pk = n && n.pic || ''; if (pic.dataset.k !== pk) { pic.dataset.k = pk; pic.replaceChildren(...(pk ? [picOf(pk, true)] : [])); } pic.hidden = !pk; box.hidden = !n; if (!n) return; const says = n.says || [], key = n.id + ':' + says.length + ':' + (says.length ? says[says.length - 1].at : ''); if (box.dataset.k === key) return; box.dataset.k = key;
-    $('boardSays').replaceChildren(...(n.text.search(LINK) >= 0 ? [(() => { const li = document.createElement('li'); li.append(...linked(n.text).filter(x => typeof x !== 'string')); return li; })()] : []), ...says.map(s => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.by || W.nobody; b.style.setProperty('--hue', hueOf(s.by)); li.dir = wayOf(s.text); li.append(b, ' ', ...linked(s.text)); if (s.voice) li.append(' ', playButton(s.voice, s.secs || 1)); return li; })); $('boardSays').scrollTop = 1e6; }
+    $('boardSays').replaceChildren(...(n.text.search(LINK) >= 0 ? [(() => { const li = document.createElement('li'); li.append(...linked(n.text).filter(x => x.tagName === 'A')); return li; })()] : []), ...says.map(s => { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = s.by || W.nobody; b.style.setProperty('--hue', hueOf(s.by)); li.dir = wayOf(s.text); li.append(b, ' ', ...linked(s.text)); if (s.voice) li.append(' ', playButton(s.voice, s.secs || 1)); return li; })); $('boardSays').scrollTop = 1e6; }
   async function answer() { const id = B.open && B.open.id, text = $('boardSay').value.trim(); if (!id || B.saying) return; if (!text && !sayRec.pending) { $('boardSay').focus(); return; } B.saying = true; let v = {};
     if (sayRec.pending) { const u = await sayRec.upload(me()); if (!u) { B.saying = false; return; } v = u; } // (a recording that did not go stays, to be sent again)
     const r = await change({ op: 'say', id, text, ...v }); B.saying = false; if (r.ok) { sound(); $('boardSay').value = ''; sayRec.reset(); say(''); } $('boardSay').focus(); }
@@ -181,7 +184,7 @@ export function initBoard({ close, sound = () => { }, useSetup = null }) {
   // the one form: a new note (a: its column) or one that is there (id)
   function write(a, id = null) {
     const n = id && B.notes.find(m => m.id === id); if (id && !n) return; B.open = { a: n ? n.area : a, id, r: n && n.r }; sound(); $('boardText').value = n ? n.text : ''; $('boardAway').hidden = $('boardMove').hidden = !n; $('boardForm').hidden = false;
-    $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardUse').hidden = !(n && n.setup && useSetup); $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
+    if (TAGGED) $('boardForm').querySelector(n ? '.bd-say' : '.bd-head').append($('boardTags')); $('boardSay').value = ''; noteRec.reset(); sayRec.reset(); $('boardRec').hidden = !!n; $('boardUse').hidden = !(n && n.setup && useSetup); $('boardVoice').hidden = !(n && n.voice); $('boardVoice').replaceChildren(...(n && n.voice ? [playButton(n.voice, n.secs || 1)] : [])); $('boardTalk').dataset.k = ''; talk(); $('boardWhere').replaceChildren(...ids().map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = nameOf(k); b.setAttribute('aria-pressed', k === B.open.a); b.onclick = () => { B.open.a = k; for (const c of $('boardWhere').children) c.setAttribute('aria-pressed', c === b); }; return b; })); $('boardText').focus(); say('');
   }
   // a note a link asked for: opened to be read, from its first answer, with no keyboard coming up over it on a phone
   function seek() { const n = B.notes.find(m => m.id === B.want); if (!n) return false; B.want = null; if (B.open && B.open.id === n.id) return true; if (els.get(n.id)?.hidden) { B.old = true; draw(); } if (els.get(n.id)) show(els.get(n.id)); write(n.area, n.id); $('boardSays').scrollTop = 0; $('boardClose').focus({ preventScroll: true }); return true; }
@@ -203,6 +206,10 @@ export function initBoard({ close, sound = () => { }, useSetup = null }) {
   // closing keeps what was changed (there is no Keep button): a click or tap that starts outside the form, Escape, Enter. A press that starts inside and ends outside (a drag across the edge) is not a click outside
   $('boardSayBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7L4 12l6 5M4.5 12H14a6 6 0 0 1 6 6v1"/></svg><span></span>'; $('boardSayBtn').lastChild.textContent = W.say;
   addEventListener('pointerdown', e => { if (B.up && B.open && !$('boardForm').contains(e.target) && e.isPrimary !== false) closeNote(); }, true);
+  // whom it is for, one press each: under the text of a new note, under the answer of one that is there
+  if (TAGGED) { const row = document.createElement('div'); row.id = 'boardTags'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', W.tags);
+    row.append(...TAGS.map(t => { const b = document.createElement('button'); b.type = 'button'; b.className = 'bd-tag'; b.textContent = '@' + t; b.style.setProperty('--hue', TAG_HUES[t]);
+      b.onclick = () => { const f = $(B.open && B.open.id ? 'boardSay' : 'boardText'), v = f.value.trimEnd(); if (!tagsIn(v).includes(t) && v.length + t.length + 2 <= BOARD.text) f.value = `${v}${v && ' '}@${t} `; sound(); f.focus(); }; return b; })); $('boardForm').querySelector('.bd-head').append(row); }
   $('boardSayBtn').onclick = answer; $('boardSay').maxLength = BOARD.text; $('boardSay').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); answer(); } });
   // what is live, always in sight: the version, when, and its first sentence; pressed, the versions before it, newest first, each with the parts of the game it touched
   const live = NEWS[0]; $('boardLive').firstChild.textContent = `${W.live} v${live.v}`; $('boardLive').children[1].append(ageWord(live.date + 'T12:00:00Z') + ' · ' + live.items[0], ...chips(live));

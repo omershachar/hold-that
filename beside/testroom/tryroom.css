@@ -4,7 +4,17 @@
 .try-in{width:min(1180px,100%);padding:28px 20px;box-sizing:border-box}
 .try-in h1{font:700 34px/1.1 var(--display,inherit);margin:0 0 6px}.try-in h2{font:700 24px/1.1 var(--display,inherit);margin:0 0 14px}
 .try-in:has(.try-ver){padding-top:52px}.try-in:has(.try-ver) h1{display:inline-block;font-size:22px;margin:0 12px 8px 0}.try-say{display:inline-block;margin:0 0 8px}.try-ver{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:1;box-sizing:border-box;width:min(1140px,100%);margin:0;padding:9px 12px;background:#12314a;border-left:4px solid #44e8ff;font-size:15px;color:#a9b8ca;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.try-ver b{color:#fff;font-size:18px;margin-right:8px}
-.try-gfx{margin-left:auto;padding:4px 12px;border:1px solid #4d6a85;background:#182636;color:#c9d8e8;font:600 13px/1.2 var(--body,system-ui,sans-serif);cursor:pointer;border-radius:4px}.try-gfx b{font-size:13px;margin:0 0 0 4px;color:#9fd8ff}.try-gfx.on{background:#1b4f6e;border-color:#44e8ff;color:#fff;box-shadow:0 0 12px rgba(68,232,255,.28)}.try-gfx.on b{color:#7ff2ff}
+.case-item{display:flex;flex-direction:column}
+.case-item>button{flex:1}
+#tryList li:has(.case-log[open]){grid-column:1/-1}
+#tryList details.case-log{margin:0;background:#0d1724;border:1px solid #28364a;border-top:0}
+#tryList details.case-log>summary{min-height:28px;padding:3px 8px;background:#132336;border:0;border-top:1px solid #24384f;font-size:12px}
+#tryList details.case-log>summary b{font:600 12px/1.2 var(--body,system-ui,sans-serif);color:#7fd8ff}
+.case-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:12px}
+.case-note{background:#122030;border:1px solid #24384f;border-radius:5px;padding:10px 12px}
+.case-when{font:600 11px var(--mono,monospace);color:#44e8ff;letter-spacing:.04em;text-transform:uppercase}
+.case-note h3{margin:4px 0 6px;font:700 15px/1.25 var(--display,inherit);color:#fff}
+.case-note p{margin:0 0 5px;font-size:13px;line-height:1.4;color:#c8d7e6}.case-note p:last-child{margin-bottom:0}.case-note b{color:#e8f4ff;padding:0!important;font-size:13px!important}
 .try-note{color:#a9b8ca;margin:0 0 18px;font-size:15px}.try-warn{background:#4a2410;border-left:4px solid #ff9a4a;padding:10px 12px;margin:0 0 16px}
 #tryList details{margin:0 0 6px}#tryList summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px;padding:2px 12px;background:#18222f;border:1px solid #3a4d66;cursor:pointer;list-style:none}#tryList summary::-webkit-details-marker{display:none}
 #tryList summary b{font:700 17px/1.2 var(--display,inherit);color:#7fc8ff}#tryList summary b::before{content:'\25B8';display:inline-block;width:1.1em}#tryList details[open]>summary b::before{content:'\25BE'}#tryList summary span{color:#a9b8ca;font-size:14px}#tryList summary:focus-visible{outline:2px solid #7fc8ff;outline-offset:2px}#tryList details ol{margin:6px 0 12px}
@@ -52,7 +62,7 @@ body.live #tryRemote,body.live #tryTab{display:none}#tryRemote .rc-fold{float:ri
 #tryTab i{width:12px;height:20px;border:2px solid #9fd8ff;border-radius:4px;box-sizing:border-box}
 @media (max-width:760px),(pointer:coarse){#tryTab{top:22%;bottom:auto;right:auto;left:calc(4px + env(safe-area-inset-left,0px))}#tryRemote .rc-keys kbd,#tryRemote .rc-foot kbd{display:none}}
 #tryRemote .rc-list kbd:empty{visibility:hidden}
-#tryRemote .rc-foot [data-a="hide"]{display:none}#tryRemote.up .rc-foot [data-a="hide"]{display:block}#tryRemote .rc-foot button.on{background:#7fc8ff;color:#06101a;font-weight:600}
+#tryRemote .rc-foot [data-a="hide"]{display:none}#tryRemote.up .rc-foot [data-a="hide"]{display:block}
 #tryList .peek{flex:1;display:flex;justify-content:flex-end;gap:4px;height:32px;overflow:hidden;flex-wrap:wrap}#tryList .peek img{display:block;width:57px;height:32px;object-fit:cover}#tryList details[open]>summary .peek{visibility:hidden}
 @media (max-width:760px){#tryList ol{grid-template-columns:repeat(2,minmax(0,1fr))}#tryList summary b{white-space:nowrap}}
 @media (max-width:760px){.try-ver{font-size:12px;padding:8px 10px}.try-ver b{font-size:15px;margin-right:6px}}

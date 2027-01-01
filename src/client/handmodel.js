@@ -21,6 +21,12 @@ export const POSES = {
   fist: { c: [[1.12, 1.5, 0.75], [1.18, 1.52, 0.78], [1.22, 1.52, 0.78], [1.28, 1.48, 0.75]], s: 0.05, t: [[-0.34, -0.72, -0.6], [0.3, -0.62, -0.72], [0.86, -0.3, -0.4]] },
   // round a handle that lies across the palm (GRIP: its middle), the thumb down over the first two fingers
   grip: { c: [[0.92, 1.28, 0.72], [1.0, 1.3, 0.74], [1.04, 1.3, 0.76], [1.1, 1.2, 0.74]], s: 0.05, t: [[-0.36, -0.8, -0.48], [0.1, -0.8, -0.6], [0.66, -0.52, -0.55]] },
+  // locked tight around a swinging rope under load, thumb clamped firmly over the index knuckle
+  rope: { c: [[1.04, 1.38, 0.78], [1.1, 1.42, 0.8], [1.14, 1.42, 0.8], [1.18, 1.35, 0.78]], s: 0.03, t: [[-0.32, -0.76, -0.56], [0.16, -0.78, -0.6], [0.72, -0.44, -0.52]] },
+  // support hand cradling a rifle, sniper or shotgun fore-end: fingers cupped round the underside, thumb high and forward along the rail
+  fore: { c: [[0.56, 0.86, 0.48], [0.68, 0.94, 0.54], [0.76, 1.0, 0.58], [0.84, 1.02, 0.6]], s: 0.22, t: [[-0.52, -0.32, -0.79], [-0.28, -0.2, -0.94], [-0.12, -0.08, -0.99]] },
+  // support hand wrapping a handgun grip in a thumbs-forward two-handed hold
+  cup: { c: [[0.82, 1.12, 0.6], [0.86, 1.16, 0.62], [0.9, 1.18, 0.64], [0.94, 1.14, 0.62]], s: 0.06, t: [[-0.36, -0.3, -0.88], [-0.14, -0.2, -0.97], [-0.04, -0.1, -0.99]] },
   // round a weapon's grip, the first finger along the trigger
   trigger: { c: [[0.35, 0.62, 0.35], [1.0, 1.3, 0.74], [1.04, 1.3, 0.76], [1.1, 1.2, 0.74]], s: 0.05, t: [[-0.42, -0.66, -0.62], [-0.05, -0.62, -0.78], [0.14, -0.4, -0.9]] },
   // the first finger out, the rest shut
@@ -55,6 +61,6 @@ export function handGeometry({ n, tris, lo, hi, data }) {
 export function makeHand(geo, mat, left = false) {
   const root = new THREE.Group(), mesh = new THREE.SkinnedMesh(geo, mat), at = newBones(), mix = newHandPose(), bones = at.map(() => new THREE.Bone()); mesh.frustumCulled = false; for (const b of bones) mesh.add(b);
   poseBones(POSES.bind, at); bones.forEach((b, i) => b.position.copy(at[i].p)); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); root.add(mesh); if (left) root.scale.x = -1;
-  root.pose = p => { poseBones(p, at); for (let i = 1; i < 16; i++) { bones[i].position.copy(at[i].p); bones[i].quaternion.copy(at[i].q); } }; let was = -1, wasPt = 0;
-  root.close = (k, pt = 0) => { if (k === was && pt === wasPt) return; was = k; wasPt = pt; shutPose(k, mix); root.pose(pt > 0 ? mixPose(mix, POSES.point, pt, mix) : mix); }; return root;
+  root.pose = p => { poseBones(p, at); for (let i = 1; i < 16; i++) { bones[i].position.copy(at[i].p); bones[i].quaternion.copy(at[i].q); } }; let was = -1, wasPt = 0, wasAlt = null, wasAltW = 0;
+  root.close = (k, pt = 0, alt = null, altW = 0) => { if (k === was && pt === wasPt && alt === wasAlt && altW === wasAltW) return; was = k; wasPt = pt; wasAlt = alt; wasAltW = altW; shutPose(k, mix); if (pt > 0) mixPose(mix, POSES.point, pt, mix); if (alt && altW > 0) mixPose(mix, alt, altW, mix); root.pose(mix); }; return root;
 }

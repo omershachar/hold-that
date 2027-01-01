@@ -1,0 +1,922 @@
+[
+ {
+  "name": "a sniper battle is as it was before mixed arms: the same hash, events and snapshots over 600 ticks of bots",
+  "file": ""
+ },
+ {
+  "name": "a standard battle is as it was before mixed arms: the same hash, events and snapshots over 600 ticks of bots",
+  "file": ""
+ },
+ {
+  "name": "a team fight: everyone stops where he is, and goes on with the speed he had",
+  "file": ""
+ },
+ {
+  "name": "asteroid-field: few enough boxes, inside the room, none overlapping, a way from gate to gate, the gates clear, fair to both sides",
+  "file": ""
+ },
+ {
+  "name": "asteroid-field: the same battle twice steps to the same hash, and nobody is ever left inside a box",
+  "file": ""
+ },
+ {
+  "name": "city: wherever a soldier can be and however he is turned, the camera is inside nothing, and it moves no more than a step a frame as he flies and turns",
+  "file": ""
+ },
+ {
+  "name": "deep: wherever a soldier can be and however he is turned, the camera is inside nothing, and it moves no more than a step a frame as he flies and turns",
+  "file": ""
+ },
+ {
+  "name": "hull: wherever a soldier can be and however he is turned, the camera is inside nothing, and it moves no more than a step a frame as he flies and turns",
+  "file": ""
+ },
+ {
+  "name": "sphere: wherever a soldier can be and however he is turned, the camera is inside nothing, and it moves no more than a step a frame as he flies and turns",
+  "file": ""
+ },
+ {
+  "name": "the army: everyone stops where he is, and goes on with the speed he had",
+  "file": ""
+ },
+ {
+  "name": "the longest mail fits in what ../hub shows, with our own words first, and the rest can be asked for",
+  "file": "beside/hub/mail/mail.test.mjs"
+ },
+ {
+  "name": "a guest's room builds a fork's branch when it comes, measured against our main, and keeps the last good build up until then",
+  "file": "beside/hub/room/room.test.mjs"
+ },
+ {
+  "name": "a wrong code is refused, the right code gets a token that opens the files, and a right code is never counted",
+  "file": "beside/services/extras/extras.test.mjs"
+ },
+ {
+  "name": "an IPv6 address is limited by its /64, and at most two hashes run at once",
+  "file": "beside/services/extras/extras.test.mjs"
+ },
+ {
+  "name": "five wrong codes lock an address to one try every so often, and the right code still gets in then; another address is not touched",
+  "file": "beside/services/extras/extras.test.mjs"
+ },
+ {
+  "name": "online: a plug-in's edit reaches every page in the room and a late joiner; a player cannot make one, by a command or by asking the plug-in without unlocking",
+  "file": "beside/services/extras/world-reshape.test.mjs"
+ },
+ {
+  "name": "with no edit, the City, the Steel Cube and the Sphere step as they did: the same hash every tick as a twin world, over 960 ticks",
+  "file": "beside/services/extras/world-reshape.test.mjs"
+ },
+ {
+  "name": "the counters move when a client makes a room and a battle runs",
+  "file": "beside/services/status/status.test.mjs"
+ },
+ {
+  "name": "bots given every weapon fight with the gun and the blade, and none is left holding a grenade",
+  "file": "test/allarms.test.mjs"
+ },
+ {
+  "name": "With grenades on the bots of a team fight throw them",
+  "file": "test/allgrenades.test.mjs"
+ },
+ {
+  "name": "bots charge a push as anyone does: the harder, the longer the legs bend, for all to see",
+  "file": "test/anim.test.mjs"
+ },
+ {
+  "name": "every arena mode builds, plays out all-AI to a result, and replays identically from its seed",
+  "file": "test/arena.test.mjs"
+ },
+ {
+  "name": "a battle with no minds, or empty ones, steps to the same hash",
+  "file": "test/botlab.test.mjs"
+ },
+ {
+  "name": "a drill with a mind for each side and no pilot has a commander on both, and the first side fights instead of waiting for orders",
+  "file": "test/botlab.test.mjs"
+ },
+ {
+  "name": "a recording is the battle itself: its last frame is where a plain run of the same seed ends",
+  "file": "test/botlab.test.mjs"
+ },
+ {
+  "name": "in a team fight a side's level is its own: the better side freezes more over many battles",
+  "file": "test/botlab.test.mjs"
+ },
+ {
+  "name": "the measurements read a recording: shares are shares, and openings count what differs between battles",
+  "file": "test/botlab.test.mjs"
+ },
+ {
+  "name": "a bot's command stream, sent by a pilot, is the same battle to the last bit: duel, blades, a whole drill",
+  "file": "test/bots.test.mjs"
+ },
+ {
+  "name": "a bot at the wheel flies one who hangs on top round the whole city without losing him, and comes back when he lets go",
+  "file": "test/car.test.mjs"
+ },
+ {
+  "name": "from the roof, standing still or flying, a blast of the shotgun leaves by the look, and the one who fired it stays on",
+  "file": "test/car.test.mjs"
+ },
+ {
+  "name": "the bot at the wheel shakes who rides on top: a hand kept on the weapon and he is thrown, let go when he slips and he stays",
+  "file": "test/car.test.mjs"
+ },
+ {
+  "name": "a chase replays to the same hashes",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "a policeman whose swing is over gives the turn up and rests before he has another",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "a rod is drawn back for CHASE.wind ticks where everybody can read it, far longer than a sword",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "a roof, a terrace and the top of a wall are no safe place: they come up after him",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "each of the three gets to his own place, whichever side of him he was on when they caught him: one at each arm, and the third behind him, never stuck in front",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "nobody is held with his sword on him: a rod knocks it away, and it lies in the room",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "nobody turns like a top while the rules walk him: the three who hold him stand upright and look where they face, and so does he",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "once they have seen him and lost him for long enough he is free",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "pulling against them all the way ends in the cell too, and fewer than three never have him the first time",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "somebody who stands still in the street is caught, and wakes up in the cell with nothing in his hands",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "taken beside a wall or in a corner, the one before his face is there and nobody else stands in his eyes",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "the three who walk him face the way they walk, all the way to the car and to the cell",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "they take him down hard: tackled, on the floor with one of them before his face who threatens him, cuffed, hit on the way and against the car",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "torn loose on the way to the car he runs in cuffs, with no rope and no weapon, one pair of hands brings him down again, and each time it is harder",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "torn loose, the ones who had him lie on the ground: he runs over them with nobody in his cuffed hands, whatever way he goes, and they get him again",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "while he has his sword only a few policemen at a time have the turn to swing, and only they wind a rod up",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "with his back to a wall they get him too: the sword a rod knocks away flies where there is room, not off the wall back into his hand",
+  "file": "test/chase.test.mjs"
+ },
+ {
+  "name": "a Command Range world stepped a minute hashes the same twice",
+  "file": "test/command-range.test.mjs"
+ },
+ {
+  "name": "an order in the Command Range moves the squad as in the drill",
+  "file": "test/command-range.test.mjs"
+ },
+ {
+  "name": "the Command Range has only our army and six frozen targets",
+  "file": "test/command-range.test.mjs"
+ },
+ {
+  "name": "a block leader whose legs freeze while gathering calls the assault off, and nobody stays gathered",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "a commander picks its own moment: blocks differ from seed to seed, and the same seed gives the same block",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "a line army forms an assault block, flies it at the enemy, and it comes apart on arrival",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "an enemy that bunches up gets a block flown at it, long before the clock says so",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "blades-only capture the flag still goes for the flag",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "every mode plays on The Deep, deterministically, and nobody leaves it",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "guns only and blades only issue what they say, and the arms survive a respawn",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "hand to hand happens, in flights that chain, with no clump that lasts and nobody flying forever",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "in the room the ranges were tuned for, an army that set up first stays on its stars; in a bigger one it goes looking",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "The Deep: armies meet, and they cross the waist by its gaps",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "the Drift keeps its own way of moving: no kicks, no swings, no folds",
+  "file": "test/contact.test.mjs"
+ },
+ {
+  "name": "two bots in a duel in the City: the debrief of either is counted from the rules' events alone, and what one froze the other was",
+  "file": "test/debrief.test.mjs"
+ },
+ {
+  "name": "every star and every soldier of a dojo duel and a dojo team battle is inside the walls, and no star is within 5 m of the centre",
+  "file": "test/dojo.test.mjs"
+ },
+ {
+  "name": "over real sockets: a Drift pilot drops, shatters, reconnects with the token and is back in",
+  "file": "test/drift.test.mjs"
+ },
+ {
+  "name": "two halves given the same choice step one battle, whichever side each sits on",
+  "file": "test/duoplan.test.mjs"
+ },
+ {
+  "name": "two players can play every mode there is, in every room it has, and each choice makes a battle with a seat for each",
+  "file": "test/duoplan.test.mjs"
+ },
+ {
+  "name": "a normal world hashes after 600 ticks exactly as it did before endless ropes existed",
+  "file": "test/endless.test.mjs"
+ },
+ {
+  "name": "an endless world replays to the same hash from its seed and command log",
+  "file": "test/endless.test.mjs"
+ },
+ {
+  "name": "a connection creates one room every two seconds, and is told when it may not",
+  "file": "test/exhaustion.test.mjs"
+ },
+ {
+  "name": "coming back to it picks up where it was, with no burst of catch-up",
+  "file": "test/exhaustion.test.mjs"
+ },
+ {
+  "name": "the men on roofs far from him rest where they stand, and wake when he comes",
+  "file": "test/far.test.mjs"
+ },
+ {
+  "name": "the same seed and the same commands give the same city",
+  "file": "test/far.test.mjs"
+ },
+ {
+  "name": "the same seed and the same commands give the same city, whoever rests",
+  "file": "test/far.test.mjs"
+ },
+ {
+  "name": "the whole field is awake while the flags are played for, and nobody rests in a room that is not a city",
+  "file": "test/far.test.mjs"
+ },
+ {
+  "name": "A battle at Normal, asked for or not, is the battle it always was, to the hash",
+  "file": "test/firerate.test.mjs"
+ },
+ {
+  "name": "A page on a server, whose commands land every second or third tick, gets the shots the fire rate promises too",
+  "file": "test/firerate.test.mjs"
+ },
+ {
+  "name": "Bots follow the fire rate too: more shots at the fastest than at Normal, and fewer at the slowest",
+  "file": "test/firerate.test.mjs"
+ },
+ {
+  "name": "Each gun fires as many times Normal's shots in ten seconds as the battle's fire rate says, none of them lost to rounding",
+  "file": "test/firerate.test.mjs"
+ },
+ {
+  "name": "a rope that runs out as he flies away from it takes no more than a fifth of his speed, level, up, down and at a slant, with W held or not, and gives him none",
+  "file": "test/flow.test.mjs"
+ },
+ {
+  "name": "bots alone play it over the whole city: both sides capture, and nobody stands still for long",
+  "file": "test/games.test.mjs"
+ },
+ {
+  "name": "he closes in, cuts, and never leaves the roof, whatever the seed",
+  "file": "test/games.test.mjs"
+ },
+ {
+  "name": "the teams fight it out on foot, never leave the roof, and somebody wins, whatever the seed",
+  "file": "test/games.test.mjs"
+ },
+ {
+  "name": "a drill goes on round a ghost, and a battle with one replays to the same hash",
+  "file": "test/ghost.test.mjs"
+ },
+ {
+  "name": "a duel in the City between two bots runs 60 s with every number finite and nobody under the ground, and replays to the same hash",
+  "file": "test/gravity.test.mjs"
+ },
+ {
+  "name": "a world with no gravity hashes exactly as it did before gravity existed, in every room and whether or not it is told gravity is 0",
+  "file": "test/gravity.test.mjs"
+ },
+ {
+  "name": "a level-2 bot wins strictly more duels in the City against a level-0 bot than it loses, with at least 6 of 12 decided",
+  "file": "test/gravitybot.test.mjs"
+ },
+ {
+  "name": "two level-1 bots among pillars fly on their ropes, mostly off the ground and under the top speed anything may fly (GRAV.hard), swing at least 3 times and land over 1 a minute on average, each lands some, down themselves under once a minute, and replay to the same hash",
+  "file": "test/gravitybot.test.mjs"
+ },
+ {
+  "name": "the grid answers every question about the boxes exactly as asking every box does: in every kind of room, on cell edges, along the axes, for rays of no length and sweeps wider than a cell",
+  "file": "test/grid.test.mjs"
+ },
+ {
+  "name": "a bot with every weapon goes between its gun and its blade with no stop at the others",
+  "file": "test/handgun.test.mjs"
+ },
+ {
+  "name": "a bot with the handgun answers an enemy past the handgun's reach from the star or the flag it was told to keep, and waits longer between its pulls there than close in",
+  "file": "test/handgun.test.mjs"
+ },
+ {
+  "name": "one address is held to its own share, and a leaving lobby gives its soldiers back",
+  "file": "test/hostile.test.mjs"
+ },
+ {
+  "name": "a duel on the hull ends, and a drill of full armies there is still fought after a minute with nobody inside anything",
+  "file": "test/hull.test.mjs"
+ },
+ {
+  "name": "the Sphere, the Steel Cube and the Deep hash after 600 ticks exactly as they did before the hull",
+  "file": "test/hull.test.mjs"
+ },
+ {
+  "name": "twelve a side fight on the hull on three seeds: each ends inside its time with freezes on both sides and no suit ever inside a piece or a star",
+  "file": "test/hull.test.mjs"
+ },
+ {
+  "name": "the record is a ring of fixed size: eight seconds of snapshots, 20 a second, however long the battle",
+  "file": "test/lastkill.test.mjs"
+ },
+ {
+  "name": "a kerb and a stair are walked up at a slant, backward and at half a stick with none of his pace lost and no jump in where he is",
+  "file": "test/ledge.test.mjs"
+ },
+ {
+  "name": "in 200 approaches to the edges of the Playground he is never in a box, and nothing of a climb takes more than 4 m/s or 0.25 m in a tick",
+  "file": "test/ledge.test.mjs"
+ },
+ {
+  "name": "a locked suit keeps its legs; a timer does not outlive a respawn or follow a pilot in",
+  "file": "test/legs.test.mjs"
+ },
+ {
+  "name": "a mirror sees legs thaw, and its pilot knows a star when it holds one",
+  "file": "test/legs.test.mjs"
+ },
+ {
+  "name": "legs thaw on the timer, and only once",
+  "file": "test/legs.test.mjs"
+ },
+ {
+  "name": "more shots on the shield do not restart the legs",
+  "file": "test/legs.test.mjs"
+ },
+ {
+  "name": "a battle can have no lines: nobody fires one, the rule is the same for bots, and the world remembers across the wire",
+  "file": "test/line.test.mjs"
+ },
+ {
+  "name": "a copy of the battle is played in and the battle itself stays exactly as it was",
+  "file": "test/livetry.test.mjs"
+ },
+ {
+  "name": "somebody out of a battle of bots stands still while it goes on round him, and is his bot's again after",
+  "file": "test/livetry.test.mjs"
+ },
+ {
+  "name": "a noisy scenario: the same scenario quiet and with the Board, Tell us, moments and status page in use, side by side",
+  "file": "test/load.test.mjs"
+ },
+ {
+  "name": "the quick matrix's smallest scenario runs on a server of its own and the report has its shape",
+  "file": "test/load.test.mjs"
+ },
+ {
+  "name": "a standard world hashes over 600 ticks of bot play as it did before the new weapons",
+  "file": "test/m24.test.mjs"
+ },
+ {
+  "name": "a full push from a seat on a server coils for its charge time in real time before it goes",
+  "file": "test/mcp-serve.test.mjs"
+ },
+ {
+  "name": "over HTTP a session in use is not closed for being idle",
+  "file": "test/mcp-serve.test.mjs"
+ },
+ {
+  "name": "server_join makes a room for an arena battle and a chosen map, not only versus and 1 to 3",
+  "file": "test/mcp-serve.test.mjs"
+ },
+ {
+  "name": "swap_weapon changes what fire does, both ways",
+  "file": "test/mcp-swap.test.mjs"
+ },
+ {
+  "name": "flying past a star is not a landing: wait keeps going until the flight really ends",
+  "file": "test/mcp.test.mjs"
+ },
+ {
+  "name": "in a bot battle on the hull a bot takes the gun, fires it and freezes suits with it, and the battle still ends",
+  "file": "test/mg.test.mjs"
+ },
+ {
+  "name": "a battle of the new mind replays to the same hash, and the old mind is the one a battle has when it does not say",
+  "file": "test/mind.test.mjs"
+ },
+ {
+  "name": "a soldier's place on his star has an enemy in its sight more often than the old cover point has",
+  "file": "test/mind.test.mjs"
+ },
+ {
+  "name": "squads of the squad mind cross one while another covers it from its star, fall back together, and the battle replays; the new mind does none of it",
+  "file": "test/mind.test.mjs"
+ },
+ {
+  "name": "the new mind wastes less aim, opens in more than one way, and beats the old from both gates",
+  "file": "test/mind.test.mjs"
+ },
+ {
+  "name": "a bot dealt the sniper's arms fires an M24, and a bot dealt a gun fires the gun",
+  "file": "test/mixed.test.mjs"
+ },
+ {
+  "name": "a mixed battle replays to the same hash from its seed and command log, deals and all, and its hash tells two loadouts apart",
+  "file": "test/mixed.test.mjs"
+ },
+ {
+  "name": "a jump pressed at any moment of going up an edge leaves it once with all his speed over the ground, is caught by it no second time, and is on no ground till it lands",
+  "file": "test/momentum.test.mjs"
+ },
+ {
+  "name": "running, jumping and dropping round the Playground no tick takes more than 4 m/s from him that is not a hit head-on, and it replays",
+  "file": "test/momentum.test.mjs"
+ },
+ {
+  "name": "a crawl goes out of a gate tunnel over its lip and round its far corner, in the round room and the square one",
+  "file": "test/movement.test.mjs"
+ },
+ {
+  "name": "W held on a wall while the look crosses straight out from it never turns the crawl by more than a few degrees a tick",
+  "file": "test/movement.test.mjs"
+ },
+ {
+  "name": "bots in every kind of room fight as they did before the table, tick by tick",
+  "file": "test/moves.test.mjs"
+ },
+ {
+  "name": "one flight in the City, with each of its two old options, both and neither, goes as it did before the table, tick by tick",
+  "file": "test/moves.test.mjs"
+ },
+ {
+  "name": "a seat whose player went to another room reads as gone, can't inherit the host, and a broken room closes no socket elsewhere",
+  "file": "test/net.test.mjs"
+ },
+ {
+  "name": "over real sockets: a page's netstat and the commands the server saw arrive show on /api/status for both players of a duel",
+  "file": "test/netstatus.test.mjs"
+ },
+ {
+  "name": "a policeman who sees him put somebody down comes for him; behind a wall, far off or behind his back nobody does",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "caught, in the cell, sorry, out: he is in the same city, a game begins there, and hitting one brings them again",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "he drives off in the car: the ones it throws are after him, no hand reaches into it as it flies, and standing they pull him out",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "hit a policeman and they are after him, and no game begins while they are",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "nobody is after him in the city at peace: two policemen stand at the station and the games wait",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "policemen walk a beat in the streets round him, at a walk, and hitting one of those brings them all",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "unseen long enough he is free again, and the same policemen come the next time",
+  "file": "test/onecity.test.mjs"
+ },
+ {
+  "name": "a fall into the river from high up hurts nobody: he comes up and is carried along",
+  "file": "test/opencity.test.mjs"
+ },
+ {
+  "name": "he swims to the bank with half a stick or a whole one, and the jump key gets him out on the quay",
+  "file": "test/opencity.test.mjs"
+ },
+ {
+  "name": "the police run him down in it, and the way ends in the same cell",
+  "file": "test/opencity.test.mjs"
+ },
+ {
+  "name": "a bot on a machine gun gets off it when its player gives its toon an order, and does not cross the room for one",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a bot sent to hold a star that finds itself drifting away from it turns back on its jets and reaches it",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to follow a pilot standing on a wall gathers beside him on that wall",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to follow a pilot who is put Out holds the star nearest it, not a star from an older order, until he is back",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to hold a star lands on it and stays on it under fire, rather than kicking off it for the far side",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to lock on a pilot comes to him and links into his block",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to rush the gate puts soldiers on the enemy gate's corners",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "a squad told to spread out stays on the stars it was given once it reaches them",
+  "file": "test/orders.test.mjs"
+ },
+ {
+  "name": "one in cuffs cannot go anywhere, the police leave him for the other, and a friend beside him has him out with a sword and a moment of peace",
+  "file": "test/pair.test.mjs"
+ },
+ {
+  "name": "the same commands give the same chase: two pages that step it side by side stay in step",
+  "file": "test/pair.test.mjs"
+ },
+ {
+  "name": "they are free only when nobody has seen either of them, and nobody is in cuffs",
+  "file": "test/pair.test.mjs"
+ },
+ {
+  "name": "two who stand still are both cuffed, and that is the end of it: nobody is walked to a cell",
+  "file": "test/pair.test.mjs"
+ },
+ {
+  "name": "two pages far apart play one battle at full speed, on screens of different speed",
+  "file": "test/pairfar.test.mjs"
+ },
+ {
+  "name": "a blast of the shotgun puts one of them down once, stops at him, and does nothing past its range",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "a full street costs less than its budget a tick, and the same seed gives the same crowd",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "a slow touch of the car, or a brush of its side at speed, only makes him stumble, and he walks on",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "far behind him nobody is left, and round him there are people again",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "from a car that comes down the street they run aside and never along it, those who see one hit before them too, and nobody runs back into it",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "hit by the car as it drives he goes down, gets up angry and comes at the one who did it",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "one cut makes him stumble and turns him on you, the third puts him down, none kills, and up again he hits back",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "the car at its full speed kills him, and he stays where he lies",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "the streets round him fill, they walk about, and nobody walks in the river, in a wall or on a roof",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "they see the car coming: at a fair speed most are out of its way, and at full speed out of nowhere some are hit",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "they stand well apart, and stay so as they walk",
+  "file": "test/people.test.mjs"
+ },
+ {
+  "name": "dropped from anywhere in the air with no key held, a soldier ends standing on something, whole, and can walk on from there",
+  "file": "test/playground.test.mjs"
+ },
+ {
+  "name": "a policeman can be added in every mode and every room, and he is near you, inside, with his rod in his hand",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "a second call waits for the first, a call is not taken for you or for a policeman, and the same one makes the same battle",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "called on somebody, the police come, hold them, take them away and are gone themselves, and nobody taken to jail ever comes back",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "he comes for the player, takes the sword out of a hand first, and only the next blow freezes",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "in the chase one more comes at once, beside the ones it sends, and in the cell he stands at the gate",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "tagged, every policeman goes after that one, on either side, and back to the player when the tag is taken off",
+  "file": "test/police-anywhere.test.mjs"
+ },
+ {
+  "name": "every event of an honest battle still crosses the wire, a shot with its line and a burst with whom it reached included",
+  "file": "test/protocol-pollution.test.mjs"
+ },
+ {
+  "name": "a steady rate above the limit keeps getting through at the limit",
+  "file": "test/rate.test.mjs"
+ },
+ {
+  "name": "Catching up in slices reaches exactly the clip's first tick, on the same hash as a world stepped straight there, and leaves no event behind to be heard",
+  "file": "test/reel.test.mjs"
+ },
+ {
+  "name": "The rig plays the same twice: the same camera at the same tick",
+  "file": "test/reel.test.mjs"
+ },
+ {
+  "name": "the lag relay hands every byte on in the order it was sent, however the delays fall",
+  "file": "test/relay.test.mjs"
+ },
+ {
+  "name": "downloads of a kept film dropped after the first part leave no file open on the host",
+  "file": "test/robust.test.mjs"
+ },
+ {
+  "name": "a room with no gravity never rolls: Tuck into a wall at 12 m/s is what it always was",
+  "file": "test/roll.test.mjs"
+ },
+ {
+  "name": "an order reaches its own side only, a refusal its own pilot only, and a watcher hears neither",
+  "file": "test/room-events.test.mjs"
+ },
+ {
+  "name": "a host alone stops everyone and is told, nobody can while another person is in the battle, and they go on when somebody comes in",
+  "file": "test/room-still.test.mjs"
+ },
+ {
+  "name": "a rope never catches the sky or a side of the room nobody sees, in the Playground and the City, wherever he is and looks",
+  "file": "test/ropeaim.test.mjs"
+ },
+ {
+  "name": "a rope too long for the ground winds in by itself, smoothly, until the swing clears the ground by two metres",
+  "file": "test/ropeswing.test.mjs"
+ },
+ {
+  "name": "with Grab and W held on a rope, all the way or let go or pressed as it winds, no tick moves him farther than his speed does, from the street or a wall",
+  "file": "test/ropeswing.test.mjs"
+ },
+ {
+  "name": "a rope that goes taut at 10, 20 or 30 m/s, across it, at a slant or straight against it, never pulls harder than its limit, and he keeps hold of it",
+  "file": "test/ropeweight.test.mjs"
+ },
+ {
+  "name": "down the street from rope to rope no rope jerks him, and a chain that meets no wall has no tick over 4 m/s at all",
+  "file": "test/ropeweight.test.mjs"
+ },
+ {
+  "name": "two ropes keep him under 45 m/s and never jerk him, wound in or not",
+  "file": "test/ropeweight.test.mjs"
+ },
+ {
+  "name": "clear leaves a city's own people, as it always did; with all they go too, nobody comes back and no game begins",
+  "file": "test/sandbox-places.test.mjs"
+ },
+ {
+  "name": "each of the Open City's scenes opens, with its game waiting or its car driven, and is the test room's moment of that name",
+  "file": "test/sandbox-places.test.mjs"
+ },
+ {
+  "name": "over real sockets: a frozen player's line reaches both players and a watcher, cut to its length; the living, a line too soon and an empty one reach nobody",
+  "file": "test/say.test.mjs"
+ },
+ {
+  "name": "every scene loads, every op it sends is done, and its hash is the same twice",
+  "file": "test/scenes.test.mjs"
+ },
+ {
+  "name": "a battle of today replays to the same hash, and one that does not ask for the new weapons hashes as it did before them",
+  "file": "test/shotgun.test.mjs"
+ },
+ {
+  "name": "In a world with a star the grenadier bots throw grenades, and in a world without one no bot does",
+  "file": "test/showreel.test.mjs"
+ },
+ {
+  "name": "The showreel replays: in every clip the star puts out the same suits with the same weapons at the same ticks, and the world is at the recorded hash when the clip ends",
+  "file": "test/showreel.test.mjs"
+ },
+ {
+  "name": "The star is a sniper: in a minute it fires the rifle far more than the gun, launches again and again, and each landing is a perch moment",
+  "file": "test/showreel.test.mjs"
+ },
+ {
+  "name": "The star is the star in a drill as well, where nobody comes back",
+  "file": "test/showreel.test.mjs"
+ },
+ {
+  "name": "Bots show their squad the enemy they pick and the star they are sent to, as signs",
+  "file": "test/signs.test.mjs"
+ },
+ {
+  "name": "Signs change nothing in a battle: it steps to the same hash with the bots signing and without",
+  "file": "test/signs.test.mjs"
+ },
+ {
+  "name": "an all-AI battle resolves inside the time limit and stays fast",
+  "file": "test/sim.test.mjs"
+ },
+ {
+  "name": "same seed and same commands replay to the same state (lockstep / desync check prerequisite)",
+  "file": "test/sim.test.mjs"
+ },
+ {
+  "name": "every mode plays on the sphere, deterministically, with armies that actually go somewhere",
+  "file": "test/sphere.test.mjs"
+ },
+ {
+  "name": "a log stream that stops reading is dropped instead of buffered",
+  "file": "test/static.test.mjs"
+ },
+ {
+  "name": "everyone is given other weapons at once, from a mixed battle to one kind and back, and the fight goes on",
+  "file": "test/stop.test.mjs"
+ },
+ {
+  "name": "in today's worlds bots cut at the chest: in a team fight with blades well under half of the cuts land on legs",
+  "file": "test/swingbots.test.mjs"
+ },
+ {
+  "name": "over six dojo duels a level-2 bot freezes a level-0 bot more often than it is frozen",
+  "file": "test/swingbots.test.mjs"
+ },
+ {
+  "name": "over six dojo duels bots at the middle level chain at least a few swings",
+  "file": "test/swingbots.test.mjs"
+ },
+ {
+  "name": "over six dojo duels bots chain many swings, some of them up to the chain's limit",
+  "file": "test/swingbots.test.mjs"
+ },
+ {
+  "name": "over twenty-four dojo duels two bots clash blades in at least four, and most of the duels end by score",
+  "file": "test/swingbots.test.mjs"
+ },
+ {
+  "name": "on an upright phone your helmet stays off the crosshair with a wall at your back, the hand that holds a ceiling too, and the camera is inside nothing (the crosshair once burned a hole in the helmet and cut the arm off)",
+  "file": "test/thirdcam.test.mjs"
+ },
+ {
+  "name": "nothing in the game is unused: an export nothing names is deleted, or says in its file why it is kept",
+  "file": "test/tidy.test.mjs"
+ },
+ {
+  "name": "a ghost who lets time run back past the hit is in his body again, in the very battle it was",
+  "file": "test/timeback.test.mjs"
+ },
+ {
+  "name": "it goes no further back than the seconds kept, and a battle that was changed from outside is not passed off as the same",
+  "file": "test/timeback.test.mjs"
+ },
+ {
+  "name": "a battle of your own can be joined in any body of either side, and its commanders stay",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "a ghost with no body of his own comes in, moves somebody, enters a body, and it all replays",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "a ghost's doings, and a battle he left standing still, are in the timeline too",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "a hand from outside moves, throws and freezes somebody at a second, and everything before it stays as it was",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "a minute of play is small",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "a timeline can be left for another one, in another body, and both stay",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "what somebody played comes back the same in the lab, to the hash, and the bots fight on after him",
+  "file": "test/timeline.test.mjs"
+ },
+ {
+  "name": "two suits in a grip against a wall never end up inside each other, and a guard held at him goes on covering",
+  "file": "test/touch.test.mjs"
+ },
+ {
+  "name": "wound in he comes up its side on to the roof and has hold of it, the car standing or flying, from below, beside or behind",
+  "file": "test/tow.test.mjs"
+ },
+ {
+  "name": "every case opens with its own name, a line that says what to see, and you alive in a battle that goes on",
+  "file": "test/tryroom.test.mjs"
+ },
+ {
+  "name": "what was played replays to the same hashes from the case and the commands alone",
+  "file": "test/tryroom.test.mjs"
+ },
+ {
+  "name": "what is written in either test room is in both; one that was off catches up when it is back, and nothing comes twice",
+  "file": "test/trysync.test.mjs"
+ },
+ {
+  "name": "a friend beside him takes the second player out of their hands with his sword back, and is wanted for it",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "a friend who cuts the guard down does not leave the second player in the cell for good, nor is he shut in with him",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "a minute of two players who run, cut, rope and get in the car replays to the same hash in both scenes",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "the second player hits a policeman and he alone is wanted, caught, jailed, and let go when he says he is sorry",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "the second player pulls himself loose on the way to the car, and a friend has him out of his cuffs as he runs",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "two players stand side by side in both scenes, and the man of the duel and the teams wait there",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "with both wanted one is taken at a time, and they come for the other when the first is out",
+  "file": "test/twocity.test.mjs"
+ },
+ {
+  "name": "two players on a real server: one pushes off, puts both hands on the sword and strikes, and the other sees both",
+  "file": "test/twohand.test.mjs"
+ },
+ {
+  "name": "with no box sent, the City and a public room step 960 ticks exactly as before it",
+  "file": "test/world-edits.test.mjs"
+ }
+]

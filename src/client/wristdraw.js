@@ -26,12 +26,20 @@ export function makeWatch() {
   flat.push(part(bit(0.008, 0.0105, D * 0.5, R + 0.0024, 0, -D * 0.62), 0xb8542e)); // (the button you talk with)
   const band = (k, w) => { const g = new THREE.CylinderGeometry(1, 1, w, 40, 1, true).rotateX(Math.PI / 2).scale(STRAP.x + k, STRAP.y + k, 1); return g; };
   const body = mergeGeometries([...flat.map(g => g.applyMatrix4(turn)), part(band(0, STRAP.z), WOVEN), part(band(0.0022, STRAP.z * 0.62), DARK), part(band(0.0034, STRAP.z * 0.16).translate(0, 0, STRAP.z * 0.05), WOVEN), part(new THREE.BoxGeometry(0.022, 0.006, STRAP.z * 1.12).translate(0, -STRAP.y - 0.002, 0), STEEL)]);
-  group.add(new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25, emissive: 0x090b0d, side: THREE.DoubleSide })), face);
+  const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25, emissive: 0x090b0d, side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(body, bodyMat), face);
   const lit = makeScreen(), tex = new THREE.CanvasTexture(lit.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const screen = new THREE.Mesh(new THREE.CircleGeometry(R - 0.0065, 48), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); screen.position.z = 0.0012; face.applyMatrix4(turn); face.add(screen);
+  // optional OLED sapphire glass-sheen lens (Pack C Graphic material upgrade)
+  const glassMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float uTime; varying vec2 vUv; void main(){ float r = length(vUv); float rim = smoothstep(.76, .98, r) * .34; float diag = smoothstep(.18, 0., abs(vUv.x * .72 + vUv.y * .68 - .28 - .06 * sin(uTime * .9))) * .16; float top = smoothstep(.1, .85, vUv.y) * .09; vec3 col = mix(vec3(.78, .94, 1.), vec3(.45, .86, 1.), rim * 2.); gl_FragColor = vec4(col, (rim + diag + top) * (1. - smoothstep(.96, 1., r))); }' });
+  const glassLens = new THREE.Mesh(new THREE.CircleGeometry(R - 0.0062, 48), glassMat); glassLens.position.z = 0.0018; glassLens.visible = false; face.add(glassLens);
   // onGlass: the dial is being shown by the page itself, sharp, over the picture (render.js dialOnGlass): its place on the arm is dark meanwhile and nothing is sent to the GPU
   let onGlass = false, stale = false; const r = R - 0.0065, corners = [[-r, r], [r, r], [r, -r], [-r, -r]].map(([a, b]) => new THREE.Vector3(a, b, 0)), _c = new THREE.Vector3();
   return { group, flat: null, flatTall: 0, canvas: lit.canvas, radius: r, get onGlass() { return onGlass; }, set onGlass(v) { if (v === onGlass) return; onGlass = v; screen.visible = !v; if (!v && stale) { tex.needsUpdate = true; stale = false; } },
+    setMatUp(on) { glassLens.visible = !!on; bodyMat.roughness = on ? 0.34 : 0.6; bodyMat.metalness = on ? 0.58 : 0.25; },
+    tickGlass(t) { if (glassLens.visible) glassMat.uniforms.uTime.value = t; },
     // the dial's four corners as the camera sees them, in its own -1 to 1
     // (lens: how the view model's own shader places a point, render.js vmLensed; without it the page's dial and the arm's would part)
     corners: (camera, lens) => { screen.updateWorldMatrix(true, false); return corners.map(p => { _c.copy(p).applyMatrix4(screen.matrixWorld); if (lens) lens(_c, camera); else _c.project(camera); return [_c.x, _c.y, _c.z]; }); },

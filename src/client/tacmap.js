@@ -25,12 +25,16 @@ export function mapAxes({ look, right, up, turn, grav, side }, out = {}) {
   x /= l; z /= l; out.a = v(x, 0, z); out.r = v(-z, 0, x); out.n = v(0, 1, 0); return out;
 }
 /* where things fall on it. S: the canvas's side, at: the point of the room under (cx, cy), k: pixels a metre. Turning, or near, you are the point; the whole room, fixed, is centred on the room */
-export function mapFrame({ S, axes, me, turn, range, half, grav }) {
+// solid: the Open City's map, a model of it with its buildings standing (citymap.js draws them under this canvas): the same frame, looked at from TILT over the ground and not from straight above. big: the whole of it, the
+// large map beside the crosshair, about the city's own middle
+export const TILT = 52 * Math.PI / 180;
+export function mapFrame({ S, axes, me, turn, range, half, grav, solid = false, big = false }) {
+  if (solid) { const R = S / 2 - 8, whole = range === 'room', low = whole ? 0.1 : 0.3; return { S, R, mid: S / 2, cx: S / 2, cy: S / 2 + R * low, k: whole ? R / (half * (big ? 1.24 : 1.3)) : R * (1 + low) / reachOf(range, half, grav), at: whole ? v(0, big ? -70 : me.y, 0) : me, sin: Math.sin(TILT), cos: Math.cos(TILT), solid, big, ...axes }; }
   const R = S / 2 - 8, whole = !turn && range === 'room', reach = reachOf(range, half, grav), low = turn ? 0.36 : 0;
   return { S, R, mid: S / 2, cx: S / 2, cy: S / 2 + R * low, k: whole ? R / half : R * (1 + low) / reach, at: whole ? v(0, 0, 0) : me, ...axes };
 }
 // a point of the room: x, y on the canvas and h, metres over (+) or under the map's plane
-export function project(F, p, out = {}) { const d = v(p.x - F.at.x, p.y - F.at.y, p.z - F.at.z); out.x = F.cx + dot(d, F.r) * F.k; out.y = F.cy - dot(d, F.a) * F.k; out.h = dot(d, F.n); return out; }
+export function project(F, p, out = {}) { const d = v(p.x - F.at.x, p.y - F.at.y, p.z - F.at.z); out.x = F.cx + dot(d, F.r) * F.k; out.h = dot(d, F.n); out.y = F.cy - (F.solid ? dot(d, F.a) * F.sin + out.h * F.cos : dot(d, F.a)) * F.k; return out; }
 // inside the round map (less m pixels)? and the point of the rim on the way to one that is not
 export const onMap = (F, p, m = 0) => Math.hypot(p.x - F.mid, p.y - F.mid) <= F.R - m;
 export function toRim(F, p, m = 0) {
@@ -69,14 +73,14 @@ function landmark(g, F, pos, color, shape) {
 /* cache (optional, one a canvas): what does not move between two frames is drawn once onto a canvas of its own, the ground, the walls, the stars and the rings, and drawn again only when the view has
    turned more than STILL.turn or you have moved more than STILL.move, or the room or the map's settings have changed. The cone of your view is one gradient made once and moved into place */
 export const STILL = { turn: 0.5 * Math.PI / 180, move: 0.2 };
-const stale = (c, V, S) => { const k = c.key; if (!k || k.S !== S || k.world !== V.world || k.turn !== V.turn || k.range !== V.range || k.layer !== V.layer) return true;
+const stale = (c, V, S) => { const k = c.key; if (!k || k.S !== S || k.world !== V.world || k.turn !== V.turn || k.range !== V.range || k.layer !== V.layer || k.solid !== !!V.solid || k.big !== !!V.big) return true;
   const m = V.me.pos, d = Math.hypot(m.x - k.x, m.y - k.y, m.z - k.z); if (d > STILL.move) return true; if (!V.turn) return false;
   const cos = Math.cos(STILL.turn); return dot(V.look, k.look) < cos || dot(V.right, k.right) < cos; };
 export function drawMap(g, S, V, cache = null) {
-  const { world, me, turn, range, half, round, grav } = V, axes = mapAxes(V), F = mapFrame({ S, axes, me: me.pos, turn, range, half, grav });
+  const { world, me, turn, range, half, round, grav } = V, axes = mapAxes(V), F = mapFrame({ S, axes, me: me.pos, turn, range, half, grav, solid: V.solid, big: V.big });
   if (cache && typeof document !== 'undefined') {
     if (stale(cache, V, S)) { const c = cache.c || (cache.c = document.createElement('canvas')); if (c.width !== S) c.width = c.height = S; drawStill(c.getContext('2d'), S, V, F, axes);
-      const m = me.pos; cache.key = { S, world, turn, range, layer: V.layer, x: m.x, y: m.y, z: m.z, look: { ...V.look }, right: { ...V.right } }; cache.F = F; }
+      const m = me.pos; cache.key = { S, world, turn, range, layer: V.layer, solid: !!V.solid, big: !!V.big, x: m.x, y: m.y, z: m.z, look: { ...V.look }, right: { ...V.right } }; cache.F = F; }
     g.clearRect(0, 0, S, S); g.drawImage(cache.c, 0, 0); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.clip(); return drawMoving(g, S, V, F, axes, cache);
   }
   g.clearRect(0, 0, S, S); drawStill(g, S, V, F, axes); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.clip(); return drawMoving(g, S, V, F, axes, null);
@@ -84,7 +88,7 @@ export function drawMap(g, S, V, cache = null) {
 // the ground, the room's walls where your plane meets them, the stars, the rings
 function drawStill(g, S, V, F, axes) {
   const { world, me, turn, range, half, round } = V;
-  g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.fillStyle = C.ground; g.fill(); g.clip();
+  g.clearRect(0, 0, S, S); if (F.solid) return; g.save(); g.beginPath(); g.arc(F.mid, F.mid, F.R, 0, TAU); g.fillStyle = C.ground; g.fill(); g.clip();
   // the room round you: its walls where your plane meets them
   g.strokeStyle = C.wall; g.lineWidth = 2; g.fillStyle = C.room;
   if (V.layer) { const s = F.k * 2 * V.layer.half / V.layer.c.width, m = project(F, v(0, 0, 0), {}); g.save(); g.transform(axes.r.x * s, -axes.a.x * s, axes.r.z * s, -axes.a.z * s, m.x, m.y); g.drawImage(V.layer.c, -V.layer.c.width / 2, -V.layer.c.height / 2); g.restore(); }
@@ -106,7 +110,7 @@ function drawMoving(g, S, V, F, axes, cache) {
   const ax = dot(V.look, axes.r), ay = dot(V.look, axes.a), th = Math.atan2(-ay, ax), w = V.fov / 2, far = F.R * 2, flat = Math.hypot(ax, ay);
   if (flat > 0.2) { // (the gradient is made about the origin once a size and moved to you)
     let G = cache && cache.grad && cache.gradR === F.R ? cache.grad : null; if (!G) { G = g.createRadialGradient(0, 0, 4, 0, 0, F.R * 1.1); G.addColorStop(0, 'rgba(191,238,252,.26)'); G.addColorStop(1, 'rgba(191,238,252,0)'); if (cache) { cache.grad = G; cache.gradR = F.R; } }
-    g.save(); g.translate(mp.x, mp.y); g.fillStyle = G; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, th - w, th + w); g.closePath(); g.fill(); g.restore(); }
+    g.save(); g.translate(mp.x, mp.y); if (F.solid) g.scale(1, F.sin); g.fillStyle = G; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, th - w, th + w); g.closePath(); g.fill(); g.restore(); }
   for (const mg of world.guns || []) { const p = project(F, mg.pos, {}); if (!onMap(F, p)) continue; const by = mg.by != null ? world.soldiers[mg.by] : null; g.strokeStyle = by ? hex(by.army.color) : C.gun; g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, 6, 0, TAU); g.moveTo(p.x - 10, p.y); g.lineTo(p.x + 10, p.y); g.moveTo(p.x, p.y - 10); g.lineTo(p.x, p.y + 10); g.stroke(); }
   // the soldiers, the frozen first so nobody who can act is under one
   for (const pass of [0, 1]) for (const m of world.soldiers) { if (m === me || m.full || m.dormant || (m.disabled ? 0 : 1) !== pass) continue; const p = project(F, m.pos, _p); if (!onMap(F, p, 3)) continue;
@@ -117,6 +121,7 @@ function drawMoving(g, S, V, F, axes, cache) {
   for (const [pos, color] of V.gates) landmark(g, F, pos, color, 'gate');
   for (const f of world.flags || []) landmark(g, F, f.pos, hex(world.armies[f.side].color), 'flag');
   if (world.games) for (const S of world.games.spots) landmark(g, F, v(...S.at), '#ff5a34', 'ring'); // (the roofs a game waits on)
+  for (const [pos, color, shape] of V.places || []) landmark(g, F, pos, color, shape);
   // you
   g.save(); g.translate(mp.x, mp.y); g.rotate(flat > 0.2 ? th + Math.PI / 2 : 0); g.fillStyle = '#fff'; g.strokeStyle = '#0b0e11'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
   return F;

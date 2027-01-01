@@ -772,6 +772,16 @@ body.touch .iconbtn{width:46px;height:46px}
 #hud #netstat b{grid-column:1/-1;font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--freeze);margin-bottom:2px}
 #hud #netstat span:nth-of-type(odd){color:var(--dim)}#hud #netstat span:nth-of-type(even){text-align:right}#hud #netstat .wait{grid-column:1/-1}
 #map{display:block;width:200px;height:200px}
+body.gfx-mat #map{border-radius:50%;box-shadow:0 0 0 1px rgba(175,215,240,.34),0 0 0 4px rgba(8,12,18,.78),0 0 0 5px rgba(130,185,220,.18),0 6px 20px rgba(0,0,0,.52),inset 0 0 14px rgba(110,195,255,.16);background:radial-gradient(circle at 50% 45%,rgba(16,26,38,.72),rgba(7,11,17,.88))}
+body.gfx-mat #cross{box-shadow:0 0 0 1px rgba(221,228,232,.42),0 0 0 2.5px rgba(6,10,15,.82);filter:drop-shadow(0 0 1.4px rgba(4,8,12,.95))}
+body.gfx-mat #cross::before,body.gfx-mat #cross::after{box-shadow:0 0 0 1px rgba(5,9,14,.85)}
+body.gfx-mat.pale #cross{box-shadow:0 0 0 1px rgba(16,19,22,.65),0 0 0 2.5px rgba(255,255,255,.72);filter:drop-shadow(0 0 1.2px rgba(255,255,255,.88))}
+body.gfx-mat.pale #cross::before,body.gfx-mat.pale #cross::after{box-shadow:0 0 0 1px rgba(255,255,255,.75)}
+/* the Open City's map is a model drawn on the glass under this canvas (citymap.js): the canvas keeps its icons and nothing behind them. big: the whole city, beside the crosshair (the panels' places are written on them by hudlayout.js, so this has to say important) */
+#map.solid,body.gfx-mat #map.solid{background:none}
+#mapbox.big,body.watchup #mapbox.big{display:block!important;opacity:1;transition:none;position:fixed!important;left:16px!important;top:50%!important;right:auto!important;bottom:auto!important;transform:translateY(-50%)!important;z-index:3;pointer-events:none}
+#mapbox.big .k{display:none}
+#mapbox.big #map{width:min(82vh,calc(50vw - 40px));height:min(82vh,calc(50vw - 40px))}
 #mapbox .k{font-size:var(--fs-micro);letter-spacing:var(--ls-5);text-transform:uppercase;color:var(--dim);margin-top:1px;text-shadow:0 0 3px #000}
 #killfeed{display:flex;flex-direction:column;align-items:flex-end;gap:2px;max-width:min(300px,45vw)}
 #killfeed div{font-size:var(--fs-micro);letter-spacing:var(--ls-2);background:var(--glass-70);padding:2px var(--sp-2);border-right:2px solid var(--line);opacity:.95;transition:opacity .6s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -953,18 +963,7 @@ body.touch #prompt .ctl button{min-height:40px;min-width:44px;padding:0 var(--sp
     linear-gradient(var(--text),var(--text)) center/76vmin 1px no-repeat,
     radial-gradient(circle at center,transparent 0,transparent 37.6vmin,rgba(221,228,232,.85) 37.8vmin,rgba(221,228,232,.85) 38.2vmin,#05080a 38.5vmin,#05080a 100%);
   opacity:.97}
-#scopeSvg{display:none}
 #scope[hidden]{display:none}
-/* upgraded optical sniper scope: smooth iris entry, cyan lens rim, crisp tactical mil-dot SVG reticle, and recoil dip */
-body.gfx-up #scope{background:radial-gradient(circle at center,transparent 0,transparent 33vmin,rgba(8,24,34,.22) 36.2vmin,rgba(127,214,242,.42) 37.7vmin,rgba(221,228,232,.92) 38.0vmin,#04070a 38.45vmin,#04070a 100%);opacity:var(--sk,1);transition:transform .09s ease-out}
-body.gfx-up #scope.kick{transform:translateY(10px) scale(1.03)}
-body.gfx-up #scopeSvg{display:block;position:absolute;left:50%;top:50%;width:77vmin;height:77vmin;transform:translate(-50%,-50%)}
-body.gfx-up #scopeSvg .s-ring{fill:none;stroke:rgba(127,214,242,.28);stroke-width:1.2}
-body.gfx-up #scopeSvg .s-hair{stroke:rgba(221,228,232,.78);stroke-width:.8}
-body.gfx-up #scopeSvg .s-post{stroke:rgba(10,14,18,.95);stroke-width:3.2;stroke-linecap:round}
-body.gfx-up #scopeSvg .s-tick{fill:none;stroke:rgba(221,228,232,.72);stroke-width:.9}
-body.gfx-up #scopeSvg .s-br{fill:none;stroke:var(--freeze);stroke-width:1.4;opacity:.85}
-body.gfx-up #scopeSvg .s-dot{fill:var(--freeze)}
 #charge.full{background:conic-gradient(#fff 1turn,#fff 0)}
 #blocked{position:absolute;left:calc(50% - 5px);top:calc(50% - 5px);width:10px;height:10px;rotate:45deg;background:linear-gradient(var(--warn),var(--warn)) center/10px 2px no-repeat,linear-gradient(var(--warn),var(--warn)) center/2px 10px no-repeat}
 #cross.enemy::before,#cross.enemy::after{background:var(--enemy)}
@@ -1007,10 +1006,11 @@ body.watching #armschip,body.watching #cratemark{display:none}
 /* ---------- marks, flashes, banners ---------- */
 #dmg{position:fixed;left:50%;top:50%;width:180px;height:180px;transform:translate(-50%,-50%);pointer-events:none;z-index:8}
 #dmg i{position:absolute;left:50%;top:50%;width:60px;height:8px;margin-left:-30px;margin-top:-4px;border-radius:var(--r-soft);background:var(--enemy);opacity:0;transform-origin:50% 50%;transition:opacity .5s;box-shadow:0 0 10px var(--enemy)}
-#gatemark,#gamemark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 6px #000}
-#gatemark i,#gamemark i{display:block;width:12px;height:12px;border:2px solid var(--freeze);transform:rotate(45deg);box-shadow:0 0 8px var(--freeze-glow)}
+#gatemark,#gamemark,#pingmark{position:fixed;left:0;top:0;pointer-events:none;z-index:8;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:var(--fs-micro);letter-spacing:var(--ls-6);text-transform:uppercase;color:var(--freeze);text-shadow:0 0 6px #000}
+#gatemark i,#gamemark i,#pingmark i{display:block;width:12px;height:12px;border:2px solid var(--freeze);transform:rotate(45deg);box-shadow:0 0 8px var(--freeze-glow)}
 #enemymark.game{color:var(--freeze)}#enemymark.game i{border-color:var(--freeze);background:none;box-shadow:0 0 8px var(--freeze-glow)}
-#gatemark.edge i,#gamemark.edge i{border-radius:var(--r-round)}
+#gatemark.edge i,#gamemark.edge i,#pingmark.edge i{border-radius:var(--r-round)}
+#pingmark{color:#ffd76a}#pingmark i{width:18px;height:18px;border-color:#ffcf4d;box-shadow:0 0 8px #ffcf4d}
 /* the first flight's marks are large: the gate, the one star to aim at (the enemy's mark in the star's colour), the nearest ball; and the first battle's nearest enemy */
 #gatemark.big,#enemymark.big{font-size:var(--fs-body);gap:var(--sp-1);font-weight:600}
 #gatemark.big i{width:30px;height:30px;border-width:3px}
@@ -1558,6 +1558,7 @@ body.tl-b #hint{display:none}
 #boardForm .bd-away{width:var(--ctl);height:var(--ctl);min-width:0;padding:0;display:grid;place-items:center;background:none;border:1px solid var(--line);border-radius:50%;color:var(--dim);transition:color .15s,border-color .15s,background .15s}#boardForm .bd-away svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}#boardForm .bd-away:hover{color:#ff8a8a;border-color:#ff8a8a;background:rgba(255,138,138,.1)}#boardForm .bd-away[hidden]{display:none}
 #boardForm .bd-head{display:grid;gap:10px}#boardForm .bd-write{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2)}#boardForm .bd-write textarea{flex:1 1 220px;width:auto;min-width:0;box-sizing:border-box}#boardRec[hidden]{display:none}
 #boardForm :is(.bd-mic,.bd-recdrop,.bd-recsend,.bd-act,.bd-head .bd-play,.bd-say .bd-play){box-sizing:border-box;min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);padding:0 16px;border-radius:calc(var(--ctl) / 2);font-family:var(--display);font-weight:700;font-size:var(--fs-d3);line-height:1;text-transform:uppercase;letter-spacing:var(--ls-4)}
+.bd-tag{background:var(--hue);color:#14202b;border-radius:6px;padding:0 5px;font-weight:700}#boardTags{display:flex;flex-wrap:wrap;gap:var(--sp-2);flex:1 0 100%}#boardTags .bd-tag{border:0;min-height:36px;padding:0 12px;border-radius:18px;font:inherit;font-weight:700;touch-action:manipulation}@media (max-width:700px){#boardTags .bd-tag{min-height:44px;border-radius:22px;padding:0 10px}}
 #boardForm .bd-act{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(255,255,255,.28);background:rgba(20,30,40,.55);color:inherit;touch-action:manipulation;transition:transform .12s,background .15s}#boardForm .bd-act:active{transform:scale(.95)}#boardForm .bd-act:focus-visible{outline:3px solid var(--freeze);outline-offset:2px}
 #boardForm .bd-act svg,#boardForm .bd-mic svg{width:20px;height:20px;flex:none}#boardForm .bd-act svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #boardForm .bd-act.main{margin-left:auto;background:var(--ours);color:var(--ink);border-color:#7fc2ee}#boardForm .bd-act.main:hover{background:#6ab2e6}
@@ -1907,7 +1908,7 @@ body.touch #pause .pause-acts>.btn{width:70px}
 /* Try it (livetry.js): the settings at the foot of the screen, the room over them. Only the plate takes the mouse */
 #settings .set-foot{background-color:#0d1114}#settings .set-foot>.btn:not(.ghost){background-color:var(--ours)} /* (what scrolls under it does not show through) */
 #tryLive{border-color:var(--sel-line);color:var(--ice)}#tryLive[hidden]{display:none}#liveBar{display:flex;align-items:center;gap:var(--sp-2)}#liveBar[hidden]{display:none}#liveBar .btn{padding:8px 20px}#liveBar .chip{min-height:38px}#liveSay{margin-left:auto;color:var(--dim);font-size:var(--fs-note)}
-body.live #hud,body.live #lockhint,body.live #frozenbanner,body.live #gatemark,body.live #gamemark,body.live #enemymark,body.live #target,body.live #eta,body.live #prompt,body.live #wavebanner,body.live #callout{display:none!important}
+body.live #hud,body.live #lockhint,body.live #frozenbanner,body.live #gatemark,body.live #gamemark,body.live #pingmark,body.live #enemymark,body.live #target,body.live #eta,body.live #prompt,body.live #wavebanner,body.live #callout{display:none!important}
 body.live #settings.overlay.open{inset:auto 0 0;height:auto;max-height:56vh;padding:0;justify-content:center;background:none;pointer-events:none}body.live #settings.overlay.open>.plate{pointer-events:auto;width:min(100%,1040px);min-height:0;margin:0 auto;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:rgba(12,16,19,.82);border:1px solid var(--hair);border-bottom:0;border-radius:16px 16px 0 0}
 body.live #settings .set-top,body.live #settings .set-foot,body.live #settings .set-tabs,body.live #settings #setDev,body.live #settings .set-pane[data-tab=keys]>.srow,body.live #settings .set-pane[data-tab=keys]>details:not(.free){display:none!important}body.live #keyboard .cap{height:40px}body.live #settings .say{margin:var(--sp-2) 0 4px;min-height:32px}body.live #settings #liveBar{position:sticky;top:0;z-index:3}
 body.live.touch #settings.overlay.open{inset:env(safe-area-inset-top,0px) 0 auto;max-height:none}body.live.touch #settings.overlay.open>.plate{width:auto;padding:var(--sp-2);border-radius:0 0 14px 14px;border:0}body.live.touch #settings .set-pane,body.live #tPause,body.live #turnhint,body.live #settings .srow:has(#sThird){display:none!important}

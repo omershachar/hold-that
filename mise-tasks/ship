@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-#MISE description="A release: bump the version on features, bring the branch release up to it and open its pull request to main. The merge is the release: GitHub then builds the installer, makes the release and updates omershachar.com/hold-that. --merge merges it by itself once its checks pass"
+#MISE description="A release: bump the version on main and open its pull request to the branch release. The merge is the release: GitHub then builds the installer, makes the release and updates omershachar.com/hold-that. --merge merges it by itself once its checks pass"
 #USAGE arg "[level]" help="Which part to bump" default="patch" {
 #USAGE   choices "patch" "minor" "major"
 #USAGE }
 #USAGE flag "--merge" help="Let it merge once every check passed: it goes out to players"
 set -euo pipefail
-[ "$(git branch --show-current)" = features ] || { echo "ship runs from features" >&2; exit 1; }
-[ -z "$(git status --porcelain)" ] || { echo "features has uncommitted changes" >&2; exit 1; }
+[ "$(git branch --show-current)" = main ] || { echo "ship runs from main" >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "main has uncommitted changes" >&2; exit 1; }
 git fetch -q origin
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/features)" ] || { echo "features is not origin/features" >&2; exit 1; }
-[ -z "$(gh pr list --base main --head release --state open --json number --jq '.[].number')" ] || { echo "a release is open already: push what it lacks with  git push origin features:release" >&2; exit 1; }
-# what the last release left on main (its merge) comes back first, so release can only go forward
-git merge -q --no-edit origin/main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main is not origin/main" >&2; exit 1; }
+[ -z "$(gh pr list --base release --head main --state open --json number --jq '.[].number')" ] || { echo "a release is open already: merge or close it first: gh pr list --base release" >&2; exit 1; }
+# the last release's own merge comes back first: release takes only a branch that holds all of it
+git merge -q --no-edit origin/release
 v=$(mise run --quiet bump "${usage_level?}" | tail -1)
 node tools/installers-list.mjs "$v" >/dev/null
 git add package.json package-lock.json desktop/package.json desktop/package-lock.json beside/services/news/installers.js
 git commit -q -m "v$v"
-git push -q origin features
-git push -q origin features:release # (never forced: the rules of release refuse it)
+git push -q origin main
+sha=$(git rev-parse HEAD) # (work goes on landing on main: only this commit may go out, the one that was checked)
 notes=$(mktemp); trap 'rm -f "$notes"' EXIT; node tools/release-notes.mjs "$v" >"$notes"
-gh pr create --base main --head release --title "v$v" --body-file "$notes"
+pr=$(gh pr create --base release --head main --title "v$v" --body-file "$notes"); echo "$pr"
 # (the owner merges after the checks as himself: a release that changes the machinery asks for the owner's approval, and nobody can approve his own)
 if [ "${usage_merge:-false}" = true ]; then
-  if [ "$(gh repo view --json viewerPermission --jq .viewerPermission)" = ADMIN ]; then sleep 30; gh pr checks release --watch --fail-fast >/dev/null || { echo "a check failed: nothing went out. gh pr checks release" >&2; exit 1; }; gh pr merge release --merge --admin; else gh pr merge release --auto --merge; fi
+  if [ "$(gh repo view --json viewerPermission --jq .viewerPermission)" = ADMIN ]; then sleep 30; gh pr checks "$pr" --watch --fail-fast >/dev/null || { echo "a check failed: nothing went out. gh pr checks $pr" >&2; exit 1; }; gh pr merge "$pr" --merge --admin --match-head-commit "$sha"; else gh pr merge "$pr" --auto --merge --match-head-commit "$sha"; fi
   echo "v$v goes out: gh run list --workflow release.yml -L 1"
-else echo "v$v waits for its merge: gh pr merge release --auto --merge"; fi
+else echo "v$v waits for its merge: gh pr merge $pr --merge --match-head-commit $sha"; fi

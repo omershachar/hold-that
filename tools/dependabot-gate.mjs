@@ -1,15 +1,15 @@
-// May one of Dependabot's pull requests be merged with nobody looking? The owner's rules (2026-12-30): into features only; small updates only (minor and patch); every check green; every version
+// May one of Dependabot's pull requests be merged with nobody looking? The owner's rules (2026-12-30): into main only; small updates only (minor and patch); every check green; every version
 // out for 7 days or more; three and playwright never. This only decides, with a token that reads: .github/workflows/dependabot-merge.yml merges in a job of its own, which runs none of our code.
 // Anything it does not know is a no, and a no is not a failure: the pull request stays open for a person. Actions and Docker images are always left (their age cannot be looked up here, and Actions' token may not change a workflow).
 //   GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node tools/dependabot-gate.mjs [--pr <n>] [--wait <minutes>]     (no --pr: every open one, the first that may go in)
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const BOT = 'dependabot[bot]', INTO = 'features', DAYS = 7, NEVER = ['three', 'playwright', 'playwright-core'];
+export const BOT = 'dependabot[bot]', INTO = 'main', DAYS = 7, NEVER = ['three', 'playwright', 'playwright-core'];
 export const FILES = ['package.json', 'package-lock.json', 'desktop/package.json', 'desktop/package-lock.json'];
 // the checks that must be there and green: the jobs of ci.yml and GitHub's code scanning (test/dependabot-gate.test.mjs holds them against ci.yml). One missing is one not passed
 export const CHECKS = ['Security', 'Tests and the short browser check', 'Tests on windows-2025', 'Docker image builds (runs the tests inside)', 'Desktop app launches', 'CodeQL'];
-export const OWN = ['Dependabot: may it go in', 'Dependabot: merge'], MAY_SKIP = ['Comes from the release branch'];
+export const OWN = ['Dependabot: may it go in', 'Dependabot: merge'], MAY_SKIP = ['A release comes from main'];
 const REGISTRY = 'https://registry.npmjs.org/', KINDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), keys = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])];
 
@@ -48,7 +48,7 @@ export function checksSay(runs, suites, now = Date.now()) {
   if (!all.every(r => r.status === 'completed') || !CHECKS.every(n => ours.some(r => r.name === n))) return 'wait';
   return ours.every(r => now - Date.parse(r.completed_at) < DAYS * 864e5) ? 'green' : [`its checks ran more than ${DAYS} days ago, on a ${INTO} that has moved on`];
 }
-// which runs of a workflow are ours: ci.yml, for a pull request from this repository's own branch, into features and nowhere else
+// which runs of a workflow are ours: ci.yml, for a pull request from this repository's own branch, into main and nowhere else
 export const oursOf = (runs, repo, branch) => runs.filter(r => r.path === '.github/workflows/ci.yml' && r.event === 'pull_request' && r.head_repository?.full_name === repo && r.head_branch === branch && r.pull_requests?.length && r.pull_requests.every(p => p.base.ref === INTO)).map(r => r.check_suite_id);
 
 const { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: TOKEN } = process.env;
@@ -57,7 +57,7 @@ async function get(path, raw) {
   if (!r.ok) throw new Error(`GitHub answered ${r.status} to ${path}`); return r.json();
 }
 async function young(list) {
-  const out = []; for (const { name, version } of list) { const r = await fetch(REGISTRY + name.replace('/', '%2f')), t = r.ok ? (await r.json()).time?.[version] : null; if (!oldEnough(t)) out.push(`${name}@${version} is ${t ? `out since ${t.slice(0, 10)}, less than ${DAYS} days` : 'not dated by npm'}`); }
+  const out = []; for (const { name, version } of list) { const r = await fetch(REGISTRY + name.replaceAll('/', '%2f')), t = r.ok ? (await r.json()).time?.[version] : null; if (!oldEnough(t)) out.push(`${name}@${version} is ${t ? `out since ${t.slice(0, 10)}, less than ${DAYS} days` : 'not dated by npm'}`); }
   return out;
 }
 const allRuns = async sha => { const out = []; for (let p = 1; ; p++) { const r = await get(`commits/${sha}/check-runs?per_page=100&page=${p}`); out.push(...r.check_runs); if (!r.check_runs.length || out.length >= r.total_count) return out; } };

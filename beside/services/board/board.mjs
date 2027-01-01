@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { applyChange, emptyBoard, isVoice, settleAll, BOARD } from './rules.js';
+import { applyChange, emptyBoard, isPic, isVoice, mergeBoards, settleAll, BOARD } from './rules.js';
 
 const VOICE_KEEP_MS = 3600e3, VOICE_SWEEP_MS = 3600e3; // a recording nobody has attached to a note or an answer is kept this long (a page records, then sends the note), then swept, at most this often
 const HISTORY_MB = 10; // past this the old history is kept once (history.old.jsonl) and a new one begun
@@ -56,7 +56,11 @@ export function createBoard(dir) {
     queue = run.catch(() => { }); return run;
   }
   setInterval(() => { sweepVoices().catch(() => { }); }, VOICE_SWEEP_MS).unref();
-  return { shown, picFile, voiceFile, keepVoice, sweepVoices, release,
+  // the same board on another machine (tools/try-sync.mjs): all of ours for it, theirs taken in, in the queue like a change, and a picture or a recording of theirs kept under its own name
+  const whole = () => ({ ...board, files: [...new Set([...board.notes, ...board.away].flatMap(n => [n.pic, n.voice, ...(n.says || []).map(s => s.voice)]).filter(Boolean))] });
+  function takeIn(theirs, from) { const run = queue.then(async () => { const next = mergeBoards(board, theirs); if (!next) return false; const kept = new Set([...next.notes, ...next.away].map(n => JSON.stringify(n))); await write(next, { at: new Date().toISOString(), op: 'merge', from, was: [...board.notes, ...board.away].filter(n => !kept.has(JSON.stringify(n))) }); board = next; return true; }); queue = run.catch(() => { }); return run; }
+  async function keepFile(name, buf) { const d = isPic(name) ? pics : isVoice(name) ? voices : null; if (!d) return false; await fsp.mkdir(d, { recursive: true }); await fsp.writeFile(path.join(d, name + '.new'), buf); await fsp.rename(path.join(d, name + '.new'), path.join(d, name)); return true; }
+  return { shown, whole, takeIn, keepFile, picFile, voiceFile, keepVoice, sweepVoices, release,
     // one change at a time, and nobody is told it is there before it is on the disk
     change(c) { const run = queue.then(async () => { if (c.voice && !voiceFile(c.voice)) return { ok: false, why: 'gone', ...shown() }; const next = structuredClone(board), at = new Date().toISOString(), was = [...board.notes, ...board.away].find(n => n.id === c.id), r = applyChange(next, c, { id: randomBytes(4).toString('hex'), at }); if (!r.ok) return { ...r, ...shown() };
       await write(next, { at, ...c, id: r.id, ...(was ? { was } : {}) }); board = next; return { ...r, ...shown() }; }); queue = run.catch(() => { }); return run; } };

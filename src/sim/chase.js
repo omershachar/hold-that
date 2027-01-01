@@ -16,6 +16,7 @@ import { RIVAL_ARMY } from './battles.js';
 import { BARE, issueLoadout } from './weapons.js';
 import { faceBody, initOrders } from './ai.js';
 import { isActive, lowerGuard } from './combat.js';
+import { keepIn } from './brink.js';
 import { los, rayEnv } from './physics.js';
 import { releaseLine } from './line.js';
 import { knockBlade } from './blade.js';
@@ -79,7 +80,7 @@ const disarm = s => { (W.ownArms || (W.ownArms = {}))[s.id] = { arms: BARE, hand
 const stage = k => { const C = W.chase; C.stage = k; C.stT = W.time; emit('chase', { what: 'stage', stage: k }); };
 const gate = on => { const C = W.chase; if (C.gate !== on) { C.gate = on; emit('chase', { what: 'gate', open: on }); } };
 // the rules move him: to a place at so many m/s, his speed what he was moved by (so he is drawn walking). True when he is there
-function walkTo(s, to, v, dt) { _a.subVectors(to, s.pos); _a.y = 0; const d = _a.length(), st = Math.min(d, v * dt); still(s); if (d > 1e-6) s.pos.addScaledVector(_a, st / d); if (st < d) s.vel.copy(_a).multiplyScalar(v / d); else s.vel.set(0, 0, 0); /* (there, he stands: a speed left on him is where the next tick puts him, past it, and he is drawn shaking and turned about) */ s.pos.y = to.y; return d <= 0.05; }
+function walkTo(s, to, v, dt) { _a.subVectors(to, s.pos); _a.y = 0; const d = _a.length(), st = Math.min(d, v * dt); still(s); if (d > 1e-6) s.pos.addScaledVector(_a, st / d); if (st < d) s.vel.copy(_a).multiplyScalar(v / d); else s.vel.set(0, 0, 0); /* (there, he stands: a speed left on him is where the next tick puts him, past it, and he is drawn shaking and turned about) */ s.pos.y = to.y; keepIn(s.pos, R); return d <= 0.05; }
 
 // any square of the room; in one much wider than he can be chased across, any within 130 m of him
 function anyCell(p) { if (N <= 128) return Math.floor(rand() * N * N); _a.set(p.x + (rand() * 2 - 1) * 130, 0, p.z + (rand() * 2 - 1) * 130); return cellAt(_a); }
@@ -185,7 +186,7 @@ export function chaseStep(dt) {
     if (s.respawns && s.respawns !== s.cop.back) { const n = s.respawns; if (comeIn(s)) s.cop.back = n; } // (up again after a cut: he comes in from somewhere else)
     if (!isActive(s) || s.dormant) continue;
     const d = s.pos.distanceTo(me.pos); if (d < CHASE.see) { _a.copy(s.pos); _a.y += EYE; if (los(_a, me.pos)) seen = true; }
-    if (bare && !flies && d < CHASE.reach && !(W.time < C.graceT) && W.time >= s.staggerT && W.tick >= s.stunT) on++;
+    if (bare && !flies && d < CHASE.reach && me.adrift == null && !(W.time < C.graceT) && W.time >= s.staggerT && W.tick >= s.stunT) on++;
     if (W.time - s.cop.bestT > CHASE.stuck && d > 25) comeIn(s);
   }
   turns();
@@ -211,7 +212,7 @@ function pairStep(dt) {
     for (const i of after) { const d = s.pos.distanceTo(manOf(i).pos) * (i === c.who ? PAIR.keep : 1); if (d < bd) { bd = d; bi = i; } } if (bi !== c.who) { c.who = bi; c.best = 1e9; c.bestT = W.time; c.go = false; }
     const me = manOf(bi), m = men[bi], d = s.pos.distanceTo(me.pos);
     if (!seen) { _a.copy(s.pos); _a.y += EYE; for (const i of loose) { const o = manOf(i); if (s.pos.distanceTo(o.pos) < CHASE.see && los(_a, o.pos)) { seen = true; break; } } }
-    if (!me.blade && !m.cuffed && !(me.drives && W.car.vel.lengthSq() > 9) && W.time >= m.graceT && d < CHASE.reach && W.time >= s.staggerT && W.tick >= s.stunT) m.on++;
+    if (!me.blade && !m.cuffed && !(me.drives && W.car.vel.lengthSq() > 9) && W.time >= m.graceT && d < CHASE.reach && me.adrift == null && W.time >= s.staggerT && W.tick >= s.stunT) m.on++;
     if (W.time - c.bestT > CHASE.stuck && d > 25) comeIn(s);
   }
   turns(); if (seen) C.met = true; C.seen = seen;
@@ -254,7 +255,7 @@ function landAt(me, out) {
   if (bs === Infinity) out.set(me.pos.x, feet + CAR.hover + 6, me.pos.z); return out;
 }
 function catchHim(me) {
-  const C = W.chase; if (me.drives) getOut(W, me); C.phase = 'caught'; C.caughtT = W.time; still(me); lowerGuard(me); me.arc = null; me.vel.set(0, 0, 0); C.at = me.pos.clone(); C.strain = 0; C.tug.set(0, 0, 0); disarm(me); for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].owner === me.id) W.blades.splice(i, 1); // (they keep his things, his sword where it lay too)
+  const C = W.chase; if (me.drives) getOut(W, me); C.phase = 'caught'; C.caughtT = W.time; still(me); lowerGuard(me); me.arc = null; me.vel.set(0, 0, 0); C.at = keepIn(me.pos).clone(); C.strain = 0; C.tug.set(0, 0, 0); disarm(me); for (let i = W.blades.length - 1; i >= 0; i--) if (W.blades[i].owner === me.id) W.blades.splice(i, 1); // (they keep his things, his sword where it lay too)
   if (!C.car) C.car = { pos: V3(me.pos.x, me.pos.y + 45, me.pos.z), vel: V3(), mode: 'land', spot: V3(), cap: CAR.speed }; const car = C.car; car.mode = 'land'; car.cap = CAR.speed; landAt(me, car.spot);
   C.dir.set(car.spot.x - C.at.x, 0, car.spot.z - C.at.z).normalize(); C.door = car.spot.clone().addScaledVector(C.dir, -CAR.door); C.door.y = Math.max(C.at.y, car.spot.y - CAR.hover + R); C.path = [C.door]; C.pi = 0; C.in = false;
   // the three who have him: one at each arm, one behind
@@ -333,7 +334,7 @@ function taken(dt, me) {
   if (k === 'slam' || k === 'pin') {
     if (W.rough) { pinRoom(); if (k === 'slam') pinPlaces(); standBack(dt); }
     const last = C.breaks ? TAKE.again : TAKE.pin, eye = C.holders[C.holders.length > 2 ? 2 : C.holders.length - 1]; me.vel.set(0, 0, 0);
-    if (k === 'slam') { const v = TAKE.dash * Math.max(0, 1 - t / 0.5), K = W.ways, feet = C.at.y - R; _c.copy(C.at).addScaledVector(C.fall, v * dt); if (v > 0 && rayEnv(C.at, C.fall) > R + 0.5 && Math.abs(K.h[cellAt(_c)] - feet) < 0.6) C.at.copy(_c); if (t > TAKE.slam) { tell('look', eye); stage('pin'); } }
+    if (k === 'slam') { const v = TAKE.dash * Math.max(0, 1 - t / 0.5), K = W.ways, feet = C.at.y - R; keepIn(_c.copy(C.at).addScaledVector(C.fall, v * dt)); if (v > 0 && rayEnv(C.at, C.fall) > R + 0.5 && Math.abs(K.h[cellAt(_c)] - feet) < 0.6) C.at.copy(_c); if (t > TAKE.slam) { tell('look', eye); stage('pin'); } }
     else { if (!C.told && t > last * 0.42) { C.told = 1; tell('threat', eye); } if (t < last - 0.5) beatHim(me, C.holders.filter(s => s !== eye), 1.1, dt); if (t > last) { C.due = null; if (!C.cuffed) emit('chase', { what: 'cuffs', id: me.id }); C.cuffed = true; me.noHands = true; tell('up', eye); places(); stage('haul'); } }
     C.tug.multiplyScalar(Math.max(0, 1 - 6 * dt)); me.pos.copy(C.at).add(C.tug); pinned(me, dt); return;
   }

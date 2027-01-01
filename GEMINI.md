@@ -7,12 +7,12 @@ You are helping a person change this game. Do the work on a branch, run the chec
 
 ```bash
 git clone https://github.com/omershachar/hold-that.git && cd hold-that
-git checkout features && npm ci            # Node 22 or newer. All work starts on features
+git checkout main && npm ci            # Node 22 or newer. All work starts on main
 git checkout -b my-change                  # a branch of your own: nothing you do on it can break anything
 npm run build && npm start                 # the game on http://localhost:8790/ (npm run dev beside it: changes show at once, on :5173)
 npm test                                   # two to four minutes
 git add <the files> && git commit -m "What changed for the player, in one plain sentence"
-git push -u origin my-change && gh pr create --base features
+git push -u origin my-change && gh pr create --base main
 ```
 
 GitHub then runs every check on the pull request. Green: merge it (`gh pr merge --squash`). Red: read the failing check, fix it, push again.
@@ -37,7 +37,7 @@ Newer direction: a street with gravity, parkour and rope swinging, where the pol
 | | |
 |---|---|
 | Language | Plain JavaScript, ES modules, Node 22+. **No TypeScript, no React, no Unity/Godot/Phaser** |
-| Drawing | three.js 0.170 (WebGL). Rooms and suits are built from code; only the weapons are models |
+| Drawing | three.js 0.188 (WebGL). Rooms and suits are built from code; only the weapons are models |
 | Physics | Our own, in `src/sim/`. No physics library |
 | Server | Node + `ws`, authoritative: steps at 60 Hz, sends snapshots at 20 Hz |
 | Build, tests | Vite; `node --test` for rules; Playwright for the page |

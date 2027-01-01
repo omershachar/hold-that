@@ -10,7 +10,7 @@ if [ "${usage_push:-false}" = true ]; then
   # said before the build, not after it
   command -v butler >/dev/null || { echo "butler is not installed: https://itch.io/docs/butler/installing.html" >&2; exit 1; }
   [ "${usage_no_build:-false}" != true ] || { echo "to push, build: what lies in dist-itch may be another commit's" >&2; exit 1; }
-  git fetch -q origin; [ -z "$(git status --porcelain)" ] && git merge-base --is-ancestor HEAD origin/main || { echo "to push, be on a commit of origin/main with nothing uncommitted" >&2; exit 1; }
+  git fetch -q origin; [ -z "$(git status --porcelain)" ] && git merge-base --is-ancestor HEAD origin/release || { echo "to push, be on a commit of origin/release with nothing uncommitted" >&2; exit 1; }
 fi
 if [ "${usage_no_build:-false}" != true ]; then
   rm -rf "$out"; mkdir -p "$out"

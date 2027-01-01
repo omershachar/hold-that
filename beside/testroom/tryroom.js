@@ -73,14 +73,14 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     if (to.opens === 'talk') { if (!canRecord() && S.state.secure) { location.href = S.state.secure + '?case=play-ground'; return; } b.Audio.init(); play('play-ground'); return; }
     list.hidden = true; S.at = null; S.bad = null; service(true); drawStrip(); document.getElementById(to.opens === 'two' ? 'pairBtn' : 'sandboxBtn').click();
   }
-  const tile = (c, v, next, isNew) => { const said = v[c.id] || '', pic = PICS[c.id]; return `<li><button type="button" ${c.opens ? `data-new="${c.id}"` : `data-case="${c.id}"`} class="${c === next ? 'next' : ''}" title="${esc(c.look)}"><span class="pic">${pic ? `<img src="${pic}" alt="" loading="lazy" width="320" height="180">` : ''}${isNew ? '<em>New</em>' : ''}${said === 'good' || said === 'bad' ? `<i data-v="${said}">${said === 'good' ? 'Good' : 'Bad'}</i>` : ''}</span><b>${esc(c.name)}</b><time>${esc(whenOf(c))}</time><span class="look">${esc(c.look)}</span></button></li>`; };
+  const noteCards = notes => `<details class="case-log"><summary><b>Upgrade log (${notes.length})</b></summary><div class="case-notes">${notes.map(e => `<article class="case-note"><div class="case-when">${esc(e.when)}</div><h3>${esc(e.title)}</h3><p><b>What changed:</b> ${esc(e.what)}</p><p><b>How it was built:</b> ${esc(e.how)}</p></article>`).join('')}</div></details>`;
+  const tile = (c, v, next, isNew) => { const said = v[c.id] || '', pic = PICS[c.id]; return `<li class="${c.notes ? 'case-item' : ''}"><button type="button" ${c.opens ? `data-new="${c.id}"` : `data-case="${c.id}"`} class="${c === next ? 'next' : ''}" title="${esc(c.look)}"><span class="pic">${pic ? `<img src="${pic}" alt="" loading="lazy" width="320" height="180">` : ''}${isNew ? '<em>New</em>' : ''}${said === 'good' || said === 'bad' ? `<i data-v="${said}">${said === 'good' ? 'Good' : 'Bad'}</i>` : ''}</span><b>${esc(c.name)}</b><time>${esc(whenOf(c))}</time><span class="look">${esc(c.look)}</span></button>${c.notes ? noteCards(c.notes) : ''}</li>`; };
   function drawList() {
     const v = S.state.verdicts, done = CASES.filter(c => v[c.id]).length, next = S.asked || CASES.find(c => !v[c.id]);
     const fresh = untried(store.get('trySeen', null) || {}), freshIds = new Set(fresh.map(c => c.id)), days = byDay(), top = days[0] ? days[0].day : '';
     const newSec = fresh.length ? `<section class="try-new"><h2>New for you</h2><ol>${fresh.map(c => tile(c, v, next, true)).join('')}</ol></section>` : '';
     const daySecs = days.map(({ day, items }) => { const left = items.filter(c => !freshIds.has(c.id)); if (!left.length) return ''; const open = unfolded.has(day) || all || !!S.asked && left.includes(S.asked) || day === top && !shutTop; return `<details data-day="${day}"${open ? ' open' : ''}><summary><b>${esc(dayName(day))}</b><span class="peek">${left.filter(c => PICS[c.id]).slice(0, 9).map(c => `<img src="${PICS[c.id]}" alt="" width="57" height="32">`).join('')}</span><span>${left.length}</span></summary><ol>${left.map(c => tile(c, v, next, false)).join('')}</ol></details>`; }).join('');
-    const gfxOn = !!(b.gfxUpgrade), gfxBtn = `<button type="button" class="try-gfx${gfxOn ? ' on' : ''}" data-gfx>Graphics upgrade: <b>${gfxOn ? 'ON' : 'OFF'}</b></button>`;
-    list.innerHTML = `<div class="try-in"><p class="try-ver"><b>Version ${esc(import.meta.env.VITE_TRY_VERSION || S.state.build)}</b> built ${esc(S.state.build.replace(/^.*-(\d\d)(\d\d)\d\d$/, '$1:$2'))}, the newest ${gfxBtn}</p><h1>Test room</h1><p class="try-note try-say">${esc(S.state.note || 'Play a moment, then say if it is good or bad.')}</p>
+    list.innerHTML = `<div class="try-in"><p class="try-ver"><b>Version ${esc(import.meta.env.VITE_TRY_VERSION || S.state.build)}</b> built ${esc(S.state.build.replace(/^.*-(\d\d)(\d\d)\d\d$/, '$1:$2'))}, the newest</p><h1>Test room</h1><p class="try-note try-say">${esc(S.state.note || 'Play a moment, then say if it is good or bad.')}</p>
       ${softwareDrawn(chip) ? `<p class="try-warn">${esc(sayFrames(null, chip))}</p>` : ''}
       ${earLine()}
       ${newSec}${daySecs}
@@ -89,7 +89,6 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
   function openList() { closeWhy(); S.bad = null; S.at = null; if (away()) b.toTitle(); if (document.pointerLockElement) document.exitPointerLock(); drawList(); list.hidden = false; ears(); service(false); b.wrist.close(); const n = list.querySelector('.try-new button.next') || list.querySelector('.try-new button') || list.querySelector('details[open] button.next') || list.querySelector('details[open] button') || list.querySelector('button'); if (n) n.focus({ preventScroll: true }); }
   function play(id) {
     const c = caseById(id); if (!c) return;
-    if (c.gfxUpgrade && b.setGfxUpgrade && !b.gfxUpgrade) b.setGfxUpgrade(true);
     // a newer build waits: the page takes it on the way, and opens on the moment he pressed
     if (S.stale) { location.replace(pageAt(id)); return; }
     tried(c);
@@ -97,7 +96,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     // (after a picture of the line above: staging a long fight takes a moment)
     requestAnimationFrame(() => requestAnimationFrame(() => { b.sandbox.load(c.scene); waitFor(going); frames.clear(); S.at = c; S.ready = true; drawStrip(); askLock(); }));
   }
-  list.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if ('gfx' in t.dataset) { if (b.setGfxUpgrade) { b.setGfxUpgrade(!b.gfxUpgrade); drawList(); } } else if ('ears' in t.dataset) askToHear().then(ears); else if (t.dataset.new) openNew(t.dataset.new); else if (t.dataset.case) { b.Audio.init(); play(t.dataset.case); } else if ('free' in t.dataset) { list.hidden = true; S.at = null; S.bad = null; service(true); drawStrip(); } });
+  list.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if ('ears' in t.dataset) askToHear().then(ears); else if (t.dataset.new) openNew(t.dataset.new); else if (t.dataset.case) { b.Audio.init(); play(t.dataset.case); } else if ('free' in t.dataset) { list.hidden = true; S.at = null; S.bad = null; service(true); drawStrip(); } });
   // this page's own address, with a moment to open on or none
   const pageAt = id => { const q = new URLSearchParams(location.search); q.delete('case'); if (id) q.set('case', id); const t = q.toString(); return location.pathname + (t ? '?' + t : ''); };
 
@@ -107,7 +106,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
   const whyRows = (pre = '') => WRONG.map((w, i) => ({ id: pre + w, label: w, mark: S.bad.wrong.has(w) ? '✓' : '', head: i ? '' : 'What was wrong?' })).concat({ id: '/write', label: 'Write it', tone: 'dim' });
   // what is on it, top to bottom: Again, Good and Bad, what was wrong (after a Bad), the moments under their rooms, the list, Hide. It opens on the first other place (a phone: on the one being played)
   function menuOf() {
-    const first = others()[0], items = [...(S.bad ? whyRows('w:') : []), { id: '/gfx', label: 'Graphics upgrade', mark: b.gfxUpgrade ? 'ON' : 'OFF', head: 'Display' }, ...BY_ROOM.map((c, i) => ({ id: c.id, label: c.name, mark: mark(c), now: S.at === c, head: !i || BY_ROOM[i - 1].room !== c.room ? c.room : '' })), { id: '/list', label: 'All moments', tone: 'dim', head: 'Test room' }, { id: '/hide', label: away_ ? 'Show the buttons' : 'Hide the buttons', tone: 'dim' }, { id: '<', label: 'Back', tone: 'dim' }];
+    const first = others()[0], items = [...(S.bad ? whyRows('w:') : []), ...BY_ROOM.map((c, i) => ({ id: c.id, label: c.name, mark: mark(c), now: S.at === c, head: !i || BY_ROOM[i - 1].room !== c.room ? c.room : '' })), { id: '/list', label: 'All moments', tone: 'dim', head: 'Test room' }, { id: '/hide', label: away_ ? 'Show the buttons' : 'Hide the buttons', tone: 'dim' }, { id: '<', label: 'Back', tone: 'dim' }];
     items.unshift(...(S.at ? [{ id: '/again', label: 'Again', as: 'again' }] : []), { id: '/good', label: 'Good', as: 'yes', tone: 'done' }, { id: '/bad', label: 'Bad', as: 'no', tone: 'live' });
     return { test: true, ms: 600000, back: () => b.wrist.home(), title: S.at ? S.at.name : 'The whole game', items, sel: Math.max(0, items.findIndex(i => i.id === (isTouch ? S.at && S.at.id : first && first.id))), pick: id => { if (id === '<') b.wrist.home(); else if (id[0] === '/') act(id.slice(1)); else if (id.startsWith('w:')) because(id.slice(2)); else { b.Audio.init(); play(id); } } };
   }
@@ -117,7 +116,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     const say = busy || (S.at ? S.at.look : 'Press Bad the moment something is wrong.');
     strip.innerHTML = `<i class="rc-eye"></i><div class="rc-screen"><button type="button" class="rc-fold" data-a="hide" aria-label="Fold">×</button><button type="button" class="rc-head" data-a="remote"><b>${esc(S.at ? S.at.name : 'The whole game')}</b><em id="tryFps"></em></button><p>${esc(say)}</p></div>
       <div class="rc-keys"><button type="button" data-a="again"${S.at ? '' : ' disabled'}>Again<kbd>${KEYS.again}</kbd></button><button type="button" data-a="good" class="good">Good<kbd>${KEYS.good}</kbd></button><button type="button" data-a="bad" class="bad">Bad<kbd>${KEYS.bad}</kbd></button></div>
-      <div class="rc-foot"><button type="button" data-a="gfx" class="${b.gfxUpgrade ? 'on' : ''}">GFX ${b.gfxUpgrade ? 'ON' : 'OFF'}</button><button type="button" data-a="remote">Change<kbd>${KEYS.remote}</kbd></button></div>`;
+      <div class="rc-foot"><button type="button" data-a="remote">Change<kbd>${KEYS.remote}</kbd></button></div>`;
     line = strip.querySelector('#tryFps');
   }
   tab.innerHTML = `<button type="button" aria-label="Show the phone"><i></i></button>`; tab.addEventListener('click', () => { if (b.state.mode === 'play') b.wrist.home(); else raise(true); }); // (one phone: the button is the game's, and the moments are an app on it)
@@ -126,7 +125,7 @@ export function startTryRoom({ b, frames, hz, lockMouse, isTouch, say, waitFor, 
     if (on && (b.state.mode === 'end' || b.state.mode === 'replay')) { openList(); return; } // (the battle is over: the list itself)
     if (on && b.state.mode === 'play') b.wrist.open(why && S.bad ? { test: true, ms: 60000, title: 'What was wrong?', items: whyRows(), sel: 0, pick: because } : menuOf());
   }
-  const act = a => { if (a === 'gfx') { if (b.setGfxUpgrade) { const on = b.setGfxUpgrade(!b.gfxUpgrade); drawStrip(); if (!list.hidden) drawList(); if (isUp()) b.wrist.open(menuOf()); tell(`Graphics upgrade: ${on ? 'ON' : 'OFF'}`, { ms: 1600 }); } } else if (a === 'list') openList(); else if (a === 'hide') { b.wrist.close(); hide(!away_); } else if (a === 'more') b.wrist.home(); else if (a === 'remote') raise(!isUp()); else if (a === 'again') { if (S.at) play(S.at.id); } else if (a === 'good' || a === 'bad') verdict(a); else if (a === 'why') askWhy(); };
+  const act = a => { if (a === 'list') openList(); else if (a === 'hide') { b.wrist.close(); hide(!away_); } else if (a === 'more') b.wrist.home(); else if (a === 'remote') raise(!isUp()); else if (a === 'again') { if (S.at) play(S.at.id); } else if (a === 'good' || a === 'bad') verdict(a); else if (a === 'why') askWhy(); };
   strip.addEventListener('click', e => { const t = e.target.closest('button'); if (t) act(t.dataset.a); });
   // (the phone is there in the test room whatever Settings say, and a short press of its own key is the game's list: the moments are F6's)
   b.wrist.menuFor = () => null;

@@ -4,7 +4,12 @@ import * as THREE from 'three';
 import { PLAY } from '../sim/index.js';
 import { officer, sign, mergeStatic } from './copcar.js';
 
-const J = PLAY.jail, Y = PLAY.floor, V = () => new THREE.Vector3(), paint = c => new THREE.MeshLambertMaterial({ color: c }), glow = c => new THREE.MeshBasicMaterial({ color: c }), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const J = PLAY.jail, Y = PLAY.floor, V = () => new THREE.Vector3(), ST_MATS = []; let stMatUp = false, stEnv = null;
+const ST_SPEC = { paint: [0.3, 0.14], steel: [0.34, 0.62], dark: [0.5, 0.22], wood: [0.36, 0.06], chrome: [0.16, 0.88], mirror: [0.06, 0.92] };
+const applyStMat = (m, k) => { const [r, mt] = stMatUp ? ST_SPEC[k] : [1, 0]; m.roughness = r; m.metalness = mt; m.envMap = stMatUp ? stEnv : null; };
+export function setStationMatUp(on, env = stEnv) { stMatUp = !!on; stEnv = env; for (const [m, k] of ST_MATS) applyStMat(m, k); }
+const paint = (c, k = 'paint') => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 1, metalness: 0 }); applyStMat(m, k); ST_MATS.push([m, k]); return m; };
+const glow = c => new THREE.MeshBasicMaterial({ color: c }), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const flat = (map, clear = true) => new THREE.MeshLambertMaterial({ map, transparent: clear, polygonOffset: true, polygonOffsetFactor: -2 });
 // a picture drawn by hand: w by h points
 function picture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -20,7 +25,7 @@ const tally = () => picture(512, 256, (x, w, h) => { x.strokeStyle = 'rgba(16,30
 let desk = null, post = null; const _a = V(), _b = V();
 export function makeStation() {
   const s = new THREE.Group(), put = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, Y + y, z); m.rotation.y = ry; s.add(m); return m; }, W = Math.PI / 2, west = J.x[0], out = west - 0.03, dz = J.door.z, mid = (dz[0] + dz[1]) / 2;
-  const navy = paint(0x1f3a72), steel = paint(0x33425a), dark = paint(0x1d2636), pale = paint(0xdfe6ee), wood = paint(0x7a4f2c), chrome = paint(0xb9c6d0), lampW = glow(0xf6fbff), lampB = glow(new THREE.Color(0.04, 0.2, 1)), red = glow(new THREE.Color(3, 0.2, 0.15));
+  const navy = paint(0x1f3a72, 'paint'), steel = paint(0x33425a, 'steel'), dark = paint(0x1d2636, 'dark'), pale = paint(0xdfe6ee, 'paint'), wood = paint(0x7a4f2c, 'wood'), chrome = paint(0xb9c6d0, 'chrome'), lampW = glow(0xf6fbff), lampB = glow(new THREE.Color(0.04, 0.2, 1)), red = glow(new THREE.Color(3, 0.2, 0.15));
   // outside: the name over the door, two blue lamps, the frame of the door, and the ring they land in
   put(box(0.24, 1.15, 7.2), navy, out - 0.1, 4.18, mid); put(box(0.28, 0.1, 7.4), pale, out - 0.1, 3.58, mid); put(box(0.28, 0.1, 7.4), pale, out - 0.1, 4.78, mid); put(new THREE.PlaneGeometry(4.6, 1.1), new THREE.MeshBasicMaterial({ map: sign('POLICE', { size: 118 }), transparent: true, polygonOffset: true, polygonOffsetFactor: -3 }), out - 0.24, 4.17, mid, -W);
   for (const z of dz) { put(box(0.5, J.door.h, 0.16), steel, west + 0.2, J.door.h / 2, z); } put(box(0.5, 0.16, dz[1] - dz[0]), steel, west + 0.2, J.door.h, mid);
@@ -48,7 +53,7 @@ export function makeStation() {
   put(box(0.5, 0.09, 3.4), wood, L.x[0] + 0.4, 0.5, -86.6); for (const z of [-88, -85.2]) put(box(0.4, 0.46, 0.1), steel, L.x[0] + 0.38, 0.23, z);
   // his cell: a steel bowl under the window, a basin and a mirror on the back wall, a drain, days scratched over the bed
   { const x = J.x[0] + 0.95, z = J.z[1] - 1; put(new THREE.CylinderGeometry(0.23, 0.16, 0.4, 16), chrome, x + 0.1, 0.2, z); put(new THREE.TorusGeometry(0.2, 0.045, 8, 20).rotateX(W), chrome, x + 0.1, 0.42, z); put(new THREE.CircleGeometry(0.17, 16).rotateX(-W), dark, x + 0.1, 0.41, z); put(box(0.18, 0.75, 0.5), chrome, x - 0.22, 0.4, z); }
-  { const x = 82.55, z = J.z[0] + 0.02; put(box(0.5, 0.16, 0.4), chrome, x, 0.92, z + 0.2); put(new THREE.CircleGeometry(0.15, 16).rotateX(-W), dark, x, 1.006, z + 0.22); put(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), chrome, x, 1.07, z + 0.06); put(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 8), steel, x, 0.45, z + 0.1); put(box(0.44, 0.56, 0.02), steel, x, 1.78, z + 0.01); put(new THREE.PlaneGeometry(0.38, 0.5), paint(0xa9d2dc), x, 1.78, z + 0.025); }
+  { const x = 82.55, z = J.z[0] + 0.02; put(box(0.5, 0.16, 0.4), chrome, x, 0.92, z + 0.2); put(new THREE.CircleGeometry(0.15, 16).rotateX(-W), dark, x, 1.006, z + 0.22); put(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 8), chrome, x, 1.07, z + 0.06); put(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 8), steel, x, 0.45, z + 0.1); put(box(0.44, 0.56, 0.02), steel, x, 1.78, z + 0.01); put(new THREE.PlaneGeometry(0.38, 0.5), paint(0xa9d2dc, 'mirror'), x, 1.78, z + 0.025); }
   put(new THREE.PlaneGeometry(1.5, 0.75), flat(tally()), 84.05, 2.15, J.z[0] + 0.02); put(new THREE.CircleGeometry(0.16, 16).rotateX(-W), dark, 82, 0.015, -105.2);
   mergeStatic(s, new Set([desk.g, post.g]));
   return s;

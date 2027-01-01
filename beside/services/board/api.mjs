@@ -7,8 +7,8 @@ import { slidingWindow, json as reply } from '../../../server/limits.mjs';
 import { AREAS, BOARD, cleanChange, isPic, isVoice, voiceKind, voiceSecs } from './rules.js';
 
 // null when no folder is named, or when it cannot be opened: that is said in the log and the game goes on without it
-export function openBoard({ board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600 }, { SECURITY, serverLog }) {
-  let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); } if (!notes) return null;
+export function openBoard({ board = '', changesMax = 150, voicesMax = 30, boardReadsMax = 600, lendBoard = null }, { SECURITY, serverLog }) {
+  let notes = null; if (board) try { notes = createBoard(path.resolve(board)); } catch (e) { console.error(`The board is OFF: ${e.message}`); } if (!notes) return null; if (lendBoard) lendBoard(notes); // (the test room keeps it the same on two machines)
   const voicesBy = slidingWindow(voicesMax, 600e3); // an address's recordings sent to the board: voicesMax a ten minutes
   const readsBy = slidingWindow(boardReadsMax, 60e3); // an address's reads of the board: boardReadsMax a minute (a page asks every 2.5 s, 24 a minute; 600 is 25 pages behind one address)
   const shownBody = new Map(); // what a read of the board is answered with, made once for each version of it and for each kind of page (?a=): the board changes far less often than it is read

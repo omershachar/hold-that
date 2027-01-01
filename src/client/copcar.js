@@ -19,7 +19,12 @@ export function mergeStatic(group, skip = new Set()) {
     group.add(new THREE.Mesh(mergeGeometries(geos), mat));
   }
 }
-const paint = c => new THREE.MeshLambertMaterial({ color: c }), glow = c => new THREE.MeshBasicMaterial({ color: c }), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const CAR_MATS = []; let carMatUp = false, carEnv = null;
+const CAR_SPEC = { paint: [0.22, 0.18], dark: [0.46, 0.22], trim: [0.32, 0.55], chrome: [0.16, 0.88], rub: [0.74, 0.04], glass: [0.08, 0.28] };
+const applyCarMat = (m, k) => { const [r, mt] = carMatUp ? CAR_SPEC[k] : [1, 0]; m.roughness = r; m.metalness = mt; m.envMap = carMatUp ? carEnv : null; if (k === 'glass') m.opacity = carMatUp ? 0.34 : 0.22; };
+export function setCarMatUp(on, env = carEnv) { carMatUp = !!on; carEnv = env; for (const [m, k] of CAR_MATS) applyCarMat(m, k); }
+const paint = (c, k = 'paint') => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 1, metalness: 0 }); applyCarMat(m, k); CAR_MATS.push([m, k]); return m; };
+const glow = c => new THREE.MeshBasicMaterial({ color: c }), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // a side of the car cut out of a drawing of it (z, y) and drawn out to its width
 function cut(points, wide) { const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y))), g = new THREE.ExtrudeGeometry(s, { depth: wide - 0.12, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, steps: 1 }); g.translate(0, 0, -(wide - 0.12) / 2); g.rotateY(-Math.PI / 2); return g; }
 // words on it: white on nothing
@@ -41,7 +46,7 @@ export function officer(drives, stands = false) {
 }
 export function makeCar() {
   const g = new THREE.Group(), body = new THREE.Group(), glass = new THREE.Group(), add = (geo, mat, x, y, z, to = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); to.add(m); return m; };
-  g.add(body, glass); const white = paint(0xeef2f7), navy = paint(0x23407a), dark = paint(0x33425a), trim = paint(0x4d5e78), bars = paint(0xa9b4c2), rub = paint(0x1d2636);
+  g.add(body, glass); const white = paint(0xeef2f7, 'paint'), navy = paint(0x23407a, 'paint'), dark = paint(0x33425a, 'dark'), trim = paint(0x4d5e78, 'trim'), bars = paint(0xa9b4c2, 'chrome'), rub = paint(0x1d2636, 'rub');
   // the nose, the tail and what joins them under the doors: drawn from the side
   add(cut([[1.12, -0.32], [2.72, -0.26], [2.86, -0.02], [2.78, 0.22], [1.3, BELT], [1.12, BELT]], 2.2), white, 0, 0, 0); add(cut([[-2.78, -0.1], [-2.5, -0.32], [-1.5, -0.32], [-1.5, BELT], [-2.7, BELT + 0.02], [-2.84, 0.3]], 2.2), white, 0, 0, 0);
   add(box(2.1, 0.12, 2.7), rub, 0, -0.28, -0.18); for (const s of [-1, 1]) { add(box(0.1, 0.82, 2.74), navy, s * 1.06, 0.09, -0.18); add(box(0.07, 0.03, 2.66), white, s * 1.09, 0.34, -0.18); add(box(0.06, 0.72, 0.03), rub, s * 1.09, 0.1, -0.2); for (const z of [0.05, -1.25]) add(box(0.05, 0.045, 0.2), bars, s * 1.13, 0.24, z); }
@@ -53,7 +58,7 @@ export function makeCar() {
   const post = (x, y0, z0, y1, z1, w = 0.09) => { const l = Math.hypot(y1 - y0, z1 - z0), m = add(box(w, l, w), navy, x, (y0 + y1) / 2, (z0 + z1) / 2); m.rotation.x = Math.atan2(z1 - z0, y1 - y0); return m; }, TOP = 1.62;
   for (const s of [-1, 1]) { post(s * 1, BELT - 0.05, 1.3, TOP, 0.7); post(s * 1, BELT - 0.05, 0.02, TOP, -0.02, 0.1); post(s * 1, BELT - 0.05, -1.95, TOP, -1.45, 0.14); }
   add(cut([[-1.6, TOP], [0.78, TOP], [0.62, TOP + 0.09], [-1.4, TOP + 0.1]], 2.1), white, 0, 0, 0); add(box(1.94, 0.02, 2.2), dark, 0, TOP - 0.06, -0.42);
-  const pane = new THREE.MeshLambertMaterial({ color: 0x8fc6e6, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }), sheet = (w, h, x, y, z, rx, ry) => { const m = add(new THREE.PlaneGeometry(w, h), pane, x, y, z, glass); m.rotation.set(rx, ry, 0); };
+  const pane = new THREE.MeshStandardMaterial({ color: 0x8fc6e6, transparent: true, opacity: 0.22, roughness: 1, metalness: 0, depthWrite: false, side: THREE.DoubleSide }); applyCarMat(pane, 'glass'); CAR_MATS.push([pane, 'glass']); const sheet = (w, h, x, y, z, rx, ry) => { const m = add(new THREE.PlaneGeometry(w, h), pane, x, y, z, glass); m.rotation.set(rx, ry, 0); };
   sheet(1.95, 1.25, 0, 1.06, 1.0, -0.49, 0); sheet(1.95, 1.2, 0, 1.06, -1.7, 0.42, 0); for (const s of [-1, 1]) sheet(2.6, 1.1, s * 1, 1.06, -0.4, 0, Math.PI / 2);
   // its lamps: a bar of them over the roof
   add(box(1.5, 0.05, 0.34), rub, 0, TOP + 0.14, -0.1); add(box(0.24, 0.13, 0.3), trim, 0, TOP + 0.21, -0.1); const red = add(box(0.6, 0.15, 0.3), glow(0xff2a1a), 0.44, TOP + 0.23, -0.1), blue = add(box(0.6, 0.15, 0.3), glow(0x2a6bff), -0.44, TOP + 0.23, -0.1), pads = [];

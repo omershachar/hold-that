@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // The test room: the owner plays short moments of a change and says Good or Bad; an agent reads one short report a verdict and plays the same moment again here.
 //   node tools/try.mjs up [--port 5175] [--note "what changed"]   build this checkout and serve it, the game server behind it, on the tailnet address (mise run try)
+//        --peer <address>                                         the same test room on another machine: the Board and the verdicts of both are kept the same, and brought together when one was away (tools/try-sync.mjs)
+//   node tools/try.mjs peer                                      is the other one there, and do both hold the same
 //   node tools/try.mjs build [--note "what changed"]              build again: an open page takes it by itself, never in the middle of a battle
 //   node tools/try.mjs report [--all]                             the verdicts since the last time it was asked, a few lines each
 //   node tools/try.mjs replay <n> [--last 10]                     verdict n's battle in plain Node: the same hashes, and what happened to the player in its last seconds
@@ -12,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { makeSync, peerSays } from './try-sync.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), DIST = path.join(ROOT, 'dist-try'), [cmd, ...argv] = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; }, die = m => { console.error('try: ' + m); process.exit(2); };
@@ -44,12 +47,12 @@ async function build(note, dist = DIST) {
 // names: the host names this page is opened by, beside plain addresses. Another name that points here is another site's trick (DNS rebinding)
 // secure(): the https address of the same page, or null. The watch's microphone opens only there
 // live: the address of the live game, whose everyone's default (/api/setup) is the test room's too, so what is tried there starts as a player has it. What it last said is kept, for when it does not answer
-export function tryRoutes({ dir, dist, cases, names = [], secure = () => null, live = '' }) {
+export function tryRoutes({ dir, dist, cases, names = [], secure = () => null, live = '', sync = null }) {
   const keptSetup = path.join(dir, 'live-setup.json'), setupNow = async () => { try { const r = await fetch(new URL('/api/setup', live), { signal: AbortSignal.timeout(4000) }), o = r.ok ? await r.json() : null; if (o && 'setup' in o) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(keptSetup, JSON.stringify({ setup: o.setup })); return o.setup; } } catch { } const k = json(keptSetup); return k ? k.setup : null; };
   let order = null, busy = false; const buildNow = () => json(path.join(dist, 'build.json')) || { id: '', note: '' };
   const list = () => fs.existsSync(dir) ? fs.readdirSync(dir).map(f => /^(\d+)\.json$/.exec(f)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b) : [];
   // (read once, then kept: an open page asks every five seconds, and a verdict holds a whole battle)
-  const brief = r => ({ build: r.build, case: r.case, verdict: r.verdict, by: r.by || null }), given = list().map(n => json(path.join(dir, n + '.json'))).filter(Boolean).map(brief);
+  const brief = r => ({ build: r.build, case: r.case, verdict: r.verdict, by: r.by || null }), given = list().map(n => json(path.join(dir, n + '.json'))).filter(Boolean).map(brief); if (sync) sync.onVerdict = r => given.push(brief(r));
   // each sees his own marks; a verdict from before they had names is everybody's
   const verdicts = (id, by) => { const v = {}; for (const r of given) if (r.build === id && r.case !== 'free' && r.verdict !== 'note' && (!r.by || r.by === by)) v[r.case] = r.verdict; return v; };
   const state = by => { const b = buildNow(); return { build: b.id, note: b.note, verdicts: verdicts(b.id, by), order, secure: secure() }; };
@@ -60,6 +63,7 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null, l
     { const h = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase(); if (!/^(\d+\.\d+\.\d+\.\d+|\[[0-9a-f:]+\]|localhost)$/.test(h) && !names.includes(h)) return answer(res, 403, { error: 'this page only' }); }
     // another site's page may not write here, nor drive the game
     const origin = req.headers.origin; if (origin) { let h = ''; try { h = new URL(origin).host; } catch { } if (h !== req.headers.host) return answer(res, 403, { error: 'this page only' }); }
+    if (sync && req.method === 'GET' && url.pathname.startsWith('/try/sync')) return sync.answer(req, res, url, whoIs(req));
     if (req.method === 'GET' && url.pathname === '/try/state') return answer(res, 200, state(whoIs(req)));
     if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return answer(res, 404, { error: 'nothing here' });
     const parts = []; let size = 0, big = false;
@@ -77,11 +81,11 @@ export function tryRoutes({ dir, dist, cases, names = [], secure = () => null, l
     return true;
   };
 }
-export async function serve({ port, host, dir = DIR, dist = DIST, names = [], secure = () => null, live = '' }) {
+export async function serve({ port, host, dir = DIR, dist = DIST, names = [], secure = () => null, live = '', peer = '', every }) {
   if ([8790, 5174].includes(+port)) throw new Error('that port is the live game\'s');
-  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../beside/testroom/cases.js'), app = createGameServer({ dist, inbox: path.join(dir, 'inbox'), reportsMax: 200, board: path.join(dir, 'board'), hosted: true, talkFor: process.env.TALK_FOR || '', secure }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names, secure, live });
+  const { createGameServer } = await import('../server/app.mjs'), { CASES } = await import('../beside/testroom/cases.js'), sync = makeSync({ dir, peer, every }), app = createGameServer({ dist, lendBoard: b => { sync.board = b; }, inbox: path.join(dir, 'inbox'), reportsMax: 200, board: path.join(dir, 'board'), hosted: true, talkFor: process.env.TALK_FOR || '', secure }), own = app.server.listeners('request'), handle = tryRoutes({ dir, dist, cases: CASES.map(c => c.id), names, secure, live, sync });
   app.server.removeAllListeners('request'); app.server.on('request', (req, res) => { let done = false; try { done = handle(req, res); } catch { res.writeHead(400); res.end(); return; } if (!done) for (const f of own) f.call(app.server, req, res); });
-  const a = await app.listen(port, host); return { app, port: a.port };
+  const a = await app.listen(port, host); sync.start(); app.server.on('close', () => sync.stop()); return { app, port: a.port, sync };
 }
 
 const chipShort = s => String(s || '?').replace(/^ANGLE \(/, '').replace(/ ?\(0x[0-9A-Fa-f]+\)/g, '').replace(/ (Direct3D|OpenGL|Vulkan).*$/, '').slice(0, 70);
@@ -126,16 +130,17 @@ const secureOff = (host, port) => { try { const web = JSON.parse(tail('serve', '
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (cmd === 'up') {
-    let secure = null; const port = +opt('--port', 5175), hours = +opt('--hours', 12), { host, name } = await address(), id = await build(opt('--note')), s = await serve({ port, host, live: liveAt(), secure: () => secure, names: [name.toLowerCase(), name.split('.')[0].toLowerCase()] }).catch(e => die(e.code === 'EADDRINUSE' ? `port ${port} is in use (another test room?)` : e.message));
+    let secure = null; const port = +opt('--port', 5175), hours = +opt('--hours', 12), { host, name } = await address(), id = await build(opt('--note')), s = await serve({ port, host, live: liveAt(), peer: opt('--peer', process.env.TRY_PEER || ''), secure: () => secure, names: [name.toLowerCase(), name.split('.')[0].toLowerCase()] }).catch(e => die(e.code === 'EADDRINUSE' ? `port ${port} is in use (another test room?)` : e.message));
     secure = secureOn(host, port, name); fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(path.join(DIR, 'server.txt'), `http://${host}:${port}`); console.log(`http://${name}:${port}/   version ${id}, for ${hours} hours or until it is stopped${secure ? `\n${secure}   the same, where the watch can hear` : ''}`);
     const stop = () => { if (secure) secureOff(host, port); fs.rmSync(path.join(DIR, 'server.txt'), { force: true }); s.app.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); }; setTimeout(stop, hours * 3600e3); for (const g of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(g, stop);
   } else if (cmd === 'build') console.log(`version ${await build(opt('--note'))}: an open page takes it when it is back at the list`);
   else if (cmd === 'report') {
     const mark = path.join(DIR, 'read.txt'), seen = argv.includes('--all') ? 0 : +(fs.existsSync(mark) && fs.readFileSync(mark, 'utf8')) || 0, l = nums().filter(n => n > seen); if (!l.length) console.log('No new verdict.'); for (const n of l) { try { console.log(say(read(n))); } catch (e) { console.log(`#${n} cannot be read: ${e.message}`); } } if (l.length) fs.writeFileSync(mark, String(l[l.length - 1]));
+  } else if (cmd === 'peer') { const f = path.join(DIR, 'server.txt'); if (!fs.existsSync(f)) die('no test room is up: mise run try'); const r = await peerSays(fs.readFileSync(f, 'utf8')); console.log(r.text); if (!r.ok) process.exitCode = 1;
   } else if (cmd === 'replay') await replay(+argv[0] || die('replay which? node tools/try.mjs replay 3'), +opt('--last', 10));
   else if (cmd === 'open') { const f = path.join(DIR, 'server.txt'); if (!fs.existsSync(f)) die('no test room is up: mise run try'); const r = await fetch(fs.readFileSync(f, 'utf8') + '/try/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: argv[0] }) }), j = await r.json(); if (!r.ok) die(j.error); console.log(`The open page offers ${argv[0]} first within five seconds; the player goes there himself`); }
   else if (cmd === 'check') {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'try-')), own = DIST + '-check', id = await build('', own), s = await serve({ port: 0, host: '127.0.0.1', dir, dist: own }); /* (a build of its own: the one being played is not touched) */ console.log(`version ${id}`);
     const p = spawn(process.execPath, [path.join(ROOT, 'tools/try-check.cjs'), `http://127.0.0.1:${s.port}/`, ...argv], { stdio: 'inherit', env: { ...process.env, TRY_DIR: dir } }); p.on('close', async code => { await s.app.close(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(code ?? 1); });
-  } else die('commands: up, build, report, replay <n>, open <case>, check. The top of tools/try.mjs says what each does');
+  } else die('commands: up, build, peer, report, replay <n>, open <case>, check. The top of tools/try.mjs says what each does');
 }

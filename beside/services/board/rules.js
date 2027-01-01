@@ -12,6 +12,12 @@ export const AREAS = ['draft', 'todo', 'doing', 'done'], BOARD = { text: 160, na
 export const CLOTH = { w: 412, h: 112, gap: 12, ymax: 100 }, SLOT = 0.2, FIRST = 0.05, NEAR = 0.002;
 const line = (s, n) => typeof s === 'string' ? s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '', at01 = v => Math.round(Math.max(0, Math.min(1, +v || 0)) * 1000) / 1000;
 const atY = v => Math.round(Math.max(0, Math.min(CLOTH.ymax, +v || 0)) * 1000) / 1000, isLane = s => typeof s === 'string' && /^l[a-z0-9]{4,12}$/.test(s);
+// who a note or an answer is for: a name after an @. An agent sleeps until its own is written (tools/board.mjs). Not a tag: an address (me@claude) or a longer name (@claude-mamanruben, how an agent signs)
+export const TAGS = ['omer', 'hillel', 'claude', 'gemini'];
+const TAG = new RegExp(`(?<![\\w@.-])@(${TAGS.join('|')})(?![\\w-])`, 'gi');
+export const tagsIn = t => [...new Set([...String(t || '').matchAll(TAG)].map(m => m[1].toLowerCase()))];
+// a text cut at its tags: plain strings, and { tag, text } for each tag
+export function tagParts(t) { const out = []; let i = 0; for (const m of t.matchAll(TAG)) { if (m.index > i) out.push(t.slice(i, m.index)); out.push({ tag: m[1].toLowerCase(), text: m[0] }); i = m.index + m[0].length; } if (i < t.length) out.push(t.slice(i)); return out; }
 const isId = s => typeof s === 'string' && /^[a-z0-9]{4,12}$/.test(s);
 export const isPic = s => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,40}\.(jpg|png|webp|webm|mp4)$/.test(s);
 export const isVoice = s => typeof s === 'string' && /^v[a-f0-9]{16}\.(webm|ogg|m4a)$/.test(s);
@@ -62,7 +68,7 @@ export function settleAll(b) { for (const a of new Set(b.notes.map(n => n.area))
 export function applyChange(b, c, { id, at }) {
   const lanes = b.lanes ||= [], known = a => AREAS.includes(a) || lanes.some(l => l.id === a);
   if (c.op === 'lane') { if (lanes.length >= BOARD.lanes) return { ok: false, why: 'lanes' }; if (lanes.some(l => l.name.toLowerCase() === c.name.toLowerCase())) return { ok: false, why: 'same' }; lanes.push({ id: 'l' + id, name: c.name, by: c.by, at }); b.v++; return { ok: true, id: 'l' + id }; }
-  if (c.op === 'unlane') { const i = lanes.findIndex(l => l.id === c.id); if (i < 0) return { ok: false, why: 'gone' }; if (b.notes.some(n => n.area === c.id)) return { ok: false, why: 'busy' }; lanes.splice(i, 1); b.v++; return { ok: true, id: c.id }; }
+  if (c.op === 'unlane') { const i = lanes.findIndex(l => l.id === c.id); if (i < 0) return { ok: false, why: 'gone' }; if (b.notes.some(n => n.area === c.id)) return { ok: false, why: 'busy' }; lanes.splice(i, 1); (b.unlaned ||= []).push(c.id); if (b.unlaned.length > 200) b.unlaned.shift(); b.v++; return { ok: true, id: c.id }; }
   if ((c.op === 'add' || c.op === 'move') && !known(c.area)) return { ok: false, why: 'lane' };
   if (c.op === 'add') { if (b.notes.length >= BOARD.notes) return { ok: false, why: 'full' }; const [x, y] = c.x != null ? [c.x, c.y] : [0, lastY(b.notes, c.area)]; b.notes.push({ id, text: c.text, area: c.area, x, y, by: c.by, at, r: 1, ...(c.from ? { from: c.from } : {}), ...(c.voice ? { voice: c.voice, secs: c.secs } : {}), ...(c.setup ? { setup: c.setup } : {}) }); settle(b.notes, c.area); b.v++; return { ok: true, id }; }
   const from = c.op === 'back' ? b.away : b.notes, i = from.findIndex(n => n.id === c.id); if (i < 0) return { ok: false, why: 'gone' }; const n = from[i];
@@ -77,3 +83,28 @@ export function applyChange(b, c, { id, at }) {
   else { if (b.notes.length >= BOARD.notes) return { ok: false, why: 'full' }; b.away.splice(i, 1); if (!known(n.area)) { n.x = 0; n.y = lastY(b.notes, 'draft'); n.area = 'draft'; } b.notes.push(n); settle(b.notes, n.area); }
   n.r++; b.v++; return { ok: true, id: n.id };
 }
+
+// ---- two copies of one board, on two machines, changed apart (tools/try-sync.mjs). Whichever takes the other in, both end the same, and taking it in again changes nothing: that is what lets each ask the other every few seconds
+const when = s => typeof s === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(s) ? s : '', cut = o => ({ text: line(o.text, BOARD.text), by: line(o.by, BOARD.name), at: when(o.at), ...(voiceOf(o) || {}) });
+function cleanNote(o) {
+  if (!o || typeof o !== 'object' || !isId(o.id) || !(AREAS.includes(o.area) || isLane(o.area)) || !when(o.at)) return null; const c = cut(o); if (!c.text && !c.voice) return null; const says = (Array.isArray(o.says) ? o.says : []).filter(s => s && typeof s === 'object').map(cut).filter(s => s.at && (s.text || s.voice)), setup = o.setup && cleanShare(o.setup), from = line(o.from, BOARD.name);
+  return { id: o.id, ...c, area: o.area, x: at01(o.x), y: atY(o.y), r: Number.isInteger(o.r) && o.r > 0 && o.r < 1e9 ? o.r : 1, ...(from ? { from } : {}), ...(isPic(o.pic) ? { pic: o.pic } : {}), ...(setup ? { setup } : {}), ...(says.length ? { says } : {}) };
+}
+const sayKey = s => JSON.stringify([s.at, s.by, s.text, s.voice || '']), byKey = (f, l) => [...l].sort((a, b) => f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0), face = n => JSON.stringify([n.away, n.text, n.area, n.x, n.y, n.by, n.at, n.voice || '']);
+// b, as another machine sent it, taken into a (which is left as it is): the board with both in it, or null when a had it all. The note changed more often has it (its r); as often on both, the greater of the two, which is the same one on either side
+export function mergeBoards(a, b) {
+  if (!b || !Array.isArray(b.notes)) return null; const list = x => Array.isArray(x) ? x : [], ours = new Map(), out = structuredClone(a);
+  const unlaned = [...new Set([...(a.unlaned || []), ...list(b.unlaned).filter(isLane)])].sort().slice(-200), lanes = [...(a.lanes || [])]; for (const l of list(b.lanes)) if (l && isLane(l.id) && line(l.name, BOARD.lane) && !lanes.some(m => m.id === l.id)) lanes.push({ id: l.id, name: line(l.name, BOARD.lane), by: line(l.by, BOARD.name), at: when(l.at) });
+  out.lanes = lanes.filter(l => !unlaned.includes(l.id)); if (unlaned.length) out.unlaned = unlaned;
+  for (const n of out.notes) ours.set(n.id, { ...n, away: false }); for (const n of out.away) ours.set(n.id, { ...n, away: true });
+  for (const [away, l] of [[false, b.notes], [true, list(b.away)]]) for (const o of l) {
+    const n = cleanNote(o), m = n && ours.get(n.id); if (!n) continue; n.away = away; if (!m) { ours.set(n.id, n); continue; }
+    const top = n.r > m.r || (n.r === m.r && face(n) > face(m)) ? n : m, low = top === n ? m : n, won = { ...top }; for (const k of ['from', 'pic', 'setup']) { const v = n.r === m.r ? byKey(x => JSON.stringify(x), [n[k], m[k]].filter(Boolean)).at(-1) : top[k] || low[k]; if (v) won[k] = v; }
+    const says = new Map([...(m.says || []), ...(n.says || [])].map(s => [sayKey(s), s])); if (says.size) won.says = byKey(sayKey, says.values()).slice(-BOARD.says); ours.set(n.id, won);
+  }
+  // (a note in a column that has gone, on either side, is in Drafts)
+  const all = [...ours.values()].map(n => AREAS.includes(n.area) || out.lanes.some(l => l.id === n.area) || n.away ? n : { ...n, area: 'draft' }), bare = ({ away, ...n }) => n;
+  out.notes = all.filter(n => !n.away).map(bare); out.away = all.filter(n => n.away).map(bare); if (out.away.length > BOARD.away) out.away = byKey(n => n.at + n.id, out.away).slice(-BOARD.away);
+  const said = o => JSON.stringify([byKey(n => n.id, o.notes).map(sorted), byKey(n => n.id, o.away).map(sorted), byKey(l => l.id, o.lanes || []).map(sorted), [...(o.unlaned || [])].sort()]); if (said(out) === said(a)) return null; out.v = a.v + 1; return out;
+}
+const sorted = o => o && typeof o === 'object' ? Array.isArray(o) ? o.map(sorted) : Object.fromEntries(Object.keys(o).sort().map(k => [k, sorted(o[k])])) : o;
