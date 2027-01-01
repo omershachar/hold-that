@@ -1,9 +1,9 @@
 // The City drawn, and the Playground (src/sim/playground.js) with the same hands: every box as a tower of glass, stone or brick with its storeys and shopfronts, roofs and ledges, over streets painted on one ground with the sun's shadows in it; water and a far
 // skyline outside the room's walls. Built from code, no image assets, and nothing here collides: a face drawn is a face of a box in the rules. Built once a battle; a frame only moves the sky.
 import * as THREE from 'three';
-import { mulberry, CITY, PLAY, ROOFS, OPEN, quayWall } from '../sim/index.js';
+import { mulberry, CITY, PLAY, ROOFS, OPEN, GREAT, quayWall } from '../sim/index.js';
 import { cityRoom } from './citylook.js';
-import { canvasTex } from './sphere.js'; import { ROOM_EDGE, edgeAt, edgeGap } from './roomedge.js'; import { buildCityRim } from './cityrim.js';
+import { canvasTex } from './sphere.js'; import { ROOM_EDGE, edgeAt, edgeGap } from './roomedge.js'; import { buildCityRim } from './cityrim.js'; import { buildGreat, ofTree } from './greatroom.js'; import { bulge } from './greatlook.js'; const NONE = new THREE.Vector3(0, 0, 0);
 
 const tiled = (w, h, draw) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 const S = CITY.storey, shade = (c, k) => 'rgb(' + c.map(v => Math.max(0, Math.min(255, v * k)) | 0).join() + ')';
@@ -88,8 +88,8 @@ function streets(boxes, sun, map, { size, floor, fine }) {
 }
 
 // the room's own walls and its ceiling, which are drawn as open sky: a line grid on them round the point nearest you, once you are near (roomedge.js). One mesh, not drawn at all when every wall is far
-// (land: the Open City has no side walls, only its ceiling: past its edge is open space, sim/brink.js)
-function edgeGrid({ size, floor, land }) {
+// (land: the Open City has no side walls, only its ceiling: past its edge is open space, sim/brink.js. great: with the land of the Great Tree, and then the ceiling is as high as the sky over that is)
+function edgeGrid({ size, floor, land, great }) { const top = great ? great.top : -floor, wide = great ? great.x[1] + size / 2 : size;
   const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { uEye: { value: new THREE.Vector3() }, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec3 vAt, vN; void main(){ vAt = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform vec3 uEye, uLo, uHi; varying vec3 vAt, vN; const float S = ${(1 / ROOM_EDGE.cell).toFixed(4)};
@@ -97,8 +97,8 @@ function edgeGrid({ size, floor, land }) {
       void main(){ vec3 n = abs(vN), to = vAt - uEye; if (vN.y < ${land ? '.5' : '-.5'}) discard; float r = length(to * (1. - n)), k = dot(n, vN.x + vN.y + vN.z > 0. ? uHi : uLo) * (1. - smoothstep(${(ROOM_EDGE.wide * 0.35).toFixed(1)}, ${ROOM_EDGE.wide.toFixed(1)}, r));
         vec2 p = n.x > .5 ? vAt.zy : n.y > .5 ? vAt.xz : vAt.xy; float a = max(line(p.x), line(p.y)) * k, close = 1. - smoothstep(2., 6., abs(dot(to, n))); if (close > 0.) a = max(a, max(line(p.x * 4.), line(p.y * 4.)) * k * close * .5); // (at the wall itself two metres are the whole view: finer lines come in between)
         if (a < .01) discard; gl_FragColor = vec4(.02, .06, .09, a * .85); }` });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size - 0.04, -2 * floor - 0.04, size - 0.04), mat); mesh.visible = false; mesh.renderOrder = 2; const h = size / 2, u = mat.uniforms;
-  return { mesh, mat, tick(eye) { mesh.visible = edgeGap(eye, { size, floor }) < ROOM_EDGE.far; if (!mesh.visible) return; u.uEye.value.copy(eye); u.uLo.value.set(edgeAt(h + eye.x), 0, edgeAt(h + eye.z)); u.uHi.value.set(edgeAt(h - eye.x), edgeAt(-floor - eye.y), edgeAt(h - eye.z)); } };
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(wide - 0.04, top - floor - 0.04, size - 0.04).translate((wide - size) / 2, (top + floor) / 2, 0), mat); mesh.visible = false; mesh.renderOrder = 2; const h = size / 2, u = mat.uniforms;
+  return { mesh, mat, tick(eye) { mesh.visible = (great ? top - eye.y : edgeGap(eye, { size, floor })) < ROOM_EDGE.far; if (!mesh.visible) return; u.uEye.value.copy(eye); u.uLo.value.set(edgeAt(h + eye.x), 0, edgeAt(h + eye.z)); u.uHi.value.set(edgeAt(h - eye.x), edgeAt(top - eye.y), edgeAt(h - eye.z)); } };
 }
 
 // the tops of the slabs of land, one mesh, the ground's picture laid over all of them
@@ -150,9 +150,11 @@ const flatLit = (o, glass = false) => { const m = new THREE.MeshLambertMaterial(
     if (uUp > 0.5) { vec3 gV = normalize(cameraPosition - vWorldP), gN = normalize(vWorldN), gH = normalize(uSun + gV); float gF = pow(1.0 - max(dot(gN, gV), 0.0), 3.0), gS = pow(max(dot(gN, gH), 0.0), 42.0), gP = smoothstep(0.32, 0.62, diffuseColor.b); reflectedLight.directDiffuse += (vec3(0.72, 0.88, 1.0) * gF * 0.36 + vec3(1.0, 0.96, 0.84) * gS * 0.85) * gP * uUp; }` : ''}`); }; return m; };
 
 // the room for these boxes (map: which of citylook.js's): { group, tick(camera), dispose() }
-export function buildCityRoom(map, stars, sun, haze, zenith) {
+// (the land of the Great Tree, where a world has it, is drawn with the city's stone; what stands on it is greatroom.js's, and takes none of the city's dice, nor do the pieces more its land's own wall has: every house keeps its colour)
+export function buildCityRoom(map, all, sun, haze, zenith) {
+  const great = all.some(s => s.part === 'land') ? GREAT : null, stars = great ? all.filter(s => !ofTree(s) && s.part !== 'land') : all;
   CITY_MAT.uSun.value.copy(sun).normalize();
-  const group = new THREE.Group(), bk = {}, room = cityRoom(map), size = room.size, y0 = room.floor, rd = mulberry(stars.length * 7 + 5); let bin = '';
+  const group = new THREE.Group(), bk = {}, room = { ...cityRoom(map), great }, size = room.size, y0 = room.floor, walls = great => quayWall({ size, floor: y0, river: room.land ? room.land.river : [], great }), rd = mulberry((stars.length - (great ? walls(true).filter(b => !b[6]).length - walls(false).filter(b => !b[6]).length : 0)) * 7 + 5); let bin = '';
   const quad = (look, pts, nor, uvs, cols) => { const b = bk[look + bin] || (bk[look + bin] = { look, pos: [], nor: [], uv: [], col: [], idx: [] }), n = b.pos.length / 3; pts.forEach((p, i) => { b.pos.push(...p); b.nor.push(...nor); b.uv.push(...uvs[i]); b.col.push(...cols[i]); }); b.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
   // a wall in strips: darker toward the street, where the sky is narrow
   const dim = y => 0.6 + 0.4 * Math.min(1, Math.max(0, (y - y0) / 26));
@@ -161,7 +163,7 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
     for (let i = 1; i < cut.length; i++) { const a = cut[i - 1], b = cut[i], ca = col.map(v => v * dim(a)), cb = col.map(v => v * dim(b)); quad(look, [at(-1, a), at(1, a), at(1, b), at(-1, b)], nor, [[0, (a - base) / th], [fl, (a - base) / th], [fl, (b - base) / th], [0, (b - base) / th]], [ca, ca, cb, cb]); } };
   const flat = (look, s, y, up, col) => { const [tw, th] = TILE[look], { min: a, max: b } = s, p = [[a.x, y, b.z], [b.x, y, b.z], [b.x, y, a.z], [a.x, y, a.z]]; if (up < 0) p.reverse(); const d = col.map(v => v * (up > 0 ? 1 : 0.62)); quad(look, p, [0, up, 0], p.map(q => [q[0] / tw, q[2] / th]), [d, d, d, d]); };
   const skinOf = room.skins(rd);
-  for (const s of stars) { if (s.part === 'quay') continue; /* (drawn below, with the sea) */ if (room.tile) bin = '.' + Math.floor((s.c.x + size / 2) / room.tile) + '.' + Math.floor((s.c.z + size / 2) / room.tile); const k = skinOf(s), shop = k.foot !== false && !k.under && k.look !== 'bare' && s.min.y - y0 < 0.1, from = shop ? y0 + 4.5 : s.min.y, to = s.max.y - (k.cap || 0);
+  for (const s of great ? [...stars, all.find(s => s.part === 'land')] : stars) { if (s.part === 'quay') continue; /* (drawn below, with the sea) */ if (room.tile) bin = '.' + Math.floor((s.c.x + size / 2) / room.tile) + '.' + Math.floor((s.c.z + size / 2) / room.tile); const k = skinOf(s), shop = k.foot !== false && !k.under && k.look !== 'bare' && s.min.y - y0 < 0.1, from = shop ? y0 + 4.5 : s.min.y, to = s.max.y - (k.cap || 0);
     for (const f of FACES) { if (shop) side('shop', s, f, y0, from, [1, 1, 1], y0); side(k.look, s, f, from, to, k.col, s.min.y); if (k.cap) side('trim', s, f, to, s.max.y, EDGE, to); }
     if (k.top) flat(k.top, s, s.max.y, 1, k.under ? k.col : EDGE); if (k.under) flat(k.under, s, s.min.y, -1, k.col); }
   const mats = {}; for (const k in bk) { const b = bk[k], mat = mats[b.look] || (mats[b.look] = flatLit({ map: PAINT[b.look](room.plain), vertexColors: true }, b.look === 'glass')); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx); group.add(new THREE.Mesh(geo, mat)); }
@@ -178,11 +180,11 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeaP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeaP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uUp, uTime;\nuniform vec3 uSun;\nvarying vec3 vSeaP;').replace('#include <dithering_fragment>', `if (uUp > 0.5) { vec3 toCam = cameraPosition - vSeaP; float dist = length(toCam); vec3 sV = toCam / max(dist, 0.001); float w1 = sin(vSeaP.x * 0.28 + uTime * 1.45 + sin(vSeaP.z * 0.19 - uTime * 0.9) * 1.4), w2 = sin(vSeaP.z * 0.36 - uTime * 1.8 + vSeaP.x * 0.14); vec3 sN = normalize(vec3(w1 * 0.08, 1.0, w2 * 0.08)), sH = normalize(uSun + sV); float sp = pow(max(dot(sN, sH), 0.0), 64.0) * 1.15 + pow(max(dot(sN, sH), 0.0), 14.0) * 0.18, fr = pow(1.0 - max(sV.y, 0.0), 3.0); vec3 deep = mix(vec3(0.24, 0.44, 0.58), vec3(0.56, 0.74, 0.85), clamp(dist / 650.0, 0.0, 1.0)); vec3 col = mix(deep, vec3(0.82, 0.92, 0.98), fr * 0.45) + vec3(1.0, 0.95, 0.82) * sp; gl_FragColor.rgb = mix(gl_FragColor.rgb, col, uUp); }\n#include <dithering_fragment>`);
   };
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(860 + out, 48).rotateX(-Math.PI / 2), seaMat); sea.position.y = room.land ? y0 - room.land.deep - 0.2 : y0 - 1.5; group.add(sea);
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(great ? 1900 : 860 + out, 48).rotateX(-Math.PI / 2), seaMat); sea.position.y = room.land ? y0 - room.land.deep - 0.2 : y0 - 1.5; group.add(sea);
   mats.quay = flatLit({ color: 0xd8d0c0 }); const dams = [];
   // (where the river runs out under it, that piece is a mesh of its own: it goes down as the mist opens, and the water falls)
-  for (const [x, y, z, sx, sy, sz, dam] of quayWall({ size, floor: y0, river: room.land ? room.land.river : [] })) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mats.quay); m.position.set(x, y, z); group.add(m); if (dam) dams.push(m); }
-  const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.far = flatLit({ color: 0xffffff }), 150), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color(); for (let i = 0; i < 150; i++) { const a = i / 150 * Math.PI * 2 + rd() * 0.05, d = 400 + out * 1.3 + rd() * 170, h = 25 + Math.pow(rd(), 2) * 150, w = 18 + rd() * 26; m4.compose(new THREE.Vector3(Math.cos(a) * d, y0 + h / 2 - 2, Math.sin(a) * d), q, new THREE.Vector3(w, h, w)); far.setMatrixAt(i, m4); far.setColorAt(i, tint.setRGB(0.62 + rd() * 0.2, 0.66 + rd() * 0.16, 0.72 + rd() * 0.14)); } far.frustumCulled = false; group.add(far);
+  for (const [x, y, z, sx, sy, sz, dam] of walls(!!great)) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mats.quay); m.position.set(x, y, z); group.add(m); if (dam) dams.push(m); }
+  const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.far = flatLit({ color: 0xffffff }), 150), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color(); for (let i = 0; i < 150; i++) { const a = i / 150 * Math.PI * 2 + rd() * 0.05, d = 400 + out * 1.3 + rd() * 170, h = 25 + Math.pow(rd(), 2) * 150, w = 18 + rd() * 26; m4.compose(new THREE.Vector3(Math.cos(a) * d, y0 + h / 2 - 2, Math.sin(a) * d), q, great && bulge(a) > 0.1 ? NONE : new THREE.Vector3(w, h, w)); /* (past the land of the Great Tree there is only the sea) */ far.setMatrixAt(i, m4); far.setColorAt(i, tint.setRGB(0.62 + rd() * 0.2, 0.66 + rd() * 0.16, 0.72 + rd() * 0.14)); } far.frustumCulled = false; group.add(far);
   const dome = new THREE.SphereGeometry(300, 32, 20), sp = dome.attributes.position, sc = [], lo = new THREE.Color(haze), hi = new THREE.Color(zenith), warm = new THREE.Color(0xfff1d6), d = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) { d.fromBufferAttribute(sp, i).normalize(); const sd = Math.max(0, d.dot(sun)); c.copy(lo).lerp(hi, Math.min(1, Math.pow(Math.max(0, d.y), 0.7) * 1.25)).lerp(warm, Math.min(1, Math.pow(sd, 6) * 0.5 + Math.pow(sd, 80) * 0.6)); sc.push(c.r, c.g, c.b); } dome.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
   const sky = new THREE.Mesh(dome, mats.sky = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = 10;
@@ -194,9 +196,12 @@ export function buildCityRoom(map, stars, sun, haze, zenith) {
     for (const S of room.land.halls) for (const e of [-1, 1]) { const z = S.at[1] + e * S.side[1], k = S.light ? Math.min(1.42, 1 / Math.cos(Math.PI / S.light)) : 1, ring = new THREE.Mesh(new THREE.TorusGeometry(26 * k, 0.8 * k, S.light ? 4 : 8, S.light || 96), mats.hall); if (S.light) ring.rotation.z = Math.PI / 2 - Math.PI / S.light; /* (a flat side up) */ ring.position.set(S.at[0], y0 + 63, z + e * 0.3); group.add(ring);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(S.gate, S.gate), mats.sheet); sheet.position.set(S.at[0], y0 + S.gate / 2, S.at[1] + e * (S.half + 2.6)); group.add(sheet); } }
   const edge = edgeGrid(room); mats.edge = edge.mat; group.add(edge.mesh);
-  const rim = room.land ? buildCityRim(room.land, y0, sea.position.y) : null, wet = new THREE.Color(0.62, 0.42, 0.40); if (rim) { group.add(rim.group); rim.group.children.forEach((m, i) => { mats['rim' + i] = m.material; }); }
-  // rim: how far the end of the world has shown itself (cityrim.js); null in a room that has none. cold: its meshes whose shaders are still to be built (render.js)
-  return { group, rim: rim && rim.now, cold: rim ? [...rim.group.children] : [], tick: cam => { CITY_MAT.uTime.value = performance.now() / 1000; edge.tick(cam.getWorldPosition(sky.position)); if (river) river.tick();
-    if (rim) { const was = rim.now.dusk; rim.tick(sky.position); const { dusk, rock } = rim.now; if (dusk || was) { sea.visible = far.visible = !rock; for (const m of dams) m.position.y = y0 - 0.5 - 3.4 * rim.now.open; // (it stands before the mist, so it may not just go: it sinks out of the water's way)
-      sky.visible = dusk < 1; mats.water.color.setRGB(1, 1, 1).lerp(wet, dusk); } } }, dispose: () => { group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
+  const rim = room.land ? buildCityRim(room.land, y0, sea.position.y, great) : null, wet = new THREE.Color(0.62, 0.42, 0.40); if (rim) { group.add(rim.group); rim.group.children.forEach((m, i) => { mats['rim' + i] = m.material; }); }
+  // the Great Tree and its cloud. With the eye over that, nothing of the city is drawn: city: what there is of it
+  const city = group.children.filter(o => o !== sky && o !== edge.mesh && !(rim && o === rim.group)), tree = great ? buildGreat(all.filter(ofTree), flatLit, sun) : null; if (tree) { group.add(...tree.under, ...tree.over, tree.shell); Object.assign(mats, tree.mats); } let over = false;
+  // rim: how far the end of the world has shown itself (cityrim.js); null in a room that has none. air: the cloud (greatroom.js), or null. cold: its meshes whose shaders are still to be built (render.js)
+  return { group, rim: rim && rim.now, air: tree && tree.air, vines: tree && tree.vines, far: great ? 1700 : 0, cold: [...(tree ? [...tree.over, tree.shell] : []), ...(rim ? rim.group.children : [])], tick: cam => { CITY_MAT.uTime.value = performance.now() / 1000; edge.tick(cam.getWorldPosition(sky.position)); if (river) river.tick();
+    let back = false; if (tree) { tree.tick(sky.position, rim && rim.now); const { above } = tree.air; if (above !== over) { over = above; for (const o of city) o.visible = !over; back = !over; } }
+    if (rim) { const was = rim.now.dusk; rim.tick(sky.position, !!tree && (over || tree.air.white > 0.99)); const { dusk, rock } = rim.now; if (!over && (dusk || was || back)) { sea.visible = far.visible = !rock; for (const m of dams) m.position.y = y0 - 0.5 - 3.4 * rim.now.open; // (it stands before the mist, so it may not just go: it sinks out of the water's way)
+      mats.water.color.setRGB(1, 1, 1).lerp(wet, dusk); } sky.visible = dusk < 1; } }, dispose: () => { if (tree) tree.dispose(); group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); for (const m of Object.values(mats)) { if (m.map) m.map.dispose(); m.dispose(); } } };
 }

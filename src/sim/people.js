@@ -25,7 +25,7 @@ export const mayWalk = (P, x, z) => { const k = at(x, z); return k >= 0 && P.wal
 // the squares of the ground a person can stand on: dry, with nothing over them lower than his head
 function squares(boxes) {
   const m = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!wetAt(-HALF + (i + 0.5) * PEOPLE.cell, -HALF + (j + 0.5) * PEOPLE.cell) && i > 1 && j > 1 && i < N - 2 && j < N - 2) m[j * N + i] = 1;
-  for (const [x, y, z, sx, sy, sz] of boxes) { if (y - sy / 2 > G + PEOPLE.tall + 0.2 || y + sy / 2 < G + 0.35) continue; const e = PEOPLE.wide, i0 = Math.max(0, Math.floor((x - sx / 2 - e + HALF) / PEOPLE.cell)), i1 = Math.min(N - 1, Math.floor((x + sx / 2 + e + HALF) / PEOPLE.cell)), j0 = Math.max(0, Math.floor((z - sz / 2 - e + HALF) / PEOPLE.cell)), j1 = Math.min(N - 1, Math.floor((z + sz / 2 + e + HALF) / PEOPLE.cell)); for (let j = j0; j <= j1; j++) m.fill(0, j * N + i0, j * N + i1 + 1); }
+  for (const [x, y, z, sx, sy, sz] of boxes) { if (x > HALF + 1) continue; /* (the land of the Great Tree: nobody walks there) */ if (y - sy / 2 > G + PEOPLE.tall + 0.2 || y + sy / 2 < G + 0.35) continue; const e = PEOPLE.wide, i0 = Math.max(0, Math.floor((x - sx / 2 - e + HALF) / PEOPLE.cell)), i1 = Math.min(N - 1, Math.floor((x + sx / 2 + e + HALF) / PEOPLE.cell)), j0 = Math.max(0, Math.floor((z - sz / 2 - e + HALF) / PEOPLE.cell)), j1 = Math.min(N - 1, Math.floor((z + sz / 2 + e + HALF) / PEOPLE.cell)); for (let j = j0; j <= j1; j++) m.fill(0, j * N + i0, j * N + i1 + 1); }
   return m;
 }
 // w.people: list, each { id, x, y, z (his feet), yaw, mood, t (seconds left of it), way, v (thrown), who (he is after), look (which of the figures he is) }

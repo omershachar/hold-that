@@ -1,5 +1,5 @@
 // The way to a place in the city, for a ping (ping.js draws it): which places there are, and the line to one of them, over the streets and roofs from wherever he stands. It reads the world and writes nothing in it. No DOM and no renderer: node --test runs it.
-import { V3, R, HX, HY, OPEN, MAPS, stepCost } from '../sim/index.js';
+import { V3, R, HX, HY, OPEN, MAPS, stepCost, pastCity, GREAT } from '../sim/index.js';
 
 const CELL = 2, OVER = 1.1, CLEAR = 0.6, EVEN = 0.6, STEP = 2.1, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /* Every place of this world he can be shown the way to, from the world's own data: the games on the roofs, the giant buildings an arena stands in, the police's car. A new row in ROOFS.spots or OPEN.halls is on the phone with no more said. None in a world with none of them.
@@ -11,14 +11,17 @@ export function pingPlaces(w) {
   if (w.car) L.push({ id: 'ride', at: [w.car.pos], live: true, there: s => !!s.drives });
   if (w.gorilla && w.gorilla.banana && w.gorilla.banana.by < 0 && w.tick >= w.gorilla.banana.back) { const at = w.gorilla.banana.at; L.push({ id: 'banana', at: [at], there: s => s.pos.distanceTo(at) < 4 }); } // (where it hangs: gorilla.js)
   if (w.gorilla && w.gorilla.home) { const h = w.gorilla.home, at = V3(h.x - 9, OPEN.floor + R, h.z); L.push({ id: 'ape', at: [at], there: s => Math.hypot(s.pos.x - h.x, s.pos.z - h.z) < 14 }); } // (the foot of her tree)
+  // (the map of the way ends with the city, so its goal is where the land joins that; sign: where the place itself is, the foot of the tree)
+  if (w.great) { const [x, z] = GREAT.tree.at, foot = V3(x - GREAT.tree.wide[0] / 2 - 46, GREAT.floor + R, z); L.push({ id: 'great', at: [JOIN.clone()], sign: [foot], there: s => Math.hypot(s.pos.x - x, s.pos.z - z) < foot.distanceTo(V3(x, foot.y, z)) + 3 }); }
   return L;
 }
+const JOIN = V3(OPEN.size / 2 - 1, GREAT.floor + R, GREAT.tree.at[1]);
 export const nearDoor = (at, p) => at.reduce((a, b) => b.distanceToSquared(p) < a.distanceToSquared(p) ? b : a);
 
 // the city as squares, each as high as the top of what stands on it (as the police see it: sim/ways.js, whose own are the rules' and are left alone)
 export function makeGround(w) {
   const n = Math.round(HX * 2 / CELL), hx = HX, h = new Float32Array(n * n).fill(-HY), o = 0.35, c0 = v => Math.max(0, Math.min(n - 1, Math.ceil((v - o + hx) / CELL - 0.5)));
-  for (const s of w.stars) { if (!s.min) continue; for (let j = c0(s.min.z); j < n && (j + 0.5) * CELL - hx < s.max.z + o; j++) for (let i = c0(s.min.x); i < n && (i + 0.5) * CELL - hx < s.max.x + o; i++) if (s.max.y > h[i + n * j]) h[i + n * j] = s.max.y; }
+  for (const s of w.stars) { if (!s.min || w.great && pastCity(s)) continue; for (let j = c0(s.min.z); j < n && (j + 0.5) * CELL - hx < s.max.z + o; j++) for (let i = c0(s.min.x); i < n && (i + 0.5) * CELL - hx < s.max.x + o; i++) if (s.max.y > h[i + n * j]) h[i + n * j] = s.max.y; }
   if (w.map === 'opencity') { const top = OPEN.floor - OPEN.water; for (let i = 0; i < h.length; i++) if (h[i] < top) h[i] = top; } // (over the river the line runs on the water)
   const at = v => Math.max(0, Math.min(n - 1, Math.floor((v + hx) / CELL)));
   return { n, h, cell: p => at(p.x) + n * at(p.z), x: c => (c % n + 0.5) * CELL - hx, z: c => (Math.floor(c / n) + 0.5) * CELL - hx };
@@ -46,6 +49,11 @@ export function routeFrom(F, from, far = 170) {
     const up = h[b] - h[c]; if (up > EVEN) P.push(at(c, h[b])); else if (up < -EVEN) P.push(at(b, h[c])); P.push(at(b, h[b])); long += CELL + Math.abs(up); c = b; }
   if (cost[c] === 0) P.push(nearDoor(F.goals, P[P.length - 1]).clone());
   const T = [P[0]]; for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && !open(G, P[i], P[j])) j--; T.push(P[j]); i = j; } return T;
+}
+/* The line to a place in a world with the land of the Great Tree, which no square lies on: over the city by the squares to where the land joins it, and from there straight on; the same the other way for one who stands on the land */
+export function routeTo(F, place, from, great) {
+  const out = great && from.x > JOIN.x; if (out && place.sign) return [from.clone(), place.sign[0].clone()];
+  const P = routeFrom(F, out ? JOIN : from); if (!P) return null; if (out) P.unshift(from.clone()); if (place.sign && P[P.length - 1].distanceToSquared(place.at[0]) < 0.01) P.push(place.sign[0].clone()); return P;
 }
 // the line leaves him the way he looks and turns round into the way there, so that he sees it whichever way he faces
 export function bend(P, look, ahead = 5, reach = 7) {

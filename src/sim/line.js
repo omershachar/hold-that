@@ -10,6 +10,7 @@ import { rayAABB, rayEnv, sweepEnv, los, anchored, pushShare, tether } from './p
 import { fixedRope, ropeKick, ropePoints, reelRope } from './gravity.js';
 import { gridOf, near as nearStars } from './grid.js';
 import { carUnder } from './tow.js';
+import { vinesOf, vineNear } from './greattree.js';
 
 const _e = V3(), _d = V3(), _t = V3(), _o = V3(), _near = [];
 const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
@@ -18,6 +19,7 @@ const eye = (s, out) => out.copy(s.pos).addScaledVector(s.up, EYE);
 // so that it can be had at speed. { at, body, star, dist } or null. w so the client can ask its mirror
 // grace: metres past the range. What the crosshair promised a moment ago is still good when the press lands, a tick or a round trip later
 export function pickAnchor(s, w = W, grace = 0, side = 0) {
+  if (w.great) { const i = vineNear(w, s); if (i >= 0) { const v = vinesOf(w)[i], at = V3(v.x, v.y, v.z); return { at, body: null, star: null, dist: eye(s, _e).distanceTo(at), vine: i }; } } // (a vine in reach is what his hand closes on, wherever he looks: greattree.js)
   const find = w.mv.rope.find, aimed = !!find && !!find.aim && !!w.mv.rope.swing; if (aimed && grace) { const a = pickAnchor(s, w, 0, side); if (a) return a; } // (what the mark shows is what the rope catches: the grace is only for a look that has nothing without it)
   eye(s, _e); _d.copy(s.aim); const range = ropeRangeOf(w) + grace, bodyRange = LINE.bodyRange + grace;
   let best = null; const under = rayEnv(_e, _d); let near = Math.min(under, range);
@@ -93,7 +95,7 @@ export function fireLine(s, side) {
   if (!canLine(s)) return false;
   const a = pickAnchor(s, W, LINE.grace, side); if (!a) return false;
   _d.subVectors(a.body ? a.body.pos : a.at, s.pos);
-  const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (a.car) l.car = a.car; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
+  const l = { side, at: a.at, body: a.body, r: _d.length(), u: 0, t: 0, v0: lineSpeedOf(s, a.body) }; if (a.car) l.car = a.car; if (a.vine !== undefined) l.vine = a.vine; if (s.line) s.line2 = l; else s.line = l; if (a.body) a.body.hookedBy = s;
   if (W.gravity) { if (!W.mv.rope.reel) ropeKick(s, l); /* (a rope that winds catches as the weightless one does: with no kick) */ } else if (!endlessLines(W)) s.lines--;
   s.grab = false; s.crawl = null; s.absorb = null; s.run = null; s.swing = null; s.roll = null; s.pushCd = Math.max(s.pushCd, 0.2); s.whip = null;
   const ps = s.pilot != null ? W.pilots[s.pilot] : null; if (ps) ps.stats.lines++;

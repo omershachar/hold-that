@@ -13,6 +13,7 @@ import { releaseLine } from './line.js';
 import { gridOf, near } from './grid.js';
 import { dsin, dcos, dexp, dlog } from './dmath.js';
 import { TOW, towSpeed } from './tow.js';
+import { VINE, vineLong } from './greattree.js';
 
 const _e = V3(), _t = V3(), _acc = V3(), _w = V3(), _d = V3(), _o = V3(), _q = new THREE.Quaternion();
 // where the free part of a rope starts: the last thing it bends round, or what it is on
@@ -68,7 +69,8 @@ const _down = V3(0, -1, 0), onFeet = s => !!s.contact && !s.full && s.contact.n.
 // the length from which the lowest point of the swing just clears what is under him. On something too low to clear it from, any
 const clearOf = (s, l, G) => { const most = anchorOf(l).y - s.pos.y + sweepEnv(s.pos, _down, R) - G.clear; return most < LINE.min ? Infinity : most; };
 // how long the free part of a rope may be: its range, less what lies round corners. A rope with some give (moves.js, rope.give) is as long as the longest throw there is (line.pickAnchor: the reach, a late press's grace, from the eye), or one thrown farther than its range would be let go as it catches
-const rangeOf = l => { let far = W.mv.rope.give ? ropeRangeOf(W) + LINE.grace + EYE : LINE.range; if (l.wraps) for (const b of l.wraps) far -= b.span; return far; };
+// A vine (greattree.js) is as long as it is, and the arm of who took it by its end
+const rangeOf = l => { let far = l.vine !== undefined ? vineLong(W, l.vine) + VINE.reach : W.mv.rope.give ? ropeRangeOf(W) + LINE.grace + EYE : LINE.range; if (l.wraps) for (const b of l.wraps) far -= b.span; return far; };
 // (moves.js, rope.give) he runs along a wall and what the rope is on is behind him: W is his legs' there, and no rope holds him back. e: the way from the anchor to him
 const ranPast = (s, e) => !!s.run && !!W.mv.rope.give && s.vel.x * e.x + s.vel.z * e.z > 0.1 * Math.sqrt(s.vel.x * s.vel.x + s.vel.z * s.vel.z);
 // (tow.js) a rope on the car winds shorter, and one on a car that goes pulls him off his feet instead of running out
@@ -84,7 +86,7 @@ export function reelRope(s, l, dt, other) {
   // and at an angle each winds only its share, so that together they are no faster than one
   const c = other ? _d.subVectors(s.pos, anchorOf(other)).normalize().dot(_e) : 1, twin = other && c > 0.9, fought = other && !twin && r > l.r + 0.2;
   const G = W.mv.rope.swing, least = l.wraps && l.wraps.length ? WRAP.least : leastOf(l); let far = Infinity, wind = 0;
-  if (G) { far = Math.max(rangeOf(l), l.r); // S gives it out to its range and no farther
+  if (G) { far = Math.max(rangeOf(l) - (l.vine !== undefined ? VINE.reach : 0), l.r); // S gives it out to its range and no farther, and goes down a vine to its end
     const low = () => { const most = clearOf(s, l, G); if (l.r > r) l.r = Math.max(Math.min(l.r, most), r); return Math.max(0, Math.min(G.most, (l.r - most) * G.rise)); }; // for the ground's sake: slack goes at once, for nobody feels it, and the rest is wound smoothly
     if (s.reel > 0) { l.r = Math.min(l.r, Math.max(least, r)); if (!o && G.lift) { if (onFeet(s)) { if (!s.wantGrab && r > l.r - 0.3 && _e.y < -0.1 && s.vel.y < G.lift) { s.vel.y = G.lift; s.crawl = null; s.contact = null; } } else { wind = low(); if (wind <= V.in) wind = 0; } } } // (W takes the slack in at once: it pulls nobody. lift: where the ground is too near for the swing, W winds as fast as no key does, or he would be dragged along it)
     else if (!o && onFeet(s) && !dragged(l)) { l.r = Math.max(l.r, Math.min(r, far)); l.u = 0; return; } // on his feet it runs out as he walks

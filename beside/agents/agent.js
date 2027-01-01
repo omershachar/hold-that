@@ -81,7 +81,7 @@ function stateOf(s) { return s.full ? 'frozen' : s.disabled ? 'disabled (arms fr
 function partsOf(s) { return Object.entries(s.fr).filter(([, v]) => v).map(([k]) => k); }
 
 // the straight line a push (or the current drift) takes, and where it ends. Nothing curves a flight in here
-const anchorText = (s, view, eye) => { const a = pickAnchor(s); if (!a) return null; const b = bearing(view, eye, a.at); return { on: a.body ? label(a.body) : a.star ? `star ${a.star.i}` : 'wall', distance: round(a.dist), yaw: b.yaw, pitch: b.pitch }; };
+const anchorText = (s, view, eye) => { const a = pickAnchor(s); if (!a) return null; const b = bearing(view, eye, a.at); return { on: a.body ? label(a.body) : a.star ? `star ${a.star.i}` : a.vine !== undefined ? 'vine' : 'wall', distance: round(a.dist), yaw: b.yaw, pitch: b.pitch }; };
 export function trajectory(w, pilotId, view, power) {
   bind(w); const s = w.pilots[pilotId].soldier; const aim = view.aim(V3());
   let vel;

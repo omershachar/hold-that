@@ -5,6 +5,7 @@
 import { mulberry, R } from './constants.js';
 import { playgroundLayout } from './playground.js';
 import { ROOFS, rooftopsLayout } from './rooftops.js';
+import { GREAT, greatBoxes } from './greattree.js';
 
 // size: metres wall to wall. floor: the ground's height; deep: the river's bed under it, and water: its surface under it. cell: the squares the land is cut by. flow: how fast the water goes, m/s.
 // river: its reaches, [x0, x1, z0, z1, the way it runs (x, z)]: from the east along the north side to the west, and a second arm from there to the south
@@ -33,10 +34,12 @@ export const OPEN = { ...P, start: { h: 28, at: [-125.5, up(28), -107], face: un
   spots: ROOFS.spots.map(S => ({ ...S, at: moved(S.at), ...(S.homes && { homes: S.homes.map(h => ({ ...h, at: moved(h.at) })) }) })) };
 // where the river's reaches end at the room's wall: the middle of each mouth, how wide it is, the way out
 export const riverMouths = ({ river, size }) => { const h = size / 2, out = []; for (const [x0, x1, z0, z1] of river) { if (x1 === h || x0 === -h) out.push({ x: x1 === h ? h : -h, z: (z0 + z1) / 2, wide: z1 - z0, out: [x1 === h ? 1 : -1, 0] }); if (z1 === h || z0 === -h) out.push({ x: (x0 + x1) / 2, z: z1 === h ? h : -h, wide: x1 - x0, out: [0, z1 === h ? 1 : -1] }); } return out; };
-// the low quay wall round it all, as boxes [x, y, z, sx, sy, sz, dam]. dam: a piece of its own where the river runs out under it
-export function quayWall({ size, floor, river = [] }) { const half = size / 2, out = []; for (const [x, z, w, d] of [[half + 0.4, 0, 0.8, size + 1.6], [-half - 0.4, 0, 0.8, size + 1.6], [0, half + 0.4, size, 0.8], [0, -half - 0.4, size, 0.8]]) {
-  const cut = riverMouths({ river, size }).filter(m => x ? m.out[0] * x > 0 : m.out[1] * z > 0).map(m => { const c = x ? m.z : m.x; return [c - m.wide / 2, c + m.wide / 2]; }).sort((a, b) => a[0] - b[0]), l = (x ? d : w) / 2, put = (a, b, dam) => out.push([x || (a + b) / 2, floor - 0.5, x ? (a + b) / 2 : z, x ? w : b - a, 3.2, x ? b - a : d, dam]); let from = -l;
-  for (const [a, b] of cut) { put(from, a, false); put(a, b, true); from = b; } put(from, l, false); } return out; }
+// the low quay wall round it all, as boxes [x, y, z, sx, sy, sz, dam]. dam: a piece of its own where the river runs out under it. great: the land of the Great Tree is there, so the wall is open to it and goes on round its outer sides
+export function quayWall({ size, floor, river = [], great = false }) { const half = size / 2, out = []; for (const [x, z, w, d] of [[half + 0.4, 0, 0.8, size + 1.6], [-half - 0.4, 0, 0.8, size + 1.6], [0, half + 0.4, size, 0.8], [0, -half - 0.4, size, 0.8]]) {
+  const cut = riverMouths({ river, size }).filter(m => x ? m.out[0] * x > 0 : m.out[1] * z > 0).map(m => { const c = x ? m.z : m.x; return [c - m.wide / 2, c + m.wide / 2, true]; }).concat(great && x > 0 ? [[...GREAT.z, false]] : []).sort((a, b) => a[0] - b[0]), l = (x ? d : w) / 2, put = (a, b, dam) => out.push([x || (a + b) / 2, floor - 0.5, x ? (a + b) / 2 : z, x ? w : b - a, 3.2, x ? b - a : d, dam]); let from = -l;
+  for (const [a, b, dam] of cut) { put(from, a, false); if (dam) put(a, b, true); from = b; } put(from, l, false); }
+  if (great) { const [x0, x1] = GREAT.x, [z0, z1] = GREAT.z, w = GREAT.wall, x = (x0 + x1 + w) / 2, y = floor - 0.5; out.push([x1 + w / 2, y, (z0 + z1) / 2, w, 3.2, z1 - z0, false]); for (const z of [z0 - w / 2, z1 + w / 2]) out.push([x, y, z, x1 - x0 + w, 3.2, w, false]); }
+  return out; }
 export const wetAt = (x, z) => { for (const q of P.river) if (x >= q[0] && x < q[1] && z >= q[2] && z < q[3]) return q; return null; };
 
 // the land a giant building takes, and a way sixteen metres wide through the wood to each of its doors. A tree goes whole or stays, so no bough hangs where its trunk was; a hill is cut, so what grows on the rest of it still stands on it
@@ -50,7 +53,7 @@ function clearFor(boxes, { at: [cx, cz], side: [hx, hz] }) {
   return out;
 }
 // { boxes: [[x, y, z, sx, sy, sz, part]], starts, ground(x, z) }, as city.js gives them
-export function openLayout(seed, halls = false, brink = false) {
+export function openLayout(seed, halls = false, brink = false, great = false) {
   let boxes = []; const y0 = P.floor, L = P.lip, dice = k => mulberry(Math.imul((seed >>> 0) ^ k, 0x9E3779B1)); let r = dice(0x0c17);
   const pick = (a, b) => a + (b - a) * r(), whole = (a, b) => a + Math.floor(r() * (b - a + 1)), storeys = h => Math.round(h / P.storey) * P.storey;
   // from side to side, never past the room's walls; heights over the ground
@@ -127,6 +130,7 @@ export function openLayout(seed, halls = false, brink = false) {
     for (const h of [42, 84, T - 12]) if (h === T - 12 || h < T - 20) at(cx, cz, hx * 2 + 3, hz * 2 + 3, h - 1.2, h, 'hallrim');
     for (const e of [-1, 1]) for (let k = -4; k <= 4; k++) { const o = k * 19; if (Math.abs(o) > 30 && Math.abs(o) < hx - 7) at(cx + o, cz + e * (hz + 0.6), 3, 1.2, 0, T - 13.2, 'hallrib'); if (Math.abs(o) < hz - 7) at(cx + e * (hx + 0.6), cz + o, 1.2, 3, 0, T - 13.2, 'hallrib'); } // (ribs up the walls, to climb between; none across the light over a door: cityroom.js)
     for (const e of [-1, 1]) { const z = cz + e * (hz + 0.75); for (const d of [-1, 1]) at(cx + d * (g + 1), z, 2, 1.5, 0, S.gate + 2, 'hallgate'); at(cx, z, g * 2, 1.5, S.gate, S.gate + 2, 'hallgate'); } }
-  if (brink) for (const [x, y, z, sx, sy, sz, dam] of quayWall(P)) if (!dam) boxes.push([x, y, z, sx, sy, sz, 'quay']); // (a wall to get over: past it is brink.js. The river has none before it, and takes along who swims there)
+  if (brink) for (const [x, y, z, sx, sy, sz, dam] of quayWall({ ...P, great })) if (!dam) boxes.push([x, y, z, sx, sy, sz, 'quay']); // (a wall to get over: past it is brink.js. The river has none before it, and takes along who swims there)
+  if (great) boxes.push(...greatBoxes(seed));
   const [x, , z] = OPEN.start.at, row = 9.8; return { boxes, starts: [[x + row, y0 + P.lip[1] + 27, z], [row, y0, 0]], ground: (x, z) => wetAt(x, z) ? y0 - P.deep : y0 }; // (row: a duel's one soldier is the first of a row of eight, world.placeAtGateWall)
 }

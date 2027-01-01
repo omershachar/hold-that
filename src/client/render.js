@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSlots } from './drawslots.js';
 import { carries, L, H, HX, HY, R, EYE, GATE_HALF, CORRIDOR, CORNERS, GATE_Z, MAX_SOLDIERS, V3, clamp, setRoomSize, ARC, GRAV, isArenaRoom, ARENAS, nearestSurface, BRACE, BLADE, GUARD, mainHand, swordSide, twoHands, bladeOf, LONG, handsFree, ropeOn, bind, bound, PLAY, mulberry } from '../sim/index.js';
 import { pilotParts, pilotMaterials, scarfWind, streakOf, gasLeft, rangeMark, PILOT, SUIT as PILOT_SUIT } from './pilot.js';
-import { rayEnv, sweepEnv, guardLine, RECOIL, swingPose, swingAngle, arcAngle, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed } from '../sim/index.js';
+import { rayEnv, sweepEnv, guardLine, RECOIL, swingPose, swingAngle, arcAngle, GRENADE, HOLD, AMMO, MINE, changeAt, changePlan, magThrow, mineArmed, vinesOf, vineHangs } from '../sim/index.js';
 import { loadGuns, loadGrenade, loadMine } from './gunmodel.js';
 import { changePose, newPose, litRounds, magTone, seatMag as seatMagAt } from './magpose.js';
 import { gripPoint, fpGrip } from './handgrip.js';
@@ -324,9 +324,10 @@ function cityShades(list, mesh, world) {
 }
 // the City (src/sim/city.js) and the Playground (playground.js), drawn by cityroom.js: built again when a battle brings other boxes
 const CITY_FLOOR = new THREE.Color(0x8a8172), cityFog = new THREE.Fog(SKY_HAZE, 130, 760), HAZE = { opencity: [230, 1150] }; let cityOn = false, cityNow = null, cityKey = '', cityShade = null;
+const FAR = camera.far; let seesTo = FAR; const seeTo = far => { if (seesTo === far) return; seesTo = camera.far = far; camera.updateProjectionMatrix(); }; // (with the Great Tree one sees farther: it is twice as far off as the city is wide)
 function setCity(stars) {
-  const key = roomMap + stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) return; if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
-  cityKey = key; cityNow = buildCityRoom(roomMap, stars, CITY_SUN, SKY_HAZE, SKY_ZENITH); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group); getEnv();
+  const key = roomMap + stars.map(s => `${s.c.x},${s.c.y},${s.c.z},${s.h.x},${s.h.y}`).join('|'); if (key === cityKey) { seeTo(cityNow.far || FAR); return; } if (cityNow) { scene.remove(cityNow.group); cityNow.dispose(); }
+  cityKey = key; cityNow = buildCityRoom(roomMap, stars, CITY_SUN, SKY_HAZE, SKY_ZENITH); seeTo(cityNow.far || FAR); if (!cityShade) cityShade = shadeDiscs(); cityNow.group.add(cityShade); scene.add(cityNow.group); getEnv();
 }
 // the light at the end of the Open City (cityrim.js): it turns with the sky there, and is the day's again on the way back. Only numbers the city's materials read anyway: it costs nothing
 const EVE = { fog: 0xc98a68, ambient: [0xb39ab4, 0.95], sun: [0xff9448, 2.9], sun2: [0x8a86c0, 0.4], hemi: 0.42 }, NIGHT = { fog: 0x171322, ambient: [0x6d6f9c, 0.62], sun: [0xffa766, 3.1], sun2: [0x6a78b8, 0.3], hemi: 0.2 }, _eve = new THREE.Color(), _low = new THREE.Vector3(); let rimWas = 0;
@@ -335,7 +336,7 @@ function rimLight({ dusk, mist, open, sun: low }) { composer.setMist(mist * (1 -
   // (the shade in the streets is painted for the day's sun, so the light only leans toward the evening's)
   sun.position.copy(CITY_SUN).lerp(_low.copy(low).setY(0.42).normalize(), dusk * 0.8).normalize().multiplyScalar(100); }
 let roomMap = '';
-export function setRoom(map, beads = null) { rimWas = 0; composer.setMist(0); cityFog.color.setHex(SKY_HAZE);
+export function setRoom(map, beads = null) { rimWas = 0; composer.setMist(0); composer.setAir(null); seeTo(FAR); cityFog.color.setHex(SKY_HAZE);
   roomMap = map;
   const rm = map === 'cube' || (isArenaRoom(map) && !ARENAS[map].round) ? 'steel' : cityRoom(map) ? 'city' : map; // (an arena is the Steel Cube's room drawn to its size: the same walls, gates and light, its own boxes)
   const on = rm !== 'steel' && rm !== 'dojo' && rm !== 'city', lookKey = rm === 'hull' ? 'hull' : on ? 'sphere' : rm, k = ROOM_LOOK[lookKey]; lookKeyNow = lookKey; setRoomSize(map); cityOn = rm === 'city'; if (cityNow) cityNow.group.visible = cityOn; hullOn = map === 'hull'; dojoOn = map === 'dojo'; scene.fog = cityOn ? cityFog : null; [cityFog.near, cityFog.far] = HAZE[map] || [130, 760];
@@ -2181,7 +2182,7 @@ const ropeMat = new THREE.ShaderMaterial({ ...ONE_PASS, transparent: true, depth
       #include <colorspace_fragment>
     }` });
 const ropeMesh = new THREE.Mesh(ropeGeo, ropeMat); ropeMesh.frustumCulled = false; ropeMesh.visible = false; scene.add(ropeMesh);
-const _la = V3(), _cw = V3(), _ha = [0, 0, 0], _en = [0, 0, 0], _td = [0, 0, 0], _rs = new THREE.Vector2(), _rc = [0, 0, 0], _tp = new Float64Array(18), _bend = [0, 0, 0], NO_WRAPS = [], ropeSlots = new Map(), ropeLoose = [], ropeSpare = []; let ropeN = 0, ropeWorld = null, ropeFrame = 0;
+const _la = V3(), _cw = V3(), _ha = [0, 0, 0], _en = [0, 0, 0], _td = [0, 0, 0], _rs = new THREE.Vector2(), _rc = [0, 0, 0], _tp = new Float64Array(18), _bend = [0, 0, 0], NO_WRAPS = [], ropeSlots = new Map(), ropeLoose = [], ropeSpare = []; let ropeN = 0, ropeWorld = null, ropeVines = null, ropeFrame = 0;
 // the way from a body to where its rope goes (between the two of them, with two), unit, into out
 const _hw = V3(), _hw2 = V3(), ropeEnd = l => l.body ? l.body.rpos || l.body.pos : l.wraps && l.wraps.length ? l.wraps[l.wraps.length - 1].at : l.rat || l.at; // (rat: a rope on the police's car, where that is drawn: driveplay.js)
 function ropeWay(s, out) { const p = s.rpos || s.pos; out.set(0, 0, 0); if (s.line) out.add(_hw2.subVectors(ropeEnd(s.line), p).normalize()); if (s.line2) out.add(_hw2.subVectors(ropeEnd(s.line2), p).normalize()); if (out.lengthSq() < 1e-4) out.copy(s.up); return out.normalize(); }
@@ -2214,7 +2215,7 @@ function ropeHand(s, l, own, out) {
   out.set(-l.side * ARM.shoulder, ARM.shoulderY, 0.02).applyQuaternion(s.rq || s.q).add(s.rpos || s.pos); return 0;
 }
 function heldRope(s, l, own, dt, g) {
-  const seat = ropeHand(s, l, own, _la), tail = seat === 1, end = ropeEnd(l), near = s === own || _la.distanceToSquared(_cw) < ROPE_LOOK.far * ROPE_LOOK.far; _la.toArray(_ha); _ha.length = 3; end.toArray(_en); ropeColour(s); if (seat === 2 && near) ropeStrip(_coil, COIL.n, 1, -3, 1);
+  const seat = ropeHand(s, l, own, _la), tail = seat === 1, end = ropeEnd(l), near = s === own || _la.distanceToSquared(_cw) < ROPE_LOOK.far * ROPE_LOOK.far; _la.toArray(_ha); if (l.vine !== undefined && ropeVines && ropeVines.hold(l.vine, _la, s.id, l.wraps)) { const S = ropeSlots.get(s.id * 2 + (l.side > 0 ? 1 : 0)); if (S && S.on) S.on = S.near = S.tail.on = false; return; } /* (a vine in the hand is the vine itself, no rope: greatroom.js. The rope he had for it while another was on it is gone, not dropped) */ _ha.length = 3; end.toArray(_en); ropeColour(s); if (seat === 2 && near) ropeStrip(_coil, COIL.n, 1, -3, 1);
   const key = s.id * 2 + (l.side > 0 ? 1 : 0); let S = ropeSlots.get(key); if (!S) ropeSlots.set(key, S = { r: ropeSpare.pop() || newRope(), tail: newTail(), on: false, near: false, seen: 0, at: V3(), body: null, vel: V3(), path: [], len: 0, s, eye: false });
   if (S.on && (S.body !== l.body || (!l.body && !(l.car && S.car === l.car) && S.at.distanceToSquared(l.at) > 2.25))) dropRope(S, g); // (that hand has thrown another)
   const fresh = !S.on; S.on = true; S.seen = ropeFrame; S.body = l.body; S.car = l.car; S.at.copy(l.at); S.vel.copy(s.vel); S.s = s; S.arm = tail && s !== own && !pilotOn ? _seat.arm : -1; const d = _la.distanceTo(end);
@@ -2241,7 +2242,9 @@ function ropeNear(x, y, z, n) { const h = nearestSurface(_np.set(x, y, z), _nn, 
 export function renderLines(world, own, dt = 0) {
   let n = 0; ropeN = 0; ropeFrame++; camera.updateMatrixWorld(); camera.getWorldPosition(_cw); const g = world.gravity || 0;
   if (world !== ropeWorld) { ropeWorld = world; for (const S of ropeSlots.values()) S.on = S.near = false; while (ropeLoose.length) ropeSpare.push(ropeLoose.pop().r); }
+  ropeVines = world.great && cityOn && cityNow && cityNow.vines || null; if (ropeVines) { ropeVines.set(vinesOf(world), v => vineHangs(world, v)); ropeVines.begin(); }
   for (const s of world.soldiers) { if (s.dormant) continue; if (s.line) { heldRope(s, s.line, own, dt, g); n++; } if (s.line2) { heldRope(s, s.line2, own, dt, g); n++; } }
+  if (ropeVines) ropeVines.end(Math.min(dt, 0.1));
   for (const S of ropeSlots.values()) if (S.on && S.seen !== ropeFrame) dropRope(S, S.s.dormant ? 0 : g);
   const was = bound; if (ropeLoose.length) bind(world); // (the surfaces asked for are this world's, and the one bound before is given back)
   for (let i = ropeLoose.length - 1; i >= 0; i--) { const L = ropeLoose[i]; const d = L.fresh ? 0 : dt; L.fresh = false; /* (the frame it is let go in it is still in the hand: it springs away from there) */ if (!stepFree(L.r, d, ropeNear)) { ropeSpare.push(L.r); ropeLoose.splice(i, 1); continue; } _rc[0] = L.c[0]; _rc[1] = L.c[1]; _rc[2] = L.c[2]; ropeStrip(L.r.p, ROPE.n, 3, 0, L.r.thick); }
@@ -2452,7 +2455,7 @@ let coldFor = 0;
 // what is drawn over the finished picture, on a piece of the glass: the city's map (citymap.js). null: nothing
 let overlay = null; export const setOverlay = f => { overlay = f; };
 function warmRim() { if (++coldFor % 15) return; const o = cityNow.cold.shift(), was = renderer.getRenderTarget(); try { if (composed()) renderer.setRenderTarget(composer.target); renderer.compile({ traverse: f => f(o), traverseVisible() { } }, camera, scene); } catch { /* it is built when it is drawn */ } renderer.setRenderTarget(was); }
-export function render() { if (cityOn && cityNow) { cityNow.tick(camera); if (cityNow.cold.length) warmRim(); if (cityNow.rim && (cityNow.rim.dusk || rimWas)) rimLight(cityNow.rim); } if (!composed()) { renderer.render(scene, camera); if (overlay) overlay(renderer); return; }
+export function render() { if (cityOn && cityNow) { cityNow.tick(camera); if (cityNow.cold.length) warmRim(); if (cityNow.rim && (cityNow.rim.dusk || rimWas)) rimLight(cityNow.rim); composer.setAir(cityNow.air); } if (!composed()) { renderer.render(scene, camera); if (overlay) overlay(renderer); return; }
   const glow = glows(); composer.setSamples(glow || SMOOTH ? QUALITY[GFX.level].msaa : 4); composer.render(glow); if (overlay) overlay(renderer); } // (4: what the canvas would have had)
 
 // wipe transient effects between battles
