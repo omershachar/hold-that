@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COMIC_PALETTES, comicValues, gradeValues, GRADE_KEYS } from '../src/client/steellook.js';
 
-const ROOMS = ['sphere', 'steel', 'hull', 'city', 'dojo'];
+const ROOMS = ['home', 'sphere', 'steel', 'hull', 'city', 'dojo'];
 
 test('every arena room has a distinct five-band comic palette rising from shadow to highlight', () => {
   const seen = new Set();

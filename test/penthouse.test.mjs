@@ -28,3 +28,9 @@ test('the couch stands there only where a world asks for it, he walks round it a
   go(w, 1, { use: true }); go(w, 20); assert.ok(w.seats.includes(s.sits)); assert.ok(s.fwd.z < -0.99, 'he looks at the north glass');
   go(w, 1, { use: true }); go(w, 30); assert.equal(s.sits, null); assert.ok(s.pos.z < -1.5 && Math.abs(s.pos.y - R) < 0.1, 'he stands before it');
 });
+
+test('the light in the room is dusk from the glass and lamplight from above, and darker where a thing stands over the floor', async () => {
+  const { lightAt, skyAt } = await import('../src/client/homelight.js'), sum = v => v.reduce((a, b) => a + b), mid = lightAt([0, 0, 0], [0, 1, 0]); assert.ok(mid.every(v => v > 0.1 && v < 2) && mid[0] > mid[2], 'warm, and neither black nor burnt out');
+  assert.ok(sum(skyAt([0.38, 0.02, -0.92])) > 3 * sum(skyAt([0, 1, 0])), 'the last light is low, where the sun went down'); const seat = [0, 0.3, 0, 2, 0.2, 1]; assert.ok(sum(lightAt([0, 0, 0], [0, 1, 0], [seat])) < 0.45 * sum(mid));
+  for (let x = -8.9; x < 9; x += 0.8) for (let z = -6.9; z < 7; z += 0.8) assert.ok(lightAt([x, 0, z], [0, 1, 0]).every(v => Number.isFinite(v) && v < 2.5));
+});
