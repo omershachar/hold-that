@@ -24,8 +24,9 @@ const moved = ([x, y, z]) => [x + P.roofs[0], y, z + P.roofs[1]];
 // tour: the round a bot at the wheel flies whoever rides with it (mind/wheel.js), points it passes: down to the river, along it under the bridges' towers, up round the Rooftops, over the old town, and home by the north bank
 const over = (x, h, z) => [x, P.floor + h, z];
 P.tour = [over(-140, 40, -140), over(-156, 24, -100), over(-156, 6, -40), over(-156, 6, 70), over(-156, 20, 120), over(-156, 24, 170), over(-176, 8, 226), over(-196, 10, 300), over(-196, 60, 370), over(-300, 110, 330), over(-392, 118, 200), over(-396, 100, 0), over(-370, 60, -140), over(-290, 64, -210), over(-200, 58, -298), over(-110, 40, -240), over(-60, 14, -160), over(30, 8, -156), over(90, 44, -158), over(100, 80, -90), over(0, 70, -70), over(-80, 50, -90)];
-// halls: the giant buildings an arena stands in (halls.js): the room and its battle, the building's middle, from there to the room's gate (half), its half sides, its height, and how wide and high its two doors are. The room fits in it at its true size
-P.halls = [{ map: 'sphere', battle: 'tdm', at: [-57, 220], half: 60, side: [69, 70], tall: 140, gate: 8 }];
+// halls: the giant buildings an arena stands in (halls.js): the room and its battle, the building's middle, from there to the room's gate (half), its half sides, its height, how wide and high its two doors are, and square: the light over a door is a square, for a room that is a cube. The room fits in it at its true size. A new row goes last: a room's seed is its place in the list
+P.halls = [{ map: 'sphere', battle: 'tdm', at: [-57, 220], half: 60, side: [69, 70], tall: 140, gate: 8 },
+  { map: 'steel', battle: 'tdm', at: [262, -68], half: 60, side: [69, 70], tall: 140, gate: 8, square: true }]; // (in the wood east of the towers)
 export const OPEN = { ...P, start: { h: 28, at: [-125.5, up(28), -107], face: unit([-0.62, -0.2, -0.76]) }, car: { at: [-119, P.floor + 28 + 1.1, -104], yaw: -Math.PI / 2 },
   spots: ROOFS.spots.map(S => ({ ...S, at: moved(S.at), ...(S.homes && { homes: S.homes.map(h => ({ ...h, at: moved(h.at) })) }) })) };
 // where the river's reaches end at the room's wall: the middle of each mouth, how wide it is, the way out
@@ -36,6 +37,16 @@ export function quayWall({ size, floor, river = [] }) { const half = size / 2, o
   for (const [a, b] of cut) { put(from, a, false); put(a, b, true); from = b; } put(from, l, false); } return out; }
 export const wetAt = (x, z) => { for (const q of P.river) if (x >= q[0] && x < q[1] && z >= q[2] && z < q[3]) return q; return null; };
 
+// the land a giant building takes, and a way sixteen metres wide through the wood to each of its doors. A tree goes whole or stays, so no bough hangs where its trunk was; a hill is cut, so what grows on the rest of it still stands on it
+function clearFor(boxes, { at: [cx, cz], side: [hx, hz] }) {
+  const own = [cx - hx - 3, cx + hx + 3, cz - hz - 3, cz + hz + 3], way = [cx - 8, cx + 8, cz - hz - 30, cz + hz + 30], meets = (b, q, m = 0) => b[0] + b[3] / 2 + m >= q[0] && b[0] - b[3] / 2 - m <= q[1] && b[2] + b[5] / 2 + m >= q[2] && b[2] - b[5] / 2 - m <= q[3], out = []; let felled = false;
+  const cut = (b, q) => { if (!meets(b, q)) return [b]; const [x0, x1, z0, z1] = [b[0] - b[3] / 2, b[0] + b[3] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2], za = Math.max(z0, q[2]), zb = Math.min(z1, q[3]);
+    return [[x0, x1, z0, q[2]], [x0, x1, q[3], z1], [x0, q[0], za, zb], [q[1], x1, za, zb]].filter(p => p[1] - p[0] > 0.5 && p[3] - p[2] > 0.5).map(p => [(p[0] + p[1]) / 2, b[1], (p[2] + p[3]) / 2, p[1] - p[0], b[4], p[3] - p[2], ...b.slice(6)]); };
+  for (const b of boxes) { const part = b[6];
+    if (part === 'hill') out.push(...cut(b, own).flatMap(p => cut(p, way))); else if (part === 'trunk') { felled = meets(b, own) || meets(b, way, 2.4); if (!felled) out.push(b); }
+    else if (part === 'ground' || !meets(b, own) && !(felled && /^(root|bough|leaf)$/.test(part)) && !(/^(log|rock)$/.test(part) && meets(b, way))) out.push(b); }
+  return out;
+}
 // { boxes: [[x, y, z, sx, sy, sz, part]], starts, ground(x, z) }, as city.js gives them
 export function openLayout(seed, halls = false, brink = false) {
   let boxes = []; const y0 = P.floor, L = P.lip, dice = k => mulberry(Math.imul((seed >>> 0) ^ k, 0x9E3779B1)); let r = dice(0x0c17);
@@ -108,7 +119,7 @@ export function openLayout(seed, halls = false, brink = false) {
 
   // the giant buildings, over the streets that would stand there: one mass with a tunnel in from each end (they never meet: between them is the room, which is a world of its own), a frame round each door, ledges to run on, and a roof in steps.
   // Put in last and with no dice, so the rest of the city is the same with them and without
-  if (halls) for (const S of P.halls) { const [cx, cz] = S.at, [hx, hz] = S.side, g = S.gate / 2, T = S.tall, end = S.half - 4; boxes = boxes.filter(b => b[6] === 'ground' || Math.abs(b[0] - cx) - b[3] / 2 > hx + 3 || Math.abs(b[2] - cz) - b[5] / 2 > hz + 3);
+  if (halls) for (const S of P.halls) { const [cx, cz] = S.at, [hx, hz] = S.side, g = S.gate / 2, T = S.tall, end = S.half - 4; boxes = clearFor(boxes, S);
     for (const e of [-1, 1]) at(cx + e * (hx + g) / 2, cz, hx - g, hz * 2, 0, T - 12, 'hall'); at(cx, cz, g * 2, hz * 2, S.gate, T - 12, 'hall'); at(cx, cz, g * 2, end * 2, 0, S.gate, 'hall');
     for (const [d, a, b] of [[10, T - 12, T - 6], [22, T - 6, T]]) at(cx, cz, (hx - d) * 2, (hz - d) * 2, a, b, 'hall');
     for (const h of [42, 84, T - 12]) at(cx, cz, hx * 2 + 3, hz * 2 + 3, h - 1.2, h, 'hallrim');
