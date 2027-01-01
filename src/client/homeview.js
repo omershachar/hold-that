@@ -1,6 +1,6 @@
 // What is seen from the penthouse's windows (homeroom.js): a city far below at dusk, with a bay behind it, hills over the water and the last light where the sun went down. Drawn only, nothing of it is in the rules. Everything is worked out by three small shaders; there is no picture in it
 import * as THREE from 'three';
-import { mulberry } from '../sim/constants.js';
+import { mulberry } from '../sim/index.js';
 import { DUSK } from './homelight.js';
 
 // high: metres from the street to the flat's floor. turn: how the city's streets lie to the room (rad). block: from one street to the next, road: a street's width. coast: how far off, along the streets, the bay begins. far: how far it is all drawn

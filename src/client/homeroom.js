@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HOME, FURNITURE, pieceBox } from '../sim/penthouse.js';
-import { mulberry } from '../sim/constants.js';
+import { HOME, FURNITURE, pieceBox } from '../sim/index.js';
+import { mulberry } from '../sim/index.js';
 import { LAMPS, lightAt } from './homelight.js';
 import { buildHomeView, SKY_GLSL, VIEW } from './homeview.js';
 import { canvasTex } from './sphere.js';
