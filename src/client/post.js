@@ -56,7 +56,7 @@ const COMIC = `#include <tonemapping_pars_fragment>
   float dep(vec2 o){ return texture2D(tDepth, vUv + o * px).r; }
   float linDepth(float d){ return (uClip.x * uClip.y) / max(uClip.y - d * (uClip.y - uClip.x), uClip.x); }
   // the cloud of the Great Tree (greatroom.js): what goes into it gets no ink, looked at from under it or from over it, and in it nothing but what is at hand. cAir: how white it is round the eye, its edge's height (over 0 the eye is over it), cTree: the tree's place and how far about it
-  float clearAir(float lin){ if (cAirOn < .5) return 1.; vec3 p = cEye + cTurn * vec3((vUv * 2. - 1.) * cLens, -1.) * lin; float k = 1. - cAir.x * smoothstep(2., 8., lin), soft = smoothstep(3., 34., lin); if (cAir.z > .5) return k * mix(1., smoothstep(11., 26., p.y - cAir.y), soft); return k * (distance(p.xz, cTree.xy) < cTree.z ? 1. - smoothstep(cAir.y - 60., cAir.y - 26., p.y) * soft : 1.); }
+  float clearAir(float lin){ if (cAirOn < .5) return 1.; vec3 p = cEye + cTurn * vec3((vUv * 2. - 1.) * cLens, -1.) * lin; float k = 1. - smoothstep(0., .45, cAir.x) * smoothstep(2., 8., lin), soft = smoothstep(3., 34., lin); if (cAir.z > .5) return k * mix(1., smoothstep(11., 26., p.y - cAir.y), soft); return k * (distance(p.xz, cTree.xy) < cTree.z ? 1. - smoothstep(cAir.y - 60., cAir.y - 26., p.y) * soft : 1.); }
   vec3 ladderClassic(float l){ return l < .30 ? l < .13 ? vec3(.035,.05,.075) : vec3(.09,.25,.29) : l < .52 ? vec3(.25,.50,.50) : l < .78 ? vec3(.56,.78,.70) : vec3(.96,.93,.80); }
   vec3 ladderUp(float l){ return l < .31 ? l < .14 ? uPal0 : uPal1 : l < .53 ? uPal2 : l < .80 ? uPal3 : uPal4; }
   void main(){
