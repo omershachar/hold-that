@@ -6,6 +6,18 @@ Hold That is a game of team battles in a floating room with no gravity (the name
 
 **Asked to stabilise, to find what is broken, or whether the game is healthy: start with `mise run health`** (the `stabilize` skill), never with reading code. It ranks what is broken from the evidence: the live game, the last full browser run, the owner's test-room verdicts, players' reports, bug issues, GitHub's open security alerts. Green CI is not a healthy game: CI runs only the smoke check.
 
+## Before you change what people play
+
+On 2027-01-02 agents spent a night and a great many tokens on something the owner then threw out. The whole report, which every coordinator reads once, is the wiki's `Project/The-apartment-night.md`. Its short form:
+
+- **Never replace what people play.** A new thing stands beside the old one. What they land in changes only when the owner has said so in their own words.
+- **"Terrible", "I hate it", "what is this": offer to put back what they had, before looking for the cause.** Said twice, all work on that thing stops until they say what they want.
+- **One change, then wait** until a person has played it and answered. Silence is not an answer. The way back is tried before the change goes out.
+- **Test the way they play**: over a real connection or its delay, never only on the server itself.
+- **The live game comes first on its machine**; agents stop before players suffer. An outage of five minutes is told to the owner.
+- **A stopped agent costs nothing.** Do not invent work to fill a queue. Before more than one agent works for over an hour: the goal, the limit, and who asked.
+- **A new coordinator asks first whether the work should go on**, from the owner's last words and not from the handoff's reading of them.
+
 ## Where the rest is
 
 The documentation is the [wiki](https://github.com/omershachar/hold-that/wiki), a git repository of its own. Clone it beside this one, `git clone https://github.com/omershachar/hold-that.wiki.git ../hold-that.wiki`, read the page before changing the area it covers, and keep it true when behaviour changes: a change that makes a page wrong is followed by a wiki commit in the same sitting, named in the PR. Pages are files in folders; GitHub shows them by file name.
@@ -18,6 +30,7 @@ The documentation is the [wiki](https://github.com/omershachar/hold-that/wiki), 
 | `Build/Agents-and-MCP.md` | How an agent plays through the MCP server |
 | `Host/Hosting.md` | Hosting a game: the tasks, who can reach it, what it costs, the settings |
 | `Play/How-to-play.md`, `Play/Controls.md`, `Play/Desktop-app.md` | The game as a player meets it: rules of the body, modes, rooms, keys |
+| `Project/The-apartment-night.md` | What went wrong in the night of 2027-01-01, and the rules that came of it |
 | `Project/Credits.md` | Everything the game ships and its licence; the texts that must travel are in `public/licenses/` |
 
 In this repository: `README.md` (short, for a stranger), `.github/CONTRIBUTING.md`, `.github/SECURITY.md`, `.github/CODE_OF_CONDUCT.md`. Handoffs between sessions and the orchestrator's record are local, in `notes/`, which git ignores.
